@@ -555,8 +555,7 @@ const resetExtraFilters = () => {
 
 // Kolumny z elastycznymi polami 'auto'
 const columns = ref([
-  { id: 'flag', label: 'Uw.', visible: true, locked: true, sortable: false, width: '44px', align: 'center' },
-  { id: 'offer_number', label: 'Oferta / Data', visible: true, sortable: true, width: '142px' },
+  { id: 'offer_number', label: 'Oferta / Data', visible: true, sortable: true, width: '162px' },
   { id: 'client', label: 'Klient', visible: true, sortable: true, width: 'auto' },
   { id: 'station', label: 'Stacje QP / Lok.', visible: true, sortable: true, width: '146px' },
   { id: 'scope', label: 'Zakres prac / Notatki', visible: true, sortable: false, width: 'auto' },

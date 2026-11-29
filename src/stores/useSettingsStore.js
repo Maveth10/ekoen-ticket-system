@@ -7,6 +7,7 @@ let pendingCloudPatch = {}
 let isHydratingFromCloud = false
 
 const LOCAL_MIRROR_KEYS = {
+  analyticsUi: 'EKOEN_ANALYTICS_UI',
   offersUi: 'EKOEN_OFFERS_UI',
   ticketsUi: 'EKOEN_TICKETS_UI',
   clientsUi: 'EKOEN_CLIENTS_UI',

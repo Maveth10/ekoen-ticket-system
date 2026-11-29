@@ -1,210 +1,301 @@
 <template>
-  <div class="w-full h-full bg-[#f4f6f8] overflow-y-auto overflow-x-hidden analytics-scrollbar font-sans">
+  <div
+    class="flex flex-col w-full h-full bg-[#f4f6f8] text-slate-800 relative z-10 overflow-y-auto overflow-x-auto xl:overflow-x-hidden analytics-custom-scrollbar font-sans"
+    @click="closeAllPopovers"
+  >
     <div class="w-full flex flex-col pb-16 min-h-full">
 
       <!-- ================================================================ -->
-      <!-- 1. GÓRNY PASEK CENTRUM ANALITYKI I RAPORTÓW                      -->
+      <!-- 1. UNIWERSALNE KPI (MODELE W AKTYWNEJ KATEGORII Z LEWEGO MENU)   -->
       <!-- ================================================================ -->
-      <div class="bg-white border-b border-slate-200/80 px-8 py-5 shrink-0">
-        <div class="flex items-start justify-between flex-wrap gap-4">
-          <div>
-            <div class="flex items-center gap-2.5 flex-wrap">
-              <h1 class="text-xl font-black text-slate-800 tracking-tight">Analityka i Raporty</h1>
-              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-[#eaf5e9] text-[#499b3a] border border-[#58b347]/30 flex items-center gap-1.5">
-                <span class="w-1.5 h-1.5 rounded-full bg-[#58b347] animate-pulse"></span>
-                <span>Live Sync 60s</span>
-              </span>
-              <span v-if="store.lastSyncTime" class="text-[10.5px] font-mono font-bold text-slate-400">
-                ({{ store.lastSyncTime }})
-              </span>
-            </div>
-            <p class="text-xs text-slate-500 font-medium mt-0.5">
-              42 gotowe modele analityczne, tabele przestawne 2D, kreator własnych wykresów oraz pakiety dla księgowości.
-            </p>
+      <UniversalKpi
+        title="Analityka i Raporty"
+        :subtitle="headerSubtitle"
+        :views="[
+          { label: 'Wykres i Analiza', value: 'dashboard' },
+          { label: 'Arkusz Danych', value: 'sheet' },
+          { label: 'Biblioteka Modeli', value: 'gallery' }
+        ]"
+        :activeView="store.workspaceMode"
+        :activeTabs="[store.activeModelId]"
+        :tabs="categoryKpiTabs"
+        :tabCounts="modelRecordCounts"
+        @switch-view="switchWorkspaceMode"
+        @select-tab="selectModelFromKpi"
+        @open-modal="openStudioNew"
+        @edit-tab="openStudioForTab"
+        @delete-tab="confirmDeleteUserModelById"
+      />
+
+      <!-- ================================================================ -->
+      <!-- 2. UNIWERSALNA WYSZUKIWARKA + CZYSTE MENU NARZĘDZIOWE            -->
+      <!-- ================================================================ -->
+      <UniversalSearch
+        :queries="store.searchQueriesMain"
+        placeholder="Filtruj dane raportu (np. Orlen, QP-20536, Bartosz, EKOEN, 2026-11)..."
+        @add-row="store.searchQueriesMain.push({ id: 'aq_' + Date.now(), logic: 'AND', text: '' })"
+        @remove-row="(id) => store.searchQueriesMain = store.searchQueriesMain.filter(q => q.id !== id)"
+      >
+        <template #actions>
+          <!-- Licznik Widocznych -->
+          <div class="bg-slate-50 border border-slate-200/80 rounded-xl px-4 text-[11px] font-black tracking-wider uppercase text-slate-500 shadow-sm flex items-center gap-2 h-[42px] mr-2 whitespace-nowrap">
+            <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            WIDOCZNYCH: <span class="text-[#58b347] font-black text-sm ml-1">{{ displayedDetailRows.length }}</span>
           </div>
 
-          <div class="flex items-center gap-2 flex-wrap">
-            <!-- Kurs EUR NBP -->
-            <div class="h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-1.5 text-[11px] font-bold text-slate-600">
-              <span>1 EUR =</span>
-              <input
-                v-model.number="store.nbpRate"
-                type="number"
-                step="0.0001"
-                class="w-16 bg-white border border-slate-200 rounded-md px-1.5 py-0.5 text-center font-mono font-black text-[#499b3a] focus:outline-none focus:border-[#58b347]"
-              />
-              <span>PLN</span>
+          <!-- POPOVER 1: OKRES DANYCH I KURS NBP -->
+          <div class="relative mr-2">
+            <button
+              type="button"
+              @click.stop="togglePopover('period')"
+              class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
+              :class="cfg.dynamicPeriod !== 'ALL' || cfg.cumulative
+                ? 'bg-[#f0f7f1] border-[#58b347]/40 text-[#58b347]'
+                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
+            >
+              <svg class="w-4 h-4 shrink-0" :class="cfg.dynamicPeriod !== 'ALL' ? 'text-[#58b347]' : 'text-slate-400'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              <span>{{ activePeriodShortLabel }}</span>
+            </button>
+
+            <div
+              v-show="openPopover === 'period'"
+              @click.stop
+              class="absolute right-0 top-full mt-2 w-80 bg-white border border-slate-200 rounded-2xl shadow-xl z-[160] p-4 space-y-3.5 animate-fadeIn"
+            >
+              <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Okno czasu i waluty</span>
+                <button
+                  v-if="cfg.dynamicPeriod !== 'ALL' || cfg.cumulative"
+                  type="button"
+                  @click="cfg.dynamicPeriod = 'ALL'; cfg.cumulative = false"
+                  class="text-[10px] font-black uppercase text-rose-500 hover:text-rose-700 cursor-pointer"
+                >
+                  Resetuj
+                </button>
+              </div>
+
+              <div v-if="ev.schema.dateField" class="grid grid-cols-2 gap-1.5">
+                <button
+                  v-for="dp in quickPeriodButtons"
+                  :key="dp.id"
+                  type="button"
+                  @click="cfg.dynamicPeriod = dp.id"
+                  class="px-3 py-2 rounded-xl border text-[11px] font-bold text-left transition-all cursor-pointer"
+                  :class="cfg.dynamicPeriod === dp.id
+                    ? 'bg-[#f0f7f1] border-[#58b347] text-[#58b347] font-black'
+                    : 'bg-slate-50/70 border-slate-200/80 text-slate-600 hover:bg-white'"
+                >
+                  {{ dp.short }}
+                </button>
+              </div>
+              <div v-else class="text-xs font-semibold text-slate-400 py-1">
+                Wybrane źródło danych przedstawia bieżący stan bazowy (bez filtra dat).
+              </div>
+
+              <div v-if="ev.schema.dateField && cfg.dynamicPeriod === 'CUSTOM'" class="grid grid-cols-2 gap-2 pt-1">
+                <div>
+                  <span class="block text-[9.5px] font-black uppercase text-slate-400 mb-1">Od:</span>
+                  <input v-model="cfg.dateFrom" type="date" class="w-full h-8 px-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700" />
+                </div>
+                <div>
+                  <span class="block text-[9.5px] font-black uppercase text-slate-400 mb-1">Do:</span>
+                  <input v-model="cfg.dateTo" type="date" class="w-full h-8 px-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700" />
+                </div>
+              </div>
+
+              <div class="pt-2.5 border-t border-slate-100 space-y-2.5">
+                <label class="flex items-center justify-between p-2 rounded-xl bg-slate-50/80 cursor-pointer">
+                  <span class="text-xs font-extrabold text-slate-700">Wartości narastająco</span>
+                  <input type="checkbox" v-model="cfg.cumulative" class="rounded accent-[#58b347]" />
+                </label>
+
+                <div class="flex items-center justify-between p-2 rounded-xl bg-slate-50/80">
+                  <span class="text-xs font-bold text-slate-600">Kurs 1 EUR (NBP):</span>
+                  <div class="flex items-center gap-1.5">
+                    <input
+                      v-model.number="store.nbpRate"
+                      @change="store.persistAnalyticsUiConfig()"
+                      type="number"
+                      step="0.0001"
+                      class="w-20 h-7 px-2 rounded-lg border border-slate-200 bg-white text-right font-mono text-xs font-black text-[#58b347] focus:outline-none focus:border-[#58b347]"
+                    />
+                    <span class="text-[10px] font-black text-slate-400">PLN</span>
+                  </div>
+                </div>
+              </div>
             </div>
+          </div>
 
-            <!-- Przycisk otwarcia Studia (Nowy wykres / raport) -->
+          <!-- POPOVER 2: KOLUMNY I STYL WYKRESU -->
+          <div class="relative mr-2">
             <button
               type="button"
-              @click="openStudioNew"
-              class="h-9 px-4 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-xs font-black uppercase tracking-wider shadow-sm shadow-[#58b347]/25 flex items-center gap-1.5 transition-all cursor-pointer"
+              @click.stop="togglePopover('columns')"
+              class="bg-white border border-slate-200 text-slate-600 font-extrabold px-4 py-2.5 rounded-xl text-[13px] hover:bg-slate-50 shadow-sm transition-all flex items-center gap-2 h-[42px] cursor-pointer"
             >
-              <span>+ Nowy Wykres / Raport</span>
+              <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+              <span>Kolumny</span>
             </button>
 
-            <!-- Edycja aktywnego modelu w Studiu -->
-            <button
-              type="button"
-              @click="openStudioEditCurrent"
-              class="h-9 px-3.5 rounded-xl border border-slate-300 bg-white hover:border-[#58b347] text-slate-700 hover:text-[#499b3a] text-xs font-extrabold transition-colors cursor-pointer"
+            <div
+              v-show="openPopover === 'columns'"
+              @click.stop
+              class="absolute right-0 top-full mt-2 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl z-[160] p-4 space-y-3 animate-fadeIn"
             >
-              Konfiguruj / Edytuj
-            </button>
+              <div>
+                <p class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-2">Paleta kolorów wykresu</p>
+                <div class="grid grid-cols-3 gap-1.5">
+                  <button
+                    v-for="(th, thKey) in COLOR_THEMES"
+                    :key="thKey"
+                    type="button"
+                    @click="cfg.colorTheme = thKey"
+                    class="p-1.5 rounded-lg border flex items-center justify-center gap-1 cursor-pointer"
+                    :class="cfg.colorTheme === thKey ? 'border-slate-800 bg-slate-50' : 'border-slate-200 hover:border-slate-300'"
+                    :title="th.label"
+                  >
+                    <span v-for="c in th.colors.slice(0, 3)" :key="c" class="w-2.5 h-2.5 rounded-full" :style="{ backgroundColor: c }"></span>
+                  </button>
+                </div>
+              </div>
 
-            <!-- Generator Protokołów 5.1-5.4 / Raportów PDF -->
-            <button
-              type="button"
-              @click="showStandalonePdfModal = true"
-              class="h-9 px-3.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-extrabold transition-colors cursor-pointer"
-            >
-              + Protokół PDF
-            </button>
+              <div class="border-t border-slate-100 pt-2.5">
+                <p class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-2">Widoczne kolumny tabeli</p>
+                <div class="max-h-60 overflow-y-auto analytics-custom-scrollbar pr-1 space-y-1">
+                  <div
+                    v-for="col in ev.schema.columns"
+                    :key="col.key"
+                    @click.stop="toggleVisibleColumn(col.key)"
+                    class="flex items-center gap-3 w-full cursor-pointer px-2.5 py-2 rounded-xl transition-all"
+                    :class="isColVisible(col.key) ? 'bg-[#f0f7f1] text-[#58b347]' : 'text-slate-500 hover:bg-slate-50'"
+                  >
+                    <div class="w-1.5 h-5 rounded-full shrink-0" :class="isColVisible(col.key) ? 'bg-[#58b347]' : 'bg-slate-200'"></div>
+                    <span class="text-[11px] font-black uppercase tracking-wider truncate">{{ col.label }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
 
-            <!-- 3-zakładkowy Pakiet dla Księgowości -->
+          <!-- POPOVER 3: ZINTEGROWANE MENU EKSPORTU I DOKUMENTÓW -->
+          <div class="relative mr-2">
             <button
               type="button"
               :disabled="store.isExportingSheet"
-              @click="handleExportAccountingPack"
-              class="h-9 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider shadow-xs transition-all cursor-pointer disabled:opacity-50"
-              title="Generuje Arkusz Google z 3 zakładkami: Podsumowanie + EEP (EUR) + EKOEN (PLN)"
+              @click.stop="togglePopover('export')"
+              class="bg-white border border-slate-200 text-slate-700 font-extrabold px-4 py-2.5 rounded-xl text-[13px] hover:bg-slate-50 shadow-sm transition-all flex items-center gap-2 h-[42px] cursor-pointer disabled:opacity-50 whitespace-nowrap"
             >
-              {{ store.isExportingSheet ? 'Generowanie...' : 'Pakiet Księgowy (Sheets)' }}
+              <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>{{ store.isExportingSheet ? 'Eksport...' : 'Eksportuj' }}</span>
             </button>
 
-            <!-- Menu szybkiego eksportu aktywnego widoku -->
-            <button
-              type="button"
-              :disabled="store.isExportingSheet"
-              @click="handleExportCurrentSheet"
-              class="h-9 px-3 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-extrabold cursor-pointer disabled:opacity-50"
+            <div
+              v-show="openPopover === 'export'"
+              @click.stop
+              class="absolute right-0 top-full mt-2 w-72 bg-white border border-slate-200 rounded-2xl shadow-xl z-[160] p-3 space-y-1.5 animate-fadeIn"
             >
-              Sheets ↗
-            </button>
+              <button
+                type="button"
+                @click="openPopover = ''; handleExportAccountingPack()"
+                class="w-full p-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-left transition-colors cursor-pointer"
+              >
+                <div class="text-[11px] font-black uppercase tracking-wider text-[#7ce368]">Pakiet Księgowy 3w1 (Sheets ↗)</div>
+                <div class="text-[10px] text-slate-300 mt-0.5">Podsumowanie + EEP (EUR) + EKOEN (PLN)</div>
+              </button>
 
-            <button
-              type="button"
-              @click="store.exportEvaluationToCsv(ev, 'DETAILS', activeModelTitle)"
-              class="h-9 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-extrabold cursor-pointer"
-            >
-              CSV
-            </button>
-          </div>
-        </div>
+              <button
+                type="button"
+                @click="openPopover = ''; handleExportCurrentSheet()"
+                class="w-full px-3 py-2.5 rounded-xl hover:bg-[#f0f7f1] text-left text-xs font-extrabold text-slate-700 hover:text-[#58b347] transition-colors cursor-pointer flex items-center justify-between"
+              >
+                <span>Utwórz Arkusz Google z raportu</span>
+                <span>↗</span>
+              </button>
 
-        <!-- ZAKŁADKI KATEGORII MODELI -->
-        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          <button
-            v-for="cat in CATEGORY_TABS"
-            :key="cat.id"
-            type="button"
-            @click="switchCategory(cat.id)"
-            class="px-3.5 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5"
-            :class="store.activeCategory === cat.id
-              ? 'bg-slate-900 text-white shadow-xs'
-              : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'"
-          >
-            <span>{{ cat.label }}</span>
-            <span
-              class="px-1.5 py-0.2 rounded-md text-[9.5px] font-mono"
-              :class="store.activeCategory === cat.id ? 'bg-white/20 text-white' : 'bg-white text-slate-500'"
-            >
-              {{ getModelsInCategory(cat.id).length }}
-            </span>
-          </button>
-        </div>
+              <button
+                type="button"
+                @click="openPopover = ''; store.exportEvaluationToCsv(ev, 'DETAILS', activeModelTitle)"
+                class="w-full px-3 py-2 rounded-xl hover:bg-slate-50 text-left text-xs font-bold text-slate-700 cursor-pointer"
+              >
+                Pobierz rekordy szczegółowe (.CSV)
+              </button>
 
-        <!-- KARTY WYBORU KONKRETNEGO MODELU W WYBRANEJ KATEGORII -->
-        <div class="mt-2.5 flex items-center gap-2 flex-wrap">
-          <div v-if="modelsInActiveCategory.length === 0" class="text-xs font-semibold text-slate-400 py-1">
-            Brak zapisanych własnych modeli w tej kategorii — kliknij <strong>„+ Nowy Wykres / Raport”</strong>, aby stworzyć własny szablon.
-          </div>
+              <button
+                type="button"
+                @click="openPopover = ''; store.exportEvaluationToCsv(ev, 'SUMMARY', activeModelTitle)"
+                class="w-full px-3 py-2 rounded-xl hover:bg-slate-50 text-left text-xs font-bold text-slate-700 cursor-pointer"
+              >
+                Pobierz zestawienie grup (.CSV)
+              </button>
 
-          <button
-            v-for="mod in modelsInActiveCategory"
-            :key="mod.id"
-            type="button"
-            @click="selectPresetModel(mod)"
-            class="px-3 py-1.5 rounded-xl text-[11.5px] font-extrabold border transition-all flex items-center gap-1.5 cursor-pointer"
-            :class="store.activeModelId === mod.id
-              ? 'bg-[#58b347] text-white border-[#58b347] shadow-xs'
-              : 'bg-white text-slate-700 border-slate-200 hover:border-[#58b347]/60'"
-          >
-            <span
-              v-if="mod.isDynamic"
-              class="px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase tracking-wider"
-              :class="store.activeModelId === mod.id ? 'bg-white/25 text-white' : 'bg-sky-50 text-sky-700 border border-sky-200'"
-              title="Model dynamiczny — zakres dat przesuwa się automatycznie z kalendarzem"
-            >
-              DYN
-            </span>
-            <span>{{ mod.name }}</span>
-          </button>
-        </div>
-
-        <!-- SZYBKI PASEK OKRESU DAT NA EKRANIE GŁÓWNYM -->
-        <div v-if="ev.schema.dateField" class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2 text-xs">
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <span class="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">Okno czasu:</span>
-            <button
-              v-for="dp in quickPeriodButtons"
-              :key="dp.id"
-              type="button"
-              @click="cfg.dynamicPeriod = dp.id"
-              class="px-2.5 py-1 rounded-lg border text-[10.5px] font-bold cursor-pointer transition-colors"
-              :class="cfg.dynamicPeriod === dp.id ? 'bg-slate-800 text-white border-slate-800' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-white'"
-            >
-              {{ dp.short }}
-            </button>
-
-            <div v-if="cfg.dynamicPeriod === 'CUSTOM'" class="flex items-center gap-1.5 ml-1">
-              <input v-model="cfg.dateFrom" type="date" class="h-7 px-2 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700" />
-              <span class="text-slate-400">—</span>
-              <input v-model="cfg.dateTo" type="date" class="h-7 px-2 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700" />
+              <div class="border-t border-slate-100 pt-1.5 mt-1">
+                <button
+                  type="button"
+                  @click="openPopover = ''; showStandalonePdfModal = true"
+                  class="w-full px-3 py-2 rounded-xl bg-sky-50/70 hover:bg-sky-100 text-left text-xs font-extrabold text-slate-700 cursor-pointer"
+                >
+                  + Generator Protokołów 5.1–5.4 (PDF)
+                </button>
+              </div>
             </div>
-            <span v-else-if="ev.dateBounds.from" class="ml-2 text-[11px] font-mono font-bold text-[#499b3a]">
-              {{ ev.dateBounds.from }} → {{ ev.dateBounds.to }}
-            </span>
           </div>
 
-          <label class="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 cursor-pointer select-none">
-            <input type="checkbox" v-model="cfg.cumulative" class="rounded accent-[#58b347]" />
-            <span>Narastająco</span>
-          </label>
-        </div>
-      </div>
+          <!-- Konfiguracja aktywnego modelu w Studiu -->
+          <button
+            type="button"
+            @click.stop="openStudioEditCurrent"
+            class="bg-white border border-slate-200 hover:border-[#58b347] text-slate-700 hover:text-[#58b347] font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2 cursor-pointer whitespace-nowrap"
+          >
+            <span>Konfiguruj</span>
+          </button>
 
-      <!-- SZKIELET TYLKO PRZY PIERWSZYM OTWARCIU -->
-      <div v-if="store.isLoading" class="px-8 py-16 text-center text-slate-400 font-bold animate-pulse">
-        Inicjalizacja hurtowni danych EKOEN BI...
-      </div>
+          <!-- Główny przycisk kreatora nowego modelu -->
+          <button
+            type="button"
+            @click.stop="openStudioNew"
+            class="bg-[#58b347] text-white font-extrabold px-5 py-2.5 rounded-xl text-[13px] hover:bg-[#499b3a] shadow-md shadow-[#58b347]/20 transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>Nowy Raport</span>
+          </button>
+        </template>
+      </UniversalSearch>
 
-      <template v-else>
-        <!-- ============================================================== -->
-        <!-- 2. KAFELKI KPI AKTYWNEGO RAPORTU                               -->
-        <!-- ============================================================== -->
-        <div class="px-8 pt-5 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-          <div class="bg-white rounded-2xl border border-slate-200/90 border-l-4 border-l-[#58b347] p-4 shadow-2xs">
-            <div class="text-[10px] font-black uppercase tracking-widest text-slate-400 truncate">{{ ev.primaryMetricDef?.label }}</div>
-            <div class="text-xl font-black font-mono text-slate-900 mt-1">
+      <!-- ================================================================ -->
+      <!-- 3. 4 CZYSTE KARTY PODSUMOWANIA EKOEN (BEZ BOCZNYCH PASKÓW)       -->
+      <!-- ================================================================ -->
+      <div v-if="!isInitialColdLoading && store.workspaceMode !== 'gallery'" class="px-6 pt-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-[10px] font-black uppercase tracking-widest text-[#58b347] truncate">{{ ev.primaryMetricDef?.label }}</div>
+            <div class="text-2xl font-black tracking-tight text-slate-800 mt-1 truncate">
               {{ formatValueByUnit(ev.totals.primaryTotal, ev.primaryMetricDef?.unit) }}
             </div>
-            <div class="text-[11px] font-semibold text-slate-400 mt-0.5 truncate">{{ ev.schema.label.split('(')[0] }}</div>
+            <div class="text-[10px] font-bold text-slate-400 mt-1 truncate">{{ ev.schema.label.split('(')[0] }}</div>
           </div>
+          <div class="w-11 h-11 rounded-xl bg-[#58b347] text-white border border-[#58b347] shadow-sm shadow-[#58b347]/25 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          </div>
+        </div>
 
-          <div class="bg-white rounded-2xl border border-slate-200/90 border-l-4 border-l-sky-500 p-4 shadow-2xs">
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm flex items-center justify-between gap-3">
+          <div class="min-w-0">
             <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Analizowane rekordy</div>
-            <div class="text-xl font-black font-mono text-sky-700 mt-1">{{ ev.totals.rowCount }}</div>
-            <div class="text-[11px] font-semibold text-slate-400 mt-0.5">Grupy na wykresie: {{ ev.series.length }}</div>
+            <div class="text-2xl font-black tracking-tight text-slate-800 mt-1">{{ ev.totals.rowCount }}</div>
+            <div class="text-[10px] font-bold text-slate-400 mt-1">Grupy na wykresie: {{ ev.series.length }}</div>
           </div>
+          <div class="w-11 h-11 rounded-xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg>
+          </div>
+        </div>
 
-          <div class="bg-white rounded-2xl border border-slate-200/90 border-l-4 border-l-amber-500 p-4 shadow-2xs">
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm flex items-center justify-between gap-3">
+          <div class="min-w-0">
             <div class="text-[10px] font-black uppercase tracking-widest text-slate-400 truncate">
               {{ ev.secondaryMetricDef ? ev.secondaryMetricDef.label : 'Średnia na grupę' }}
             </div>
-            <div class="text-xl font-black font-mono text-amber-700 mt-1">
+            <div class="text-2xl font-black tracking-tight text-slate-800 mt-1 truncate">
               <template v-if="ev.secondaryMetricDef">
                 {{ formatValueByUnit(ev.totals.secondaryTotal, ev.secondaryMetricDef.unit) }}
               </template>
@@ -212,267 +303,92 @@
                 {{ formatValueByUnit(ev.series.length ? (ev.totals.primaryTotal / ev.series.length) : 0, ev.primaryMetricDef?.unit) }}
               </template>
             </div>
-            <div class="text-[11px] font-semibold text-slate-400 mt-0.5">Wskaźnik pomocniczy</div>
+            <div class="text-[10px] font-bold text-slate-400 mt-1 truncate">Wskaźnik uzupełniający</div>
           </div>
+          <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          </div>
+        </div>
 
-          <div class="bg-white rounded-2xl border border-slate-200/90 border-l-4 border-l-violet-500 p-4 shadow-2xs">
+        <div
+          @click="topLeader ? onChartSelectGroup({ group: topLeader.label, subGroup: '' }) : null"
+          class="bg-white rounded-2xl border border-slate-200/80 hover:border-slate-300 p-4 shadow-sm flex items-center justify-between gap-3 transition-all"
+          :class="topLeader ? 'cursor-pointer' : ''"
+        >
+          <div class="min-w-0">
             <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Lider zestawienia (Top 1)</div>
-            <div class="text-sm font-black text-slate-800 truncate mt-1" :title="topLeader?.label || '-'">
-              {{ topLeader?.label || '-' }}
+            <div class="text-base font-black tracking-tight text-slate-800 mt-1 truncate" :title="topLeader?.label || '-'">
+              {{ topLeader?.label || 'Brak danych' }}
             </div>
-            <div class="text-[11px] font-mono font-bold text-violet-700 mt-0.5">
+            <div class="text-[10px] font-bold text-[#58b347] mt-1 truncate">
               {{ topLeader ? `${formatValueByUnit(topLeader.value, ev.primaryMetricDef?.unit)} (${topLeader.sharePct}%)` : '-' }}
             </div>
           </div>
-        </div>
-
-        <!-- ============================================================== -->
-        <!-- 3. GŁÓWNY WYKRES INTERAKTYWNY + TABELA PODSUMOWANIA GRUP       -->
-        <!-- ============================================================== -->
-        <div class="px-8 pt-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
-
-          <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 flex flex-col justify-between">
-            <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3 mb-2 flex-wrap">
-              <div>
-                <h2 class="text-xs font-black uppercase tracking-widest text-slate-800">{{ activeModelTitle }}</h2>
-                <p class="text-[10.5px] font-semibold text-slate-400 mt-0.5">
-                  Kliknij element wykresu lub komórkę macierzy, aby zawęzić tabelę rekordów poniżej.
-                </p>
-              </div>
-
-              <!-- Szybka zmiana typu wizualizacji jednym kliknięciem -->
-              <select
-                v-model="cfg.chartType"
-                class="h-8 px-3 rounded-xl border border-slate-200 bg-slate-50 text-[11px] font-black text-slate-700 focus:outline-none focus:border-[#58b347] cursor-pointer"
-              >
-                <option v-for="ct in CHART_TYPES_META" :key="ct.id" :value="ct.id">Wykres: {{ ct.label }}</option>
-              </select>
-            </div>
-
-            <AnalyticsChart
-              :series="ev.series"
-              :subSeriesKeys="ev.subSeriesKeys"
-              :chartType="cfg.chartType"
-              :colorTheme="cfg.colorTheme"
-              :unit="ev.primaryMetricDef?.unit || ''"
-              :secondaryUnit="ev.secondaryMetricDef?.unit || ''"
-              :primaryLabel="ev.primaryMetricDef?.label || ''"
-              :secondaryLabel="ev.secondaryMetricDef?.label || ''"
-              :targetLine="cfg.targetLine"
-              :targetLabel="cfg.targetLabel"
-              :showDataLabels="cfg.showDataLabels"
-              :showGrid="cfg.showGrid"
-              :selectedGroup="drill.group"
-              :selectedSubGroup="drill.subGroup"
-              @select-group="onChartSelectGroup"
-            />
-          </div>
-
-          <!-- Prawa tabela zgrupowana -->
-          <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col overflow-hidden max-h-[430px]">
-            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
-              <span class="text-[11px] font-black uppercase tracking-widest text-slate-700">Zestawienie grup</span>
-              <div class="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  @click="copySummaryToClipboard"
-                  class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[10px] font-extrabold text-slate-600 cursor-pointer"
-                >
-                  {{ copiedSummaryFlash ? '✓ Skopiowano' : 'Kopiuj' }}
-                </button>
-                <button
-                  type="button"
-                  @click="store.exportEvaluationToCsv(ev, 'SUMMARY', activeModelTitle)"
-                  class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[10px] font-extrabold text-slate-600 cursor-pointer"
-                >
-                  CSV
-                </button>
-              </div>
-            </div>
-
-            <div class="flex-1 overflow-y-auto analytics-scrollbar">
-              <table class="w-full text-left border-collapse text-xs">
-                <thead class="sticky top-0 bg-slate-50 border-b border-slate-200 text-[9.5px] font-black uppercase tracking-wider text-slate-500">
-                  <tr>
-                    <th class="py-2.5 px-4">Grupa</th>
-                    <th class="py-2.5 px-3 text-right">Wartość</th>
-                    <th class="py-2.5 px-3 text-right">Poz.</th>
-                    <th class="py-2.5 px-4 text-right">Udział</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                  <tr
-                    v-for="row in ev.series"
-                    :key="row.label"
-                    @click="onChartSelectGroup({ group: row.label, subGroup: '' })"
-                    class="cursor-pointer transition-colors"
-                    :class="drill.group === row.label ? 'bg-[#f0f7f1] font-bold' : 'hover:bg-slate-50'"
-                  >
-                    <td class="py-2 px-4 font-bold text-slate-800 truncate max-w-[160px]" :title="row.label">{{ row.label }}</td>
-                    <td class="py-2 px-3 text-right font-mono font-black text-slate-800 whitespace-nowrap">
-                      {{ formatValueByUnit(row.value, ev.primaryMetricDef?.unit) }}
-                    </td>
-                    <td class="py-2 px-3 text-right font-mono text-slate-500">{{ row.count }}</td>
-                    <td class="py-2 px-4 text-right font-mono font-bold text-[#499b3a]">{{ row.sharePct }}%</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-        </div>
-
-        <!-- ============================================================== -->
-        <!-- 4. TABELA REKORDÓW SZCZEGÓŁOWYCH Z SORTOWANIEM I EKSPORTEM      -->
-        <!-- ============================================================== -->
-        <div class="px-8 pt-4">
-          <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden flex flex-col">
-
-            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between flex-wrap gap-3 bg-slate-50/40">
-              <div class="flex items-center gap-2.5 flex-wrap">
-                <span class="text-xs font-black uppercase tracking-widest text-slate-800">
-                  Rekordy źródłowe ({{ displayedDetailRows.length }})
-                </span>
-
-                <button
-                  v-if="drill.group"
-                  type="button"
-                  @click="drill = { group: '', subGroup: '' }"
-                  class="px-2.5 py-1 rounded-lg bg-[#58b347] text-white text-[10.5px] font-black flex items-center gap-1.5 cursor-pointer"
-                >
-                  <span>Filtr z wykresu: {{ drill.group }}{{ drill.subGroup ? ` • ${drill.subGroup}` : '' }}</span>
-                  <span>✕</span>
-                </button>
-              </div>
-
-              <div class="flex items-center gap-2">
-                <button
-                  type="button"
-                  @click="copyDetailsToClipboard"
-                  class="h-8 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-extrabold text-slate-600 cursor-pointer"
-                >
-                  {{ copiedDetailsFlash ? '✓ Skopiowano tabelę!' : 'Kopiuj do Excela' }}
-                </button>
-
-                <div class="relative w-64">
-                  <input
-                    v-model="store.quickSearch"
-                    type="text"
-                    placeholder="Szukaj w wynikach raportu..."
-                    class="w-full h-8 px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 focus:outline-none focus:border-[#58b347]"
-                  />
-                  <button
-                    v-if="store.quickSearch"
-                    type="button"
-                    @click="store.quickSearch = ''"
-                    class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-black cursor-pointer"
-                  >✕</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="overflow-x-auto analytics-scrollbar">
-              <table class="w-full text-left border-collapse text-xs">
-                <thead class="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500">
-                  <tr>
-                    <th
-                      v-for="col in ev.tableColumns"
-                      :key="col.key"
-                      @click="sortDetailBy(col.key)"
-                      class="py-3 px-4 whitespace-nowrap cursor-pointer hover:bg-slate-100 transition-colors select-none"
-                      :class="['money_pln', 'money_eur', 'number'].includes(col.type) ? 'text-right' : ''"
-                    >
-                      <span>{{ col.label }}</span>
-                      <span v-if="tableSort.key === col.key" class="ml-1 text-[#58b347]">
-                        {{ tableSort.dir === 'asc' ? '▲' : '▼' }}
-                      </span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                  <tr v-if="paginatedDetailRows.length === 0">
-                    <td :colspan="ev.tableColumns.length || 1" class="py-10 text-center text-slate-400 font-bold">
-                      Brak rekordów spełniających kryteria wybranego raportu.
-                    </td>
-                  </tr>
-                  <tr v-for="(r, rIdx) in paginatedDetailRows" :key="rIdx" class="hover:bg-slate-50/80">
-                    <td
-                      v-for="col in ev.tableColumns"
-                      :key="col.key"
-                      class="py-2.5 px-4 align-middle"
-                      :class="['money_pln', 'money_eur', 'number'].includes(col.type) ? 'text-right font-mono' : ''"
-                    >
-                      <template v-if="col.type === 'link'">
-                        <a
-                          v-if="r[col.key]"
-                          :href="r[col.key]"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          class="px-2 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-black uppercase inline-block"
-                        >
-                          PDF ↗
-                        </a>
-                        <span v-else class="text-slate-300">-</span>
-                      </template>
-
-                      <template v-else-if="col.type === 'money_eur'">
-                        <span class="font-black text-emerald-700">{{ Number(r[col.key] || 0).toFixed(2) }} €</span>
-                      </template>
-
-                      <template v-else-if="col.type === 'money_pln'">
-                        <span class="font-black" :class="Number(r[col.key] || 0) < 0 ? 'text-rose-600' : 'text-slate-800'">
-                          {{ Number(r[col.key] || 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }} zł
-                        </span>
-                      </template>
-
-                      <template v-else-if="col.type === 'code'">
-                        <span class="font-mono font-black text-slate-800">{{ r[col.key] || '-' }}</span>
-                      </template>
-
-                      <template v-else-if="col.type === 'badge'">
-                        <span class="px-2 py-0.5 rounded-md text-[10px] font-black uppercase border whitespace-nowrap" :class="getCellBadgeClass(r[col.key])">
-                          {{ r[col.key] || '-' }}
-                        </span>
-                      </template>
-
-                      <template v-else>
-                        <span class="font-semibold text-slate-700 block max-w-xs truncate" :title="String(r[col.key] ?? '')">
-                          {{ r[col.key] ?? '-' }}
-                        </span>
-                      </template>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <div v-if="displayedDetailRows.length > detailLimit" class="p-3.5 border-t border-slate-100 bg-slate-50/50 text-center">
-              <button
-                type="button"
-                @click="detailLimit += 100"
-                class="px-5 py-2 rounded-xl bg-white border border-slate-200 hover:border-slate-300 text-xs font-extrabold text-slate-600 cursor-pointer shadow-2xs"
-              >
-                Pokaż kolejne wiersze ({{ paginatedDetailRows.length }} z {{ displayedDetailRows.length }})
-              </button>
-            </div>
-
+          <div class="w-11 h-11 rounded-xl bg-violet-50 text-violet-600 border border-violet-100 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
           </div>
         </div>
-      </template>
+
+      </div>
+
+      <!-- ================================================================ -->
+      <!-- 4. GŁÓWNA PRZESTRZEŃ ROBOCZA (AnalyticsList.vue)                 -->
+      <!-- ================================================================ -->
+      <div class="px-6 pt-4 pb-8 flex-1 flex flex-col relative shrink-0 w-full min-w-0">
+        <div v-if="isInitialColdLoading" class="flex-1 flex flex-col gap-3 w-full">
+          <SkeletonCard v-for="n in 4" :key="n" />
+        </div>
+
+        <AnalyticsList
+          v-else
+          :workspaceMode="store.workspaceMode"
+          :cfg="cfg"
+          :ev="ev"
+          :activeModelId="store.activeModelId"
+          :activeModelTitle="activeModelTitle"
+          :drill="drill"
+          :displayedDetailRows="displayedDetailRows"
+          :galleryModels="galleryFilteredModels"
+          @select-group="onChartSelectGroup"
+          @clear-drill="drill = { group: '', subGroup: '' }"
+          @copy-summary="copySummaryToClipboard"
+          @csv-summary="store.exportEvaluationToCsv(ev, 'SUMMARY', activeModelTitle)"
+          @copy-details="copyDetailsToClipboard"
+          @csv-details="store.exportEvaluationToCsv(ev, 'DETAILS', activeModelTitle)"
+          @copy-cell="val => copyTextWithToast(val)"
+          @launch-model="launchModelFromGallery"
+          @edit-model="openStudioForModel"
+          @delete-model="mod => confirmDeleteUserModelById(mod.id)"
+        />
+      </div>
 
     </div>
 
-    <!-- STUDIO KREATORA I EDYCJI WYKRESU / RAPORTU (src/modals/AnalyticsModelModal.vue) -->
+    <!-- TOAST -->
+    <div v-show="toast.show" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] bg-[#58b347] text-white px-8 py-3.5 rounded-full shadow-[0_10px_30px_rgba(88,179,71,0.5)] flex items-center justify-center gap-3 border border-[#499b3a] transition-all duration-300 pointer-events-none">
+      <svg class="w-5 h-5 shrink-0 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6L9 17l-5-5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="text-[13px] font-black uppercase tracking-widest whitespace-nowrap">{{ toast.msg }}</span>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- MODALE W FOLDERZE src/modals/ ORAZ src/common/                   -->
+    <!-- ================================================================ -->
+    <ConfirmModal
+      :show="confirmModal.show"
+      :message="confirmModal.message"
+      @cancel="confirmModal.show = false"
+      @confirm="executeConfirm"
+    />
+
     <AnalyticsModelModal
       :show="showStudioModal"
       :initialConfig="studioInitialConfig"
       :editingModel="studioEditingModel"
       @close="showStudioModal = false"
-      @applied="drill = { group: '', subGroup: '' }"
-      @saved="drill = { group: '', subGroup: '' }"
+      @applied="drill = { group: '', subGroup: '' }; showToast('Zastosowano własną konfigurację!')"
+      @saved="drill = { group: '', subGroup: '' }; showToast('Zapisano model raportu w chmurze!')"
     />
 
-    <!-- SAMODZIELNY GENERATOR PROTOKOŁÓW 5.1-5.4 I RAPORTÓW PDF -->
     <ReportGeneratorModal
       :show="showStandalonePdfModal"
       :ticket="null"
@@ -485,9 +401,15 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { useAnalyticsStore, CATEGORY_TABS, CHART_TYPES_META } from '../../stores/useAnalyticsStore'
-import AnalyticsChart from './AnalyticsChart.vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { useAnalyticsStore, CATEGORY_TABS, COLOR_THEMES } from '../../stores/useAnalyticsStore'
+import { useSettingsStore } from '../../stores/useSettingsStore'
+
+import UniversalKpi from '../../common/UniversalKpi.vue'
+import UniversalSearch from '../../common/UniversalSearch.vue'
+import ConfirmModal from '../../common/ConfirmModal.vue'
+import SkeletonCard from '../../common/SkeletonCard.vue'
+import AnalyticsList from './AnalyticsList.vue'
 import AnalyticsModelModal from '../../modals/AnalyticsModelModal.vue'
 import ReportGeneratorModal from '../../modals/ReportGeneratorModal.vue'
 
@@ -495,52 +417,138 @@ const quickPeriodButtons = [
   { id: 'ALL', short: 'Cały okres' },
   { id: 'THIS_MONTH', short: 'Ten miesiąc' },
   { id: 'PREV_MONTH', short: 'Poprz. miesiąc' },
-  { id: 'LAST_30_DAYS', short: '30 dni' },
-  { id: 'LAST_90_DAYS', short: '90 dni' },
+  { id: 'LAST_30_DAYS', short: 'Ostatnie 30 dni' },
+  { id: 'LAST_90_DAYS', short: 'Ostatnie 90 dni' },
   { id: 'THIS_QUARTER', short: 'Ten kwartał' },
   { id: 'YTD', short: 'YTD (Ten rok)' },
-  { id: 'LAST_12_MONTHS', short: '12 mies.' },
-  { id: 'CUSTOM', short: 'Od – Do' }
+  { id: 'LAST_12_MONTHS', short: 'Ostatnie 12 mies.' },
+  { id: 'CUSTOM', short: 'Własny (Od–Do)' }
 ]
 
+const CHART_ICONS = {
+  BAR: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>`,
+  STACKED_BAR: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6" height="16" rx="1"/><rect x="14" y="9" width="6" height="11" rx="1"/><line x1="4" y1="11" x2="10" y2="11"/><line x1="14" y1="14" x2="20" y2="14"/></svg>`,
+  GROUPED_BAR: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="4" height="12" rx="1"/><rect x="9" y="4" width="4" height="16" rx="1"/><rect x="17" y="11" width="4" height="9" rx="1"/></svg>`,
+  HBAR: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="11" y2="18"/></svg>`,
+  PARETO: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="20" x2="6" y2="10"/><line x1="12" y1="20" x2="12" y2="14"/><line x1="18" y1="20" x2="18" y2="17"/><path d="M5 10 C 10 5, 14 4, 20 4"/></svg>`,
+  COMBO: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="12" width="4" height="8"/><rect x="10" y="9" width="4" height="11"/><rect x="16" y="14" width="4" height="6"/><polyline points="4 8 12 4 20 7"/></svg>`,
+  LINE: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>`,
+  AREA: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6l6-5 5 4 7-6v13H3z"/></svg>`,
+  DONUT: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>`,
+  FUNNEL: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>`,
+  TREEMAP: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="10" height="18" rx="1.5"/><rect x="15" y="3" width="6" height="9" rx="1.5"/><rect x="15" y="14" width="6" height="7" rx="1.5"/></svg>`,
+  HEATMAP: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/></svg>`
+}
+
+const THEME_ACCENT_HEX = {
+  EKOEN: '#58b347',
+  OCEAN: '#0284c7',
+  SPECTRUM: '#2563eb',
+  VIOLET: '#7c3aed',
+  AMBER: '#d97706',
+  ROSE: '#e11d48'
+}
+
 const store = useAnalyticsStore()
+const settingsStore = useSettingsStore()
+
 const cfg = computed(() => store.activeConfig)
 const ev = computed(() => store.activeEvaluation)
 
+const openPopover = ref('')
 const drill = ref({ group: '', subGroup: '' })
-const detailLimit = ref(100)
-const tableSort = ref({ key: '', dir: 'desc' })
 
 const showStudioModal = ref(false)
 const studioInitialConfig = ref(null)
 const studioEditingModel = ref(null)
 const showStandalonePdfModal = ref(false)
+const confirmModal = ref({ show: false, message: '', onConfirm: null })
 
-const copiedSummaryFlash = ref(false)
-const copiedDetailsFlash = ref(false)
-
-const getModelsInCategory = (catId) => {
-  if (catId === 'MOJE RAPORTY') {
-    return store.customModels
-  }
-  return store.allModels.filter(m => m.category === catId)
+const toast = ref({ show: false, msg: '' })
+const showToast = (msg, ms = 2400) => {
+  toast.value = { show: true, msg }
+  setTimeout(() => { toast.value.show = false }, ms)
 }
 
-const modelsInActiveCategory = computed(() => getModelsInCategory(store.activeCategory))
-
-const switchCategory = (catId) => {
-  store.activeCategory = catId
-  const list = getModelsInCategory(catId)
-  if (list.length > 0 && !list.some(m => m.id === store.activeModelId)) {
-    selectPresetModel(list[0])
-  }
+const closeAllPopovers = () => { openPopover.value = '' }
+const togglePopover = (name) => {
+  openPopover.value = openPopover.value === name ? '' : name
 }
 
-const selectPresetModel = (mod) => {
+const isInitialColdLoading = computed(() => {
+  const hasAnyRows = Object.values(store.rawDatasets || {}).some(arr => Array.isArray(arr) && arr.length > 0)
+  return store.isLoading && !hasAnyRows
+})
+
+const activeCategoryLabel = computed(() =>
+  CATEGORY_TABS.find(c => c.id === store.activeCategory)?.label || 'Analityka BI'
+)
+
+const headerSubtitle = computed(() => {
+  const syncTxt = store.lastSyncTime ? ` • Live Sync (${store.lastSyncTime})` : ''
+  return `${activeCategoryLabel.value} • Kurs EUR: ${Number(store.nbpRate || 4.3).toFixed(4)} PLN${syncTxt}`
+})
+
+const activePeriodShortLabel = computed(() => {
+  const found = quickPeriodButtons.find(b => b.id === cfg.value.dynamicPeriod)
+  const base = found ? found.short : 'Okres'
+  return cfg.value.cumulative ? `${base} (Narast.)` : base
+})
+
+// Modele należące do wybranej kategorii z lewego menu jako karty UniversalKpi
+const modelsInActiveCategory = computed(() => {
+  if (store.activeCategory === 'MOJE RAPORTY') return store.customModels
+  return store.allModels.filter(m => m.category === store.activeCategory)
+})
+
+const categoryKpiTabs = computed(() => {
+  if (store.workspaceMode === 'gallery') return []
+  return modelsInActiveCategory.value.map(mod => ({
+    id: mod.id,
+    name: mod.name.toUpperCase(),
+    filter: mod.isBuiltIn ? 'SYSTEM' : 'CUSTOM',
+    color: THEME_ACCENT_HEX[mod.config?.colorTheme] || '#58b347',
+    icon: CHART_ICONS[mod.config?.chartType] || CHART_ICONS.BAR
+  }))
+})
+
+// Liczba pasujących rekordów dla każdego kafelka KPI w wybranej kategorii na żywo
+const modelRecordCounts = computed(() => {
+  const counts = {}
+  if (store.workspaceMode === 'gallery') return counts
+  modelsInActiveCategory.value.forEach(mod => {
+    const res = store.evaluateConfig(mod.config, '', store.searchQueriesMain)
+    counts[mod.id] = res.totals.rowCount
+  })
+  return counts
+})
+
+const galleryFilteredModels = computed(() => {
+  const validQ = (store.searchQueriesMain || []).filter(q => String(q.text || '').trim() !== '')
+  if (validQ.length === 0) return store.allModels
+  return store.allModels.filter(mod => {
+    const hay = `${mod.name} ${mod.category} ${mod.config?.dataset || ''}`.toLowerCase()
+    return validQ.every(q => hay.includes(String(q.text).toLowerCase().trim()))
+  })
+})
+
+const switchWorkspaceMode = (mode) => {
+  store.workspaceMode = mode
+  store.persistAnalyticsUiConfig()
+}
+
+const selectModelFromKpi = (modelId) => {
+  const found = store.allModels.find(m => m.id === modelId)
+  if (!found) return
   drill.value = { group: '', subGroup: '' }
-  detailLimit.value = 100
-  tableSort.value = { key: '', dir: 'desc' }
+  store.applyModel(found)
+  if (store.workspaceMode === 'gallery') store.workspaceMode = 'dashboard'
+}
+
+const launchModelFromGallery = (mod) => {
+  drill.value = { group: '', subGroup: '' }
   store.applyModel(mod)
+  store.workspaceMode = 'dashboard'
 }
 
 const activeModelObj = computed(() =>
@@ -568,13 +576,59 @@ const openStudioEditCurrent = () => {
   showStudioModal.value = true
 }
 
+const openStudioForModel = (mod) => {
+  studioEditingModel.value = mod
+  studioInitialConfig.value = mod.config
+  showStudioModal.value = true
+}
+
+const openStudioForTab = (tab) => {
+  const mod = store.allModels.find(m => m.id === tab.id)
+  if (mod) openStudioForModel(mod)
+}
+
+const confirmDeleteUserModelById = (modelId) => {
+  const mod = store.customModels.find(m => m.id === modelId)
+  if (!mod) return
+  confirmModal.value = {
+    show: true,
+    message: `Usunąć zapisany model raportu "${mod.name}"?`,
+    onConfirm: async () => {
+      await store.deleteUserModel(modelId)
+      showToast('Usunięto własny model raportu')
+    }
+  }
+}
+
+const executeConfirm = () => {
+  if (confirmModal.value.onConfirm) confirmModal.value.onConfirm()
+  confirmModal.value.show = false
+}
+
+const isColVisible = (colKey) => {
+  const vis = cfg.value.visibleColumns || []
+  return vis.length === 0 || vis.includes(colKey)
+}
+
+const toggleVisibleColumn = (colKey) => {
+  if (!Array.isArray(cfg.value.visibleColumns) || cfg.value.visibleColumns.length === 0) {
+    cfg.value.visibleColumns = ev.value.schema.columns.map(c => c.key)
+  }
+  if (cfg.value.visibleColumns.includes(colKey)) {
+    if (cfg.value.visibleColumns.length > 1) {
+      cfg.value.visibleColumns = cfg.value.visibleColumns.filter(k => k !== colKey)
+    }
+  } else {
+    cfg.value.visibleColumns = [...cfg.value.visibleColumns, colKey]
+  }
+}
+
 const onChartSelectGroup = ({ group, subGroup = '' }) => {
   if (drill.value.group === group && drill.value.subGroup === subGroup) {
     drill.value = { group: '', subGroup: '' }
   } else {
     drill.value = { group, subGroup }
   }
-  detailLimit.value = 100
 }
 
 const displayedDetailRows = computed(() => {
@@ -587,42 +641,24 @@ const displayedDetailRows = computed(() => {
     const sKey = ev.value.subKeyField
     rows = rows.filter(r => (String(r[sKey] ?? '').trim() || 'Brak') === drill.value.subGroup)
   }
-
-  if (tableSort.value.key) {
-    const k = tableSort.value.key
-    const mul = tableSort.value.dir === 'asc' ? 1 : -1
-    rows = [...rows].sort((a, b) => {
-      const va = a[k]
-      const vb = b[k]
-      if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * mul
-      return String(va ?? '').localeCompare(String(vb ?? ''), 'pl') * mul
-    })
-  }
   return rows
 })
 
-const paginatedDetailRows = computed(() =>
-  displayedDetailRows.value.slice(0, detailLimit.value)
-)
-
-const sortDetailBy = (colKey) => {
-  if (tableSort.value.key === colKey) {
-    tableSort.value.dir = tableSort.value.dir === 'asc' ? 'desc' : 'asc'
-  } else {
-    tableSort.value = { key: colKey, dir: 'desc' }
-  }
+const copyTextWithToast = (val) => {
+  if (!val) return
+  navigator.clipboard?.writeText(String(val)).then(() => {
+    showToast(`Skopiowano: ${val}`, 1800)
+  })
 }
 
 const copySummaryToClipboard = async () => {
   await store.copyEvaluationToClipboard(ev.value, 'SUMMARY')
-  copiedSummaryFlash.value = true
-  setTimeout(() => { copiedSummaryFlash.value = false }, 2000)
+  showToast('Skopiowano zestawienie grup do schowka!')
 }
 
 const copyDetailsToClipboard = async () => {
   await store.copyEvaluationToClipboard({ ...ev.value, filteredRows: displayedDetailRows.value }, 'DETAILS')
-  copiedDetailsFlash.value = true
-  setTimeout(() => { copiedDetailsFlash.value = false }, 2000)
+  showToast('Skopiowano tabelę do schowka (Ctrl+V w Excelu)!')
 }
 
 const handleExportAccountingPack = async () => {
@@ -645,27 +681,22 @@ const formatValueByUnit = (val, unit = '') => {
   return unit ? `${formatted} ${unit}` : formatted
 }
 
-const getCellBadgeClass = (rawVal) => {
-  const v = String(rawVal || '').toUpperCase()
-  if (v === 'EEP' || v === 'TAK' || v === 'OK' || (v.includes('ROZLICZONE') && !v.includes('WSTĘPN') && !v.includes('NIEROZLICZONE')) || v === 'ZAAKCEPTOWANA' || v === 'ZREALIZOWANO' || v === 'SPRAWNA') {
-    return 'bg-emerald-50 text-emerald-700 border-emerald-200'
-  }
-  if (v === 'EKOEN' || v.includes('WSTĘPN') || v.includes('WYSŁANA') || v.includes('WIZYTA')) {
-    return 'bg-sky-50 text-sky-700 border-sky-200'
-  }
-  if (v === 'NIE' || v.includes('BRAK RAPORTU') || v.includes('NISKI') || v.includes('AWARIA') || v.includes('ANULOW')) {
-    return 'bg-rose-50 text-rose-700 border-rose-200'
-  }
-  return 'bg-amber-50 text-amber-800 border-amber-200'
-}
+watch(() => store.activeCategory, () => {
+  drill.value = { group: '', subGroup: '' }
+})
 
-// Ciche odświeżanie w tle co 60 sekund bez mrugania interfejsu
+watch(() => settingsStore.cloudSyncVersion, () => {
+  store.loadAnalyticsUiConfig()
+})
+
 let silentSyncTimer = null
 
 onMounted(() => {
+  store.loadAnalyticsUiConfig()
   store.fetchAnalyticsData(false)
+
   silentSyncTimer = setInterval(() => {
-    if (!store.isExportingSheet && !store.isSavingModel) {
+    if (!store.isExportingSheet && !store.isSavingModel && !showStudioModal.value && !showStandalonePdfModal.value) {
       store.fetchAnalyticsData(true)
     }
   }, 60000)
@@ -680,9 +711,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.analytics-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
-.analytics-scrollbar::-webkit-scrollbar-track { background: transparent; }
-.analytics-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 10px; }
-.analytics-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(88, 179, 71, 0.8); }
-.no-scrollbar::-webkit-scrollbar { display: none; }
+.analytics-custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+.analytics-custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+.analytics-custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 10px; }
+.analytics-custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(88, 179, 71, 0.8); }
 </style>

@@ -81,29 +81,28 @@
                 class="py-3 px-3 border-r border-slate-50 last:border-r-0 min-w-0"
                 :class="col.align === 'center' ? 'text-center' : (col.align === 'right' ? 'text-right' : '')"
               >
-                <!-- 1. Flaga uwagi -->
-                <template v-if="col.id === 'flag'">
-                  <button
-                    type="button"
-                    :disabled="!auth.offerPermissions.canEdit"
-                    @click="store.toggleFlag(o.id)"
-                    class="w-7 h-7 rounded-lg flex items-center justify-center mx-auto transition-all cursor-pointer disabled:cursor-default"
-                    :class="o.is_flagged ? 'bg-rose-100 text-rose-600' : 'text-slate-300 hover:text-rose-500 hover:bg-rose-50'"
-                    :title="o.is_flagged ? 'Zdejmij flagę uwagi' : 'Oznacz jako wymagające uwagi'"
-                  >
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L1 21h22L12 2zm1 14h-2v-2h2v2zm0-4h-2V8h2v4z"/></svg>
-                  </button>
-                </template>
+                <!-- 1. Oferta / Data + dyskretna flaga "Wymaga uwagi" -->
+                <template v-if="col.id === 'offer_number'">
+                  <div class="flex items-start justify-between gap-1.5">
+                    <div
+                      @click="o.offer_number && o.offer_number !== '-' ? $emit('copy', o.offer_number) : null"
+                      class="font-black font-mono text-slate-800 truncate leading-snug min-w-0 flex-1"
+                      :class="o.offer_number && o.offer_number !== '-' ? 'cursor-pointer hover:text-[#58b347]' : ''"
+                      :title="o.offer_number && o.offer_number !== '-' ? `${o.offer_number} (kliknij, aby skopiować)` : ''"
+                    >
+                      {{ o.offer_number && o.offer_number !== '-' ? o.offer_number : 'SZKIC (bez nr OES)' }}
+                    </div>
 
-                <!-- 2. Oferta / Data -->
-                <template v-else-if="col.id === 'offer_number'">
-                  <div
-                    @click="o.offer_number && o.offer_number !== '-' ? $emit('copy', o.offer_number) : null"
-                    class="font-black font-mono text-slate-800 truncate leading-snug"
-                    :class="o.offer_number && o.offer_number !== '-' ? 'cursor-pointer hover:text-[#58b347]' : ''"
-                    :title="o.offer_number && o.offer_number !== '-' ? `${o.offer_number} (kliknij, aby skopiować)` : ''"
-                  >
-                    {{ o.offer_number && o.offer_number !== '-' ? o.offer_number : 'SZKIC (bez nr OES)' }}
+                    <button
+                      type="button"
+                      :disabled="!auth.offerPermissions.canEdit"
+                      @click.stop="store.toggleFlag(o.id)"
+                      class="w-5 h-5 rounded-md flex items-center justify-center shrink-0 transition-all cursor-pointer disabled:cursor-default"
+                      :class="o.is_flagged ? 'bg-rose-100 text-rose-600' : 'text-slate-300 hover:text-rose-500 hover:bg-rose-50'"
+                      :title="o.is_flagged ? 'Zdejmij flagę uwagi' : 'Oznacz jako wymagające uwagi'"
+                    >
+                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+                    </button>
                   </div>
                   <div class="text-[11px] font-bold mt-1" :class="o.offer_date ? 'text-slate-500' : 'text-amber-600'">
                     {{ o.offer_date || 'Czeka na wycenę' }}

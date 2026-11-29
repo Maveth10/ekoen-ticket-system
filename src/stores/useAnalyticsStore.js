@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { useAuthStore } from './useAuthStore'
+import { useSettingsStore } from './useSettingsStore'
 
 const LOCAL_MODELS_KEY = 'ekoen_custom_analytics_models_v2'
 
@@ -79,7 +80,8 @@ export const DATASET_SCHEMAS = {
       { key: 'labor_pln', label: 'Koszty robocze EKOEN (PLN)', agg: 'sum', unit: 'PLN' },
       { key: 'order_cost_eur', label: 'Dodatkowe koszty EEP (EUR)', agg: 'sum', unit: 'EUR' },
       { key: 'avg_revenue_pln', label: 'Średni przychód na zlecenie (PLN)', field: 'total_revenue_pln', agg: 'avg', unit: 'PLN' },
-      { key: 'count', label: 'Liczba rozliczonych zleceń', agg: 'count', unit: 'zlec.' },
+      { key: 'settled_count', label: 'Liczba rozliczonych zleceń', field: 'is_settled_num', agg: 'sum', unit: 'rozl.' },
+      { key: 'count', label: 'Wszystkie zlecenia w puli bilingu', agg: 'count', unit: 'zlec.' },
       { key: 'visits_count', label: 'Suma odbytych wizyt', agg: 'sum', unit: 'wiz.' },
       { key: 'rbh', label: 'Suma roboczogodzin (RBH)', agg: 'sum', unit: 'h' },
       { key: 'km', label: 'Przejechane kilometry', agg: 'sum', unit: 'km' }
@@ -678,10 +680,44 @@ export const useAnalyticsStore = defineStore('analytics', () => {
   const isExportingSheet = ref(false)
   const isSavingModel = ref(false)
 
+  const settingsStore = useSettingsStore()
+
+  const workspaceMode = ref('dashboard') // 'dashboard' | 'sheet' | 'gallery'
   const activeCategory = ref('KSIĘGOWOŚĆ')
   const activeModelId = ref('ACC_1')
   const quickSearch = ref('')
+  const searchQueriesMain = ref([{ id: 'aq_' + Date.now(), logic: 'AND', text: '' }])
   const activeConfig = ref(cloneDeep(DEFAULT_ANALYTICS_MODELS[0].config))
+
+  const loadAnalyticsUiConfig = () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('EKOEN_ANALYTICS_UI')) || {}
+      if (saved.workspace_mode && ['dashboard', 'sheet', 'gallery'].includes(saved.workspace_mode)) {
+        workspaceMode.value = saved.workspace_mode
+      }
+      if (saved.active_category) activeCategory.value = saved.active_category
+      if (saved.nbp_rate && Number(saved.nbp_rate) > 0) nbpRate.value = Number(saved.nbp_rate)
+      if (saved.active_model_id) {
+        const found = [...DEFAULT_ANALYTICS_MODELS, ...customModels.value].find(m => m.id === saved.active_model_id)
+        if (found) {
+          activeModelId.value = found.id
+          activeConfig.value = cloneDeep({ ...DEFAULT_ANALYTICS_MODELS[0].config, ...found.config })
+        }
+      }
+    } catch (_) {}
+  }
+
+  const persistAnalyticsUiConfig = () => {
+    try {
+      const payload = {
+        workspace_mode: workspaceMode.value,
+        active_category: activeCategory.value,
+        active_model_id: activeModelId.value,
+        nbp_rate: nbpRate.value
+      }
+      settingsStore.syncModuleState('analyticsUi', payload, 'EKOEN_ANALYTICS_UI')
+    } catch (_) {}
+  }
 
   const isGasEnv = () => typeof google !== 'undefined' && google.script && google.script.run
 
@@ -774,8 +810,13 @@ export const useAnalyticsStore = defineStore('analytics', () => {
       const totalCostsPln = Math.round(((ordCostEur * rate) + laborPln + internalPln) * 100) / 100
       const netMarginPln = Math.round((totalRevPln - ((ordCostEur * rate) + laborPln)) * 100) / 100
 
+      const isSettledFlag = r.is_settled_num !== undefined
+        ? Number(r.is_settled_num)
+        : ((String(r.status || '').toLowerCase().includes('rozliczone') && !String(r.status || '').toLowerCase().includes('wstępn') && !String(r.status || '').toLowerCase().includes('do rozliczenia')) ? 1 : 0)
+
       return {
         ...r,
+        is_settled_num: isSettledFlag,
         quarter: toQuarterLabel(r.date),
         year: r.date ? r.date.slice(0, 4) : 'Brak',
         has_report_flag: r.report_url ? 'Z raportem PDF' : 'Brak raportu PDF',
@@ -840,7 +881,7 @@ export const useAnalyticsStore = defineStore('analytics', () => {
   })
 
   // Uniwersalny silnik wyliczający dowolny model (używany na pulpicie oraz w podglądzie na żywo w modalu!)
-  const evaluateConfig = (cfg, searchOverride = '') => {
+  const evaluateConfig = (cfg, searchOverride = '', multiQueries = []) => {
     const schema = DATASET_SCHEMAS[cfg.dataset] || DATASET_SCHEMAS.BILLINGS
     const sourceRows = enrichedDatasets.value[schema.id] || []
     const bounds = resolveDynamicDateBounds(cfg)
@@ -888,9 +929,23 @@ export const useAnalyticsStore = defineStore('analytics', () => {
         if (!pass) return false
       }
 
-      if (q) {
-        const hay = Object.values(row).join(' ').toLowerCase()
-        if (!hay.includes(q)) return false
+      const rowHaystack = (q || (multiQueries && multiQueries.length > 0))
+        ? Object.values(row).join(' | ').toLowerCase()
+        : ''
+
+      if (q && !rowHaystack.includes(q)) return false
+
+      const validMulti = (multiQueries || []).filter(mq => String(mq.text || '').trim() !== '')
+      if (validMulti.length > 0) {
+        let mPass = rowHaystack.includes(String(validMulti[0].text).toLowerCase().trim())
+        if (validMulti[0].logic === 'NOT') mPass = !mPass
+        for (let mi = 1; mi < validMulti.length; mi++) {
+          const hit = rowHaystack.includes(String(validMulti[mi].text).toLowerCase().trim())
+          if (validMulti[mi].logic === 'AND') mPass = mPass && hit
+          else if (validMulti[mi].logic === 'OR') mPass = mPass || hit
+          else if (validMulti[mi].logic === 'NOT') mPass = mPass && !hit
+        }
+        if (!mPass) return false
       }
       return true
     })
@@ -1042,7 +1097,7 @@ export const useAnalyticsStore = defineStore('analytics', () => {
   const allModels = computed(() => [...DEFAULT_ANALYTICS_MODELS, ...customModels.value])
 
   const activeEvaluation = computed(() =>
-    evaluateConfig(activeConfig.value, quickSearch.value)
+    evaluateConfig(activeConfig.value, quickSearch.value, searchQueriesMain.value)
   )
 
   const applyModel = (model) => {
@@ -1053,6 +1108,19 @@ export const useAnalyticsStore = defineStore('analytics', () => {
       ...DEFAULT_ANALYTICS_MODELS[0].config,
       ...model.config
     })
+    persistAnalyticsUiConfig()
+  }
+
+  const setCategory = (catId) => {
+    activeCategory.value = catId
+    const inCat = catId === 'MOJE RAPORTY'
+      ? customModels.value
+      : allModels.value.filter(m => m.category === catId)
+    if (inCat.length > 0 && !inCat.some(m => m.id === activeModelId.value)) {
+      applyModel(inCat[0])
+    } else {
+      persistAnalyticsUiConfig()
+    }
   }
 
   const applyAdHocConfig = (newCfg) => {
@@ -1252,14 +1320,19 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     isLoading,
     isExportingSheet,
     isSavingModel,
+    workspaceMode,
     activeCategory,
     activeModelId,
     quickSearch,
+    searchQueriesMain,
     activeConfig,
     activeEvaluation,
+    loadAnalyticsUiConfig,
+    persistAnalyticsUiConfig,
     fetchAnalyticsData,
     evaluateConfig,
     applyModel,
+    setCategory,
     applyAdHocConfig,
     saveModel,
     deleteUserModel,

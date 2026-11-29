@@ -3,9 +3,9 @@
     
     <!-- LOGO -->
     <div
-      @click="currentView === 'offers' ? (showOffersSubmenu = !showOffersSubmenu) : null"
+      @click="isSubmenuCapable ? (showContextSubmenu = !showContextSubmenu) : null"
       class="h-20 flex items-center pl-4 border-b border-slate-100 min-w-max shrink-0 cursor-pointer hover:bg-slate-50 transition-colors"
-      :title="currentView === 'offers' ? 'Kliknij, aby przełączyć między Menu Ofert a Menu Głównym' : ''"
+      :title="isSubmenuCapable ? 'Kliknij, aby przełączyć między Menu Modułu a Menu Głównym' : ''"
     >
       <div class="w-10 h-10 shrink-0 hover:animate-[spin_2s_linear_infinite] rounded-full">
         <svg viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -25,6 +25,9 @@
         <span v-if="isOffersMenuMode" class="text-[9px] font-black uppercase tracking-widest text-[#58b347] mt-0.5">
           Nawigacja Ofert
         </span>
+        <span v-else-if="isAnalyticsMenuMode" class="text-[9px] font-black uppercase tracking-widest text-[#58b347] mt-0.5">
+          Nawigacja BI
+        </span>
       </div>
     </div>
 
@@ -36,7 +39,7 @@
       <!-- Przycisk powrotu do pełnej listy modułów systemu -->
       <button
         type="button"
-        @click="showOffersSubmenu = false"
+        @click="showContextSubmenu = false"
         class="nav-item relative flex items-center pl-5 py-2.5 mx-2 rounded-xl transition-all duration-200 border border-slate-200/80 bg-slate-50/80 text-slate-600 font-bold hover:bg-slate-900 hover:text-white hover:border-slate-900 cursor-pointer"
       >
         <div class="w-8 flex justify-center shrink-0">
@@ -82,6 +85,54 @@
             :class="settingsStore.offersActiveTab === tab.id ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-600'"
           >
             {{ tab.count }}
+          </span>
+        </button>
+      </template>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- WARIANT A2: DEDYKOWANE BOCZNE MENU ANALITYKI I RAPORTÓW (BI)     -->
+    <!-- ================================================================ -->
+    <div v-else-if="isAnalyticsMenuMode" class="flex-1 py-4 flex flex-col gap-1 overflow-y-auto overflow-x-hidden custom-scrollbar">
+      <button
+        type="button"
+        @click="showContextSubmenu = false"
+        class="nav-item relative flex items-center pl-5 py-2.5 mx-2 rounded-xl transition-all duration-200 border border-slate-200/80 bg-slate-50/80 text-slate-600 font-bold hover:bg-slate-900 hover:text-white hover:border-slate-900 cursor-pointer"
+      >
+        <div class="w-8 flex justify-center shrink-0">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        </div>
+        <span class="ml-3 text-xs uppercase tracking-wider whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-75">
+          Menu główne
+        </span>
+      </button>
+
+      <div class="my-1.5 border-t border-slate-100 mx-4 w-10 group-hover:w-[224px] transition-all duration-300"></div>
+
+      <template v-for="cat in analyticsSidebarCategories" :key="cat.id">
+        <div v-if="cat.dividerBefore" class="my-1.5 border-t border-slate-100 mx-4 w-10 group-hover:w-[224px] transition-all duration-300"></div>
+
+        <button
+          type="button"
+          @click="selectAnalyticsCategory(cat.id)"
+          :class="getAnalyticsCatBtnClass(cat.id)"
+          :title="`${cat.label} (${cat.count} modeli)`"
+        >
+          <div :class="getAnalyticsCatIndicatorClass(cat.id)"></div>
+
+          <div class="w-8 flex justify-center shrink-0 relative">
+            <span v-html="cat.icon" class="w-5 h-5"></span>
+          </div>
+
+          <span class="ml-2.5 text-[12.5px] truncate flex-1 text-left opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-75">
+            {{ cat.label }}
+          </span>
+
+          <span
+            class="mr-3 px-2 py-0.5 rounded-full text-[10px] font-black font-mono shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-75"
+            :class="analyticsStore.activeCategory === cat.id ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-600'"
+          >
+            {{ cat.count }}
           </span>
         </button>
       </template>
@@ -136,10 +187,12 @@
         <span class="ml-3 text-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-75">Harmonogram</span>
       </button>
 
-      <button @click="switchMainModule('analytics')" :class="getBtnClass('analytics')">
+      <button @click="openAnalyticsModule" :class="getBtnClass('analytics')">
         <div :class="getIndicatorClass('analytics')"></div>
         <div class="w-8 flex justify-center shrink-0"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></div>
-        <span class="ml-3 text-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-75">Analityka i Raporty</span>
+        <span class="ml-3 text-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-75">
+          {{ currentView === 'analytics' ? 'Analityka (Menu →)' : 'Analityka i Raporty' }}
+        </span>
       </button>
 
       <button @click="switchMainModule('billings')" :class="getBtnClass('billings')">
@@ -190,10 +243,12 @@
 import { ref, computed, watch } from 'vue'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useOffersStore } from '../../stores/useOffersStore'
+import { useAnalyticsStore } from '../../stores/useAnalyticsStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 
 const auth = useAuthStore()
 const offersStore = useOffersStore()
+const analyticsStore = useAnalyticsStore()
 const settingsStore = useSettingsStore()
 
 const props = defineProps({
@@ -202,31 +257,112 @@ const props = defineProps({
 
 const emit = defineEmits(['switch-view', 'open-settings', 'logout'])
 
-const showOffersSubmenu = ref(props.currentView === 'offers')
+const showContextSubmenu = ref(props.currentView === 'offers' || props.currentView === 'analytics')
 
 watch(
   () => props.currentView,
   (nextView) => {
-    showOffersSubmenu.value = (nextView === 'offers')
+    showContextSubmenu.value = (nextView === 'offers' || nextView === 'analytics')
   },
   { immediate: true }
 )
 
+const isSubmenuCapable = computed(() =>
+  props.currentView === 'analytics' || (props.currentView === 'offers' && auth.offerPermissions.canViewPanel)
+)
+
 const isOffersMenuMode = computed(() =>
-  props.currentView === 'offers' && showOffersSubmenu.value && auth.offerPermissions.canViewPanel
+  props.currentView === 'offers' && showContextSubmenu.value && auth.offerPermissions.canViewPanel
+)
+
+const isAnalyticsMenuMode = computed(() =>
+  props.currentView === 'analytics' && showContextSubmenu.value
 )
 
 const switchMainModule = (viewName) => {
-  showOffersSubmenu.value = false
+  showContextSubmenu.value = false
   emit('switch-view', viewName)
 }
 
 const openOffersModule = () => {
-  if (props.currentView === 'offers') {
-    showOffersSubmenu.value = true
-  } else {
-    emit('switch-view', 'offers')
+  if (props.currentView === 'offers') showContextSubmenu.value = true
+  else emit('switch-view', 'offers')
+}
+
+const openAnalyticsModule = () => {
+  if (props.currentView === 'analytics') showContextSubmenu.value = true
+  else emit('switch-view', 'analytics')
+}
+
+const selectAnalyticsCategory = (catId) => {
+  analyticsStore.setCategory(catId)
+}
+
+const analyticsSidebarCategories = computed(() => {
+  const all = analyticsStore.allModels || []
+  const countIn = (cid) => cid === 'MOJE RAPORTY'
+    ? (analyticsStore.customModels || []).length
+    : all.filter(m => m.category === cid).length
+
+  return [
+    {
+      id: 'KSIĘGOWOŚĆ',
+      label: 'Księgowość i FV',
+      count: countIn('KSIĘGOWOŚĆ'),
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>'
+    },
+    {
+      id: 'FINANSE',
+      label: 'Finanse i Marża',
+      count: countIn('FINANSE'),
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>'
+    },
+    {
+      id: 'SERWIS',
+      label: 'Serwis i Zgłoszenia',
+      count: countIn('SERWIS'),
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>'
+    },
+    {
+      id: 'ZESPÓŁ',
+      label: 'Zespół i Grafik',
+      count: countIn('ZESPÓŁ'),
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
+    },
+    {
+      id: 'OFERTY',
+      label: 'Oferty CPQ',
+      count: countIn('OFERTY'),
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>'
+    },
+    {
+      id: 'MAGAZYN_STACJE',
+      label: 'Stacje i Magazyn',
+      count: countIn('MAGAZYN_STACJE'),
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>'
+    },
+    {
+      id: 'MOJE RAPORTY',
+      label: '★ Moje Modele',
+      count: countIn('MOJE RAPORTY'),
+      dividerBefore: true,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>'
+    }
+  ]
+})
+
+const getAnalyticsCatBtnClass = (catId) => {
+  if (analyticsStore.activeCategory === catId) {
+    return "nav-item relative flex items-center pl-5 py-2.5 mx-2 rounded-xl transition-all duration-200 border text-white bg-[#58b347] font-bold border-[#58b347] shadow-[0_4px_14px_rgba(88,179,71,0.35)] cursor-pointer overflow-hidden"
   }
+  return "nav-item relative flex items-center pl-5 py-2.5 mx-2 rounded-xl transition-all duration-200 border text-slate-500 font-semibold border-transparent hover:bg-[#58b347]/10 hover:text-[#58b347] hover:border-[#58b347]/30 cursor-pointer overflow-hidden"
+}
+
+const getAnalyticsCatIndicatorClass = (catId) => {
+  if (analyticsStore.activeCategory === catId) {
+    return "active-indicator absolute left-0 top-1/2 -translate-y-1/2 w-1.5 h-7 bg-white rounded-r-md transition-all"
+  }
+  return "active-indicator hidden absolute left-0 top-1/2 -translate-y-1/2 w-1.5 h-7 bg-white rounded-r-md transition-all"
 }
 
 const selectOfferTab = (tabId) => {

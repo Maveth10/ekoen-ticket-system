@@ -138,11 +138,11 @@ export const useOffersStore = defineStore('offers', () => {
     } catch (_) {}
   }
 
-  const fetchOffersData = async () => {
+  const fetchOffersData = async (silent = false) => {
     if (inflightFetchPromise) return inflightFetchPromise
 
-    isLoading.value = true
-    error.value = ''
+    if (!silent && !hasLoaded.value) isLoading.value = true
+    if (!silent) error.value = ''
 
     inflightFetchPromise = (async () => {
       try {
