@@ -1,5 +1,5 @@
 <template>
-  <div class="absolute inset-0 z-10 flex flex-col font-sans overflow-hidden" :class="isDark ? 'ekoen-map-dark bg-slate-950' : 'bg-slate-50'">
+  <div @click="isRoutePeriodOpen = false" class="absolute inset-0 z-10 flex flex-col font-sans overflow-hidden" :class="isDark ? 'ekoen-map-dark bg-slate-950' : 'bg-slate-50'">
     
     <!-- EKRAN ŁADOWANIA INICJALNEGO -->
     <div v-if="store.isLoading || isSavingZone" class="fixed inset-0 z-[9999] bg-white flex flex-col items-center justify-center transition-all duration-500">
@@ -234,54 +234,261 @@
         </button>
       </template>
 
-      <!-- STAN 2: TRYB TRAS LOGISTYCZNYCH (LOGISTICS) -->
+      <!-- STAN 2: TRYB TRAS LOGISTYCZNYCH (LOGISTICS — SYSTEM TYGODNIOWY + KALENDARZ) -->
       <template v-else-if="mapMode === 'logistics'">
-        
-        <button @click="mapMode = 'territory'" class="shrink-0 box-border bg-white/90 backdrop-blur-xl border shadow-lg px-4 rounded-xl text-slate-600 font-bold hover:bg-slate-50 transition-all flex items-center gap-2 text-[13px] h-[42px] whitespace-nowrap z-[100] relative border-slate-200 cursor-pointer">
-          <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg> Wróć do Terytoriów
+        <button
+          @click="mapMode = 'territory'"
+          class="shrink-0 box-border bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-lg px-4 rounded-xl text-slate-700 font-extrabold hover:border-[#58b347] hover:text-[#58b347] transition-all flex items-center gap-2 text-[13px] h-[42px] whitespace-nowrap z-[100] relative cursor-pointer"
+        >
+          <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+          <span>Mapa Terytoriów</span>
         </button>
 
-        <!-- Pływający formularz wyboru dla logistyki -->
-        <div class="bg-white/95 backdrop-blur-xl border border-slate-200 shadow-lg rounded-xl flex items-center p-1.5 gap-2 z-[100] relative flex-wrap max-w-full">
-           
-           <select id="route-tech-select" v-model="routeTech" class="text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 outline-none hover:border-[#58b347] focus:bg-white w-40">
-              <option value="">-- Technik --</option>
-              <option v-for="tech in store.techs" :key="tech.id" :value="tech.id">{{ tech.name }}</option>
-           </select>
-           
-           <select id="route-date-select" v-model="routeDate" class="text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 outline-none hover:border-[#58b347] focus:bg-white w-32">
-              <option value="ALL">Wszystkie dni</option>
-              <option v-for="date in availableRouteDates" :key="date" :value="date">{{ date }}</option>
-           </select>
+        <!-- Główny pasek parametrów trasy -->
+        <div class="bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-lg rounded-xl flex items-center px-2 h-[42px] gap-2 z-[100] relative">
+          <!-- Wybór technika -->
+          <select
+            id="route-tech-select"
+            v-model="routeTech"
+            class="h-[30px] text-xs font-extrabold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2.5 outline-none hover:border-[#58b347] focus:border-[#58b347] focus:bg-white w-44 cursor-pointer"
+          >
+            <option value="">-- Wybierz technika --</option>
+            <option v-for="tech in store.techs" :key="tech.id" :value="tech.id">{{ tech.name }}</option>
+          </select>
 
-           <div class="w-px h-6 bg-slate-200 mx-1"></div>
+          <!-- Tygodniowy Selektor Okresu + Kalendarz Zakresu + Archiwum (2026 Week XX) -->
+          <div class="relative flex items-center h-[30px]" @click.stop>
+            <button
+              type="button"
+              @click="shiftRouteWeek(-1)"
+              class="h-[30px] w-7 rounded-l-lg border border-r-0 border-slate-200 bg-slate-50 hover:bg-white hover:text-[#58b347] text-slate-500 flex items-center justify-center text-xs font-black cursor-pointer transition-colors"
+              title="Poprzedni tydzień"
+            >◀</button>
 
-           <!-- Wybór Punktu Startowego -->
-           <select id="route-start-select" v-model="routeStartType" class="text-xs font-bold text-[#499b3a] bg-[#eaf5e9] border border-[#58b347]/30 rounded-lg px-2 py-1.5 outline-none hover:border-[#58b347] focus:bg-white w-40">
-              <option value="ZG">📍 Start: Zielona Góra</option>
-              <option value="WAW">📍 Start: Warszawa</option>
-              <option value="GPS">🛰️ Start: GPS (Lokalizacja)</option>
-              <option value="CUSTOM">✏️ Start: Własny adres</option>
-           </select>
+            <button
+              type="button"
+              @click="isRoutePeriodOpen = !isRoutePeriodOpen"
+              class="h-[30px] px-3 border border-slate-200 bg-slate-50 hover:bg-white text-xs font-extrabold text-slate-800 flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+              :class="isRoutePeriodOpen ? '!border-[#58b347] !bg-white text-[#58b347]' : ''"
+            >
+              <svg class="w-3.5 h-3.5 text-[#58b347] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              <span>{{ activeRouteRange.shortLabel }}</span>
+              <span class="px-1.5 py-0.2 rounded bg-white border border-slate-200 text-[10px] font-mono font-black" :class="activeRangeVisitCount > 0 ? 'text-[#58b347]' : 'text-slate-400'">
+                {{ activeRangeVisitCount }} wiz.
+              </span>
+            </button>
 
-           <input
-             id="route-custom-address"
-             v-show="routeStartType === 'CUSTOM'"
-             v-model="routeCustomAddress"
-             @keydown.enter.prevent="triggerRouteCalculation"
-             type="text"
-             placeholder="Wpisz np. Poznań, Główna 1"
-             class="text-xs font-bold text-slate-700 bg-white border border-[#58b347]/30 rounded-lg px-3 py-1.5 outline-none focus:border-[#58b347] w-48 shadow-inner transition-all"
-           />
+            <button
+              type="button"
+              @click="shiftRouteWeek(1)"
+              class="h-[30px] w-7 rounded-r-lg border border-l-0 border-slate-200 bg-slate-50 hover:bg-white hover:text-[#58b347] text-slate-500 flex items-center justify-center text-xs font-black cursor-pointer transition-colors"
+              title="Następny tydzień"
+            >▶</button>
 
-           <button
-             id="route-calc-btn"
-             type="button"
-             @click="triggerRouteCalculation"
-             class="bg-[#58b347] hover:bg-[#499b3a] text-white font-black text-[11px] uppercase tracking-widest px-4 py-2 rounded-lg transition-all shadow-sm whitespace-nowrap ml-1 cursor-pointer"
-           >
-             Wyznacz Trasę
-           </button>
+            <!-- ROZWIJANE OKNO TYGODNI, ARCHIWUM ORAZ KALENDARZA ZAKRESÓW -->
+            <div
+              v-show="isRoutePeriodOpen"
+              @click.stop
+              class="absolute top-[40px] left-0 w-[400px] bg-white rounded-2xl shadow-2xl border border-slate-200 p-4 z-[150] space-y-3.5 animate-fadeIn whitespace-normal"
+            >
+              <!-- 1. Szybkie opcje domyślne -->
+              <div>
+                <div class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Domyślne okresy planowania</div>
+                <div class="grid grid-cols-2 gap-1.5">
+                  <button
+                    v-for="preset in routeWeekPresets"
+                    :key="preset.mode"
+                    type="button"
+                    @click="selectRoutePreset(preset.mode)"
+                    class="p-2 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-1.5"
+                    :class="routePeriodMode === preset.mode
+                      ? 'border-[#58b347] bg-[#f0f7f1] text-slate-900 shadow-2xs'
+                      : 'border-slate-200/80 bg-slate-50/70 hover:bg-white text-slate-700'"
+                  >
+                    <div class="min-w-0">
+                      <div class="text-[11px] font-black truncate">{{ preset.title }}</div>
+                      <div class="text-[9.5px] font-mono font-bold text-slate-400 truncate">{{ preset.sub }}</div>
+                    </div>
+                    <span class="px-1.5 py-0.5 rounded-md bg-white border border-slate-200/80 text-[10px] font-mono font-black shrink-0" :class="preset.count > 0 ? 'text-[#58b347]' : 'text-slate-400'">
+                      {{ preset.count }}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 2. Przełącznik: Archiwum Tygodni (2026 Week 35) vs Kalendarz (Od – Do) -->
+              <div class="flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+                <button
+                  type="button"
+                  @click="periodPopoverTab = 'WEEKS'"
+                  class="flex-1 py-1.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                  :class="periodPopoverTab === 'WEEKS' ? 'bg-white text-slate-800 shadow-2xs' : 'text-slate-500 hover:text-slate-700'"
+                >
+                  Tygodnie i Archiwum ({{ indexedScheduleWeeks.totalCount }})
+                </button>
+                <button
+                  type="button"
+                  @click="periodPopoverTab = 'CALENDAR'"
+                  class="flex-1 py-1.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                  :class="periodPopoverTab === 'CALENDAR' ? 'bg-white text-[#58b347] shadow-2xs' : 'text-slate-500 hover:text-slate-700'"
+                >
+                  Kalendarz (Od – Do)
+                </button>
+              </div>
+
+              <!-- ZAKŁADKA A: ZAPLANOWANE ORAZ ARCHIWALNE TYGODNIE (np. 2026 Week 35) -->
+              <div v-if="periodPopoverTab === 'WEEKS'" class="max-h-60 overflow-y-auto custom-scrollbar pr-1 space-y-3">
+                <div v-if="indexedScheduleWeeks.upcoming.length > 0">
+                  <div class="text-[9.5px] font-black uppercase tracking-widest text-[#58b347] mb-1.5 px-1">Zaplanowane nadchodzące tygodnie</div>
+                  <div class="space-y-1">
+                    <button
+                      v-for="wk in indexedScheduleWeeks.upcoming"
+                      :key="wk.key"
+                      type="button"
+                      @click="selectSpecificIsoWeek(wk)"
+                      class="w-full px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer"
+                      :class="activeRouteRange.weekKey === wk.key ? 'border-[#58b347] bg-[#f0f7f1]' : 'border-slate-200/80 bg-white hover:bg-slate-50'"
+                    >
+                      <div class="flex items-center gap-2 min-w-0">
+                        <span class="font-mono font-black text-xs text-slate-800">{{ wk.weekTitle }}</span>
+                        <span class="text-[10.5px] font-semibold text-slate-400">({{ wk.shortRange }})</span>
+                      </div>
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        <span v-if="wk.savedKm" class="text-[9.5px] font-mono font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">{{ wk.savedKm }}</span>
+                        <span class="px-2 py-0.5 rounded-md bg-[#eaf5e9] text-[#58b347] text-[10px] font-mono font-black">{{ wk.visitCount }} wiz.</span>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="text-[9.5px] font-black uppercase tracking-widest text-slate-400 mb-1.5 px-1">Archiwum tygodni</div>
+                  <div v-if="indexedScheduleWeeks.archive.length === 0" class="py-6 text-center text-xs font-bold text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                    Brak zapisanych tygodni archiwalnych dla wybranego filtra.
+                  </div>
+                  <div v-else class="space-y-1">
+                    <button
+                      v-for="wk in indexedScheduleWeeks.archive"
+                      :key="wk.key"
+                      type="button"
+                      @click="selectSpecificIsoWeek(wk)"
+                      class="w-full px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer"
+                      :class="activeRouteRange.weekKey === wk.key ? 'border-[#58b347] bg-[#f0f7f1]' : 'border-slate-200/70 bg-slate-50/50 hover:bg-white'"
+                    >
+                      <div class="flex items-center gap-2 min-w-0">
+                        <span class="font-mono font-black text-xs text-slate-700">{{ wk.weekTitle }}</span>
+                        <span class="text-[10.5px] font-semibold text-slate-400">({{ wk.shortRange }})</span>
+                      </div>
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        <span v-if="wk.savedKm" class="text-[9.5px] font-mono font-bold text-[#58b347] bg-[#f0f7f1] px-1.5 py-0.5 rounded border border-[#58b347]/20">{{ wk.savedKm }}</span>
+                        <span class="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600 text-[10px] font-mono font-black">{{ wk.visitCount }} wiz.</span>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- ZAKŁADKA B: WIZUALNY KALENDARZ WYBORU ZAKRESU (OD – DO LUB CAŁY TYDZIEŃ) -->
+              <div v-else class="space-y-3">
+                <div class="flex items-center justify-between px-1">
+                  <button type="button" @click="shiftCalendarMonth(-1)" class="w-7 h-7 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-black text-slate-600 cursor-pointer">◀</button>
+                  <span class="text-xs font-black uppercase tracking-wider text-slate-800">{{ calendarMonthTitle }}</span>
+                  <button type="button" @click="shiftCalendarMonth(1)" class="w-7 h-7 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-black text-slate-600 cursor-pointer">▶</button>
+                </div>
+
+                <div class="grid grid-cols-8 gap-1 text-center text-[9.5px] font-black uppercase text-slate-400">
+                  <span>Tydz</span>
+                  <span>Pn</span><span>Wt</span><span>Śr</span><span>Cz</span><span>Pt</span><span>So</span><span>Nd</span>
+                </div>
+
+                <div class="space-y-1">
+                  <div v-for="row in calendarGridRows" :key="row.weekInfo.key" class="grid grid-cols-8 gap-1 items-center">
+                    <!-- Kliknięcie numeru tygodnia WXX wybiera cały tydzień -->
+                    <button
+                      type="button"
+                      @click="selectSpecificIsoWeek(row.weekInfo)"
+                      class="h-7 rounded-md text-[9.5px] font-mono font-black bg-slate-100 hover:bg-[#58b347] text-slate-500 hover:text-white transition-colors cursor-pointer"
+                      :title="`Wybierz cały ${row.weekInfo.weekTitle} (${row.weekInfo.shortRange})`"
+                    >
+                      W{{ row.weekInfo.weekPadded }}
+                    </button>
+
+                    <button
+                      v-for="cell in row.days"
+                      :key="cell.iso"
+                      type="button"
+                      @click="onCalendarDayClick(cell.iso)"
+                      class="h-7 rounded-lg text-[11px] font-bold relative flex flex-col items-center justify-center transition-all cursor-pointer"
+                      :class="[
+                        cell.isEdge ? 'bg-[#58b347] text-white font-black shadow-2xs' :
+                        cell.isInRange ? 'bg-[#f0f7f1] text-[#58b347] font-black' :
+                        (cell.isCurrentMonth ? 'text-slate-700 hover:bg-slate-100' : 'text-slate-300 hover:bg-slate-50'),
+                        cell.isToday && !cell.isEdge ? 'ring-1 ring-[#58b347]' : ''
+                      ]"
+                    >
+                      <span>{{ cell.dayNum }}</span>
+                      <span
+                        v-if="cell.hasVisits"
+                        class="w-1 h-1 rounded-full absolute bottom-0.5"
+                        :class="cell.isEdge ? 'bg-white' : 'bg-[#58b347]'"
+                      ></span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="pt-2 border-t border-slate-100 flex items-end gap-2">
+                  <div class="flex-1">
+                    <span class="block text-[9px] font-black uppercase text-slate-400 mb-0.5">Zakres od:</span>
+                    <input type="date" v-model="customDateFrom" class="w-full h-8 px-2 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-700" />
+                  </div>
+                  <div class="flex-1">
+                    <span class="block text-[9px] font-black uppercase text-slate-400 mb-0.5">Zakres do:</span>
+                    <input type="date" v-model="customDateTo" class="w-full h-8 px-2 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-700" />
+                  </div>
+                  <button
+                    type="button"
+                    @click="applyCustomCalendarRange"
+                    class="h-8 px-3 rounded-lg bg-[#58b347] hover:bg-[#499b3a] text-white text-[10px] font-black uppercase tracking-wider cursor-pointer shrink-0"
+                  >
+                    Zastosuj
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="w-px h-5 bg-slate-200"></div>
+
+          <!-- Punkt Startowy -->
+          <select
+            id="route-start-select"
+            v-model="routeStartType"
+            class="h-[30px] text-xs font-extrabold text-[#58b347] bg-[#f0f7f1] border border-[#58b347]/30 rounded-lg px-2.5 outline-none hover:border-[#58b347] focus:bg-white w-44 cursor-pointer"
+          >
+            <option value="ZG">Baza: Zielona Góra</option>
+            <option value="WAW">Baza: Warszawa</option>
+            <option value="GPS">Start: Moja pozycja GPS</option>
+            <option value="CUSTOM">Start: Własny adres...</option>
+          </select>
+
+          <input
+            id="route-custom-address"
+            v-show="routeStartType === 'CUSTOM'"
+            v-model="routeCustomAddress"
+            @keydown.enter.prevent="triggerRouteCalculation"
+            type="text"
+            placeholder="Np. Poznań, Główna 1"
+            class="h-[30px] text-xs font-bold text-slate-700 bg-white border border-[#58b347]/40 rounded-lg px-3 outline-none focus:border-[#58b347] w-48 transition-all"
+          />
+
+          <button
+            id="route-calc-btn"
+            type="button"
+            @click="triggerRouteCalculation"
+            class="h-[30px] bg-[#58b347] hover:bg-[#499b3a] text-white font-black text-[11px] uppercase tracking-wider px-4 rounded-lg transition-all shadow-xs whitespace-nowrap cursor-pointer"
+          >
+            Wyznacz Trasę
+          </button>
         </div>
       </template>
 
@@ -432,14 +639,22 @@
       v-if="mapMode === 'logistics'"
       ref="logisticsRouteRef"
       class="absolute inset-0 z-10"
+      :is-sidebar-expanded="isSidebarExpanded"
       :techs="store.techs"
       :stations="store.stations"
       :tickets="mergedMapTickets"
       :calendar-events="scheduleStore.events"
       :selected-tech-id="routeTech"
-      :selected-date="routeDate"
+      :date-from="activeRouteRange.from"
+      :date-to="activeRouteRange.to"
+      :period-label="activeRouteRange.label"
+      :week-key="activeRouteRange.weekKey"
+      :suggested-archive-week="latestActiveWeekSuggestion"
       :start-type="routeStartType"
       :custom-start-address="routeCustomAddress"
+      @map-click="isRoutePeriodOpen = false"
+      @select-week="selectSpecificIsoWeek"
+      @route-calculated="handleRouteCalculatedArchive"
   />
     
     <StationFormModal 
@@ -515,7 +730,6 @@ const hoveredStateId = ref(null)
 const filterStatus = ref('')
 const filterTech = ref('')
 const routeTech = ref('')
-const routeDate = ref('ALL')
 const isRoutingInProgress = ref(false)
 const isRoutingActive = ref(false)
 
@@ -540,16 +754,78 @@ const mergedMapTickets = computed(() => {
   return Array.from(mapByKey.values())
 })
 
-// --- DYNAMICZNE DATY DO TRAS LOGISTYCZNYCH (bez urlopów, dopasowane do wybranego technika) ---
-const availableRouteDates = computed(() => {
-  if (!scheduleStore.events || scheduleStore.events.length === 0) return []
+// ============================================================================
+// SYSTEM TYGODNIOWY ISO (np. "2026 Week 35") + WIZUALNY KALENDARZ ZAKRESÓW
+// ============================================================================
+const pad2Num = (n) => String(n).padStart(2, '0')
+const toLocalIsoStr = (d) => `${d.getFullYear()}-${pad2Num(d.getMonth() + 1)}-${pad2Num(d.getDate())}`
+const parseLocalIsoDate = (iso) => {
+  const [y, m, d] = String(iso || '').split('-').map(Number)
+  return (!y || !m || !d) ? new Date() : new Date(y, m - 1, d)
+}
+const formatDayMonth = (iso) => {
+  const p = String(iso || '').split('-')
+  return p.length === 3 ? `${p[2]}.${p[1]}` : iso
+}
 
+function getIsoWeekInfo(dateObj) {
+  const d = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate())
+  const dayNum = d.getDay() || 7 // 1 (Pon) .. 7 (Nd)
+  const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - dayNum + 1)
+  const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6)
+  const thursday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 3)
+
+  const isoYear = thursday.getFullYear()
+  const jan4 = new Date(isoYear, 0, 4)
+  const jan4Day = jan4.getDay() || 7
+  const firstMonday = new Date(isoYear, 0, 4 - jan4Day + 1)
+  const weekNo = 1 + Math.round((monday.getTime() - firstMonday.getTime()) / (7 * 86400000))
+  const weekPadded = pad2Num(weekNo)
+
+  const startIso = toLocalIsoStr(monday)
+  const endIso = toLocalIsoStr(sunday)
+  const shortRange = `${pad2Num(monday.getDate())}.${pad2Num(monday.getMonth() + 1)}–${pad2Num(sunday.getDate())}.${pad2Num(sunday.getMonth() + 1)}`
+  const weekTitle = `${isoYear} Week ${weekPadded}`
+
+  return {
+    key: `${isoYear}-W${weekPadded}`,
+    isoYear,
+    weekNo,
+    weekPadded,
+    startIso,
+    endIso,
+    shortRange,
+    weekTitle
+  }
+}
+
+const isRoutePeriodOpen = ref(false)
+const periodPopoverTab = ref('WEEKS') // 'WEEKS' | 'CALENDAR'
+const routePeriodMode = ref('THIS_WEEK') // 'THIS_WEEK' | 'NEXT_WEEK' | 'PLUS2_WEEK' | 'UPCOMING_7D' | 'WEEK' | 'CUSTOM'
+const selectedSpecificWeek = ref(getIsoWeekInfo(new Date()))
+
+const initNowInfo = getIsoWeekInfo(new Date())
+const customDateFrom = ref(initNowInfo.startIso)
+const customDateTo = ref(initNowInfo.endIso)
+const rangeClickStep = ref(0)
+const calendarCursorMonth = ref(new Date(new Date().getFullYear(), new Date().getMonth(), 1))
+
+const loadSavedWeekArchiveMap = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem('EKOEN_LOGISTICS_UI')) || {}
+    return saved.week_archive_stats || {}
+  } catch (_) { return {} }
+}
+const savedWeekArchiveMap = ref(loadSavedWeekArchiveMap())
+
+// Zbiór dni z wizytami dla wybranego technika (lub całej floty, gdy nie wybrano technika)
+const techVisitDatesCountMap = computed(() => {
+  const countsByIso = new Map()
   const selectedObj = store.techs.find(t => String(t.id) === String(routeTech.value))
   const selIdLow = String(routeTech.value || '').toLowerCase().trim()
   const selNameLow = String(selectedObj?.name || '').toLowerCase().trim()
 
-  const dates = new Set()
-  scheduleStore.events.forEach(ev => {
+  ;(scheduleStore.events || []).forEach(ev => {
     if (!ev.start_time) return
     const evType = String(ev.event_type || ev.extendedProps?.event_type || '').toLowerCase()
     if (evType === 'absence') return
@@ -557,25 +833,254 @@ const availableRouteDates = computed(() => {
     if (selIdLow) {
       const evTech = String(ev.technician_id || '').toLowerCase().trim()
       const evTechExt = String(ev.extendedProps?.technicianName || '').toLowerCase().trim()
-      const matchesTech = (evTech === selIdLow) || (selNameLow && (evTech === selNameLow || evTechExt === selNameLow))
-      if (!matchesTech) return
+      if (evTech !== selIdLow && (!selNameLow || (evTech !== selNameLow && evTechExt !== selNameLow))) return
     }
 
     const d = new Date(String(ev.start_time).replace(' ', 'T'))
     if (!isNaN(d.getTime())) {
-      const dStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-      dates.add(dStr)
+      const iso = toLocalIsoStr(d)
+      countsByIso.set(iso, (countsByIso.get(iso) || 0) + 1)
     }
   })
 
-  return Array.from(dates).sort()
+  return countsByIso
 })
 
-watch(availableRouteDates, (validDates) => {
-  if (routeDate.value !== 'ALL' && !validDates.includes(routeDate.value)) {
-    routeDate.value = 'ALL'
+const countVisitsBetween = (fromIso, toIso) => {
+  let sum = 0
+  techVisitDatesCountMap.value.forEach((cnt, dIso) => {
+    if (dIso >= fromIso && dIso <= toIso) sum += cnt
+  })
+  return sum
+}
+
+const routeWeekPresets = computed(() => {
+  const now = new Date()
+  const w0 = getIsoWeekInfo(now)
+  const w1 = getIsoWeekInfo(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7))
+  const w2 = getIsoWeekInfo(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 14))
+  const todayIso = toLocalIsoStr(now)
+  const plus6Iso = toLocalIsoStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 6))
+
+  return [
+    { mode: 'THIS_WEEK', title: 'Bieżący tydzień', sub: `${w0.weekTitle} (${w0.shortRange})`, from: w0.startIso, to: w0.endIso, weekKey: w0.key, count: countVisitsBetween(w0.startIso, w0.endIso) },
+    { mode: 'NEXT_WEEK', title: 'Przyszły tydzień', sub: `${w1.weekTitle} (${w1.shortRange})`, from: w1.startIso, to: w1.endIso, weekKey: w1.key, count: countVisitsBetween(w1.startIso, w1.endIso) },
+    { mode: 'PLUS2_WEEK', title: 'Za 2 tygodnie', sub: `${w2.weekTitle} (${w2.shortRange})`, from: w2.startIso, to: w2.endIso, weekKey: w2.key, count: countVisitsBetween(w2.startIso, w2.endIso) },
+    { mode: 'UPCOMING_7D', title: 'Najbliższe 7 dni', sub: `${formatDayMonth(todayIso)}–${formatDayMonth(plus6Iso)}`, from: todayIso, to: plus6Iso, weekKey: '', count: countVisitsBetween(todayIso, plus6Iso) }
+  ]
+})
+
+// Indeks wszystkich zaplanowanych i archiwalnych tygodni (w formacie "2026 Week 35")
+const indexedScheduleWeeks = computed(() => {
+  const weeksMap = new Map()
+  const currentWeek = getIsoWeekInfo(new Date())
+  const techPrefix = routeTech.value ? `${routeTech.value}_` : 'ALL_'
+
+  techVisitDatesCountMap.value.forEach((cnt, dIso) => {
+    const info = getIsoWeekInfo(parseLocalIsoDate(dIso))
+    if (!weeksMap.has(info.key)) {
+      const savedEntry = savedWeekArchiveMap.value[`${techPrefix}${info.key}`] || savedWeekArchiveMap.value[info.key]
+      weeksMap.set(info.key, {
+        ...info,
+        visitCount: 0,
+        savedKm: savedEntry?.kmText || ''
+      })
+    }
+    weeksMap.get(info.key).visitCount += cnt
+  })
+
+  // Dołączenie tygodni z zapisanej historii tras (nawet jeśli były symulowane)
+  Object.values(savedWeekArchiveMap.value || {}).forEach(arch => {
+    if (!arch?.weekKey || !arch?.startIso) return
+    if (routeTech.value && arch.techId && String(arch.techId) !== String(routeTech.value)) return
+    if (!weeksMap.has(arch.weekKey)) {
+      const info = getIsoWeekInfo(parseLocalIsoDate(arch.startIso))
+      weeksMap.set(info.key, {
+        ...info,
+        visitCount: arch.stopsCount || 0,
+        savedKm: arch.kmText || ''
+      })
+    }
+  })
+
+  const upcoming = []
+  const archive = []
+
+  weeksMap.forEach((wk) => {
+    if (wk.startIso >= currentWeek.startIso) upcoming.push(wk)
+    else archive.push(wk)
+  })
+
+  upcoming.sort((a, b) => a.startIso.localeCompare(b.startIso))
+  archive.sort((a, b) => b.startIso.localeCompare(a.startIso))
+
+  return {
+    upcoming,
+    archive,
+    totalCount: upcoming.length + archive.length
   }
 })
+
+const latestActiveWeekSuggestion = computed(() => {
+  if (indexedScheduleWeeks.value.upcoming.length > 0) return indexedScheduleWeeks.value.upcoming[0]
+  if (indexedScheduleWeeks.value.archive.length > 0) return indexedScheduleWeeks.value.archive[0]
+  return null
+})
+
+const activeRouteRange = computed(() => {
+  const presetHit = routeWeekPresets.value.find(p => p.mode === routePeriodMode.value)
+  if (presetHit) {
+    return {
+      from: presetHit.from,
+      to: presetHit.to,
+      weekKey: presetHit.weekKey,
+      label: `${presetHit.title} — ${presetHit.sub}`,
+      shortLabel: presetHit.mode === 'UPCOMING_7D' ? `7 dni (${presetHit.sub})` : presetHit.sub
+    }
+  }
+
+  if (routePeriodMode.value === 'CUSTOM') {
+    const f = customDateFrom.value <= customDateTo.value ? customDateFrom.value : customDateTo.value
+    const t = customDateFrom.value <= customDateTo.value ? customDateTo.value : customDateFrom.value
+    return {
+      from: f,
+      to: t,
+      weekKey: `CUSTOM_${f}_${t}`,
+      label: `Wybrany zakres: ${formatDayMonth(f)} – ${formatDayMonth(t)}.${f.slice(0, 4)}`,
+      shortLabel: `Zakres: ${formatDayMonth(f)}–${formatDayMonth(t)}`
+    }
+  }
+
+  const wk = selectedSpecificWeek.value || getIsoWeekInfo(new Date())
+  return {
+    from: wk.startIso,
+    to: wk.endIso,
+    weekKey: wk.key,
+    label: `${wk.weekTitle} (${wk.shortRange})`,
+    shortLabel: `${wk.weekTitle} (${wk.shortRange})`
+  }
+})
+
+const activeRangeVisitCount = computed(() =>
+  countVisitsBetween(activeRouteRange.value.from, activeRouteRange.value.to)
+)
+
+const selectRoutePreset = (mode) => {
+  routePeriodMode.value = mode
+  isRoutePeriodOpen.value = false
+}
+
+const selectSpecificIsoWeek = (weekObj) => {
+  if (!weekObj) return
+  const resolved = weekObj.startIso ? getIsoWeekInfo(parseLocalIsoDate(weekObj.startIso)) : weekObj
+  selectedSpecificWeek.value = resolved
+  routePeriodMode.value = 'WEEK'
+  isRoutePeriodOpen.value = false
+}
+
+const shiftRouteWeek = (dir) => {
+  const baseMonday = parseLocalIsoDate(activeRouteRange.value.from)
+  baseMonday.setDate(baseMonday.getDate() + dir * 7)
+  selectedSpecificWeek.value = getIsoWeekInfo(baseMonday)
+  routePeriodMode.value = 'WEEK'
+}
+
+// Wizualny kalendarz zakresów w Popoverze
+const MONTH_NAMES_PL = ['Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec', 'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień']
+const calendarMonthTitle = computed(() =>
+  `${MONTH_NAMES_PL[calendarCursorMonth.value.getMonth()]} ${calendarCursorMonth.value.getFullYear()}`
+)
+
+const shiftCalendarMonth = (delta) => {
+  const d = calendarCursorMonth.value
+  calendarCursorMonth.value = new Date(d.getFullYear(), d.getMonth() + delta, 1)
+}
+
+const calendarGridRows = computed(() => {
+  const firstDay = new Date(calendarCursorMonth.value.getFullYear(), calendarCursorMonth.value.getMonth(), 1)
+  const firstWeekMonday = parseLocalIsoDate(getIsoWeekInfo(firstDay).startIso)
+  const todayIso = toLocalIsoStr(new Date())
+  const rFrom = customDateFrom.value <= customDateTo.value ? customDateFrom.value : customDateTo.value
+  const rTo = customDateFrom.value <= customDateTo.value ? customDateTo.value : customDateFrom.value
+
+  const rows = []
+  for (let w = 0; w < 6; w++) {
+    const rowMonday = new Date(firstWeekMonday.getFullYear(), firstWeekMonday.getMonth(), firstWeekMonday.getDate() + w * 7)
+    const weekInfo = getIsoWeekInfo(rowMonday)
+    const days = []
+
+    for (let i = 0; i < 7; i++) {
+      const dt = new Date(rowMonday.getFullYear(), rowMonday.getMonth(), rowMonday.getDate() + i)
+      const iso = toLocalIsoStr(dt)
+      days.push({
+        iso,
+        dayNum: dt.getDate(),
+        isCurrentMonth: dt.getMonth() === calendarCursorMonth.value.getMonth(),
+        isToday: iso === todayIso,
+        hasVisits: techVisitDatesCountMap.value.has(iso),
+        isEdge: iso === rFrom || iso === rTo,
+        isInRange: iso > rFrom && iso < rTo
+      })
+    }
+    rows.push({ weekInfo, days })
+  }
+  return rows
+})
+
+const onCalendarDayClick = (iso) => {
+  if (rangeClickStep.value === 0) {
+    customDateFrom.value = iso
+    customDateTo.value = iso
+    rangeClickStep.value = 1
+  } else {
+    if (iso < customDateFrom.value) {
+      customDateTo.value = customDateFrom.value
+      customDateFrom.value = iso
+    } else {
+      customDateTo.value = iso
+    }
+    rangeClickStep.value = 0
+    routePeriodMode.value = 'CUSTOM'
+  }
+}
+
+const applyCustomCalendarRange = () => {
+  if (!customDateFrom.value || !customDateTo.value) return
+  if (customDateTo.value < customDateFrom.value) {
+    const tmp = customDateFrom.value
+    customDateFrom.value = customDateTo.value
+    customDateTo.value = tmp
+  }
+  rangeClickStep.value = 0
+  routePeriodMode.value = 'CUSTOM'
+  isRoutePeriodOpen.value = false
+}
+
+// Automatyczny zapis przeliczonych tras tygodniowych do Archiwum (np. "2026 Week 35 • 640 km")
+const handleRouteCalculatedArchive = (summary) => {
+  if (!summary || !summary.weekKey || summary.weekKey.startsWith('CUSTOM_')) return
+  const techKey = summary.techId ? `${summary.techId}_${summary.weekKey}` : summary.weekKey
+  const nextMap = {
+    ...savedWeekArchiveMap.value,
+    [techKey]: {
+      weekKey: summary.weekKey,
+      startIso: activeRouteRange.value.from,
+      techId: summary.techId || '',
+      kmText: summary.distanceText || '',
+      stopsCount: summary.stopsCount || 0,
+      updatedAt: new Date().toISOString()
+    }
+  }
+  savedWeekArchiveMap.value = nextMap
+
+  try {
+    const existing = JSON.parse(localStorage.getItem('EKOEN_LOGISTICS_UI')) || {}
+    settingsStore.syncModuleState('logisticsUi', {
+      ...existing,
+      week_archive_stats: nextMap
+    }, 'EKOEN_LOGISTICS_UI')
+  } catch (_) {}
+}
 
 function triggerRouteCalculation() {
   if (logisticsRouteRef.value && typeof logisticsRouteRef.value.calculateOptimalRoute === 'function') {
@@ -1333,38 +1838,117 @@ function initMap(preserveCamera = null) {
       }
     });
 
-    // Kliknięcie klastra: rozbija grupę na mapie ORAZ otwiera listę wszystkich jej stacji w prawym panelu
-    map.value.on('click', 'clusters', async (e) => {
+    // Uniwersalne adaptery kompatybilne z MapLibre v2/v3 (callback) oraz v4+ (Promise)
+    const resolveClusterLeaves = (source, clusterId, limit) => {
+      return new Promise((resolve) => {
+        let done = false
+        const finish = (arr) => {
+          if (!done) { done = true; resolve(Array.isArray(arr) ? arr : []) }
+        }
+        try {
+          const maybePromise = source.getClusterLeaves(clusterId, limit, 0, (err, features) => {
+            finish(err ? [] : features)
+          })
+          if (maybePromise && typeof maybePromise.then === 'function') {
+            maybePromise.then(features => finish(features)).catch(() => finish([]))
+          }
+        } catch (_) {
+          finish([])
+        }
+        setTimeout(() => finish([]), 900)
+      })
+    }
+
+    const resolveClusterExpansionZoom = (source, clusterId, fallbackZoom) => {
+      return new Promise((resolve) => {
+        let done = false
+        const finish = (z) => {
+          if (!done) {
+            done = true
+            resolve(typeof z === 'number' && !isNaN(z) ? z : fallbackZoom)
+          }
+        }
+        try {
+          const maybePromise = source.getClusterExpansionZoom(clusterId, (err, z) => {
+            finish(err ? fallbackZoom : z)
+          })
+          if (maybePromise && typeof maybePromise.then === 'function') {
+            maybePromise.then(z => finish(z)).catch(() => finish(fallbackZoom))
+          }
+        } catch (_) {
+          finish(fallbackZoom)
+        }
+        setTimeout(() => finish(fallbackZoom), 700)
+      })
+    }
+
+    let lastClusterClickMs = 0
+
+    const handleClusterInteraction = async (e) => {
+      const now = Date.now()
+      if (now - lastClusterClickMs < 180) return
+      lastClusterClickMs = now
+
       if (e.originalEvent) e.originalEvent.stopPropagation()
-      const rendered = map.value.queryRenderedFeatures(e.point, { layers: ['clusters'] })
+
+      const bbox = [
+        [e.point.x - 6, e.point.y - 6],
+        [e.point.x + 6, e.point.y + 6]
+      ]
+      const rendered = map.value.queryRenderedFeatures(bbox, { layers: ['clusters'] })
       if (!rendered.length) return
 
       const clusterFeature = rendered[0]
-      const clusterId = clusterFeature.properties.cluster_id
+      const clusterId = Number(clusterFeature.properties.cluster_id)
       const totalInCluster = Number(clusterFeature.properties.point_count) || 100
-      const coords = clusterFeature.geometry.coordinates
+      const coords = clusterFeature.geometry.coordinates.slice()
+      const source = map.value.getSource('stations-data')
+      if (!source) return
 
-      try {
-        const leaves = await map.value.getSource('stations-data').getClusterLeaves(clusterId, Math.max(totalInCluster, 250), 0)
-        const idSet = new Set((leaves || []).map(f => String(f.properties?.id)))
-        const itemsInCluster = enrichedStationsIndex.value.filter(st => idSet.has(String(st.id)))
-        if (stationInfoPanelRef.value && typeof stationInfoPanelRef.value.openCluster === 'function') {
-          stationInfoPanelRef.value.openCluster(itemsInCluster)
-        }
-      } catch (err) {
-        console.warn('Błąd pobierania stacji z klastra:', err)
+      // 1. Pobranie stacji wchodzących w skład klastra (+ geometryczny fallback po pikselach ekranu)
+      const leaves = await resolveClusterLeaves(source, clusterId, Math.max(totalInCluster + 20, 300))
+      let itemsInCluster = []
+
+      if (leaves.length > 0) {
+        const idSet = new Set(leaves.map(f => String(f.properties?.id)))
+        itemsInCluster = enrichedStationsIndex.value.filter(st => idSet.has(String(st.id)))
       }
 
-      try {
-        const expZoom = await map.value.getSource('stations-data').getClusterExpansionZoom(clusterId)
-        map.value.easeTo({ center: coords, zoom: Math.min(expZoom + 0.5, 14.5), duration: 600 })
-      } catch (_) {}
-    });
+      if (itemsInCluster.length === 0) {
+        const centerPx = map.value.project(coords)
+        itemsInCluster = enrichedStationsIndex.value.filter(st => {
+          const ptPx = map.value.project([st.lng, st.lat])
+          return Math.hypot(ptPx.x - centerPx.x, ptPx.y - centerPx.y) <= 52
+        })
+      }
 
-    ['clusters', 'unclustered-point', 'unclustered-point-label'].forEach(layerId => {
-      map.value.on('mouseenter', layerId, () => { map.value.getCanvas().style.cursor = 'pointer' });
-      map.value.on('mouseleave', layerId, () => { map.value.getCanvas().style.cursor = '' });
-    });
+      // 2. Wysunięcie prawego panelu z listą stacji w tym klastrze
+      if (itemsInCluster.length > 0 && stationInfoPanelRef.value) {
+        if (typeof stationInfoPanelRef.value.openCluster === 'function') {
+          stationInfoPanelRef.value.openCluster(itemsInCluster)
+        } else if (typeof stationInfoPanelRef.value.open === 'function') {
+          stationInfoPanelRef.value.open(itemsInCluster[0].id)
+        }
+      }
+
+      // 3. Płynne rozbicie klastra na mapie z uwzględnieniem miejsca na prawy panel
+      const fallbackZ = Math.min((map.value.getZoom() || 6) + 2.5, 14.5)
+      const expZoom = await resolveClusterExpansionZoom(source, clusterId, fallbackZ)
+      map.value.easeTo({
+        center: coords,
+        zoom: Math.min(Math.max(expZoom + 0.35, (map.value.getZoom() || 6) + 1.5), 15),
+        padding: { top: 40, bottom: 40, left: 40, right: itemsInCluster.length > 0 ? 420 : 40 },
+        duration: 650
+      })
+    }
+
+    map.value.on('click', 'clusters', handleClusterInteraction)
+    map.value.on('click', 'cluster-count', handleClusterInteraction)
+
+    ;['clusters', 'cluster-count', 'unclustered-point', 'unclustered-point-label'].forEach(layerId => {
+      map.value.on('mouseenter', layerId, () => { map.value.getCanvas().style.cursor = 'pointer' })
+      map.value.on('mouseleave', layerId, () => { map.value.getCanvas().style.cursor = '' })
+    })
 
     map.value.on('click', 'unclustered-point', (e) => {
       if (e.originalEvent) e.originalEvent.stopPropagation()
@@ -1447,6 +2031,9 @@ async function loadGeoJsonBoundaries() {
           promoteId: 'customId'
       });
 
+      // Wstawiamy warstwy granic POD klastry i stacje, aby gruby hitbox (30px) nigdy nie zasłaniał kliknięć w klastry
+      const beforeClustersLayer = map.value.getLayer('clusters') ? 'clusters' : undefined;
+
       // 2. Warstwa wypełnienia (zielony środek)
       map.value.addLayer({
           id: 'regions-fill',
@@ -1456,9 +2043,9 @@ async function loadGeoJsonBoundaries() {
               'fill-color': '#58b347',
               'fill-opacity': ['case', ['boolean', ['feature-state', 'selected'], false], 0.6, ['boolean', ['feature-state', 'hover'], false], 0.3, 0.0]
           }
-      });
+      }, beforeClustersLayer);
 
-      // 3. Warstwa HITBOX (grube, niewidoczne krawędzie). Maplibre sama konwertuje poligon na linię dla type='line'!
+      // 3. Warstwa HITBOX (grube, niewidoczne krawędzie)
       map.value.addLayer({
           id: 'boundaries-hitbox',
           type: 'line',
@@ -1467,7 +2054,7 @@ async function loadGeoJsonBoundaries() {
               'line-width': 30,
               'line-color': 'transparent'
           }
-      });
+      }, beforeClustersLayer);
 
       // 4. Warstwa GLOW (świecące krawędzie po najechaniu myszką)
       map.value.addLayer({
@@ -1479,7 +2066,7 @@ async function loadGeoJsonBoundaries() {
               'line-color': '#58b347',
               'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 1, 0.0]
           }
-      });
+      }, beforeClustersLayer);
       
       map.value.on('mousemove', 'regions-fill', (e) => {
         if (!sectorEditorRef.value || !sectorEditorRef.value.isDrawing() || sectorEditorRef.value.getDrawMethod() !== 'click' || e.features.length === 0) return
