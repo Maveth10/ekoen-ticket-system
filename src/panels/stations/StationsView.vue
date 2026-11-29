@@ -1,5 +1,5 @@
 <template>
-<div class="flex flex-col h-full bg-[#f4f6f8] relative z-10 overflow-auto stations-custom-scrollbar" @click="closeAllDropdowns" @scroll="handleScroll">
+<div class="flex flex-col w-full h-full bg-[#f4f6f8] relative z-10 overflow-y-auto overflow-x-auto xl:overflow-x-hidden stations-custom-scrollbar" @click="closeAllDropdowns" @scroll="handleScroll">
     
 <!-- 1. UNIWERSALNE KPI -->
     <UniversalKpi 
@@ -70,7 +70,7 @@
     </UniversalSearch>
 
     <!-- 3. GŁÓWNA TREŚĆ -->
-    <div class="px-8 pt-4 pb-8 flex-1 flex flex-col relative shrink-0">
+    <div class="px-6 pt-4 pb-8 flex-1 flex flex-col relative shrink-0 w-full min-w-0">
       
       <div v-if="store.isLoading && (!store.stations || store.stations.length === 0)" class="flex-1 flex flex-col gap-3 w-full">
         <div class="w-full bg-white border border-slate-100 rounded-2xl p-4 shadow-sm animate-pulse flex flex-col gap-4" v-for="n in 5" :key="n">
@@ -182,16 +182,16 @@ const draggedMenuColIdx = ref(null)
 const draggedHeaderIdx = ref(null)
 
 const columns = ref([
-  { id: 'actions', label: 'AKCJE', visible: true, locked: true, sortable: false, width: '120px' },
-  { id: 'public_id', label: 'ID STACJI', visible: true, sortable: true, width: '140px' },
-  { id: 'client', label: 'KLIENT', visible: true, sortable: true, width: '180px' },
-  { id: 'location', label: 'LOKALIZACJA', visible: true, sortable: true, width: '280px' },
-  { id: 'region', label: 'REGION', visible: true, sortable: true, width: '130px' },
-  { id: 'model', label: 'MODEL', visible: true, sortable: true, width: '160px' },
-  { id: 'udt', label: 'UDT', visible: true, sortable: true, width: '120px' },
-  { id: 'ticket', label: 'AKTYWNE ZGŁOSZENIE', visible: true, sortable: true, width: '210px' },
-  { id: 'tech', label: 'OPIEKUN', visible: true, sortable: true, width: '200px' },
-  { id: 'status', label: 'STATUS', visible: true, sortable: true, width: '180px' }
+  { id: 'actions', label: 'AKCJE', visible: true, locked: true, sortable: false, width: '96px' },
+  { id: 'public_id', label: 'ID STACJI', visible: true, sortable: true, width: '104px' },
+  { id: 'client', label: 'KLIENT', visible: true, sortable: true, width: 'auto' },
+  { id: 'location', label: 'LOKALIZACJA', visible: true, sortable: true, width: 'auto' },
+  { id: 'region', label: 'REGION', visible: true, sortable: true, width: '112px' },
+  { id: 'model', label: 'MODEL', visible: true, sortable: true, width: 'auto' },
+  { id: 'udt', label: 'UDT', visible: true, sortable: true, width: '96px' },
+  { id: 'ticket', label: 'ZGŁOSZENIE', visible: true, sortable: true, width: '136px' },
+  { id: 'tech', label: 'OPIEKUN', visible: true, sortable: true, width: '148px' },
+  { id: 'status', label: 'STATUS', visible: true, sortable: true, width: '152px' }
 ])
 
 const visibleColumns = computed(() => columns.value.filter(c => c.visible))
@@ -441,13 +441,26 @@ const openAnalytics = (qp) => {
 }
 
 const DEFAULT_COLUMNS_TEMPLATE = JSON.parse(JSON.stringify(columns.value))
+const STATIONS_COLS_SCHEMA_VERSION = 2
 
 const loadStationsUiConfig = () => {
   try {
     const saved = JSON.parse(localStorage.getItem('EKOEN_STATIONS_UI')) || {}
 
     if (Array.isArray(saved.cols_stations) && saved.cols_stations.length > 0) {
-      const mergedCols = saved.cols_stations.filter(sc => DEFAULT_COLUMNS_TEMPLATE.some(dc => dc.id === sc.id))
+      const isCurrentSchema = saved.schemaVersion === STATIONS_COLS_SCHEMA_VERSION
+      const mergedCols = saved.cols_stations
+        .map(sc => {
+          const def = DEFAULT_COLUMNS_TEMPLATE.find(dc => dc.id === sc.id)
+          if (!def) return null
+          return {
+            ...def,
+            visible: sc.visible !== undefined ? sc.visible : def.visible,
+            width: isCurrentSchema && sc.width ? sc.width : def.width
+          }
+        })
+        .filter(Boolean)
+
       DEFAULT_COLUMNS_TEMPLATE.forEach(dc => {
         if (!mergedCols.some(mc => mc.id === dc.id)) mergedCols.push({ ...dc })
       })
@@ -473,6 +486,7 @@ const persistStationsUiConfig = () => {
     const existing = JSON.parse(localStorage.getItem('EKOEN_STATIONS_UI')) || {}
     const updated = {
       ...existing,
+      schemaVersion: STATIONS_COLS_SCHEMA_VERSION,
       cols_stations: columns.value,
       sort_stations: currentSort.value,
       active_module: store.activeModule,

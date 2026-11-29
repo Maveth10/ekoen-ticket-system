@@ -675,7 +675,7 @@ import { useScheduleStore } from '../../stores/useScheduleStore'
 import { useBillingsStore } from '../../stores/useBillingsStore'
 import { useAuthStore } from '../../stores/useAuthStore'
 import SkeletonCard from '../../common/SkeletonCard.vue'
-import TicketOfferAction from '../offers/TicketOfferAction.vue'
+import TicketOfferAction from '../../common/TicketOfferAction.vue'
 import ReportGeneratorModal from '../../modals/ReportGeneratorModal.vue'
 
 const props = defineProps({

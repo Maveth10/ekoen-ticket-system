@@ -7,6 +7,7 @@ let pendingCloudPatch = {}
 let isHydratingFromCloud = false
 
 const LOCAL_MIRROR_KEYS = {
+  offersUi: 'EKOEN_OFFERS_UI',
   ticketsUi: 'EKOEN_TICKETS_UI',
   clientsUi: 'EKOEN_CLIENTS_UI',
   stationsUi: 'EKOEN_STATIONS_UI',
@@ -48,7 +49,8 @@ export const useSettingsStore = defineStore('settings', {
     // 5. BEZPIECZEŃSTWO I SYNCHRONIZACJA MIĘDZY URZĄDZENIAMI
     autoLogoutMinutes: 30,
     cloudSyncVersion: 0,
-    pendingMapJump: null
+    pendingMapJump: null,
+    offersActiveTab: 'ACTIVE'
   }),
 
   actions: {
@@ -56,7 +58,12 @@ export const useSettingsStore = defineStore('settings', {
       const copy = { ...this.$state }
       delete copy.cloudSyncVersion
       delete copy.pendingMapJump
+      delete copy.offersActiveTab
       return JSON.parse(JSON.stringify(copy))
+    },
+
+    setOffersTab(tabId) {
+      this.offersActiveTab = tabId || 'ACTIVE'
     },
 
     loadSettings() {

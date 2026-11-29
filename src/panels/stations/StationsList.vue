@@ -1,6 +1,6 @@
 <template>
-  <div class="bg-white border border-slate-200/80 rounded-2xl shadow-sm relative z-10 w-max min-w-full pb-8">
-    <table class="w-max min-w-full text-left border-collapse table-fixed select-none relative z-10">
+  <div class="bg-white border border-slate-200/80 rounded-2xl shadow-sm relative z-10 w-full min-w-0 pb-8">
+    <table class="w-full min-w-[920px] text-left border-collapse table-fixed select-none relative z-10">
       <thead class="bg-slate-50 border-b border-slate-200 text-[10px] font-black text-slate-400 uppercase tracking-widest sticky top-0 z-[100] shadow-sm hover:z-[110]">
         <tr>
           <th v-for="(col, idx) in visibleColumns" :key="col.id" 
@@ -8,25 +8,25 @@
               @dragstart="$emit('drag-start', idx)"
               @dragover.prevent
               @drop="$emit('drop-col', idx)"
-              :style="`width: ${col.width}; min-width: ${col.width}; max-width: ${col.width};`" 
-              class="py-4 px-4 border-r border-slate-100 last:border-none cursor-pointer hover:bg-slate-100 transition-colors" 
+              :style="col.width === 'auto' ? '' : `width: ${col.width};`" 
+              class="py-3.5 px-3 border-r border-slate-100 last:border-none cursor-pointer hover:bg-slate-100 transition-colors" 
               @click="col.sortable ? $emit('sort', col.id) : null">
             
-            <div v-if="col.id === 'actions'" class="flex items-center w-full">
-               <div class="stations-m-tooltip-wrapper inline-flex mr-3 pointer-events-auto">
+            <div v-if="col.id === 'actions'" class="flex items-center justify-between w-full">
+               <div class="stations-m-tooltip-wrapper inline-flex pointer-events-auto">
                  <div @click.stop="$emit('toggle-select-all')" class="w-1.5 h-5 rounded-full cursor-pointer transition-all" :class="isAllSelected ? 'bg-[#58b347] shadow-[0_0_8px_rgba(88,179,71,0.6)] scale-y-110' : 'bg-slate-300 hover:bg-slate-400'"></div>
                  <div class="stations-m-tooltip stations-m-tooltip-bottom stations-m-tooltip-left">Zaznacz widoczne</div>
                </div>
-               <span class="pointer-events-none">{{ col.label }}</span>
-               <div class="stations-m-tooltip-wrapper inline-flex ml-2 pointer-events-auto">
+               <span class="pointer-events-none truncate mx-1">{{ col.label }}</span>
+               <div class="stations-m-tooltip-wrapper inline-flex pointer-events-auto">
                  <button @click.stop="$emit('toggle-mute-all')" class="transition-colors" :class="selectedIds.length > 0 ? 'text-amber-500 hover:text-amber-600' : 'text-slate-300 hover:text-amber-500'">
                    <svg class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
                  </button>
                  <div class="stations-m-tooltip stations-m-tooltip-bottom stations-m-tooltip-left">Wycisz / Odwycisz zaznaczone</div>
                </div>
             </div>
-            <div v-else class="flex items-center gap-1.5 justify-between w-full pointer-events-none">
-              <span>{{ col.label }}</span>
+            <div v-else class="flex items-center gap-1 justify-between w-full pointer-events-none min-w-0">
+              <span class="truncate">{{ col.label }}</span>
               <svg v-if="col.sortable && currentSort.col === col.id" class="w-3.5 h-3.5 text-[#58b347] inline ml-1 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
                 <path v-if="currentSort.dir === 'asc'" d="m6 9 6 6 6-6"/>
                 <path v-else d="m18 15-6-6-6 6"/>
@@ -43,12 +43,12 @@
         </tr>
         
         <tr v-for="s in stations" :key="s.id" class="hover:bg-slate-50/80 transition-colors group" :class="mutedIds.has(s.id) ? 'opacity-40' : ''">
-          <td v-for="col in visibleColumns" :key="col.id" :style="`width: ${col.width}; min-width: ${col.width}; max-width: ${col.width};`" class="py-3.5 px-4 border-r border-slate-50 relative align-top">
+          <td v-for="col in visibleColumns" :key="col.id" class="py-3 px-3 border-r border-slate-50 last:border-r-0 relative align-middle min-w-0">
             
             <!-- AKCJE -->
-            <div v-if="col.id === 'actions'" class="flex items-center gap-4 align-middle">
+            <div v-if="col.id === 'actions'" class="flex items-center gap-2.5 align-middle">
               <div @click.stop="$emit('toggle-select', s.id)" class="w-1.5 h-6 rounded-full cursor-pointer transition-all shrink-0" :class="selectedIds.includes(s.id) ? 'bg-[#58b347] shadow-[0_0_8px_rgba(88,179,71,0.6)] scale-y-110' : 'bg-slate-200 group-hover:bg-slate-300'"></div>
-              <div class="flex items-center gap-2 text-slate-300">
+              <div class="flex items-center gap-1.5 text-slate-300">
                 <div class="stations-m-tooltip-wrapper inline-flex min-w-0">
                   <button @click.stop="jumpToMap(s)" class="hover:text-blue-500 transition-colors"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></button>
                   <div class="stations-m-tooltip stations-m-tooltip-bottom">Skok do mapy</div>
@@ -100,12 +100,13 @@
             <!-- REGION (Natywny element Vue zamiast v-html) -->
             <div v-else-if="col.id === 'region'" class="align-middle">
               <span
-                class="px-2.5 py-1 rounded-md text-[10px] font-bold tracking-wider uppercase inline-flex items-center gap-1.5 truncate max-w-full border"
+                class="px-2.5 py-1 rounded-md text-[10px] font-black tracking-wider uppercase inline-flex items-center gap-1.5 truncate max-w-full border text-slate-700"
                 :class="getRegionMeta(s.region || s.country).cls"
+                :style="getRegionMeta(s.region || s.country).style"
               >
                 <span v-if="getRegionMeta(s.region || s.country).flag" class="text-sm leading-none">{{ getRegionMeta(s.region || s.country).flag }}</span>
                 <span v-else-if="getRegionMeta(s.region || s.country).dot" class="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0"></span>
-                <span>{{ getRegionMeta(s.region || s.country).label }}</span>
+                <span class="truncate">{{ getRegionMeta(s.region || s.country).label }}</span>
               </span>
             </div>
 
@@ -179,9 +180,21 @@
                     <div class="stations-m-tooltip stations-m-tooltip-right">Awaria została wyciszona</div>
                  </div>
                  <template v-else>
-                   <div v-for="t in getRowTickets(s.id)" :key="t.display_id" class="flex flex-col w-full gap-1 mb-3 last:mb-0.5">
-                     <span class="w-max px-2 py-0.5 bg-slate-50 text-slate-500 border border-slate-200 rounded text-[9px] font-bold uppercase tracking-wider truncate max-w-full" title="Kategoria zgłoszenia">{{ t.category || 'Brak' }}</span>
-                     <span class="w-max px-2 py-0.5 border rounded text-[9px] font-bold uppercase tracking-wider truncate max-w-full" :class="getTicketStatusBadgeCls(t.status)" title="Status zgłoszenia">{{ t.status || 'Brak' }}</span>
+                   <div v-for="t in getRowTickets(s.id)" :key="t.display_id" class="flex flex-col w-full gap-1 mb-2.5 last:mb-0">
+                     <span
+                       class="w-max px-2 py-0.5 border rounded-md text-[9px] font-black uppercase tracking-wider truncate max-w-full text-slate-700 shadow-2xs"
+                       :style="getTicketCategoryPillStyle(t.category)"
+                       title="Kategoria zgłoszenia"
+                     >
+                       {{ t.category || 'Brak' }}
+                     </span>
+                     <span
+                       class="w-max px-2 py-0.5 border rounded-md text-[9px] font-black uppercase tracking-wider truncate max-w-full text-slate-700 shadow-2xs"
+                       :style="getTicketStatusPillStyle(t.status)"
+                       title="Status zgłoszenia"
+                     >
+                       {{ t.status || 'Brak' }}
+                     </span>
                    </div>
                  </template>
                </div>
@@ -323,25 +336,58 @@ const getUdtMeta = (isoString) => {
 const getRegionMeta = (region) => {
   const rUp = region ? String(region).trim().toUpperCase() : 'POLSKA'
   if (rUp === 'POLSKA' || rUp === 'PL') {
-    return { label: 'POLSKA', flag: '🇵🇱', dot: false, cls: 'bg-slate-100/80 text-slate-700 border-slate-200/60' }
+    return { label: 'POLSKA', flag: '🇵🇱', dot: false, cls: 'bg-slate-100/80 border-slate-200/60', style: '' }
   }
   if (rUp === 'SŁOWACJA' || rUp === 'SK' || rUp === 'SVK') {
-    return { label: 'SŁOWACJA', flag: '🇸🇰', dot: false, cls: 'bg-slate-100/80 text-slate-700 border-slate-200/60' }
+    return { label: 'SŁOWACJA', flag: '🇸🇰', dot: false, cls: 'bg-slate-100/80 border-slate-200/60', style: '' }
   }
   if (rUp === 'CZECHY' || rUp === 'CZ') {
-    return { label: 'CZECHY', flag: '🇨🇿', dot: false, cls: 'bg-slate-100/80 text-slate-700 border-slate-200/60' }
+    return { label: 'CZECHY', flag: '🇨🇿', dot: false, cls: 'bg-slate-100/80 border-slate-200/60', style: '' }
   }
   if (rUp === 'POZA REGIONEM') {
-    return { label: 'POZA REGIONEM', flag: '', dot: true, cls: 'bg-red-50 text-red-600 border-red-200' }
+    return {
+      label: 'POZA REGIONEM',
+      flag: '',
+      dot: true,
+      cls: '',
+      style: 'background-color: rgba(239, 68, 68, 0.22); border-color: rgba(239, 68, 68, 0.58);'
+    }
   }
-  return { label: rUp, flag: '', dot: false, cls: 'bg-blue-50 text-blue-600 border-blue-200' }
+  return {
+    label: rUp,
+    flag: '',
+    dot: false,
+    cls: '',
+    style: 'background-color: rgba(59, 130, 246, 0.22); border-color: rgba(59, 130, 246, 0.58);'
+  }
 }
 
-const getTicketStatusBadgeCls = (status) => {
+const getTicketCategoryPillStyle = (category) => {
+  const cat = String(category || '').toLowerCase()
+  if (cat.includes('awaria') || cat.includes('napraw') || cat.includes('repair')) {
+    return 'background-color: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.45);'
+  }
+  if (cat.includes('przegl') || cat.includes('inspect') || cat.includes('udt')) {
+    return 'background-color: rgba(14, 165, 233, 0.16); border-color: rgba(14, 165, 233, 0.45);'
+  }
+  if (cat.includes('uruchom') || cat.includes('commission')) {
+    return 'background-color: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.48);'
+  }
+  return 'background-color: rgba(148, 163, 184, 0.16); border-color: rgba(148, 163, 184, 0.42);'
+}
+
+const getTicketStatusPillStyle = (status) => {
   const st = String(status || '').toLowerCase()
-  if (st.includes('części') || st.includes('czesci')) return 'bg-amber-50 text-amber-700 border-amber-200'
-  if (st.includes('realizac')) return 'bg-red-50 text-red-600 border-red-200'
-  return 'bg-indigo-50 text-indigo-600 border-indigo-200'
+  if (st.includes('części') || st.includes('czesci') || st.includes('parts') || st.includes('wstrzym')) {
+    return 'background-color: rgba(245, 158, 11, 0.26); border-color: rgba(245, 158, 11, 0.62);'
+  }
+  if (st.includes('realizac') || st.includes('nowe') || st.includes('open') || st.includes('awaria')) {
+    return 'background-color: rgba(239, 68, 68, 0.24); border-color: rgba(239, 68, 68, 0.60);'
+  }
+  if (st.includes('wykonan') || st.includes('zrealizowan') || st.includes('rozlicz') || st.includes('closed')) {
+    return 'background-color: rgba(16, 185, 129, 0.24); border-color: rgba(16, 185, 129, 0.60);'
+  }
+  return 'background-color: rgba(99, 102, 241, 0.24); border-color: rgba(99, 102, 241, 0.60);'
 }
 
 const jumpToMap = (s) => {
