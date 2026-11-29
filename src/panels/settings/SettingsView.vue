@@ -65,44 +65,167 @@
               </div>
             </div>
 
-            <!-- SEKCJA: MOTYW I KOLORY -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <!-- Motyw (Jasny/Ciemny) -->
-              <div class="bg-slate-50 p-5 rounded-2xl border border-slate-200">
-                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-3">Główny Motyw</label>
-                <div class="flex flex-col gap-2">
-                  <label class="cursor-pointer">
-                    <input type="radio" v-model="store.theme" value="auto" class="peer sr-only" @change="save" />
-                    <div class="px-4 py-3 border-2 border-slate-200 rounded-xl peer-checked:border-blue-500 peer-checked:bg-blue-50 text-sm font-bold text-slate-600 peer-checked:text-blue-700 transition-all flex items-center gap-3"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg> Automatyczny (Systemowy)</div>
-                  </label>
-                  <label class="cursor-pointer">
-                    <input type="radio" v-model="store.theme" value="light" class="peer sr-only" @change="save" />
-                    <div class="px-4 py-3 border-2 border-slate-200 rounded-xl peer-checked:border-blue-500 peer-checked:bg-blue-50 text-sm font-bold text-slate-600 peer-checked:text-blue-700 transition-all flex items-center gap-3"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg> Jasny (Domyślny)</div>
-                  </label>
-                  <label class="cursor-pointer">
-                    <input type="radio" v-model="store.theme" value="dark" class="peer sr-only" @change="save" />
-                    <div class="px-4 py-3 border-2 border-slate-200 rounded-xl peer-checked:border-blue-500 peer-checked:bg-blue-50 text-sm font-bold text-slate-600 peer-checked:text-blue-700 transition-all flex items-center gap-3"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg> Ciemny</div>
-                  </label>
+            <!-- SEKCJA: MOTYW (JASNY / CIEMNY / AUTO) ORAZ KOLOR GŁÓWNY SYSTEMU -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+              <!-- LEWA KARTA: TRYB WYGLĄDU + REGUŁA AUTOMATYCZNA -->
+              <div class="lg:col-span-6 bg-slate-50 p-5 rounded-2xl border border-slate-200 flex flex-col justify-between gap-4">
+                <div>
+                  <div class="flex items-center justify-between gap-2 mb-3">
+                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500">Tryb Wyglądu Aplikacji</label>
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-[#eaf5e9] text-[#58b347] border border-[#58b347]/30">
+                      Aktywny: {{ isDark ? 'Ciemny' : 'Jasny' }}
+                    </span>
+                  </div>
+
+                  <div class="flex flex-col gap-2">
+                    <label class="cursor-pointer">
+                      <input type="radio" v-model="store.theme" value="light" class="sr-only" @change="save" />
+                      <div
+                        class="px-4 py-3 border-2 rounded-xl text-sm font-bold transition-all flex items-center justify-between gap-3"
+                        :class="store.theme === 'light' ? 'border-[#58b347] bg-[#58b347]/10 text-[#58b347]' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'"
+                      >
+                        <div class="flex items-center gap-3">
+                          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+                          <span>Jasny</span>
+                        </div>
+                        <span class="text-[10px] font-bold opacity-75">Klasyczna biel</span>
+                      </div>
+                    </label>
+
+                    <label class="cursor-pointer">
+                      <input type="radio" v-model="store.theme" value="dark" class="sr-only" @change="save" />
+                      <div
+                        class="px-4 py-3 border-2 rounded-xl text-sm font-bold transition-all flex items-center justify-between gap-3"
+                        :class="store.theme === 'dark' ? 'border-[#58b347] bg-[#58b347]/10 text-[#58b347]' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'"
+                      >
+                        <div class="flex items-center gap-3">
+                          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                          <span>Ciemny</span>
+                        </div>
+                        <span class="text-[10px] font-bold opacity-75">Ciemny podkład i mapy</span>
+                      </div>
+                    </label>
+
+                    <label class="cursor-pointer">
+                      <input type="radio" v-model="store.theme" value="auto" class="sr-only" @change="save" />
+                      <div
+                        class="px-4 py-3 border-2 rounded-xl text-sm font-bold transition-all flex items-center justify-between gap-3"
+                        :class="store.theme === 'auto' ? 'border-[#58b347] bg-[#58b347]/10 text-[#58b347]' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'"
+                      >
+                        <div class="flex items-center gap-3">
+                          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                          <span>Automatyczny</span>
+                        </div>
+                        <span class="text-[10px] font-bold opacity-75">System lub pora dnia</span>
+                      </div>
+                    </label>
+                  </div>
+                </div>
+
+                <!-- Podsekcja wyboru reguły dla trybu Automatycznego -->
+                <div v-if="store.theme === 'auto'" class="pt-3 border-t border-slate-200 space-y-3">
+                  <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500">Reguła trybu automatycznego</label>
+                  <div class="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      @click="store.autoThemeMode = 'system'; save()"
+                      class="p-2.5 rounded-xl border text-left transition-all cursor-pointer"
+                      :class="store.autoThemeMode !== 'time' ? 'border-[#58b347] bg-white font-black text-slate-800 shadow-2xs' : 'border-slate-200 bg-white/60 font-semibold text-slate-500'"
+                    >
+                      <div class="text-xs">Wg przeglądarki / OS</div>
+                      <div class="text-[10px] text-slate-400 mt-0.5">Teraz: {{ systemPrefersDark ? 'Ciemny' : 'Jasny' }}</div>
+                    </button>
+
+                    <button
+                      type="button"
+                      @click="store.autoThemeMode = 'time'; save()"
+                      class="p-2.5 rounded-xl border text-left transition-all cursor-pointer"
+                      :class="store.autoThemeMode === 'time' ? 'border-[#58b347] bg-white font-black text-slate-800 shadow-2xs' : 'border-slate-200 bg-white/60 font-semibold text-slate-500'"
+                    >
+                      <div class="text-xs">Wg pory dnia</div>
+                      <div class="text-[10px] text-slate-400 mt-0.5">Harmonogram nocny</div>
+                    </button>
+                  </div>
+
+                  <div v-if="store.autoThemeMode === 'time'" class="grid grid-cols-2 gap-2.5 p-3 rounded-xl bg-white border border-slate-200">
+                    <div>
+                      <span class="block text-[9.5px] font-black uppercase text-slate-400 mb-1">Start trybu ciemnego</span>
+                      <input type="time" v-model="store.nightStart" @change="save" class="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-mono font-black text-slate-800" />
+                    </div>
+                    <div>
+                      <span class="block text-[9.5px] font-black uppercase text-slate-400 mb-1">Powrót na jasny</span>
+                      <input type="time" v-model="store.nightEnd" @change="save" class="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-mono font-black text-slate-800" />
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <!-- Kolor i Efekty -->
-              <div class="bg-slate-50 p-5 rounded-2xl border border-slate-200 flex flex-col gap-4">
-                <div>
-                  <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-2">Kolor Wiodący (Akcent)</label>
-                  <div class="flex items-center gap-3">
-                    <input type="color" v-model="store.mainColor" @change="save" class="w-12 h-12 rounded cursor-pointer border-0 bg-transparent p-0" />
-                    <div class="text-sm font-bold text-slate-600 uppercase">{{ store.mainColor }}</div>
+              <!-- PRAWA KARTA: PALETA KOLORÓW AKCENTU + PRÓBNIK HEX + EFEKTY -->
+              <div class="lg:col-span-6 bg-slate-50 p-5 rounded-2xl border border-slate-200 flex flex-col justify-between gap-4">
+                <div class="space-y-3">
+                  <div class="flex items-center justify-between">
+                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500">Kolor Główny Systemu (Akcent)</label>
+                    <button
+                      v-if="store.mainColor.toLowerCase() !== '#58b347'"
+                      type="button"
+                      @click="selectPresetColor('#58b347')"
+                      class="text-[10px] font-black uppercase tracking-wider text-slate-400 hover:text-slate-700 cursor-pointer"
+                    >
+                      Przywróć domyślny
+                    </button>
+                  </div>
+
+                  <!-- Siatka gotowych kolorów -->
+                  <div class="grid grid-cols-4 gap-2">
+                    <button
+                      v-for="preset in colorPresets"
+                      :key="preset.id"
+                      type="button"
+                      @click="selectPresetColor(preset.hex)"
+                      class="p-2 rounded-xl border bg-white flex flex-col items-center gap-1.5 transition-all cursor-pointer"
+                      :class="store.mainColor.toLowerCase() === preset.hex.toLowerCase() ? 'border-slate-800 ring-2 ring-slate-400/30 shadow-xs' : 'border-slate-200 hover:border-slate-300'"
+                      :title="preset.name"
+                    >
+                      <span class="w-6 h-6 rounded-full shadow-inner border border-black/10" :style="{ backgroundColor: preset.hex }"></span>
+                      <span class="text-[9.5px] font-extrabold text-slate-700 truncate w-full text-center">{{ preset.name.split(' ')[0] }}</span>
+                    </button>
+                  </div>
+
+                  <!-- Własny próbnik koloru + pole HEX -->
+                  <div class="p-3 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                      <input
+                        type="color"
+                        v-model="store.mainColor"
+                        @input="save"
+                        class="w-10 h-10 rounded-lg cursor-pointer border-0 bg-transparent p-0 shrink-0"
+                      />
+                      <div>
+                        <div class="text-[10px] font-black uppercase text-slate-400">Dowolny kolor HEX</div>
+                        <input
+                          type="text"
+                          v-model="store.mainColor"
+                          @change="onManualHexChange"
+                          maxlength="7"
+                          class="w-24 font-mono text-xs font-black uppercase text-slate-800 bg-transparent focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <span class="px-3 py-1.5 rounded-xl bg-[#58b347] text-white text-[10px] font-black uppercase tracking-wider shadow-xs">
+                      Podgląd przycisku
+                    </span>
                   </div>
                 </div>
-                <hr class="border-slate-200">
-                <div>
-                  <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-2">Efekt Akcentu</label>
-                  <select v-model="store.colorEffect" @change="save" class="w-full h-10 px-3 rounded-lg border border-slate-300 font-bold text-slate-700 bg-white outline-none focus:border-blue-500">
-                    <option value="none">Brak (Statyczny)</option>
-                    <option value="pulse">Pulsowanie</option>
-                    <option value="breathe">Oddychanie (Smooth)</option>
-                    <option value="rgb">Tęcza (RGB Gaming)</option>
+
+                <div class="pt-3 border-t border-slate-200">
+                  <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Animacja / Efekt Akcentu</label>
+                  <select v-model="store.colorEffect" @change="save" class="w-full h-10 px-3 rounded-xl border border-slate-300 font-bold text-xs text-slate-700 bg-white outline-none focus:border-[#58b347] cursor-pointer">
+                    <option value="none">Brak (Statyczny kolor firmowy)</option>
+                    <option value="pulse">Subtelne pulsowanie poświaty</option>
+                    <option value="breathe">Łagodne oddychanie (Smooth)</option>
+                    <option value="rgb">Płynna zmiana barw (RGB)</option>
                   </select>
                 </div>
               </div>
@@ -264,14 +387,19 @@
         <!-- ============================================== -->
         <div v-else-if="activeTab === 'navigation'" class="p-8 animate-fadeIn">
           <h2 class="text-lg font-black text-slate-800 mb-6">Nawigacja i Menu główne</h2>
-          <div class="p-4 bg-slate-50 border border-slate-200 rounded-xl">
-            <p class="text-sm font-bold text-slate-600 mb-4">Ustaw stronę startową po zalogowaniu:</p>
-            <select v-model="store.defaultPage" @change="save" class="w-full max-w-sm h-[42px] px-4 rounded-lg border border-slate-300 font-bold text-slate-700">
-              <option value="dashboard">Dashboard (Statystyki)</option>
-              <option value="schedule">Kalendarz / Harmonogram</option>
-              <option value="tickets">Centrum Zgłoszeń</option>
-              <option value="stations">Baza Stacji</option>
-              <option value="warehouse">Magazyn i Flota</option>
+          <div class="p-5 bg-slate-50 border border-slate-200 rounded-2xl max-w-lg">
+            <p class="text-sm font-bold text-slate-700 mb-3">Domyślny moduł otwierany po uruchomieniu systemu:</p>
+            <select v-model="store.defaultPage" @change="save" class="w-full h-[42px] px-4 rounded-xl border border-slate-300 bg-white font-bold text-sm text-slate-800 focus:outline-none focus:border-[#58b347] cursor-pointer">
+              <option value="map">Mapa systemu i terytoria</option>
+              <option value="analytics">Analityka i Raporty (BI)</option>
+              <option value="tickets">Aktualne zgłoszenia</option>
+              <option value="schedule">Harmonogram serwisowy</option>
+              <option value="billings">Rozliczenia i Biling</option>
+              <option value="offers">Oferty i Wyceny (CPQ)</option>
+              <option value="stations">Baza stacji ładowania</option>
+              <option value="clients">Baza klientów</option>
+              <option value="storage">Sprzęt i magazyn</option>
+              <option value="dashboard">Pulpit Bento (w trybie Nowoczesnym)</option>
             </select>
           </div>
         </div>
@@ -320,6 +448,7 @@
 import { ref, onMounted } from 'vue'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useScheduleLayout } from '../../composables/useCalendar'
+import { useTheme } from '../../composables/useTheme'
 
 const PANEL_VIEWS_STORAGE_KEY = 'ekoen_panel_views'
 
@@ -327,6 +456,23 @@ const emit = defineEmits(['toggle-ui'])
 
 const store = useSettingsStore()
 const { scheduleLayoutMode, setScheduleLayoutMode } = useScheduleLayout()
+const { isDark, systemPrefersDark, presets: colorPresets } = useTheme()
+
+const selectPresetColor = (hex) => {
+  store.mainColor = hex
+  store.saveSettings()
+}
+
+const onManualHexChange = () => {
+  let val = String(store.mainColor || '').trim()
+  if (val && !val.startsWith('#')) val = '#' + val
+  if (/^#[0-9A-Fa-f]{6}$/.test(val)) {
+    store.mainColor = val.toLowerCase()
+  } else {
+    store.mainColor = '#58b347'
+  }
+  store.saveSettings()
+}
 
 const currentUiMode = ref('classic')
 

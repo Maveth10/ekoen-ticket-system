@@ -97,9 +97,16 @@
               </div>
             </div>
 
-            <!-- REGION -->
+            <!-- REGION (Natywny element Vue zamiast v-html) -->
             <div v-else-if="col.id === 'region'" class="align-middle">
-              <div v-html="getRegionPill(s.region || s.country)"></div>
+              <span
+                class="px-2.5 py-1 rounded-md text-[10px] font-bold tracking-wider uppercase inline-flex items-center gap-1.5 truncate max-w-full border"
+                :class="getRegionMeta(s.region || s.country).cls"
+              >
+                <span v-if="getRegionMeta(s.region || s.country).flag" class="text-sm leading-none">{{ getRegionMeta(s.region || s.country).flag }}</span>
+                <span v-else-if="getRegionMeta(s.region || s.country).dot" class="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0"></span>
+                <span>{{ getRegionMeta(s.region || s.country).label }}</span>
+              </span>
             </div>
 
             <!-- MODEL -->
@@ -110,25 +117,25 @@
               </div>
             </div>
 
-            <!-- UDT -->
-            <div v-else-if="col.id === 'udt'" class="font-medium text-slate-400 text-xs align-middle">
-              <div>{{ formatUdtDate(s.inspection_date) }}</div>
+            <!-- UDT (Z kontrolą wygasającego terminu) -->
+            <div v-else-if="col.id === 'udt'" class="text-xs align-middle">
+              <span :class="getUdtMeta(s.inspection_date).cls">{{ getUdtMeta(s.inspection_date).text }}</span>
             </div>
 
-            <!-- ACTIVE TICKETS -->
+            <!-- ACTIVE TICKETS (Odczyt O(1) ze zbuforowanej mapy) -->
             <div v-else-if="col.id === 'ticket'" class="text-xs text-left">
-               <div v-if="store.getStationActiveTickets(s).length === 0" class="text-slate-300 font-bold block">Brak</div>
+               <div v-if="getRowTickets(s.id).length === 0" class="text-slate-300 font-bold block">Brak</div>
                <div v-else class="flex flex-col w-full mt-0.5">
-                  <div v-for="t in store.getStationActiveTickets(s)" :key="t.display_id" class="stations-m-tooltip-wrapper w-full flex flex-col items-start text-left min-w-0 mb-3 last:mb-0.5">
+                  <div v-for="t in getRowTickets(s.id)" :key="t.display_id" class="stations-m-tooltip-wrapper w-full flex flex-col items-start text-left min-w-0 mb-3 last:mb-0.5">
                      <div class="font-black text-[#58b347] text-[13px] mb-[2px] truncate w-full text-left">{{ t.display_id }}</div>
                      <div class="text-[10px] font-bold text-slate-500 truncate w-full text-left">
-                        <span class="text-slate-400 font-medium">Tech:</span> <span class="text-slate-700">{{ t.technician_id }}</span>
+                        <span class="text-slate-400 font-medium">Tech:</span> <span class="text-slate-700">{{ t.technician_id || '-' }}</span>
                      </div>
                      <div class="stations-m-tooltip stations-m-tooltip-bottom text-left min-w-[150px]">
                         <div class="mb-1 text-[10px] text-slate-400">ID ZGŁOSZENIA</div>
                         <div class="font-bold text-white mb-2">{{ t.display_id }}</div>
                         <div class="mb-1 text-[10px] text-slate-400">PRZYPISANY TECHNIK</div>
-                        <div class="font-bold text-white">{{ t.technician_id }}</div>
+                        <div class="font-bold text-white">{{ t.technician_id || 'Nieprzypisany' }}</div>
                      </div>
                   </div>
                </div>
@@ -139,9 +146,9 @@
                <template v-if="!s.technician_id || s.technician_id === 'Auto (Geo)'">
                   <span class="text-slate-300 font-bold text-[10px]">BRAK OPIEKUNA</span>
                </template>
-               <template v-else-if="String(s.technician_id).split(',').filter(Boolean).length > 1">
+               <template v-else-if="String(s.technician_id).includes(',')">
                   <div class="stations-m-tooltip-wrapper inline-flex min-w-0">
-                    <span class="border px-2.5 py-1 rounded-md text-[10px] font-black tracking-wider uppercase truncate max-w-full block w-fit shadow-sm transition-colors cursor-help" style="color: #4f46e5; background-color: #eef2ff; border-color: #e0e7ff;">
+                    <span class="border px-2.5 py-1 rounded-md text-[10px] font-black tracking-wider uppercase truncate max-w-full block w-fit shadow-sm transition-colors cursor-help text-slate-700" style="background-color: rgba(99, 102, 241, 0.24); border-color: rgba(99, 102, 241, 0.6);">
                        KILKU TECHNIKÓW
                     </span>
                     <div class="stations-m-tooltip stations-m-tooltip-bottom flex flex-col text-left text-[11px] font-medium min-w-[140px]">
@@ -153,15 +160,15 @@
                   </div>
                </template>
                <template v-else>
-                  <span class="border px-2.5 py-1 rounded-md text-[10px] font-black tracking-wider uppercase truncate max-w-full block w-fit shadow-sm transition-colors" :style="getSingleTechStyle(s.technician_id)">
-                     {{ String(s.technician_id).split(',')[0].trim() }}
+                  <span class="border px-2.5 py-1 rounded-md text-[10px] font-black tracking-wider uppercase truncate max-w-full block w-fit shadow-sm transition-colors text-slate-700" :style="getSingleTechStyle(s.technician_id)">
+                     {{ String(s.technician_id).trim() }}
                   </span>
                </template>
             </div>
 
-            <!-- STATUS -->
+            <!-- STATUS (Odczyt O(1) ze zbuforowanej mapy) -->
             <div v-else-if="col.id === 'status'" class="text-left">
-               <div v-if="store.getStationActiveTickets(s).length === 0" class="flex flex-col items-start text-left w-full mt-0.5">
+               <div v-if="getRowTickets(s.id).length === 0" class="flex flex-col items-start text-left w-full mt-0.5">
                  <span class="text-slate-300 font-bold text-[10px]">BRAK</span>
                </div>
                <div v-else class="flex flex-col items-start text-left w-full mt-0.5">
@@ -172,10 +179,9 @@
                     <div class="stations-m-tooltip stations-m-tooltip-right">Awaria została wyciszona</div>
                  </div>
                  <template v-else>
-                   <div v-for="t in store.getStationActiveTickets(s)" :key="t.display_id" class="flex flex-col w-full gap-1 mb-3 last:mb-0.5">
-                     <!-- PRZYWRÓCONA KATEGORIA I STATUS -->
+                   <div v-for="t in getRowTickets(s.id)" :key="t.display_id" class="flex flex-col w-full gap-1 mb-3 last:mb-0.5">
                      <span class="w-max px-2 py-0.5 bg-slate-50 text-slate-500 border border-slate-200 rounded text-[9px] font-bold uppercase tracking-wider truncate max-w-full" title="Kategoria zgłoszenia">{{ t.category || 'Brak' }}</span>
-                     <span class="w-max px-2 py-0.5 bg-indigo-50 text-indigo-500 border border-indigo-200 rounded text-[9px] font-bold uppercase tracking-wider truncate max-w-full" title="Status zgłoszenia">{{ t.status || 'Brak' }}</span>
+                     <span class="w-max px-2 py-0.5 border rounded text-[9px] font-bold uppercase tracking-wider truncate max-w-full" :class="getTicketStatusBadgeCls(t.status)" title="Status zgłoszenia">{{ t.status || 'Brak' }}</span>
                    </div>
                  </template>
                </div>
@@ -191,6 +197,9 @@
 <script setup>
 import { computed } from 'vue'
 import { useStationsStore } from '../../stores/useStationsStore'
+import { useMapStore } from '../../stores/useMapStore'
+import { useClientsStore } from '../../stores/useClientsStore'
+import { useSettingsStore } from '../../stores/useSettingsStore'
 
 const props = defineProps({
   stations: { type: Array, default: () => [] },
@@ -202,86 +211,146 @@ const props = defineProps({
 })
 
 const emit = defineEmits([
-  'sort', 'toggle-select-all', 'toggle-select', 'toggle-mute-all', 'toggle-mute', 
+  'sort', 'toggle-select-all', 'toggle-select', 'toggle-mute-all', 'toggle-mute',
   'drag-start', 'drop-col', 'open-analytics', 'open-edit'
 ])
 
 const store = useStationsStore()
+const mapStore = useMapStore()
+const clientsStore = useClientsStore()
+const settingsStore = useSettingsStore()
 
-const isAllSelected = computed(() => props.stations && props.stations.length > 0 && props.selectedIds.length === props.stations.length)
+const isAllSelected = computed(() =>
+  props.stations && props.stations.length > 0 && props.stations.every(s => props.selectedIds.includes(s.id))
+)
 
 const getShortId = (fullId) => {
   if (!fullId || fullId === '-') return '-'
   return fullId.split('-').slice(0, 2).join('-')
 }
 
+// 1. Słownik O(1) nazw klientów (łączy dane ze stacji oraz żywe zmiany z panelu Klientów)
+const clientNameMap = computed(() => {
+  const map = new Map()
+  ;(store.clients || []).forEach(c => {
+    if (c?.id) map.set(String(c.id).toLowerCase(), c.name)
+    if (c?.name) map.set(String(c.name).toLowerCase(), c.name)
+  })
+  ;(clientsStore.clients || []).forEach(c => {
+    if (c?.id) map.set(String(c.id).toLowerCase(), c.name)
+    if (c?.name) map.set(String(c.name).toLowerCase(), c.name)
+  })
+  return map
+})
+
 const getClientName = (clientId) => {
   if (!clientId) return '-'
-  const found = (store.clients || []).find(c => c.id === clientId || c.name === clientId)
-  return found ? found.name : clientId
+  return clientNameMap.value.get(String(clientId).toLowerCase().trim()) || clientId
+}
+
+// 2. Słownik O(1) aktywnych zgłoszeń dla aktualnie wyrenderowanych wierszy (eliminuje 4x skanowanie na wiersz)
+const rowTicketsMap = computed(() => {
+  // Jawna zależność od store.tickets gwarantuje natychmiastowe przeliczenie po aktualizacji zgłoszeń
+  void store.tickets
+  const map = new Map()
+  ;(props.stations || []).forEach(s => {
+    map.set(s.id, store.getStationActiveTickets(s) || [])
+  })
+  return map
+})
+
+const getRowTickets = (stationId) => rowTicketsMap.value.get(stationId) || []
+
+// 3. Słownik O(1) stylów kolorystycznych techników
+const hexToRgba = (hex, alpha) => {
+  if (!hex || !hex.startsWith('#')) return `rgba(var(--ekoen-primary-rgb), ${alpha})`
+  const c = hex.substring(1)
+  const num = parseInt(c.length === 3 ? c.split('').map(x => x + x).join('') : c, 16)
+  return `rgba(${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}, ${alpha})`
+}
+
+const techStyleMap = computed(() => {
+  const colorByTech = new Map()
+
+  ;(store.techList || []).forEach(t => {
+    const name = typeof t === 'string' ? t : t?.name
+    const color = typeof t === 'object' ? (t.zone_color || t.color) : ''
+    if (name && color) colorByTech.set(name.trim().toLowerCase(), color)
+  })
+
+  ;(mapStore.techs || []).forEach(t => {
+    const name = t?.name
+    const color = t?.zone_color || t?.color
+    if (name && color) colorByTech.set(name.trim().toLowerCase(), color)
+  })
+
+  const styleMap = new Map()
+  colorByTech.forEach((color, key) => {
+    styleMap.set(
+      key,
+      `background-color: ${hexToRgba(color, 0.26)}; border-color: ${hexToRgba(color, 0.65)};`
+    )
+  })
+  return styleMap
+})
+
+const getSingleTechStyle = (techName) => {
+  if (!techName) return ''
+  const tName = String(techName).split(',')[0].trim().toLowerCase()
+  return techStyleMap.value.get(tName) || `background-color: rgba(var(--ekoen-primary-rgb), 0.22); border-color: rgba(var(--ekoen-primary-rgb), 0.6);`
 }
 
 const getLocationString = (s) => {
   if (!s) return '-'
-  let parts = []
-  if(s.city && s.city.trim() !== '') parts.push(s.city.trim())
-  if(s.street && s.street.trim() !== '') parts.push(s.street.trim())
-  if(s.street_number && s.street_number.trim() !== '') parts.push(s.street_number.trim())
+  const parts = [s.city, s.street, s.street_number].map(x => String(x || '').trim()).filter(Boolean)
   return parts.length > 0 ? parts.join(', ') : '-'
 }
 
-const formatUdtDate = (isoString) => {
-  if (!isoString || String(isoString).trim() === '') return '-'
-  try {
-    const d = new Date(isoString)
-    if (isNaN(d.getTime())) return isoString
-    return d.toLocaleDateString('pl-PL', { year: 'numeric', month: '2-digit', day: '2-digit' })
-  } catch(e) {
-    return isoString
+const getUdtMeta = (isoString) => {
+  if (!isoString || String(isoString).trim() === '' || isoString === '-') {
+    return { text: '-', cls: 'font-medium text-slate-400' }
   }
+  const d = new Date(isoString)
+  if (isNaN(d.getTime())) return { text: String(isoString), cls: 'font-medium text-slate-500' }
+
+  const formatted = d.toLocaleDateString('pl-PL', { year: 'numeric', month: '2-digit', day: '2-digit' })
+  const diffDays = (d.getTime() - Date.now()) / 86400000
+  if (diffDays < 0) return { text: `${formatted} !`, cls: 'font-black text-red-600' }
+  if (diffDays <= 30) return { text: formatted, cls: 'font-extrabold text-amber-600' }
+  return { text: formatted, cls: 'font-medium text-slate-500' }
 }
 
-const getRegionPill = (region) => {
-  const regionText = region ? region.toUpperCase() : "POLSKA"
-  if (regionText === "POLSKA" || regionText === "PL") {
-    return `<span class="bg-slate-100/80 text-slate-700 border border-slate-200/60 px-2.5 py-1 rounded-md text-[10px] font-bold tracking-wider uppercase inline-flex items-center gap-1.5 truncate max-w-full"><span class="text-sm leading-none">🇵🇱</span> POLSKA</span>`
-  } else if (regionText === "SŁOWACJA" || regionText === "SK" || regionText === "SVK") {
-    return `<span class="bg-slate-100/80 text-slate-700 border border-slate-200/60 px-2.5 py-1 rounded-md text-[10px] font-bold tracking-wider uppercase inline-flex items-center gap-1.5 truncate max-w-full"><span class="text-sm leading-none">🇸🇰</span> SŁOWACJA</span>`
-  } else if (regionText === "POZA REGIONEM") {
-    return `<span class="bg-red-50 text-red-600 border border-red-100 px-2.5 py-1 rounded-md text-[10px] font-bold tracking-wider uppercase inline-flex items-center gap-1.5 truncate max-w-full"><span class="w-1.5 h-1.5 rounded-full bg-red-500"></span> POZA REGIONEM</span>`
-  } else {
-    return `<span class="bg-blue-50 text-blue-600 border border-blue-100 px-2.5 py-1 rounded-md text-[10px] font-bold tracking-wider uppercase truncate max-w-full block">${regionText}</span>`
+const getRegionMeta = (region) => {
+  const rUp = region ? String(region).trim().toUpperCase() : 'POLSKA'
+  if (rUp === 'POLSKA' || rUp === 'PL') {
+    return { label: 'POLSKA', flag: '🇵🇱', dot: false, cls: 'bg-slate-100/80 text-slate-700 border-slate-200/60' }
   }
+  if (rUp === 'SŁOWACJA' || rUp === 'SK' || rUp === 'SVK') {
+    return { label: 'SŁOWACJA', flag: '🇸🇰', dot: false, cls: 'bg-slate-100/80 text-slate-700 border-slate-200/60' }
+  }
+  if (rUp === 'CZECHY' || rUp === 'CZ') {
+    return { label: 'CZECHY', flag: '🇨🇿', dot: false, cls: 'bg-slate-100/80 text-slate-700 border-slate-200/60' }
+  }
+  if (rUp === 'POZA REGIONEM') {
+    return { label: 'POZA REGIONEM', flag: '', dot: true, cls: 'bg-red-50 text-red-600 border-red-200' }
+  }
+  return { label: rUp, flag: '', dot: false, cls: 'bg-blue-50 text-blue-600 border-blue-200' }
 }
 
-// BRAKUJĄCA FUNKCJA - DODANA:
-const getSingleTechStyle = (techName) => {
-  if (!techName) return ''
-  let tName = String(techName).split(',')[0].trim()
-  let foundTech = (store.techList || []).find(t => (t && t.name === tName) || (t === tName))
-  let tColor = (foundTech && foundTech.zone_color) ? foundTech.zone_color : ((foundTech && foundTech.color) ? foundTech.color : "#58b347")
-  
-  const hexToRgba = (hex, alpha) => {
-    if(!hex || !hex.startsWith('#')) return `rgba(88, 179, 71, ${alpha})`;
-    const c = hex.substring(1);
-    const num = parseInt(c.length === 3 ? c.split('').map(x => x+x).join('') : c, 16);
-    return `rgba(${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}, ${alpha})`;
-  }
-  
-  let bgRgba = hexToRgba(tColor, 0.08)
-  let borderRgba = hexToRgba(tColor, 0.25)
-  return `color: ${tColor}; background-color: ${bgRgba}; border-color: ${borderRgba};`
+const getTicketStatusBadgeCls = (status) => {
+  const st = String(status || '').toLowerCase()
+  if (st.includes('części') || st.includes('czesci')) return 'bg-amber-50 text-amber-700 border-amber-200'
+  if (st.includes('realizac')) return 'bg-red-50 text-red-600 border-red-200'
+  return 'bg-indigo-50 text-indigo-600 border-indigo-200'
 }
 
 const jumpToMap = (s) => {
-  if (typeof window.switchView === 'function') {
-    window.switchView('map')
-    if (typeof window.m_map !== 'undefined' && window.m_map && s.gps_lat && s.gps_lng && s.gps_lat !== 'undefined' && s.gps_lng !== 'undefined') {
-      setTimeout(() => {
-        window.m_map.flyTo({ center: [parseFloat(s.gps_lng), parseFloat(s.gps_lat)], zoom: 14, speed: 1.5 })
-      }, 400)
-    }
+  if (!s) return
+  if (!s.gps_lat || !s.gps_lng || String(s.gps_lat).trim() === '') {
+    alert('Ta stacja nie posiada jeszcze przypisanych współrzędnych GPS.')
+    return
   }
+  settingsStore.requestMapJump(s)
 }
 </script>
 

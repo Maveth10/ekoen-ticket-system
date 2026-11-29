@@ -1,5 +1,5 @@
 <template>
-  <div class="absolute inset-0 bg-slate-50 z-10 flex flex-col font-sans overflow-hidden">
+  <div class="absolute inset-0 z-10 flex flex-col font-sans overflow-hidden" :class="isDark ? 'ekoen-map-dark bg-slate-950' : 'bg-slate-50'">
     
     <!-- EKRAN ŁADOWANIA INICJALNEGO -->
     <div v-if="store.isLoading || isSavingZone" class="fixed inset-0 z-[9999] bg-white flex flex-col items-center justify-center transition-all duration-500">
@@ -51,88 +51,110 @@
           {{ showSectors ? 'Ukryj strefy' : 'Pokaż strefy' }}
         </button>
 
-        <!-- FILTRY MAPY + WIDOCZNOŚĆ ETYKIET QP -->
-        <div class="relative flex items-center shrink-0 box-border h-[42px]">
-          <button @click="toggleMenu('filter')" class="bg-white/90 backdrop-blur-xl border shadow-lg px-4 rounded-xl font-bold transition-all flex items-center gap-2 text-[13px] h-[42px] whitespace-nowrap cursor-pointer shrink-0 box-border" :class="filterStatus !== '' || filterTech !== '' ? 'border-red-200 text-red-600 bg-red-50' : 'border-slate-200/80 text-slate-700 hover:bg-slate-50'">
-            <svg class="w-4 h-4" :class="filterStatus !== '' || filterTech !== '' ? 'text-red-500' : 'text-slate-400'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg> 
-            <span>{{ filterStatus !== '' ? getStatusLabel(filterStatus) : filterTech !== '' ? 'Wybrany Technik' : 'Filtry mapy' }}</span>
-            <span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-black font-mono">{{ visibleStationsCount }}</span>
+        <!-- FILTRY MAPY + WIDOCZNOŚĆ ETYKIET QP (SZEROKI, CZYTELNY PANEL) -->
+        <div class="relative flex items-center shrink-0 box-border h-[42px]" @click.stop>
+          <button
+            @click="toggleMenu('filter')"
+            class="bg-white/90 backdrop-blur-xl border shadow-lg px-4 rounded-xl font-bold transition-all flex items-center gap-2 text-[13px] h-[42px] whitespace-nowrap cursor-pointer shrink-0 box-border"
+            :class="filterStatus !== '' || filterTech !== '' ? 'border-[#58b347] text-[#58b347] bg-[#f0f7f1]' : 'border-slate-200/80 text-slate-700 hover:bg-white'"
+          >
+            <svg class="w-4 h-4" :class="filterStatus !== '' || filterTech !== '' ? 'text-[#58b347]' : 'text-slate-400'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg> 
+            <span>{{ filterStatus !== '' ? getStatusLabel(filterStatus) : filterTech !== '' ? getTechLabel(filterTech) : 'Filtry mapy' }}</span>
+            <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10.5px] font-black font-mono">{{ visibleStationsCount }}</span>
           </button>
           
-          <div v-show="activeMenu === 'filter'" class="absolute top-[48px] left-0 w-84 bg-white/95 backdrop-blur-2xl rounded-2xl shadow-[0_15px_40px_-10px_rgba(0,0,0,0.1)] border border-slate-200 p-5 z-[100] flex flex-col gap-4 animate-fadeIn">
-            <div class="border-b border-slate-100/60 pb-2 flex justify-between items-center">
-              <h3 class="font-bold text-slate-800 text-sm">Filtruj stacje i zgłoszenia</h3>
-              <button v-if="filterStatus !== '' || filterTech !== ''" @click="setFilterStatus(''); setFilterTech('')" class="text-xs text-red-500 hover:text-red-700 font-bold uppercase tracking-widest cursor-pointer">Wyczyść</button>
+          <div
+            v-show="activeMenu === 'filter'"
+            class="absolute top-[50px] left-0 w-[410px] bg-white/98 backdrop-blur-2xl rounded-2xl shadow-[0_20px_50px_-12px_rgba(0,0,0,0.18)] border border-slate-200 p-5 z-[120] flex flex-col gap-4 animate-fadeIn whitespace-normal"
+          >
+            <div class="border-b border-slate-100 pb-3 flex justify-between items-center">
+              <div>
+                <h3 class="font-black text-slate-800 text-sm tracking-tight">Filtrowanie stacji i zgłoszeń</h3>
+                <p class="text-[11px] font-semibold text-slate-400 mt-0.5">Widoczne na mapie: {{ visibleStationsCount }} z {{ enrichedStationsIndex.length }}</p>
+              </div>
+              <button
+                v-if="filterStatus !== '' || filterTech !== ''"
+                @click="setFilterStatus(''); setFilterTech('')"
+                class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+              >
+                Wyczyść
+              </button>
             </div>
-            <div class="space-y-4">
-              <div>
-                <label class="block text-xs font-bold text-slate-500 mb-1.5">Typ / Status / Harmonogram</label>
-                <div class="relative">
-                    <div @click="toggleDropdown('status')" :class="activeDropdown === 'status' ? 'border-[#58b347] ring-2 ring-[#58b347]/20' : 'border-slate-200'" class="bg-slate-50 border rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-700 flex justify-between items-center cursor-pointer hover:border-[#58b347]/50 transition-colors shadow-inner">
-                      <span :class="filterStatus === '' ? 'text-slate-400' : 'text-slate-800'">{{ getStatusLabel(filterStatus) }}</span>
-                      <svg class="w-4 h-4 text-slate-400 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
-                    </div>
-                    <ul v-show="activeDropdown === 'status'" class="absolute left-0 right-0 top-full mt-1 bg-white/95 backdrop-blur-xl border border-slate-200 rounded-xl shadow-xl z-50 p-1.5 custom-scrollbar max-h-64 overflow-y-auto">
-                      <li @click="setFilterStatus('')" class="px-3 py-2 text-sm font-bold text-slate-500 hover:bg-slate-100 rounded-lg cursor-pointer transition-colors">Wszystkie stacje</li>
-                      <li @click="setFilterStatus('HAS_TICKET')" class="px-3 py-2 text-sm font-bold text-red-500 hover:bg-red-50 rounded-lg cursor-pointer transition-colors">Aktywne zgłoszenia</li>
-                      <li @click="setFilterStatus('SCHED_PLANNED')" class="px-3 py-2 text-sm font-bold text-emerald-600 hover:bg-emerald-50 rounded-lg cursor-pointer transition-colors">Zaplanowane w Harmonogramie</li>
-                      <li @click="setFilterStatus('SCHED_UNPLANNED')" class="px-3 py-2 text-sm font-bold text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer transition-colors">Zgłoszenia bez wizyty w grafiku</li>
-                      <div class="px-3 py-1.5 mt-1 text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-100">Status stacji w bazie</div>
-                      <li @click="setFilterStatus('CAT_REPAIR')" class="px-3 py-2 text-sm font-bold text-red-600 hover:bg-red-50 rounded-lg cursor-pointer transition-colors">Naprawa</li>
-                      <li @click="setFilterStatus('CAT_INSPECTION')" class="px-3 py-2 text-sm font-bold text-blue-600 hover:bg-blue-50 rounded-lg cursor-pointer transition-colors">Przegląd</li>
-                      <li @click="setFilterStatus('CAT_COMMISSIONING')" class="px-3 py-2 text-sm font-bold text-yellow-600 hover:bg-yellow-50 rounded-lg cursor-pointer transition-colors">Uruchomienie</li>
-                      <div class="px-3 py-1.5 mt-1 text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-100">Zgłoszenia operacyjne</div>
-                      <li @click="setFilterStatus('TICK_OCZEKUJE_CZESCI')" class="px-3 py-2 text-sm font-bold text-orange-500 hover:bg-orange-50 rounded-lg cursor-pointer transition-colors">Oczekuje na Części</li>
-                      <li @click="setFilterStatus('TICK_OCZEKUJE_REALIZACJA')" class="px-3 py-2 text-sm font-bold text-indigo-500 hover:bg-indigo-50 rounded-lg cursor-pointer transition-colors">Oczekuje na Realizację</li>
-                      <li @click="setFilterStatus('TICK_WYKONANO')" class="px-3 py-2 text-sm font-bold text-emerald-500 hover:bg-emerald-50 rounded-lg cursor-pointer transition-colors">Wykonano</li>
-                    </ul>
-                </div>
-              </div>
 
-              <div>
-                <label class="block text-xs font-bold text-slate-500 mb-1.5">Przypisany Technik</label>
-                 <div class="relative">
-                    <div @click="toggleDropdown('tech')" :class="activeDropdown === 'tech' ? 'border-[#58b347] ring-2 ring-[#58b347]/20' : 'border-slate-200'" class="bg-slate-50 border rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-700 flex justify-between items-center cursor-pointer hover:border-[#58b347]/50 transition-colors shadow-inner">
-                      <span :class="filterTech === '' ? 'text-slate-400' : 'text-slate-800'">{{ filterTech === '' ? 'Wszyscy technicy' : getTechLabel(filterTech) }}</span>
-                      <svg class="w-4 h-4 text-slate-400 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
-                    </div>
-                    <ul v-show="activeDropdown === 'tech'" class="absolute left-0 right-0 top-full mt-1 bg-white/95 backdrop-blur-xl border border-slate-200 rounded-xl shadow-xl z-50 p-1.5 custom-scrollbar max-h-48 overflow-y-auto">
-                      <li @click="setFilterTech('')" class="px-3 py-2 text-sm font-bold text-slate-700 hover:bg-[#58b347]/10 hover:text-[#58b347] rounded-lg cursor-pointer transition-colors">Wszyscy technicy</li>
-                      <li v-for="t in uniqueTechNames" :key="t" @click="setFilterTech(t)" class="px-3 py-2 text-sm font-bold text-slate-700 hover:bg-[#58b347]/10 hover:text-[#58b347] rounded-lg cursor-pointer transition-colors">{{ t }}</li>
-                    </ul>
-                </div>
+            <!-- 1. Siatka statusów z kolorowymi kropkami i licznikami na żywo -->
+            <div>
+              <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-400 mb-2">Status operacyjny i Harmonogram</label>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button
+                  v-for="opt in statusFilterOptions"
+                  :key="opt.val"
+                  type="button"
+                  @click="setFilterStatus(opt.val)"
+                  class="px-3 py-2 rounded-xl border text-left transition-all flex items-center justify-between gap-2 cursor-pointer"
+                  :class="filterStatus === opt.val
+                    ? 'border-[#58b347] bg-[#f0f7f1] text-slate-900 shadow-2xs'
+                    : 'border-slate-200/80 bg-slate-50/70 hover:bg-white hover:border-slate-300 text-slate-700'"
+                >
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: opt.dot }"></span>
+                    <span class="text-[11.5px] font-extrabold truncate">{{ opt.label }}</span>
+                  </div>
+                  <span class="text-[10px] font-mono font-black px-1.5 py-0.5 rounded bg-white/90 text-slate-600 border border-slate-200/70 shrink-0">
+                    {{ opt.count }}
+                  </span>
+                </button>
               </div>
+            </div>
 
-              <!-- Przełącznik widoczności etykiet QP -->
-              <div class="pt-2 border-t border-slate-100">
-                <label class="block text-xs font-bold text-slate-500 mb-1.5">Etykiety QP na mapie</label>
-                <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
-                  <button
-                    type="button"
-                    @click="setLabelMode('AUTO')"
-                    class="py-1.5 rounded-lg text-[10px] font-black uppercase transition-all cursor-pointer"
-                    :class="labelVisibilityMode === 'AUTO' ? 'bg-white text-slate-800 shadow-xs' : 'text-slate-500 hover:text-slate-700'"
-                  >
-                    Od zoomu
-                  </button>
-                  <button
-                    type="button"
-                    @click="setLabelMode('TICKETS')"
-                    class="py-1.5 rounded-lg text-[10px] font-black uppercase transition-all cursor-pointer"
-                    :class="labelVisibilityMode === 'TICKETS' ? 'bg-white text-red-600 shadow-xs' : 'text-slate-500 hover:text-slate-700'"
-                    title="Pokazuj numery QP wszystkich aktywnych zgłoszeń nawet przy oddalonej mapie"
-                  >
-                    Zgłoszenia
-                  </button>
-                  <button
-                    type="button"
-                    @click="setLabelMode('NONE')"
-                    class="py-1.5 rounded-lg text-[10px] font-black uppercase transition-all cursor-pointer"
-                    :class="labelVisibilityMode === 'NONE' ? 'bg-white text-slate-800 shadow-xs' : 'text-slate-500 hover:text-slate-700'"
-                  >
-                    Ukryte
-                  </button>
-                </div>
+            <!-- 2. Wybór technika -->
+            <div>
+              <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-400 mb-1.5">Przypisany Technik</label>
+              <select
+                :value="filterTech"
+                @change="setFilterTech($event.target.value)"
+                class="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs font-extrabold text-slate-800 focus:outline-none focus:border-[#58b347] cursor-pointer"
+              >
+                <option value="">Wszyscy technicy (Cała Polska)</option>
+                <option v-for="t in uniqueTechNames" :key="t" :value="t.toLowerCase()">{{ t }}</option>
+              </select>
+            </div>
+
+            <!-- 3. Czytelny przełącznik widoczności etykiet QP (2x2) -->
+            <div class="pt-3 border-t border-slate-100">
+              <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-400 mb-2">Widoczność napisów QP na mapie</label>
+              <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
+                <button
+                  type="button"
+                  @click="setLabelMode('AUTO')"
+                  class="py-2 px-2.5 rounded-lg text-[11px] font-black transition-all cursor-pointer"
+                  :class="labelVisibilityMode === 'AUTO' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'"
+                >
+                  Auto (Region)
+                </button>
+                <button
+                  type="button"
+                  @click="setLabelMode('TICKETS')"
+                  class="py-2 px-2.5 rounded-lg text-[11px] font-black transition-all cursor-pointer"
+                  :class="labelVisibilityMode === 'TICKETS' ? 'bg-white text-red-600 shadow-xs' : 'text-slate-500 hover:text-slate-800'"
+                >
+                  Tylko zgłoszenia
+                </button>
+                <button
+                  type="button"
+                  @click="setLabelMode('ALL')"
+                  class="py-2 px-2.5 rounded-lg text-[11px] font-black transition-all cursor-pointer"
+                  :class="labelVisibilityMode === 'ALL' ? 'bg-white text-[#58b347] shadow-xs' : 'text-slate-500 hover:text-slate-800'"
+                >
+                  Zawsze widoczne
+                </button>
+                <button
+                  type="button"
+                  @click="setLabelMode('NONE')"
+                  class="py-2 px-2.5 rounded-lg text-[11px] font-black transition-all cursor-pointer"
+                  :class="labelVisibilityMode === 'NONE' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'"
+                >
+                  Ukryte
+                </button>
               </div>
             </div>
           </div>
@@ -164,7 +186,7 @@
           <!-- Lista podpowiedzi Fly-To -->
           <div
             v-show="isSearchDropdownOpen && searchSuggestions.length > 0"
-            class="absolute top-[48px] left-0 w-84 max-h-80 overflow-y-auto custom-scrollbar bg-white/98 backdrop-blur-2xl border border-slate-200 rounded-2xl shadow-2xl z-[110] divide-y divide-slate-100 animate-fadeIn"
+            class="absolute top-[50px] left-0 w-[370px] max-h-80 overflow-y-auto custom-scrollbar bg-white/98 backdrop-blur-2xl border border-slate-200 rounded-2xl shadow-2xl z-[110] divide-y divide-slate-100 animate-fadeIn whitespace-normal"
           >
             <div class="px-3.5 py-2 bg-slate-50/80 text-[9.5px] font-black uppercase tracking-widest text-slate-400 flex justify-between">
               <span>{{ mapSearchQuery ? 'Wyniki wyszukiwania' : 'Aktywne zgłoszenia na mapie' }}</span>
@@ -184,7 +206,7 @@
                     class="px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase text-white"
                     :style="{ backgroundColor: item.pinColor }"
                   >
-                    {{ item.ticketCode ? `#${item.ticketCode}` : 'Zgłoszenie' }}
+                    {{ item.ticketCode ? `#${item.ticketCode}` : item.stateBadgeLabel }}
                   </span>
                   <span
                     v-if="item.isScheduled"
@@ -202,44 +224,46 @@
           </div>
         </div>
 
-        <!-- Przycisk przejścia do tras logistycznych -->
-        <button @click="mapMode = 'logistics'" class="shrink-0 box-border bg-white/90 backdrop-blur-xl border border-blue-200 shadow-lg px-4 rounded-xl text-blue-600 font-bold hover:bg-blue-50 transition-all flex items-center gap-2 text-[13px] h-[42px] whitespace-nowrap ml-1 cursor-pointer">
-          <svg class="w-4 h-4 text-blue-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg> Trasy logistyczne
+        <!-- Przycisk przejścia do tras logistycznych w kolorze motywu głównego -->
+        <button
+          @click="mapMode = 'logistics'"
+          class="shrink-0 box-border bg-[#58b347] hover:bg-[#499b3a] border border-[#58b347] shadow-lg px-4 rounded-xl text-white font-extrabold transition-all flex items-center gap-2 text-[13px] h-[42px] whitespace-nowrap ml-1 cursor-pointer"
+        >
+          <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+          <span>Trasy logistyczne</span>
         </button>
       </template>
 
       <!-- STAN 2: TRYB TRAS LOGISTYCZNYCH (LOGISTICS) -->
       <template v-else-if="mapMode === 'logistics'">
         
-        <button @click="mapMode = 'territory'" class="shrink-0 box-border bg-white/90 backdrop-blur-xl border shadow-lg px-4 rounded-xl text-slate-600 font-bold hover:bg-slate-50 transition-all flex items-center gap-2 text-[13px] h-[42px] whitespace-nowrap z-[100] relative border-slate-200">
+        <button @click="mapMode = 'territory'" class="shrink-0 box-border bg-white/90 backdrop-blur-xl border shadow-lg px-4 rounded-xl text-slate-600 font-bold hover:bg-slate-50 transition-all flex items-center gap-2 text-[13px] h-[42px] whitespace-nowrap z-[100] relative border-slate-200 cursor-pointer">
           <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg> Wróć do Terytoriów
         </button>
 
         <!-- Pływający formularz wyboru dla logistyki -->
         <div class="bg-white/95 backdrop-blur-xl border border-slate-200 shadow-lg rounded-xl flex items-center p-1.5 gap-2 z-[100] relative flex-wrap max-w-full">
            
-           <select id="route-tech-select" v-model="routeTech" class="text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 outline-none hover:border-blue-400 focus:bg-white w-40">
+           <select id="route-tech-select" v-model="routeTech" class="text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 outline-none hover:border-[#58b347] focus:bg-white w-40">
               <option value="">-- Technik --</option>
               <option v-for="tech in store.techs" :key="tech.id" :value="tech.id">{{ tech.name }}</option>
            </select>
            
-           <select id="route-date-select" v-model="routeDate" class="text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 outline-none hover:border-blue-400 focus:bg-white w-32">
+           <select id="route-date-select" v-model="routeDate" class="text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 outline-none hover:border-[#58b347] focus:bg-white w-32">
               <option value="ALL">Wszystkie dni</option>
               <option v-for="date in availableRouteDates" :key="date" :value="date">{{ date }}</option>
            </select>
 
-           <!-- Pionowa kreska rozdzielająca -->
            <div class="w-px h-6 bg-slate-200 mx-1"></div>
 
            <!-- Wybór Punktu Startowego -->
-           <select id="route-start-select" v-model="routeStartType" class="text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-2 py-1.5 outline-none hover:border-blue-400 focus:bg-white w-40">
+           <select id="route-start-select" v-model="routeStartType" class="text-xs font-bold text-[#499b3a] bg-[#eaf5e9] border border-[#58b347]/30 rounded-lg px-2 py-1.5 outline-none hover:border-[#58b347] focus:bg-white w-40">
               <option value="ZG">📍 Start: Zielona Góra</option>
               <option value="WAW">📍 Start: Warszawa</option>
               <option value="GPS">🛰️ Start: GPS (Lokalizacja)</option>
               <option value="CUSTOM">✏️ Start: Własny adres</option>
            </select>
 
-           <!-- Ukryte pole na własny adres -->
            <input
              id="route-custom-address"
              v-show="routeStartType === 'CUSTOM'"
@@ -247,15 +271,14 @@
              @keydown.enter.prevent="triggerRouteCalculation"
              type="text"
              placeholder="Wpisz np. Poznań, Główna 1"
-             class="text-xs font-bold text-slate-700 bg-white border border-blue-300 rounded-lg px-3 py-1.5 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 w-48 shadow-inner transition-all"
+             class="text-xs font-bold text-slate-700 bg-white border border-[#58b347]/30 rounded-lg px-3 py-1.5 outline-none focus:border-[#58b347] w-48 shadow-inner transition-all"
            />
 
-           <!-- Przycisk Oblicz spięty bezpośrednio przez Vue ref -->
            <button
              id="route-calc-btn"
              type="button"
              @click="triggerRouteCalculation"
-             class="bg-blue-600 text-white font-black text-[11px] uppercase tracking-widest px-4 py-2 rounded-lg transition-all shadow-sm hover:bg-blue-700 whitespace-nowrap ml-1 cursor-pointer"
+             class="bg-[#58b347] hover:bg-[#499b3a] text-white font-black text-[11px] uppercase tracking-widest px-4 py-2 rounded-lg transition-all shadow-sm whitespace-nowrap ml-1 cursor-pointer"
            >
              Wyznacz Trasę
            </button>
@@ -320,12 +343,88 @@
        </div>
     </div>
 
-  <!-- MODE 1: INFO STACJI (TERRITORY) -->
+  <!-- INTERAKTYWNA LEGENDA KOLORÓW PINEZEK I KLASTRÓW (LEWY DÓŁ) -->
+  <div
+    v-if="!store.isLoading && mapMode === 'territory'"
+    class="absolute bottom-6 left-6 z-[55] transition-transform duration-300 ease-out"
+    :class="isSidebarExpanded ? 'translate-x-[184px]' : 'translate-x-0'"
+  >
+    <div class="bg-white/92 backdrop-blur-xl border border-slate-200/90 rounded-2xl shadow-lg overflow-hidden">
+      <button
+        type="button"
+        @click="isLegendExpanded = !isLegendExpanded"
+        class="w-full px-3.5 py-2 flex items-center justify-between gap-4 text-[11px] font-black uppercase tracking-wider text-slate-700 hover:bg-slate-50/80 cursor-pointer"
+      >
+        <span>Legenda mapy</span>
+        <span class="text-slate-400 text-[10px]">{{ isLegendExpanded ? 'Zwiń ▼' : 'Pokaż ▲' }}</span>
+      </button>
+
+      <div v-show="isLegendExpanded" class="px-3.5 pb-3 pt-1 border-t border-slate-100 space-y-1.5 text-[11px]">
+        <button
+          type="button"
+          @click="setFilterStatus(filterStatus === 'STATE_FAULT' ? '' : 'STATE_FAULT')"
+          class="w-full flex items-center justify-between gap-4 py-1 px-1.5 rounded-lg hover:bg-slate-50 cursor-pointer"
+          :class="filterStatus === 'STATE_FAULT' ? 'bg-red-50 font-black text-red-700' : 'font-bold text-slate-700'"
+        >
+          <span class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#ef4444] shrink-0"></span>Awaria / Do realizacji</span>
+          <span class="font-mono text-[10px] text-slate-500">{{ mapLegendCounts.fault }}</span>
+        </button>
+
+        <button
+          type="button"
+          @click="setFilterStatus(filterStatus === 'TICK_OCZEKUJE_CZESCI' ? '' : 'TICK_OCZEKUJE_CZESCI')"
+          class="w-full flex items-center justify-between gap-4 py-1 px-1.5 rounded-lg hover:bg-slate-50 cursor-pointer"
+          :class="filterStatus === 'TICK_OCZEKUJE_CZESCI' ? 'bg-amber-50 font-black text-amber-800' : 'font-bold text-slate-700'"
+        >
+          <span class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#f59e0b] shrink-0"></span>Oczekuje na części</span>
+          <span class="font-mono text-[10px] text-slate-500">{{ mapLegendCounts.parts }}</span>
+        </button>
+
+        <button
+          type="button"
+          @click="setFilterStatus(filterStatus === 'STATE_INSPECT' ? '' : 'STATE_INSPECT')"
+          class="w-full flex items-center justify-between gap-4 py-1 px-1.5 rounded-lg hover:bg-slate-50 cursor-pointer"
+          :class="filterStatus === 'STATE_INSPECT' ? 'bg-sky-50 font-black text-sky-700' : 'font-bold text-slate-700'"
+        >
+          <span class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#0284c7] shrink-0"></span>Przegląd / Uruchomienie</span>
+          <span class="font-mono text-[10px] text-slate-500">{{ mapLegendCounts.inspect }}</span>
+        </button>
+
+        <button
+          type="button"
+          @click="setFilterStatus(filterStatus === 'STATE_OK' ? '' : 'STATE_OK')"
+          class="w-full flex items-center justify-between gap-4 py-1 px-1.5 rounded-lg hover:bg-slate-50 cursor-pointer"
+          :class="filterStatus === 'STATE_OK' ? 'bg-[#f0f7f1] font-black text-[#58b347]' : 'font-bold text-slate-700'"
+        >
+          <span class="flex items-center gap-2"><span class="w-3 h-3 rounded-full shrink-0" :style="{ backgroundColor: primaryColor }"></span>Stacja / grupa sprawna</span>
+          <span class="font-mono text-[10px] text-slate-500">{{ mapLegendCounts.ok }}</span>
+        </button>
+
+        <button
+          type="button"
+          @click="setFilterStatus(filterStatus === 'SCHED_PLANNED' ? '' : 'SCHED_PLANNED')"
+          class="w-full flex items-center justify-between gap-4 py-1 px-1.5 rounded-lg hover:bg-slate-50 cursor-pointer border-t border-slate-100 pt-1.5"
+          :class="filterStatus === 'SCHED_PLANNED' ? 'bg-emerald-50 font-black text-emerald-700' : 'font-bold text-slate-600'"
+        >
+          <span class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-white border-[3px] border-[#0f172a] shrink-0"></span>Wizyta w Harmonogramie</span>
+          <span class="font-mono text-[10px] text-slate-500">{{ mapLegendCounts.scheduled }}</span>
+        </button>
+
+        <div class="text-[9.5px] font-semibold text-slate-400 pt-1 border-t border-slate-100">
+          Kliknij kółko z liczbą, aby rozbić grupę i zobaczyć listę stacji po prawej.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODE 1: INFO STACJI I ZAWARTOŚĆ KLASTRA (TERRITORY) -->
   <StationInfoPanel 
       v-if="mapMode === 'territory'"
       ref="stationInfoPanelRef" 
       @editStation="(data) => stationFormModalRef.open(true, data.gps_lat, data.gps_lng, data)"
-      @openTicket="handleOpenTicket" 
+      @openTicket="handleOpenTicket"
+      @focusStation="handleFocusStationFromPanel"
+      @expandCluster="handleExpandClusterFromPanel"
   />
 
   <!-- MODE 2: PANEL TRASY (LOGISTICS) -->
@@ -360,6 +459,8 @@
 <script setup>
 import { ref, computed, shallowRef, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useMapStore } from '../../stores/useMapStore'
+import { useSettingsStore } from '../../stores/useSettingsStore'
+import { useTheme } from '../../composables/useTheme'
 import SectorEditor from '../../composables/SectorEditor.vue'
 
 // Importujesz swoje nowe komponenty modalne/panelowe
@@ -380,6 +481,9 @@ const props = defineProps({ isSidebarExpanded: Boolean })
 const store = useMapStore()
 const ticketsStore = useTicketsStore()
 const scheduleStore = useScheduleStore()
+const settingsStore = useSettingsStore()
+const { isDark, primaryColor } = useTheme()
+const isLegendExpanded = ref(true)
 
 const mapContainer = ref(null)
 const map = shallowRef(null)
@@ -599,11 +703,15 @@ function isEntityHidden(collection, id) {
 
 function handleToggleVisibility(id, type) {
   if (type === 'technician') {
-    store.toggleTechVisibility(id);
-    setTimeout(() => localStorage.setItem('ekoen_hidden_techs', JSON.stringify(Array.from(store.hiddenTechs))), 50);
+    store.toggleTechVisibility(id)
+    setTimeout(() => {
+      settingsStore.syncModuleState('hiddenTechs', Array.from(store.hiddenTechs), 'ekoen_hidden_techs')
+    }, 50)
   } else {
-    store.toggleAreaVisibility(id);
-    setTimeout(() => localStorage.setItem('ekoen_hidden_areas', JSON.stringify(Array.from(store.hiddenAreas))), 50);
+    store.toggleAreaVisibility(id)
+    setTimeout(() => {
+      settingsStore.syncModuleState('hiddenAreas', Array.from(store.hiddenAreas), 'ekoen_hidden_areas')
+    }, 50)
   }
 }
 
@@ -649,26 +757,24 @@ const uniqueTechNames = computed(() => {
 
 const mapSearchQuery = ref('')
 const isSearchDropdownOpen = ref(false)
-const labelVisibilityMode = ref('AUTO') // 'AUTO' | 'TICKETS' | 'NONE'
+const labelVisibilityMode = ref('AUTO') // 'AUTO' | 'TICKETS' | 'ALL' | 'NONE'
 const visibleStationsCount = ref(0)
 
 function getStatusLabel(val) {
-  if (val === 'HAS_TICKET') return 'Aktywne zgłoszenia'
+  if (val === 'HAS_TICKET') return 'Wszystkie zgłoszenia'
+  if (val === 'STATE_FAULT') return 'Awaria / Do realizacji'
+  if (val === 'TICK_OCZEKUJE_CZESCI') return 'Oczekuje na części'
+  if (val === 'STATE_INSPECT') return 'Przegląd / Uruchomienie'
   if (val === 'SCHED_PLANNED') return 'W Harmonogramie'
   if (val === 'SCHED_UNPLANNED') return 'Bez wizyty w grafiku'
-  if (val === 'CAT_REPAIR') return 'Naprawa'
-  if (val === 'CAT_INSPECTION') return 'Przegląd'
-  if (val === 'CAT_COMMISSIONING') return 'Uruchomienie'
-  if (val === 'TICK_OCZEKUJE_CZESCI') return 'Oczekuje na Części'
-  if (val === 'TICK_OCZEKUJE_REALIZACJA') return 'Do Realizacji'
-  if (val === 'TICK_WYKONANO') return 'Wykonano'
+  if (val === 'STATE_OK') return 'Stacje sprawne'
   return 'Wszystkie stacje'
 }
 function getTechLabel(val) { return val ? (uniqueTechNames.value.find(t => t.toLowerCase() === val.toLowerCase()) || val) : 'Wszyscy technicy' }
 function getRouteTechLabel(id) { const t = store.techs.find(x => x.id === id); return t ? t.name : 'Wybierz...' }
 
 function setFilterStatus(val) { filterStatus.value = val; activeDropdown.value = null; applyFilters() }
-function setFilterTech(val) { filterTech.value = val.toLowerCase(); activeDropdown.value = null; applyFilters() }
+function setFilterTech(val) { filterTech.value = String(val || '').toLowerCase(); activeDropdown.value = null; applyFilters() }
 function setRouteTech(id) { routeTech.value = id; activeDropdown.value = null }
 
 const getShortQpMap = (raw) => {
@@ -686,11 +792,12 @@ const isTicketClosedMap = (t) => {
   return false
 }
 
-// Zintegrowany indeks stacji z żywymi zgłoszeniami (Axon + Ekoen) oraz wizytami z Harmonogramu
+// Zintegrowany indeks stacji ze spójną kolorystyką dla pinezek, klastrów i legendy
 const enrichedStationsIndex = computed(() => {
   const todayStr = new Date().toISOString().substring(0, 10)
   const tickets = mergedMapTickets.value || []
   const events = scheduleStore.events || []
+  const okThemeColor = primaryColor.value || '#58b347'
 
   const ticketsById = new Map()
   const openTicketsByQp = new Map()
@@ -750,6 +857,7 @@ const enrichedStationsIndex = computed(() => {
       matchedTicket?.ticket_status || matchedTicket?.status || s.ticket_status || ''
     )
     const statusLower = realTicketStatus.toLowerCase()
+    const catUpper = String(s.ticket_category || matchedTicket?.category || '').toUpperCase()
     const ticketCode = matchedTicket
       ? String(matchedTicket.ekoen_code || matchedTicket.ticket_code || matchedTicket.ticket_number || matchedTicket.id || '')
       : String(s.active_ticket_id || '')
@@ -771,11 +879,24 @@ const enrichedStationsIndex = computed(() => {
       if (matchedTicket.postcode && String(matchedTicket.postcode).trim()) postcode = matchedTicket.postcode
     }
 
-    let pinColor = '#64748b'
+    let pinState = 'OK'
+    let pinColor = okThemeColor
+    let stateBadgeLabel = 'Sprawna'
+
     if (hasOpenTicket) {
-      if (statusLower.includes('części') || statusLower.includes('czesci')) pinColor = '#f59e0b'
-      else if (String(s.ticket_category || matchedTicket?.category || '').toUpperCase().includes('INSPECT') || statusLower.includes('przegl')) pinColor = '#0284c7'
-      else pinColor = '#ef4444'
+      if (statusLower.includes('części') || statusLower.includes('czesci')) {
+        pinState = 'PARTS'
+        pinColor = '#f59e0b'
+        stateBadgeLabel = 'Czeka na części'
+      } else if (catUpper.includes('INSPECT') || catUpper.includes('COMMISSION') || statusLower.includes('przegl') || statusLower.includes('uruchom')) {
+        pinState = 'INSPECT'
+        pinColor = '#0284c7'
+        stateBadgeLabel = 'Przegląd / Uruch.'
+      } else {
+        pinState = 'FAULT'
+        pinColor = '#ef4444'
+        stateBadgeLabel = 'Awaria'
+      }
     }
 
     const cityShort = city !== 'Nieznane miasto' ? city : ''
@@ -801,13 +922,15 @@ const enrichedStationsIndex = computed(() => {
       city,
       address,
       postcode,
-      ticketCat: s.ticket_category || '',
+      ticketCat: catUpper,
       statusLower,
       hasOpenTicket,
       ticketCode,
       isScheduled,
       visitDateShort,
+      pinState,
       pinColor,
+      stateBadgeLabel,
       labelText,
       searchBlob,
       rawJsonLower: JSON.stringify(s).toLowerCase() + ' ' + String(matchedTicket?.technician_id || '').toLowerCase()
@@ -815,6 +938,38 @@ const enrichedStationsIndex = computed(() => {
   })
 
   return list
+})
+
+const mapLegendCounts = computed(() => {
+  const all = enrichedStationsIndex.value
+  let fault = 0, parts = 0, inspect = 0, ok = 0, scheduled = 0, ticketsTotal = 0, unplanned = 0
+  all.forEach(it => {
+    if (it.pinState === 'FAULT') fault++
+    else if (it.pinState === 'PARTS') parts++
+    else if (it.pinState === 'INSPECT') inspect++
+    else ok++
+
+    if (it.hasOpenTicket) {
+      ticketsTotal++
+      if (!it.isScheduled) unplanned++
+    }
+    if (it.isScheduled) scheduled++
+  })
+  return { total: all.length, fault, parts, inspect, ok, scheduled, ticketsTotal, unplanned }
+})
+
+const statusFilterOptions = computed(() => {
+  const c = mapLegendCounts.value
+  return [
+    { val: '', label: 'Wszystkie stacje', dot: primaryColor.value || '#58b347', count: c.total },
+    { val: 'HAS_TICKET', label: 'Wszystkie zgłoszenia', dot: '#ef4444', count: c.ticketsTotal },
+    { val: 'STATE_FAULT', label: 'Awaria / Realizacja', dot: '#ef4444', count: c.fault },
+    { val: 'TICK_OCZEKUJE_CZESCI', label: 'Oczekuje na części', dot: '#f59e0b', count: c.parts },
+    { val: 'STATE_INSPECT', label: 'Przegląd / Uruch.', dot: '#0284c7', count: c.inspect },
+    { val: 'SCHED_PLANNED', label: 'W Harmonogramie', dot: '#0f172a', count: c.scheduled },
+    { val: 'SCHED_UNPLANNED', label: 'Bez wizyty w grafiku', dot: '#e11d48', count: c.unplanned },
+    { val: 'STATE_OK', label: 'Stacje sprawne', dot: primaryColor.value || '#58b347', count: c.ok }
+  ]
 })
 
 const searchSuggestions = computed(() => {
@@ -866,6 +1021,27 @@ function flyToStation(item) {
   openStationInfoPanel(item.id)
 }
 
+function handleFocusStationFromPanel(item) {
+  if (!item || !map.value) return
+  map.value.flyTo({
+    center: [item.lng, item.lat],
+    zoom: Math.max(map.value.getZoom(), 14.5),
+    speed: 1.5,
+    essential: true
+  })
+}
+
+function handleExpandClusterFromPanel(itemsList = []) {
+  if (!map.value || !itemsList.length) return
+  if (itemsList.length === 1) {
+    handleFocusStationFromPanel(itemsList[0])
+    return
+  }
+  const bounds = new maplibregl.LngLatBounds()
+  itemsList.forEach(it => bounds.extend([it.lng, it.lat]))
+  map.value.fitBounds(bounds, { padding: { top: 80, bottom: 80, left: 80, right: 460 }, maxZoom: 15.5, duration: 700 })
+}
+
 function onMapSearchEnter() {
   if (searchSuggestions.value.length > 0) {
     flyToStation(searchSuggestions.value[0])
@@ -883,14 +1059,18 @@ function syncLabelLayerStyle() {
 
   map.value.setLayoutProperty('unclustered-point-label', 'visibility', 'visible')
   if (mode === 'TICKETS') {
-    map.value.setLayerZoomRange('unclustered-point-label', 6, 24)
+    map.value.setLayerZoomRange('unclustered-point-label', 5.0, 24)
     map.value.setFilter('unclustered-point-label', [
       'all',
       ['!', ['has', 'point_count']],
       ['==', ['get', 'has_ticket_count'], 1]
     ])
+  } else if (mode === 'ALL') {
+    map.value.setLayerZoomRange('unclustered-point-label', 5.0, 24)
+    map.value.setFilter('unclustered-point-label', ['!', ['has', 'point_count']])
   } else {
-    map.value.setLayerZoomRange('unclustered-point-label', 9.5, 24)
+    // AUTO: pojawia się znacznie wcześniej — już od widoku regionu (zoom 7.0 zamiast 9.5)
+    map.value.setLayerZoomRange('unclustered-point-label', 7.0, 24)
     map.value.setFilter('unclustered-point-label', ['!', ['has', 'point_count']])
   }
 }
@@ -900,41 +1080,35 @@ function setLabelMode(mode) {
   syncLabelLayerStyle()
 }
 
+function updateDynamicClusterPaint() {
+  if (!map.value || !map.value.getLayer('clusters')) return
+  const okColor = primaryColor.value || '#58b347'
+  map.value.setPaintProperty('clusters', 'circle-color', [
+    'case',
+    ['>', ['get', 'fault_count'], 0], '#ef4444',
+    ['>', ['get', 'parts_count'], 0], '#f59e0b',
+    ['>', ['get', 'inspect_count'], 0], '#0284c7',
+    okColor
+  ])
+}
+
 function applyFilters() {
   if (!map.value || !map.value.getSource('stations-data')) return
   const fStatus = filterStatus.value
   const fTech = filterTech.value
   const q = mapSearchQuery.value.toLowerCase().trim()
 
-  const filterColors = {
-    '': '#58b347',
-    'HAS_TICKET': '#ef4444',
-    'SCHED_PLANNED': '#10b981',
-    'SCHED_UNPLANNED': '#e11d48',
-    'CAT_REPAIR': '#dc2626',
-    'CAT_INSPECTION': '#3b82f6',
-    'CAT_COMMISSIONING': '#f59e0b',
-    'TICK_OCZEKUJE_CZESCI': '#f97316',
-    'TICK_OCZEKUJE_REALIZACJA': '#6366f1',
-    'TICK_WYKONANO': '#10b981'
-  }
-
-  const activeClusterColor = fStatus !== '' ? (filterColors[fStatus] || '#94a3b8') : '#58b347'
-  if (map.value.getLayer('clusters') && fStatus !== '') {
-    map.value.setPaintProperty('clusters', 'circle-color', activeClusterColor)
-  }
+  updateDynamicClusterPaint()
 
   const filtered = enrichedStationsIndex.value.filter(it => {
     let mStatus = true
     if (fStatus === 'HAS_TICKET') mStatus = it.hasOpenTicket
+    else if (fStatus === 'STATE_FAULT') mStatus = it.pinState === 'FAULT'
+    else if (fStatus === 'TICK_OCZEKUJE_CZESCI') mStatus = it.pinState === 'PARTS'
+    else if (fStatus === 'STATE_INSPECT') mStatus = it.pinState === 'INSPECT'
+    else if (fStatus === 'STATE_OK') mStatus = it.pinState === 'OK'
     else if (fStatus === 'SCHED_PLANNED') mStatus = it.isScheduled
     else if (fStatus === 'SCHED_UNPLANNED') mStatus = it.hasOpenTicket && !it.isScheduled
-    else if (fStatus === 'CAT_REPAIR') mStatus = it.ticketCat === 'REPAIR'
-    else if (fStatus === 'CAT_INSPECTION') mStatus = it.ticketCat === 'INSPECTION'
-    else if (fStatus === 'CAT_COMMISSIONING') mStatus = it.ticketCat === 'COMMISSIONING'
-    else if (fStatus === 'TICK_OCZEKUJE_CZESCI') mStatus = it.statusLower.includes('części') || it.statusLower.includes('czesci')
-    else if (fStatus === 'TICK_OCZEKUJE_REALIZACJA') mStatus = it.statusLower.includes('realizacj')
-    else if (fStatus === 'TICK_WYKONANO') mStatus = it.statusLower.includes('wykonano')
 
     const mTech = fTech === '' || it.rawJsonLower.includes(fTech)
     const mSearch = q === '' || it.searchBlob.includes(q)
@@ -943,6 +1117,8 @@ function applyFilters() {
   })
 
   visibleStationsCount.value = filtered.length
+
+  const schedRingColor = isDark.value ? '#34d399' : '#0f172a'
 
   const features = filtered.map(it => ({
     type: 'Feature',
@@ -955,10 +1131,13 @@ function applyFilters() {
       name: it.raw.public_id,
       status: it.raw.status,
       has_ticket_count: it.hasOpenTicket ? 1 : 0,
+      is_fault: it.pinState === 'FAULT' ? 1 : 0,
+      is_parts: it.pinState === 'PARTS' ? 1 : 0,
+      is_inspect: it.pinState === 'INSPECT' ? 1 : 0,
       is_scheduled: it.isScheduled ? 1 : 0,
       pin_color: it.pinColor,
-      pin_radius: it.hasOpenTicket ? 8.5 : 6.5,
-      stroke_color: it.isScheduled ? '#10b981' : '#ffffff',
+      pin_radius: it.hasOpenTicket ? 9 : 7,
+      stroke_color: it.isScheduled ? schedRingColor : '#ffffff',
       stroke_width: it.isScheduled ? 3.5 : 2,
       label_text: it.labelText,
       dynamic_address: it.address,
@@ -1015,14 +1194,18 @@ function updateSectorMap() {
   }
 }
 
-function initMap() {
+function initMap(preserveCamera = null) {
   if (!mapContainer.value) return
+
+  const mapStyleUrl = isDark.value
+    ? 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
+    : 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json'
 
   map.value = new maplibregl.Map({
     container: mapContainer.value,
-    style: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
-    center: [19.14, 51.91],
-    zoom: 5.5,
+    style: mapStyleUrl,
+    center: preserveCamera?.center || [19.14, 51.91],
+    zoom: preserveCamera?.zoom ?? 5.5,
     pitch: 0, dragRotate: false, doubleClickZoom: false
   })
 
@@ -1048,14 +1231,18 @@ function initMap() {
     map.value.addSource('saved-regions', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
     map.value.addSource('active-base-zone', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
     
-    map.value.addSource('stations-data', { 
-        type: 'geojson', data: { type: 'FeatureCollection', features: [] }, cluster: true, clusterRadius: 50,
-        clusterProperties: { 
-            'awaria_count': ['+', ['case', ['==', ['get', 'status'], 'Awaria'], 1, 0]], 
-            'rework_count': ['+', ['case', ['==', ['get', 'status'], 'Rework'], 1, 0]],
-            'uruchomienie_count': ['+', ['case', ['==', ['get', 'status'], 'Uruchomienie'], 1, 0]],
-            'przeglad_count': ['+', ['case', ['==', ['get', 'status'], 'Przegląd'], 1, 0]]
-        }
+    map.value.addSource('stations-data', {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: [] },
+      cluster: true,
+      clusterRadius: 42,
+      clusterMaxZoom: 13,
+      clusterProperties: {
+        'fault_count': ['+', ['get', 'is_fault']],
+        'parts_count': ['+', ['get', 'is_parts']],
+        'inspect_count': ['+', ['get', 'is_inspect']],
+        'sched_count': ['+', ['get', 'is_scheduled']]
+      }
     });
 
     map.value.addLayer({ id: 'active-base-zone-fill', type: 'fill', source: 'active-base-zone', paint: { 'fill-color': '#3b82f6', 'fill-opacity': 0.3 } })
@@ -1070,43 +1257,34 @@ function initMap() {
     map.value.addLayer({ id: 'optimized-route-line-glow', type: 'line', source: 'optimized-route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#3b82f6', 'line-width': 10, 'line-opacity': 0.3 } })
     map.value.addLayer({ id: 'optimized-route-line', type: 'line', source: 'optimized-route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#2563eb', 'line-width': 4, 'line-dasharray': [2, 2] } })
 
-    map.value.addLayer({ 
-        id: 'clusters', type: 'circle', source: 'stations-data', filter: ['has', 'point_count'], 
-        paint: { 
-            'circle-color': [
-                'case',
-                ['==', ['get', 'awaria_count'], ['get', 'point_count']], '#ef4444',
-                ['==', ['get', 'rework_count'], ['get', 'point_count']], '#8b5cf6',
-                ['==', ['get', 'uruchomienie_count'], ['get', 'point_count']], '#f59e0b',
-                ['==', ['get', 'przeglad_count'], ['get', 'point_count']], '#3b82f6',
-                ['==', ['+', ['get', 'awaria_count'], ['get', 'rework_count'], ['get', 'uruchomienie_count'], ['get', 'przeglad_count']], 0], '#58b347', 
-                '#ffffff'
-            ],
-            'circle-opacity': 0.95, 
-            'circle-radius': ['step', ['get', 'point_count'], 18, 10, 22, 50, 28], 
-            'circle-stroke-width': 3, 
-            'circle-stroke-color': [
-                'case',
-                ['==', ['get', 'awaria_count'], ['get', 'point_count']], 'rgba(255, 255, 255, 0.8)',
-                ['==', ['get', 'rework_count'], ['get', 'point_count']], 'rgba(255, 255, 255, 0.8)',
-                ['==', ['get', 'uruchomienie_count'], ['get', 'point_count']], 'rgba(255, 255, 255, 0.8)',
-                ['==', ['get', 'przeglad_count'], ['get', 'point_count']], 'rgba(255, 255, 255, 0.8)',
-                ['==', ['+', ['get', 'awaria_count'], ['get', 'rework_count'], ['get', 'uruchomienie_count'], ['get', 'przeglad_count']], 0], 'rgba(255, 255, 255, 0.8)',
-                '#0f172a'
-            ] 
-        } 
+    const okThemeColor = primaryColor.value || '#58b347'
+
+    map.value.addLayer({
+      id: 'clusters',
+      type: 'circle',
+      source: 'stations-data',
+      filter: ['has', 'point_count'],
+      paint: {
+        'circle-color': [
+          'case',
+          ['>', ['get', 'fault_count'], 0], '#ef4444',
+          ['>', ['get', 'parts_count'], 0], '#f59e0b',
+          ['>', ['get', 'inspect_count'], 0], '#0284c7',
+          okThemeColor
+        ],
+        'circle-opacity': 0.95,
+        'circle-radius': ['step', ['get', 'point_count'], 18, 10, 22, 50, 28],
+        'circle-stroke-width': ['case', ['>', ['get', 'sched_count'], 0], 3.5, 3],
+        'circle-stroke-color': [
+          'case',
+          ['>', ['get', 'sched_count'], 0], (isDark.value ? '#34d399' : '#0f172a'),
+          'rgba(255, 255, 255, 0.9)'
+        ]
+      }
     });
 
-    map.value.addLayer({ 
-        id: 'clusters-bg', type: 'circle', source: 'stations-data', filter: ['has', 'point_count'], 
-        paint: { 
-            'circle-color': '#94a3b8', 'circle-opacity': 0.0, 
-            'circle-radius': ['step', ['get', 'point_count'], 18, 10, 22, 50, 28], 
-            'circle-stroke-width': 3, 'circle-stroke-color': 'rgba(255, 255, 255, 0.8)'
-        } 
-    });
+    map.value.addLayer({ id: 'cluster-count', type: 'symbol', source: 'stations-data', filter: ['has', 'point_count'], layout: { 'text-field': '{point_count_abbreviated}', 'text-font': ['Open Sans Regular', 'Arial Unicode MS Regular'], 'text-size': 13 }, paint: { 'text-color': '#ffffff' } });
 
-    map.value.addLayer({ id: 'cluster-count', type: 'symbol', source: 'stations-data', filter: ['has', 'point_count'], layout: { 'text-field': '{point_count_abbreviated}', 'text-font': ['Open Sans Regular', 'Arial Unicode MS Regular'], 'text-size': 14 }, paint: { 'text-color': '#ffffff' } });
     map.value.addLayer({
       id: 'unclustered-point',
       type: 'circle',
@@ -1124,52 +1302,87 @@ function initMap() {
       id: 'unclustered-point-label',
       type: 'symbol',
       source: 'stations-data',
-      minzoom: 9.5,
+      minzoom: 7.0,
       filter: ['!', ['has', 'point_count']],
       layout: {
         'text-field': ['get', 'label_text'],
         'text-font': ['Open Sans Regular', 'Arial Unicode MS Regular'],
-        'text-size': 11,
-        'text-offset': [0, 1.25],
+        'text-size': 11.5,
+        'text-offset': [0, 1.15],
         'text-anchor': 'top',
-        'text-max-width': 16,
+        'text-max-width': 18,
+        'text-padding': 2,
         'symbol-sort-key': ['-', 0, ['get', 'has_ticket_count']]
       },
       paint: {
-        'text-color': [
-          'case',
-          ['==', ['get', 'is_scheduled'], 1], '#065f46',
-          ['==', ['get', 'has_ticket_count'], 1], '#991b1b',
-          '#1e293b'
-        ],
-        'text-halo-color': '#ffffff',
-        'text-halo-width': 2
+        'text-color': isDark.value
+          ? [
+              'case',
+              ['==', ['get', 'is_scheduled'], 1], '#6ee7b7',
+              ['==', ['get', 'has_ticket_count'], 1], '#fca5a5',
+              '#f1f5f9'
+            ]
+          : [
+              'case',
+              ['==', ['get', 'is_scheduled'], 1], '#065f46',
+              ['==', ['get', 'has_ticket_count'], 1], '#991b1b',
+              '#0f172a'
+            ],
+        'text-halo-color': isDark.value ? '#0f172a' : '#ffffff',
+        'text-halo-width': 2.2
       }
     });
 
-    map.value.on('click', 'clusters', (e) => {
-        const clusterId = map.value.queryRenderedFeatures(e.point, { layers: ['clusters'] })[0].properties.cluster_id;
-        map.value.getSource('stations-data').getClusterExpansionZoom(clusterId).then(zoom => map.value.easeTo({ center: e.lngLat, zoom: zoom }));
+    // Kliknięcie klastra: rozbija grupę na mapie ORAZ otwiera listę wszystkich jej stacji w prawym panelu
+    map.value.on('click', 'clusters', async (e) => {
+      if (e.originalEvent) e.originalEvent.stopPropagation()
+      const rendered = map.value.queryRenderedFeatures(e.point, { layers: ['clusters'] })
+      if (!rendered.length) return
+
+      const clusterFeature = rendered[0]
+      const clusterId = clusterFeature.properties.cluster_id
+      const totalInCluster = Number(clusterFeature.properties.point_count) || 100
+      const coords = clusterFeature.geometry.coordinates
+
+      try {
+        const leaves = await map.value.getSource('stations-data').getClusterLeaves(clusterId, Math.max(totalInCluster, 250), 0)
+        const idSet = new Set((leaves || []).map(f => String(f.properties?.id)))
+        const itemsInCluster = enrichedStationsIndex.value.filter(st => idSet.has(String(st.id)))
+        if (stationInfoPanelRef.value && typeof stationInfoPanelRef.value.openCluster === 'function') {
+          stationInfoPanelRef.value.openCluster(itemsInCluster)
+        }
+      } catch (err) {
+        console.warn('Błąd pobierania stacji z klastra:', err)
+      }
+
+      try {
+        const expZoom = await map.value.getSource('stations-data').getClusterExpansionZoom(clusterId)
+        map.value.easeTo({ center: coords, zoom: Math.min(expZoom + 0.5, 14.5), duration: 600 })
+      } catch (_) {}
     });
+
     ['clusters', 'unclustered-point', 'unclustered-point-label'].forEach(layerId => {
       map.value.on('mouseenter', layerId, () => { map.value.getCanvas().style.cursor = 'pointer' });
       map.value.on('mouseleave', layerId, () => { map.value.getCanvas().style.cursor = '' });
     });
 
     map.value.on('click', 'unclustered-point', (e) => {
-        openStationInfoPanel(e.features[0].properties.id);
+      if (e.originalEvent) e.originalEvent.stopPropagation()
+      openStationInfoPanel(e.features[0].properties.id);
     });
     map.value.on('click', 'unclustered-point-label', (e) => {
-        openStationInfoPanel(e.features[0].properties.id);
+      if (e.originalEvent) e.originalEvent.stopPropagation()
+      openStationInfoPanel(e.features[0].properties.id);
     });
 
     map.value.on('contextmenu', (e) => {
-        if (e.originalEvent) e.originalEvent.preventDefault();
-        contextMenu.value = { show: true, x: e.originalEvent.clientX, y: e.originalEvent.clientY, lat: e.lngLat.lat, lng: e.lngLat.lng };
+      if (e.originalEvent) e.originalEvent.preventDefault();
+      contextMenu.value = { show: true, x: e.originalEvent.clientX, y: e.originalEvent.clientY, lat: e.lngLat.lat, lng: e.lngLat.lng };
     });
     map.value.on('click', () => {
-        contextMenu.value.show = false;
-        isSearchDropdownOpen.value = false;
+      contextMenu.value.show = false;
+      isSearchDropdownOpen.value = false;
+      activeMenu.value = null;
     });
 
     syncLabelLayerStyle();
@@ -1350,8 +1563,27 @@ onMounted(() => {
       scheduleStore.fetchData();
   }
 
-  setTimeout(() => { initMap() }, 300);
-  startAutoRefresh();
+  const executePendingJumpIfAny = () => {
+    const target = settingsStore.pendingMapJump
+    if (!target || !map.value) return
+    mapMode.value = 'territory'
+    if (!isNaN(target.lat) && !isNaN(target.lng) && target.lat !== 0 && target.lng !== 0) {
+      map.value.flyTo({ center: [target.lng, target.lat], zoom: 15, speed: 1.6, essential: true })
+    }
+    if (target.id) openStationInfoPanel(target.id)
+    settingsStore.pendingMapJump = null
+  }
+
+  setTimeout(() => {
+    initMap()
+    setTimeout(executePendingJumpIfAny, 450)
+  }, 300)
+
+  watch(() => settingsStore.pendingMapJump, (val) => {
+    if (val && map.value) executePendingJumpIfAny()
+  })
+
+  startAutoRefresh()
 })
 
 onBeforeUnmount(() => { 
@@ -1364,9 +1596,19 @@ watch(() => [store.techs, store.areas, store.hiddenTechs, store.hiddenAreas], ()
   updateSectorMap(); 
 }, { deep: true })
 
-// Obserwujemy zmiany stacji, połączonych zgłoszeń (Axon + Ekoen) oraz wizyt Harmonogramu
-watch(() => [store.stations, mergedMapTickets.value, scheduleStore.events], () => {
+// Obserwujemy zmiany stacji, połączonych zgłoszeń, wizyt Harmonogramu oraz koloru motywu głównego
+watch(() => [store.stations, mergedMapTickets.value, scheduleStore.events, primaryColor.value], () => {
   applyFilters()
+})
+
+// Automatyczne przełączenie jasnego / ciemnego podkładu wektorowego MapLibre z zachowaniem pozycji kamery
+watch(isDark, () => {
+  if (!map.value) return
+  if (sectorEditorRef.value && sectorEditorRef.value.isDrawing()) return
+  const camera = { center: map.value.getCenter(), zoom: map.value.getZoom() }
+  map.value.remove()
+  map.value = null
+  initMap(camera)
 })
 
 </script>
@@ -1376,6 +1618,33 @@ watch(() => [store.stations, mergedMapTickets.value, scheduleStore.events], () =
 .animate-spin-stable { animation: spin-stable 2s linear infinite; transform-origin: 100px 100px; }
 .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
 .custom-scrollbar::-webkit-scrollbar-track { background: rgba(241, 245, 249, 0.2); border-radius: 10px; }
-.custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(88, 179, 71, 0.4); border-radius: 10px; }
-.custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(88, 179, 71, 0.8); }
+.custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(var(--ekoen-primary-rgb), 0.45); border-radius: 10px; }
+.custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(var(--ekoen-primary-rgb), 0.85); }
+
+/* Adaptacja pływających paneli mapy w trybie Ciemnym */
+.ekoen-map-dark .bg-white\/90,
+.ekoen-map-dark .bg-white\/92,
+.ekoen-map-dark .bg-white\/95,
+.ekoen-map-dark .bg-white\/98,
+.ekoen-map-dark .bg-white {
+  background-color: rgba(15, 23, 42, 0.92) !important;
+  border-color: rgba(51, 65, 85, 0.85) !important;
+  color: #f1f5f9 !important;
+}
+.ekoen-map-dark .bg-slate-50,
+.ekoen-map-dark .bg-slate-50\/70,
+.ekoen-map-dark .bg-slate-50\/80,
+.ekoen-map-dark .bg-slate-100 {
+  background-color: rgba(30, 41, 59, 0.9) !important;
+  border-color: rgba(51, 65, 85, 0.8) !important;
+}
+.ekoen-map-dark .text-slate-800,
+.ekoen-map-dark .text-slate-700,
+.ekoen-map-dark .text-slate-900 {
+  color: #f1f5f9 !important;
+}
+.ekoen-map-dark .text-slate-600,
+.ekoen-map-dark .text-slate-500 {
+  color: #94a3b8 !important;
+}
 </style>

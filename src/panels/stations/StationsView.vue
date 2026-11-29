@@ -123,15 +123,22 @@
 
     <!-- Formularz dodawania / edycji stacji -->
     <StationFormModal 
-      ref="stationFormModalRef" 
+      ref="stationFormModalRef"
+      @save="handleStationFormSaved"
+      @saved="handleStationFormSaved"
     />
 
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useStationsStore } from '../../stores/useStationsStore'
+import { useMapStore } from '../../stores/useMapStore'
+import { useTicketsStore } from '../../stores/useTicketsStore'
+import { useScheduleStore } from '../../stores/useScheduleStore'
+import { useClientsStore } from '../../stores/useClientsStore'
+import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useSmartKpiFilters } from '../../composables/useSmartKpiFilters'
 
 import UniversalKpi from '../../common/UniversalKpi.vue'
@@ -143,9 +150,16 @@ import StationAnalyticsModal from '../../modals/StationAnalyticsModal.vue'
 import StationFormModal from '../../modals/StationFormModal.vue'
 
 const store = useStationsStore()
+const mapStore = useMapStore()
+const ticketsStore = useTicketsStore()
+const scheduleStore = useScheduleStore()
+const clientsStore = useClientsStore()
+const settingsStore = useSettingsStore()
 
 const switchModule = (mod) => {
   store.activeModule = mod
+  currentPage.value = 1
+  persistStationsUiConfig()
 }
 
 const currentPage = ref(1)
@@ -289,49 +303,68 @@ const tabCounts = computed(() => {
 })
 
 
-// --- LOGIKA MULTI-SELECT (FILTROWANIE TABELI BAZOWEJ) ---
+const clientLookupForSort = computed(() => {
+  const map = new Map()
+  ;(store.clients || []).forEach(c => { if (c?.id) map.set(String(c.id).toLowerCase(), String(c.name || '').toLowerCase()) })
+  ;(clientsStore.clients || []).forEach(c => { if (c?.id) map.set(String(c.id).toLowerCase(), String(c.name || '').toLowerCase()) })
+  return map
+})
+
+// --- LOGIKA MULTI-SELECT (FILTROWANIE TABELI BAZOWEJ BEZ MUTACJI STORE) ---
 const filteredStations = computed(() => {
-  let base = store.stations
+  let base = [...(store.stations || [])]
   const activeTabsIds = store.activeTabs || ['ALL']
-  
-  // Krzyżowanie filtrów LUB/ORAZ
+
   if (!activeTabsIds.includes('ALL')) {
-      const activeTabObjs = activeTabsIds.map(id => store.kpiTabs.find(t => t.id === id)).filter(Boolean)
-      
-      const techTabs = activeTabObjs.filter(t => t.id.startsWith('TECH_'))
-      const otherTabs = activeTabObjs.filter(t => !t.id.startsWith('TECH_'))
-      
-      base = base.filter(s => {
-          let passTech = techTabs.length === 0 || techTabs.some(tab => evaluateStationTab(s, tab))
-          let passOther = otherTabs.length === 0 || otherTabs.every(tab => evaluateStationTab(s, tab))
-          return passTech && passOther
-      })
+    const activeTabObjs = activeTabsIds.map(id => store.kpiTabs.find(t => t.id === id)).filter(Boolean)
+    const techTabs = activeTabObjs.filter(t => t.id.startsWith('TECH_'))
+    const otherTabs = activeTabObjs.filter(t => !t.id.startsWith('TECH_'))
+
+    base = base.filter(s => {
+      const passTech = techTabs.length === 0 || techTabs.some(tab => evaluateStationTab(s, tab))
+      const passOther = otherTabs.length === 0 || otherTabs.every(tab => evaluateStationTab(s, tab))
+      return passTech && passOther
+    })
   }
 
-  // Aplikowanie wyników inputa
   const validSearch = store.searchQueriesMain.filter(q => q.text.trim() !== '')
   if (validSearch.length > 0) {
     base = base.filter(s => evaluateQueries(s, store.searchQueriesMain))
   }
 
-  // Sortowanie
   if (currentSort.value.col) {
-    base.sort((a, b) => {
-      let valA = '', valB = ''
-      const col = currentSort.value.col
-      if (col === 'client') { valA = a.client_id || ''; valB = b.client_id || ''; }
-      else if (col === 'tech') { valA = a.technician_id || ''; valB = b.technician_id || ''; }
-      else if (col === 'location') { valA = a.city || ''; valB = b.city || ''; }
-      else if (col === 'ticket') { valA = a.active_ticket_id || ''; valB = b.active_ticket_id || ''; }
-      else { valA = a[col] || ''; valB = b[col] || ''; }
+    const col = currentSort.value.col
+    const mul = currentSort.value.dir === 'asc' ? 1 : -1
 
-      valA = String(valA).toLowerCase(); valB = String(valB).toLowerCase()
-      if (valA < valB) return currentSort.value.dir === 'asc' ? -1 : 1
-      if (valA > valB) return currentSort.value.dir === 'asc' ? 1 : -1
-      return 0
+    base.sort((a, b) => {
+      if (col === 'ticket' || col === 'status') {
+        const cntA = store.getStationActiveTickets(a).length
+        const cntB = store.getStationActiveTickets(b).length
+        if (cntA !== cntB) return (cntA - cntB) * mul
+      }
+
+      let valA = '', valB = ''
+      if (col === 'client') {
+        valA = clientLookupForSort.value.get(String(a.client_id || '').toLowerCase()) || String(a.client_id || '').toLowerCase()
+        valB = clientLookupForSort.value.get(String(b.client_id || '').toLowerCase()) || String(b.client_id || '').toLowerCase()
+      } else if (col === 'tech') {
+        valA = a.technician_id || ''
+        valB = b.technician_id || ''
+      } else if (col === 'location') {
+        valA = a.city || ''
+        valB = b.city || ''
+      } else if (col === 'udt') {
+        valA = a.inspection_date || ''
+        valB = b.inspection_date || ''
+      } else {
+        valA = a[col] || ''
+        valB = b[col] || ''
+      }
+
+      return String(valA).localeCompare(String(valB), 'pl', { numeric: true }) * mul
     })
   }
-  
+
   return base
 })
 
@@ -341,6 +374,7 @@ const paginatedStations = computed(() => filteredStations.value.slice(0, current
 const sortBy = (colId) => {
   if (currentSort.value.col === colId) currentSort.value.dir = currentSort.value.dir === 'asc' ? 'desc' : 'asc'
   else { currentSort.value.col = colId; currentSort.value.dir = 'asc' }
+  persistStationsUiConfig()
 }
 
 const toggleSelectAll = () => {
@@ -356,12 +390,14 @@ const toggleSelectOne = (id) => {
 const toggleMuteAll = () => {
   if (selectedIds.value.length === 0) { alert("Zaznacz najpierw stacje w tabeli!"); return }
   store.toggleMuteBulk(selectedIds.value)
+  persistStationsUiConfig()
   toast.value = { show: true, msg: `Zmieniono status wyciszenia dla ${selectedIds.value.length} stacji.` }
   setTimeout(() => { toast.value.show = false }, 3000)
 }
 
 const toggleMuteOne = (id) => {
   store.toggleMuteBulk([id])
+  persistStationsUiConfig()
   toast.value = { show: true, msg: `Zmieniono status wyciszenia stacji.` }
   setTimeout(() => { toast.value.show = false }, 2500)
 }
@@ -370,7 +406,11 @@ const massDelete = () => {
   confirmModal.value = {
     show: true, message: `Czy na pewno chcesz usunąć ${selectedIds.value.length} zaznaczonych stacji?`,
     onConfirm: () => {
+      const idsSet = new Set(selectedIds.value.map(String))
       store.deleteStationsBulk(selectedIds.value)
+      if (Array.isArray(mapStore.stations) && mapStore.stations.length > 0) {
+        mapStore.stations = mapStore.stations.filter(s => !idsSet.has(String(s.id)))
+      }
       selectedIds.value = []
       toast.value = { show: true, msg: 'Stacje usunięte!' }
       setTimeout(() => { toast.value.show = false }, 3000)
@@ -400,20 +440,51 @@ const openAnalytics = (qp) => {
   showAnalyticsModal.value = true
 }
 
-const loadColumnsConfig = () => {
+const DEFAULT_COLUMNS_TEMPLATE = JSON.parse(JSON.stringify(columns.value))
+
+const loadStationsUiConfig = () => {
   try {
-    const localStore = JSON.parse(localStorage.getItem('EKOEN_STATIONS_UI')) || {}
-    if (localStore.cols_stations && localStore.cols_stations.length > 0) columns.value = localStore.cols_stations
+    const saved = JSON.parse(localStorage.getItem('EKOEN_STATIONS_UI')) || {}
+
+    if (Array.isArray(saved.cols_stations) && saved.cols_stations.length > 0) {
+      const mergedCols = saved.cols_stations.filter(sc => DEFAULT_COLUMNS_TEMPLATE.some(dc => dc.id === sc.id))
+      DEFAULT_COLUMNS_TEMPLATE.forEach(dc => {
+        if (!mergedCols.some(mc => mc.id === dc.id)) mergedCols.push({ ...dc })
+      })
+      columns.value = mergedCols
+    }
+    if (saved.sort_stations && saved.sort_stations.col !== undefined) {
+      currentSort.value = saved.sort_stations
+    }
+    if (saved.active_module) {
+      store.activeModule = saved.active_module
+    }
+    if (Array.isArray(saved.active_tabs) && saved.active_tabs.length > 0) {
+      store.activeTabs = saved.active_tabs
+    }
+    if (Array.isArray(saved.muted_ids) && store.mutedIds instanceof Set) {
+      store.mutedIds = new Set(saved.muted_ids)
+    }
   } catch (e) {}
 }
 
-const saveColumnsConfig = () => {
+const persistStationsUiConfig = () => {
   try {
-    const localStore = JSON.parse(localStorage.getItem('EKOEN_STATIONS_UI')) || {}
-    localStore.cols_stations = columns.value
-    localStorage.setItem('EKOEN_STATIONS_UI', JSON.stringify(localStore))
+    const existing = JSON.parse(localStorage.getItem('EKOEN_STATIONS_UI')) || {}
+    const updated = {
+      ...existing,
+      cols_stations: columns.value,
+      sort_stations: currentSort.value,
+      active_module: store.activeModule,
+      active_tabs: store.activeTabs || ['ALL'],
+      stations_tabs: store.kpiTabs || existing.stations_tabs || [],
+      muted_ids: store.mutedIds instanceof Set ? Array.from(store.mutedIds) : []
+    }
+    settingsStore.syncModuleState('stationsUi', updated, 'EKOEN_STATIONS_UI')
   } catch (e) {}
 }
+
+const saveColumnsConfig = () => persistStationsUiConfig()
 
 const onMenuColDrop = (targetIdx) => {
   if (draggedMenuColIdx.value === null || draggedMenuColIdx.value === targetIdx) return
@@ -455,7 +526,7 @@ const setActiveTab = (filterId) => {
       current.push(filterId)
     }
   }
-  
+
   store.activeTabs = current
   currentPage.value = 1
   saveUserConfig()
@@ -482,8 +553,8 @@ const confirmDeleteTab = (id) => {
     onConfirm: () => {
       store.kpiTabs = store.kpiTabs.filter(t => t.id !== id)
       if (store.activeTabs && store.activeTabs.includes(id)) {
-          store.activeTabs = store.activeTabs.filter(tabId => tabId !== id);
-          if (store.activeTabs.length === 0) store.activeTabs = ['ALL']; 
+        store.activeTabs = store.activeTabs.filter(tabId => tabId !== id)
+        if (store.activeTabs.length === 0) store.activeTabs = ['ALL']
       }
       saveUserConfig()
     }
@@ -520,22 +591,92 @@ const executeConfirm = () => {
   confirmModal.value.show = false
 }
 
-const saveUserConfig = () => store.saveTabsConfiguration()
+const saveUserConfig = () => {
+  store.saveTabsConfiguration()
+  persistStationsUiConfig()
+}
+
+const handleStationFormSaved = () => {
+  store.fetchStationsData()
+  mapStore.fetchMapData(true)
+}
+
+// --- NATYCHMIASTOWA REAKTYWNOŚĆ MIĘDZY PANELAMI (BEZ PRZEŁADOWANIA) ---
+// 1. Gdy w Zgłoszeniach lub Harmonogramie pojawią się nowe/zmienione zlecenia -> odświeżamy pulę zgłoszeń stacji
+watch(
+  () => [ticketsStore.tickets, scheduleStore.tickets],
+  ([liveAxon, liveSched]) => {
+    if (!Array.isArray(store.tickets)) return
+    const merged = new Map()
+    const keyOf = t => String(t?.ticket_code || t?.ekoen_code || t?.ticket_number || t?.t_code || t?.id || '').trim().toLowerCase()
+    ;(store.tickets || []).forEach(t => { const k = keyOf(t); if (k) merged.set(k, t) })
+    ;(liveSched || []).forEach(t => { const k = keyOf(t); if (k) merged.set(k, { ...(merged.get(k) || {}), ...t }) })
+    ;(liveAxon || []).forEach(t => { const k = keyOf(t); if (k) merged.set(k, { ...(merged.get(k) || {}), ...t }) })
+    if (merged.size > 0) {
+      store.tickets = Array.from(merged.values())
+    }
+  }
+)
+
+// 2. Gdy na Mapie dodano lub wyedytowano stację -> natychmiast aktualizujemy tabelę stacji
+watch(
+  () => mapStore.stations,
+  (mapStations) => {
+    if (!Array.isArray(mapStations) || mapStations.length === 0 || !Array.isArray(store.stations) || store.stations.length === 0) return
+    const byId = new Map(store.stations.map(s => [String(s.id), s]))
+    let changed = false
+    mapStations.forEach(ms => {
+      const idStr = String(ms.id)
+      const existing = byId.get(idStr)
+      if (!existing) {
+        byId.set(idStr, ms)
+        changed = true
+      } else if (existing.gps_lat !== ms.gps_lat || existing.gps_lng !== ms.gps_lng || existing.city !== ms.city || existing.model !== ms.model) {
+        byId.set(idStr, { ...existing, ...ms })
+        changed = true
+      }
+    })
+    if (changed) store.stations = Array.from(byId.values())
+  }
+)
+
+// 3. Gdy nadeszły ustawienia z chmury (np. po zalogowaniu na nowym komputerze) -> przeładuj układ kolumn i filtrów
+watch(() => settingsStore.cloudSyncVersion, () => {
+  loadStationsUiConfig()
+})
 
 // --- NIESKOŃCZONE PRZEWIJANIE (INFINITE SCROLL) ---
 const handleScroll = (e) => {
-  const target = e.target;
-  // Jeśli użytkownik dotarł do 90% paska przewijania, załaduj kolejną paczkę 50 stacji
+  const target = e.target
   if (target.scrollTop + target.clientHeight >= target.scrollHeight - 200) {
     if (filteredStations.value.length > currentPage.value * 50) {
-       currentPage.value++;
+      currentPage.value++
     }
   }
 }
 
+let stationsSyncTimer = null
+
 onMounted(() => {
-  loadColumnsConfig()
+  loadStationsUiConfig()
+  // Błyskawiczne zasilenie z pamięci podręcznej mapy zanim wróci odpowiedź z GAS (0ms pustego ekranu)
+  if ((!store.stations || store.stations.length === 0) && Array.isArray(mapStore.stations) && mapStore.stations.length > 0) {
+    store.stations = [...mapStore.stations]
+  }
   store.fetchStationsData()
+
+  stationsSyncTimer = setInterval(() => {
+    if (!showTabModal.value && !showAnalyticsModal.value && !isColDropdownOpen.value && !confirmModal.value.show) {
+      store.fetchStationsData()
+    }
+  }, 60000)
+})
+
+onUnmounted(() => {
+  if (stationsSyncTimer) {
+    clearInterval(stationsSyncTimer)
+    stationsSyncTimer = null
+  }
 })
 </script>
 

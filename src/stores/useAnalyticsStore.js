@@ -1,0 +1,1270 @@
+import { defineStore } from 'pinia'
+import { ref, computed } from 'vue'
+import { useAuthStore } from './useAuthStore'
+
+const LOCAL_MODELS_KEY = 'ekoen_custom_analytics_models_v2'
+
+export const COLOR_THEMES = {
+  EKOEN: { label: 'Ekoen Zielony', colors: ['#58b347', '#0284c7', '#0d9488', '#8b5cf6', '#f59e0b', '#2563eb', '#059669', '#e11d48', '#4f46e5', '#64748b'] },
+  OCEAN: { label: 'Oceaniczny Błękit', colors: ['#0284c7', '#2563eb', '#0891b2', '#4f46e5', '#0d9488', '#38bdf8', '#1d4ed8', '#6366f1', '#06b6d4', '#475569'] },
+  SPECTRUM: { label: 'Kontrastowe Spektrum', colors: ['#2563eb', '#58b347', '#f59e0b', '#e11d48', '#8b5cf6', '#0d9488', '#ea580c', '#4f46e5', '#db2777', '#64748b'] },
+  VIOLET: { label: 'Nowoczesny Fiolet', colors: ['#7c3aed', '#4f46e5', '#9333ea', '#2563eb', '#c026d3', '#6366f1', '#db2777', '#0284c7', '#a855f7', '#64748b'] },
+  AMBER: { label: 'Energia / Finanse', colors: ['#d97706', '#ea580c', '#f59e0b', '#58b347', '#dc2626', '#ca8a04', '#0284c7', '#b45309', '#16a34a', '#57534e'] },
+  ROSE: { label: 'Audyt / Alerty', colors: ['#e11d48', '#dc2626', '#f97316', '#f59e0b', '#9333ea', '#0284c7', '#be123c', '#58b347', '#fb7185', '#64748b'] }
+}
+
+export const CHART_TYPES_META = [
+  { id: 'BAR', label: 'Słupkowy', desc: 'Klasyczne zestawienie pionowe' },
+  { id: 'STACKED_BAR', label: 'Skumulowany 2D', desc: 'Słupki podzielone wg podgrupy' },
+  { id: 'GROUPED_BAR', label: 'Grupowany 2D', desc: 'Porównanie serii obok siebie' },
+  { id: 'HBAR', label: 'Ranking poziomy', desc: 'Czytelny ranking Top N' },
+  { id: 'PARETO', label: 'Pareto 80/20', desc: 'Słupki + krzywa skumulowana %' },
+  { id: 'COMBO', label: 'Combo (2 osie)', desc: 'Słupki (Oś 1) + Linia (Oś 2)' },
+  { id: 'LINE', label: 'Liniowy', desc: 'Trend zmian w czasie' },
+  { id: 'AREA', label: 'Powierzchniowy', desc: 'Wypełniony wykres wolumenu' },
+  { id: 'DONUT', label: 'Pierścieniowy', desc: 'Struktura procentowa całości' },
+  { id: 'FUNNEL', label: 'Lejek procesowy', desc: 'Konwersja między etapami' },
+  { id: 'TREEMAP', label: 'Mapa drzewa', desc: 'Kafelki proporcjonalne do wagi' },
+  { id: 'HEATMAP', label: 'Mapa ciepła 2D', desc: 'Tabela przestawna z kolorami' }
+]
+
+export const DYNAMIC_PERIODS = [
+  { id: 'ALL', label: 'Cały dostępny okres' },
+  { id: 'THIS_MONTH', label: 'Bieżący miesiąc (Dynamiczny)' },
+  { id: 'PREV_MONTH', label: 'Poprzedni miesiąc (Dynamiczny)' },
+  { id: 'LAST_30_DAYS', label: 'Ostatnie 30 dni (Dynamiczny)' },
+  { id: 'LAST_90_DAYS', label: 'Ostatnie 90 dni (Dynamiczny)' },
+  { id: 'THIS_QUARTER', label: 'Bieżący kwartał (Dynamiczny)' },
+  { id: 'YTD', label: 'Od początku roku — YTD (Dynamiczny)' },
+  { id: 'LAST_12_MONTHS', label: 'Ostatnie 12 miesięcy (Dynamiczny)' },
+  { id: 'CUSTOM', label: 'Własny przedział dat (Od – Do)' }
+]
+
+export const CATEGORY_TABS = [
+  { id: 'KSIĘGOWOŚĆ', label: 'Księgowość i Rozliczenia' },
+  { id: 'FINANSE', label: 'Finanse i Marża' },
+  { id: 'SERWIS', label: 'Serwis i Zgłoszenia' },
+  { id: 'ZESPÓŁ', label: 'Zespół i Grafik' },
+  { id: 'OFERTY', label: 'Oferty Handlowe CPQ' },
+  { id: 'MAGAZYN_STACJE', label: 'Infrastruktura i Magazyn' },
+  { id: 'MOJE RAPORTY', label: '★ Moje Modele' }
+]
+
+export const DATASET_SCHEMAS = {
+  BILLINGS: {
+    id: 'BILLINGS',
+    label: 'Rozliczenia i Księgowość (EEP EUR + EKOEN PLN)',
+    dateField: 'date',
+    dimensions: [
+      { key: 'month', label: 'Miesiąc realizacji (RRRR-MM)' },
+      { key: 'quarter', label: 'Kwartał realizacji (RRRR-Q)' },
+      { key: 'year', label: 'Rok realizacji' },
+      { key: 'mode', label: 'Tryb rozliczenia (EEP vs EKOEN)' },
+      { key: 'client', label: 'Klient / Płatnik' },
+      { key: 'tech', label: 'Serwisant realizujący' },
+      { key: 'status', label: 'Status bilingu' },
+      { key: 'invoice_issued', label: 'Wystawiono fakturę (TAK / NIE)' },
+      { key: 'qp', label: 'Stacja QP' },
+      { key: 'revisit', label: 'Wymagana ponowna wizyta' },
+      { key: 'lodging', label: 'Nocleg w trasie' },
+      { key: 'has_report_flag', label: 'Posiada podpięty Raport PDF' }
+    ],
+    metrics: [
+      { key: 'total_revenue_pln', label: 'Łączny przychód w PLN (EEP wg NBP + EKOEN)', agg: 'sum', unit: 'PLN' },
+      { key: 'net_margin_pln', label: 'Szacowana marża po kosztach (PLN)', agg: 'sum', unit: 'PLN' },
+      { key: 'total_costs_pln', label: 'Łączne koszty własne i robocze (PLN)', agg: 'sum', unit: 'PLN' },
+      { key: 'eur', label: 'Suma kwot EEP (EUR)', agg: 'sum', unit: 'EUR' },
+      { key: 'pln', label: 'Suma kwot EKOEN do FV (PLN)', agg: 'sum', unit: 'PLN' },
+      { key: 'internal_pln', label: 'Zlecenia wewnętrzne bez FV (PLN)', agg: 'sum', unit: 'PLN' },
+      { key: 'labor_pln', label: 'Koszty robocze EKOEN (PLN)', agg: 'sum', unit: 'PLN' },
+      { key: 'order_cost_eur', label: 'Dodatkowe koszty EEP (EUR)', agg: 'sum', unit: 'EUR' },
+      { key: 'avg_revenue_pln', label: 'Średni przychód na zlecenie (PLN)', field: 'total_revenue_pln', agg: 'avg', unit: 'PLN' },
+      { key: 'count', label: 'Liczba rozliczonych zleceń', agg: 'count', unit: 'zlec.' },
+      { key: 'visits_count', label: 'Suma odbytych wizyt', agg: 'sum', unit: 'wiz.' },
+      { key: 'rbh', label: 'Suma roboczogodzin (RBH)', agg: 'sum', unit: 'h' },
+      { key: 'km', label: 'Przejechane kilometry', agg: 'sum', unit: 'km' }
+    ],
+    columns: [
+      { key: 'id', label: 'Nr zlecenia', type: 'code' },
+      { key: 'mode', label: 'Tryb', type: 'badge' },
+      { key: 'month', label: 'Miesiąc', type: 'text' },
+      { key: 'date', label: 'Data realizacji', type: 'text' },
+      { key: 'client', label: 'Klient', type: 'text' },
+      { key: 'qp', label: 'Stacja QP', type: 'code' },
+      { key: 'tech', label: 'Serwisant', type: 'text' },
+      { key: 'status', label: 'Status', type: 'badge' },
+      { key: 'offer_number', label: 'Nr oferty OES', type: 'code' },
+      { key: 'invoice_issued', label: 'FV?', type: 'badge' },
+      { key: 'eur', label: 'Kwota EEP (EUR)', type: 'money_eur' },
+      { key: 'pln', label: 'Kwota EKOEN (PLN)', type: 'money_pln' },
+      { key: 'total_revenue_pln', label: 'Przychód łącznie (PLN)', type: 'money_pln' },
+      { key: 'total_costs_pln', label: 'Koszty łącznie (PLN)', type: 'money_pln' },
+      { key: 'net_margin_pln', label: 'Marża netto (PLN)', type: 'money_pln' },
+      { key: 'internal_pln', label: 'Wew. bez FV (PLN)', type: 'money_pln' },
+      { key: 'labor_pln', label: 'Koszt roboczy (PLN)', type: 'money_pln' },
+      { key: 'rbh', label: 'RBH', type: 'number' },
+      { key: 'route', label: 'Trasa', type: 'text' },
+      { key: 'km', label: 'Km', type: 'number' },
+      { key: 'lodging', label: 'Nocleg', type: 'badge' },
+      { key: 'revisit', label: 'Ponowna wiz.', type: 'badge' },
+      { key: 'items_summary', label: 'Zakres / Pozycje', type: 'text' },
+      { key: 'report_url', label: 'Raport PDF', type: 'link' }
+    ]
+  },
+
+  OFFERS: {
+    id: 'OFFERS',
+    label: 'Oferty Handlowe i Wyceny (CPQ)',
+    dateField: 'date',
+    dimensions: [
+      { key: 'month', label: 'Miesiąc oferty (RRRR-MM)' },
+      { key: 'quarter', label: 'Kwartał oferty' },
+      { key: 'status_offer', label: '1. Etap oferty' },
+      { key: 'status_exec', label: '2. Etap realizacji' },
+      { key: 'status_billing', label: '3. Etap fakturowania' },
+      { key: 'client', label: 'Klient' },
+      { key: 'is_collective', label: 'Faktura zbiorcza (TAK / NIE)' },
+      { key: 'author', label: 'Autor oferty' },
+      { key: 'qp', label: 'Stacja QP' }
+    ],
+    metrics: [
+      { key: 'total_netto', label: 'Suma wartości netto (PLN)', agg: 'sum', unit: 'PLN' },
+      { key: 'total_brutto', label: 'Suma wartości brutto (PLN)', agg: 'sum', unit: 'PLN' },
+      { key: 'vat_pln', label: 'Suma podatku VAT 23% (PLN)', agg: 'sum', unit: 'PLN' },
+      { key: 'avg_netto', label: 'Średnia wartość oferty netto (PLN)', field: 'total_netto', agg: 'avg', unit: 'PLN' },
+      { key: 'max_netto', label: 'Najwyższa oferta netto (PLN)', field: 'total_netto', agg: 'max', unit: 'PLN' },
+      { key: 'count', label: 'Liczba ofert', agg: 'count', unit: 'ofert' }
+    ],
+    columns: [
+      { key: 'offer_number', label: 'Numer oferty', type: 'code' },
+      { key: 'date', label: 'Data', type: 'text' },
+      { key: 'month', label: 'Miesiąc', type: 'text' },
+      { key: 'client', label: 'Klient', type: 'text' },
+      { key: 'qp', label: 'Stacje QP', type: 'code' },
+      { key: 'project_name', label: 'Przedmiot oferty', type: 'text' },
+      { key: 'author', label: 'Autor', type: 'text' },
+      { key: 'status_offer', label: 'Status oferty', type: 'badge' },
+      { key: 'status_exec', label: 'Realizacja', type: 'badge' },
+      { key: 'status_billing', label: 'Fakturowanie', type: 'badge' },
+      { key: 'is_collective', label: 'FV zbiorcza', type: 'badge' },
+      { key: 'total_netto', label: 'Kwota netto (PLN)', type: 'money_pln' },
+      { key: 'total_brutto', label: 'Kwota brutto (PLN)', type: 'money_pln' },
+      { key: 'pdf_url', label: 'PDF', type: 'link' }
+    ]
+  },
+
+  TICKETS: {
+    id: 'TICKETS',
+    label: 'Zgłoszenia Serwisowe (Axon EEP + Własne EKOEN)',
+    dateField: 'date',
+    dimensions: [
+      { key: 'module', label: 'Źródło (Axon EEP vs EKOEN)' },
+      { key: 'status_work', label: 'Status operacyjny' },
+      { key: 'is_open_state', label: 'Stan (Otwarte vs Zakończone)' },
+      { key: 'status_sys', label: 'Status systemowy' },
+      { key: 'tech', label: 'Przypisany serwisant' },
+      { key: 'client', label: 'Klient' },
+      { key: 'month', label: 'Miesiąc utworzenia' },
+      { key: 'quarter', label: 'Kwartał utworzenia' },
+      { key: 'category', label: 'Kategoria zlecenia' },
+      { key: 'has_report', label: 'Posiada raport PDF (TAK / NIE)' },
+      { key: 'audit_alert', label: 'Audyt raportu (OK vs BRAK RAPORTU!)' },
+      { key: 'city', label: 'Miasto' },
+      { key: 'qp', label: 'Stacja QP' }
+    ],
+    metrics: [
+      { key: 'count', label: 'Liczba zgłoszeń', agg: 'count', unit: 'zgł.' },
+      { key: 'distinct_qp', label: 'Liczba unikalnych stacji QP', field: 'qp', agg: 'distinct', unit: 'stacji' }
+    ],
+    columns: [
+      { key: 'code', label: 'ID Zgłoszenia', type: 'code' },
+      { key: 'module', label: 'Źródło', type: 'badge' },
+      { key: 'date', label: 'Data', type: 'text' },
+      { key: 'qp', label: 'Stacja QP', type: 'code' },
+      { key: 'client', label: 'Klient', type: 'text' },
+      { key: 'city', label: 'Lokalizacja', type: 'text' },
+      { key: 'category', label: 'Kategoria', type: 'text' },
+      { key: 'tech', label: 'Serwisant', type: 'text' },
+      { key: 'status_work', label: 'Status roboczy', type: 'badge' },
+      { key: 'has_report', label: 'Raport?', type: 'badge' },
+      { key: 'audit_alert', label: 'Audyt', type: 'badge' },
+      { key: 'report_url', label: 'Plik PDF', type: 'link' }
+    ]
+  },
+
+  SCHEDULE: {
+    id: 'SCHEDULE',
+    label: 'Harmonogram i Czas Pracy w Terenie',
+    dateField: 'date',
+    dimensions: [
+      { key: 'tech', label: 'Serwisant' },
+      { key: 'month', label: 'Miesiąc (RRRR-MM)' },
+      { key: 'day_of_week', label: 'Dzień tygodnia (Pon–Nd)' },
+      { key: 'event_type', label: 'Rodzaj wpisu (Wizyta vs Urlop)' },
+      { key: 'subtype', label: 'Podtyp zadania' },
+      { key: 'qp', label: 'Stacja QP' }
+    ],
+    metrics: [
+      { key: 'hours', label: 'Suma zaplanowanych godzin', agg: 'sum', unit: 'h' },
+      { key: 'count', label: 'Liczba wpisów / wizyt', agg: 'count', unit: 'wiz.' },
+      { key: 'avg_hours', label: 'Średni czas trwania wizyty (h)', field: 'hours', agg: 'avg', unit: 'h' }
+    ],
+    columns: [
+      { key: 'date', label: 'Data wizyty', type: 'text' },
+      { key: 'day_of_week', label: 'Dzień tyg.', type: 'text' },
+      { key: 'tech', label: 'Serwisant', type: 'text' },
+      { key: 'event_type', label: 'Typ', type: 'badge' },
+      { key: 'subtype', label: 'Podtyp', type: 'text' },
+      { key: 'qp', label: 'Stacja QP', type: 'code' },
+      { key: 'ticket_id', label: 'Zgłoszenie', type: 'code' },
+      { key: 'title', label: 'Tytuł w kalendarzu', type: 'text' },
+      { key: 'hours', label: 'Czas (h)', type: 'number' }
+    ]
+  },
+
+  STATIONS: {
+    id: 'STATIONS',
+    label: 'Baza Stacji Ładowania (Infrastruktura)',
+    dateField: '',
+    dimensions: [
+      { key: 'client', label: 'Klient / Operator' },
+      { key: 'has_fault', label: 'Stan sprawności (Sprawna vs Awaria)' },
+      { key: 'model', label: 'Model ładowarki' },
+      { key: 'power_segment', label: 'Klasa mocy ładowarki' },
+      { key: 'tech', label: 'Technik rejonu' },
+      { key: 'city', label: 'Miasto' },
+      { key: 'status', label: 'Status w bazie' }
+    ],
+    metrics: [
+      { key: 'count', label: 'Liczba stacji ładowania', agg: 'count', unit: 'stacji' },
+      { key: 'power_kw', label: 'Łączna moc zainstalowana (kW)', agg: 'sum', unit: 'kW' },
+      { key: 'avg_power_kw', label: 'Średnia moc stacji (kW)', field: 'power_kw', agg: 'avg', unit: 'kW' }
+    ],
+    columns: [
+      { key: 'qp', label: 'Numer QP', type: 'code' },
+      { key: 'client', label: 'Klient', type: 'text' },
+      { key: 'city', label: 'Miasto', type: 'text' },
+      { key: 'model', label: 'Model', type: 'text' },
+      { key: 'power_segment', label: 'Klasa mocy', type: 'badge' },
+      { key: 'power_kw', label: 'Moc (kW)', type: 'number' },
+      { key: 'tech', label: 'Technik rejonu', type: 'text' },
+      { key: 'has_fault', label: 'Stan', type: 'badge' },
+      { key: 'active_ticket_id', label: 'Aktywne zgłoszenie', type: 'code' }
+    ]
+  },
+
+  PARTS: {
+    id: 'PARTS',
+    label: 'Magazyn Części (Stany i Wycena)',
+    dateField: '',
+    dimensions: [
+      { key: 'category', label: 'Kategoria części' },
+      { key: 'stock_alert', label: 'Status zapasu (Niski stan vs W normie)' },
+      { key: 'name', label: 'Nazwa części' },
+      { key: 'sku', label: 'Indeks SKU' }
+    ],
+    metrics: [
+      { key: 'stock_value_pln', label: 'Łączna wartość magazynowa netto (PLN)', agg: 'sum', unit: 'PLN' },
+      { key: 'zg_value_pln', label: 'Wartość w Magazynie Centralnym ZG (PLN)', agg: 'sum', unit: 'PLN' },
+      { key: 'field_value_pln', label: 'Wartość w autach techników (PLN)', agg: 'sum', unit: 'PLN' },
+      { key: 'total_stock', label: 'Suma sztuk w obiegu (ZG + Auta)', agg: 'sum', unit: 'szt.' },
+      { key: 'zg_stock', label: 'Stan w Magazynie Centralnym ZG', agg: 'sum', unit: 'szt.' },
+      { key: 'field_stock', label: 'Stan w autach serwisantów', agg: 'sum', unit: 'szt.' },
+      { key: 'used_stock', label: 'Łącznie zużyte sztuki', agg: 'sum', unit: 'szt.' },
+      { key: 'count', label: 'Liczba indeksów SKU', agg: 'count', unit: 'SKU' }
+    ],
+    columns: [
+      { key: 'sku', label: 'Indeks SKU', type: 'code' },
+      { key: 'name', label: 'Nazwa części', type: 'text' },
+      { key: 'category', label: 'Kategoria', type: 'badge' },
+      { key: 'stock_alert', label: 'Alert ZG', type: 'badge' },
+      { key: 'zg_stock', label: 'Magazyn ZG', type: 'number' },
+      { key: 'field_stock', label: 'W autach', type: 'number' },
+      { key: 'total_stock', label: 'W obiegu', type: 'number' },
+      { key: 'used_stock', label: 'Zużyte', type: 'number' },
+      { key: 'unit_price', label: 'Cena jedn. (PLN)', type: 'money_pln' },
+      { key: 'stock_value_pln', label: 'Wartość (PLN)', type: 'money_pln' }
+    ]
+  },
+
+  STORAGE_LOGS: {
+    id: 'STORAGE_LOGS',
+    label: 'Operacje i Zużycia Magazynowe (Logi)',
+    dateField: 'date',
+    dimensions: [
+      { key: 'operation_type', label: 'Typ operacji (DOSTAWA / PRZESUNIĘCIE / ZUŻYCIE)' },
+      { key: 'month', label: 'Miesiąc operacji' },
+      { key: 'location', label: 'Technik / Lokalizacja' },
+      { key: 'part_name', label: 'Część zamienna' },
+      { key: 'ticket_id', label: 'Powiązane zlecenie' }
+    ],
+    metrics: [
+      { key: 'quantity', label: 'Suma sztuk w operacjach', agg: 'sum', unit: 'szt.' },
+      { key: 'count', label: 'Liczba operacji magazynowych', agg: 'count', unit: 'oper.' }
+    ],
+    columns: [
+      { key: 'date', label: 'Data', type: 'text' },
+      { key: 'operation_type', label: 'Operacja', type: 'badge' },
+      { key: 'part_sku', label: 'SKU', type: 'code' },
+      { key: 'part_name', label: 'Nazwa części', type: 'text' },
+      { key: 'quantity', label: 'Ilość', type: 'number' },
+      { key: 'location', label: 'Lokalizacja / Technik', type: 'text' },
+      { key: 'ticket_id', label: 'Zlecenie', type: 'code' },
+      { key: 'notes', label: 'Uwagi', type: 'text' }
+    ]
+  },
+
+  REPORTS: {
+    id: 'REPORTS',
+    label: 'Archiwum Wygenerowanych Raportów i Protokołów PDF',
+    dateField: 'date',
+    dimensions: [
+      { key: 'doc_type', label: 'Typ dokumentu (EEP / EKOEN / 5.1–5.4)' },
+      { key: 'tech', label: 'Serwisant' },
+      { key: 'month', label: 'Miesiąc wizyty' },
+      { key: 'client', label: 'Klient' },
+      { key: 'qp', label: 'Stacja QP' }
+    ],
+    metrics: [
+      { key: 'count', label: 'Liczba wygenerowanych dokumentów PDF', agg: 'count', unit: 'dok.' }
+    ],
+    columns: [
+      { key: 'date', label: 'Data wizyty', type: 'text' },
+      { key: 'doc_type', label: 'Typ dokumentu', type: 'badge' },
+      { key: 'order_id', label: 'Nr zlecenia', type: 'code' },
+      { key: 'qp', label: 'Stacja QP', type: 'code' },
+      { key: 'client', label: 'Klient', type: 'text' },
+      { key: 'tech', label: 'Serwisant', type: 'text' },
+      { key: 'visit_nr', label: 'Wizyta #', type: 'number' },
+      { key: 'file_name', label: 'Nazwa pliku', type: 'text' },
+      { key: 'pdf_url', label: 'Otwórz PDF', type: 'link' }
+    ]
+  }
+}
+
+const mkPreset = (id, category, name, isDynamic, cfg) => ({
+  id,
+  category,
+  name,
+  isBuiltIn: true,
+  isDynamic,
+  config: {
+    dataset: 'BILLINGS',
+    chartType: 'BAR',
+    colorTheme: 'EKOEN',
+    groupBy: 'month',
+    subGroupBy: '',
+    metricKey: 'total_revenue_pln',
+    secondaryMetricKey: 'count',
+    dynamicPeriod: 'ALL',
+    dateFrom: '',
+    dateTo: '',
+    filterLogic: 'AND',
+    filters: [],
+    sortBy: 'VAL_DESC',
+    limit: 15,
+    groupOthers: true,
+    cumulative: false,
+    showDataLabels: true,
+    showGrid: true,
+    targetLine: null,
+    targetLabel: '',
+    visibleColumns: [],
+    ...cfg
+  }
+})
+
+// 42 WBUDOWANE MODELE ANALITYCZNE (PO 7 W KAŻDEJ Z 6 KATEGORII)
+export const DEFAULT_ANALYTICS_MODELS = [
+  // ================= 1. KSIĘGOWOŚĆ I ROZLICZENIA (7) =================
+  mkPreset('ACC_1', 'KSIĘGOWOŚĆ', 'Miesięczne rozliczenia EEP + EKOEN (2D)', false, {
+    dataset: 'BILLINGS', chartType: 'STACKED_BAR', colorTheme: 'EKOEN',
+    groupBy: 'month', subGroupBy: 'mode', metricKey: 'total_revenue_pln', secondaryMetricKey: 'count', sortBy: 'KEY_ASC', limit: 24
+  }),
+  mkPreset('ACC_2', 'KSIĘGOWOŚĆ', 'Bieżący miesiąc: Zestawienie do faktur', true, {
+    dataset: 'BILLINGS', chartType: 'BAR', colorTheme: 'OCEAN', dynamicPeriod: 'THIS_MONTH',
+    groupBy: 'client', subGroupBy: 'mode', metricKey: 'total_revenue_pln', secondaryMetricKey: 'count'
+  }),
+  mkPreset('ACC_3', 'KSIĘGOWOŚĆ', 'Poprzedni miesiąc: Zamknięcie księgowe', true, {
+    dataset: 'BILLINGS', chartType: 'GROUPED_BAR', colorTheme: 'SPECTRUM', dynamicPeriod: 'PREV_MONTH',
+    groupBy: 'mode', subGroupBy: 'status', metricKey: 'total_revenue_pln', secondaryMetricKey: 'count'
+  }),
+  mkPreset('ACC_4', 'KSIĘGOWOŚĆ', 'Alarm FV: EKOEN bez wystawionej faktury (FV: NIE)', false, {
+    dataset: 'BILLINGS', chartType: 'HBAR', colorTheme: 'ROSE',
+    groupBy: 'client', metricKey: 'pln', secondaryMetricKey: 'count',
+    filters: [{ id: 'f1', field: 'mode', op: 'eq', value: 'EKOEN' }, { id: 'f2', field: 'invoice_issued', op: 'eq', value: 'NIE' }]
+  }),
+  mkPreset('ACC_5', 'KSIĘGOWOŚĆ', 'Kolejka weryfikacji: Wstępnie rozliczone', false, {
+    dataset: 'BILLINGS', chartType: 'BAR', colorTheme: 'AMBER',
+    groupBy: 'tech', metricKey: 'total_revenue_pln', secondaryMetricKey: 'count',
+    filters: [{ id: 'f1', field: 'status', op: 'contains', value: 'Wstępnie' }]
+  }),
+  mkPreset('ACC_6', 'KSIĘGOWOŚĆ', 'Zlecenia wewnętrzne bez FV i koszty robocze', false, {
+    dataset: 'BILLINGS', chartType: 'COMBO', colorTheme: 'VIOLET',
+    groupBy: 'month', metricKey: 'internal_pln', secondaryMetricKey: 'labor_pln', sortBy: 'KEY_ASC', limit: 24
+  }),
+  mkPreset('ACC_7', 'KSIĘGOWOŚĆ', 'Logistyka rozliczeń: Kilometry i noclegi', false, {
+    dataset: 'BILLINGS', chartType: 'COMBO', colorTheme: 'OCEAN',
+    groupBy: 'month', metricKey: 'km', secondaryMetricKey: 'visits_count', sortBy: 'KEY_ASC', limit: 24
+  }),
+
+  // ================= 2. FINANSE I MARŻA (7) =================
+  mkPreset('FIN_1', 'FINANSE', 'Ostatnie 12 mies.: Trend przychodów (PLN)', true, {
+    dataset: 'BILLINGS', chartType: 'AREA', colorTheme: 'EKOEN', dynamicPeriod: 'LAST_12_MONTHS',
+    groupBy: 'month', metricKey: 'total_revenue_pln', secondaryMetricKey: 'net_margin_pln', sortBy: 'KEY_ASC', limit: 24
+  }),
+  mkPreset('FIN_2', 'FINANSE', 'YTD: Przychód narastająco od początku roku', true, {
+    dataset: 'BILLINGS', chartType: 'LINE', colorTheme: 'OCEAN', dynamicPeriod: 'YTD', cumulative: true,
+    groupBy: 'month', metricKey: 'total_revenue_pln', secondaryMetricKey: 'count', sortBy: 'KEY_ASC', limit: 12
+  }),
+  mkPreset('FIN_3', 'FINANSE', 'Przychód vs Koszty własne (Analiza marży)', false, {
+    dataset: 'BILLINGS', chartType: 'COMBO', colorTheme: 'EKOEN',
+    groupBy: 'month', metricKey: 'total_revenue_pln', secondaryMetricKey: 'total_costs_pln', sortBy: 'KEY_ASC', limit: 24
+  }),
+  mkPreset('FIN_4', 'FINANSE', 'Pareto 80/20: Koncentracja przychodów wg Klientów', false, {
+    dataset: 'BILLINGS', chartType: 'PARETO', colorTheme: 'AMBER',
+    groupBy: 'client', metricKey: 'total_revenue_pln', secondaryMetricKey: 'count', limit: 15
+  }),
+  mkPreset('FIN_5', 'FINANSE', 'Macierz przychodów: Klient × Miesiąc (Pivot)', false, {
+    dataset: 'BILLINGS', chartType: 'HEATMAP', colorTheme: 'EKOEN',
+    groupBy: 'client', subGroupBy: 'month', metricKey: 'total_revenue_pln', limit: 15
+  }),
+  mkPreset('FIN_6', 'FINANSE', 'Struktura walutowa: EEP (EUR) vs EKOEN (PLN)', false, {
+    dataset: 'BILLINGS', chartType: 'DONUT', colorTheme: 'SPECTRUM',
+    groupBy: 'mode', metricKey: 'total_revenue_pln', secondaryMetricKey: 'count'
+  }),
+  mkPreset('FIN_7', 'FINANSE', 'Top 20 najbardziej dochodowych stacji QP', false, {
+    dataset: 'BILLINGS', chartType: 'HBAR', colorTheme: 'EKOEN',
+    groupBy: 'qp', metricKey: 'total_revenue_pln', secondaryMetricKey: 'net_margin_pln', limit: 20
+  }),
+
+  // ================= 3. SERWIS I ZGŁOSZENIA (7) =================
+  mkPreset('SRV_1', 'SERWIS', 'Ostatnie 30 dni: Zgłoszenia wg statusów', true, {
+    dataset: 'TICKETS', chartType: 'BAR', colorTheme: 'OCEAN', dynamicPeriod: 'LAST_30_DAYS',
+    groupBy: 'status_work', metricKey: 'count', secondaryMetricKey: 'distinct_qp'
+  }),
+  mkPreset('SRV_2', 'SERWIS', 'Lejek operacyjny wszystkich zgłoszeń', false, {
+    dataset: 'TICKETS', chartType: 'FUNNEL', colorTheme: 'SPECTRUM',
+    groupBy: 'status_work', metricKey: 'count'
+  }),
+  mkPreset('SRV_3', 'SERWIS', 'Napływ zgłoszeń: Axon EEP vs Własne EKOEN', false, {
+    dataset: 'TICKETS', chartType: 'STACKED_BAR', colorTheme: 'EKOEN',
+    groupBy: 'month', subGroupBy: 'module', metricKey: 'count', sortBy: 'KEY_ASC', limit: 24
+  }),
+  mkPreset('SRV_4', 'SERWIS', 'Audyt: Zrealizowane zlecenia BEZ raportu PDF!', false, {
+    dataset: 'TICKETS', chartType: 'HBAR', colorTheme: 'ROSE',
+    groupBy: 'tech', metricKey: 'count',
+    filters: [{ id: 'f_aud', field: 'audit_alert', op: 'eq', value: 'BRAK RAPORTU!' }]
+  }),
+  mkPreset('SRV_5', 'SERWIS', 'Pareto awaryjności: Najczęściej zgłaszane QP', false, {
+    dataset: 'TICKETS', chartType: 'PARETO', colorTheme: 'ROSE',
+    groupBy: 'qp', metricKey: 'count', limit: 20
+  }),
+  mkPreset('SRV_6', 'SERWIS', 'Zlecenia wymagające ponownej wizyty (Revisit)', false, {
+    dataset: 'BILLINGS', chartType: 'HBAR', colorTheme: 'AMBER',
+    groupBy: 'qp', metricKey: 'count', secondaryMetricKey: 'visits_count',
+    filters: [{ id: 'f_rev', field: 'revisit', op: 'eq', value: 'TAK' }]
+  }),
+  mkPreset('SRV_7', 'SERWIS', 'Mapa ciepła serwisu: Serwisant × Status roboczy', false, {
+    dataset: 'TICKETS', chartType: 'HEATMAP', colorTheme: 'OCEAN',
+    groupBy: 'tech', subGroupBy: 'status_work', metricKey: 'count', limit: 15
+  }),
+
+  // ================= 4. ZESPÓŁ I GRAFIK (7) =================
+  mkPreset('TEA_1', 'ZESPÓŁ', 'Przerób finansowy i liczba zleceń na technika', false, {
+    dataset: 'BILLINGS', chartType: 'COMBO', colorTheme: 'EKOEN',
+    groupBy: 'tech', metricKey: 'total_revenue_pln', secondaryMetricKey: 'count', limit: 15
+  }),
+  mkPreset('TEA_2', 'ZESPÓŁ', 'Bieżący miesiąc: Godziny w terenie wg techników', true, {
+    dataset: 'SCHEDULE', chartType: 'BAR', colorTheme: 'OCEAN', dynamicPeriod: 'THIS_MONTH',
+    groupBy: 'tech', metricKey: 'hours', secondaryMetricKey: 'count',
+    filters: [{ id: 'f_vis', field: 'event_type', op: 'eq', value: 'Wizyta serwisowa' }]
+  }),
+  mkPreset('TEA_3', 'ZESPÓŁ', 'Bilans czasu zespołu: Wizyty serwisowe vs Urlopy', false, {
+    dataset: 'SCHEDULE', chartType: 'STACKED_BAR', colorTheme: 'SPECTRUM',
+    groupBy: 'tech', subGroupBy: 'event_type', metricKey: 'hours', secondaryMetricKey: 'count'
+  }),
+  mkPreset('TEA_4', 'ZESPÓŁ', 'Macierz obłożenia: Serwisant × Miesiąc (Godziny)', false, {
+    dataset: 'SCHEDULE', chartType: 'HEATMAP', colorTheme: 'VIOLET',
+    groupBy: 'tech', subGroupBy: 'month', metricKey: 'hours', limit: 15
+  }),
+  mkPreset('TEA_5', 'ZESPÓŁ', 'Rozkład wizyt serwisowych w dni tygodnia', false, {
+    dataset: 'SCHEDULE', chartType: 'BAR', colorTheme: 'EKOEN',
+    groupBy: 'day_of_week', metricKey: 'count', secondaryMetricKey: 'hours', sortBy: 'KEY_ASC'
+  }),
+  mkPreset('TEA_6', 'ZESPÓŁ', 'Mobilność: Przejechane km oraz RBH na serwisanta', false, {
+    dataset: 'BILLINGS', chartType: 'COMBO', colorTheme: 'AMBER',
+    groupBy: 'tech', metricKey: 'km', secondaryMetricKey: 'rbh'
+  }),
+  mkPreset('TEA_7', 'ZESPÓŁ', 'Wygenerowane protokoły PDF wg techników (5.1–5.4)', false, {
+    dataset: 'REPORTS', chartType: 'STACKED_BAR', colorTheme: 'OCEAN',
+    groupBy: 'tech', subGroupBy: 'doc_type', metricKey: 'count'
+  }),
+
+  // ================= 5. OFERTY HANDLOWE CPQ (7) =================
+  mkPreset('OFF_1', 'OFERTY', 'Lejek konwersji ofert handlowych (Wartość netto)', false, {
+    dataset: 'OFFERS', chartType: 'FUNNEL', colorTheme: 'EKOEN',
+    groupBy: 'status_offer', metricKey: 'total_netto', secondaryMetricKey: 'count'
+  }),
+  mkPreset('OFF_2', 'OFERTY', 'Miesięczna wartość ofert wg statusu akceptacji', false, {
+    dataset: 'OFFERS', chartType: 'STACKED_BAR', colorTheme: 'SPECTRUM',
+    groupBy: 'month', subGroupBy: 'status_offer', metricKey: 'total_netto', sortBy: 'KEY_ASC', limit: 24
+  }),
+  mkPreset('OFF_3', 'OFERTY', 'Ostatnie 90 dni: Trend nowych wycen CPQ', true, {
+    dataset: 'OFFERS', chartType: 'AREA', colorTheme: 'OCEAN', dynamicPeriod: 'LAST_90_DAYS',
+    groupBy: 'month', metricKey: 'total_netto', secondaryMetricKey: 'count', sortBy: 'KEY_ASC'
+  }),
+  mkPreset('OFF_4', 'OFERTY', 'Pareto 80/20: Portfel ofertowy wg Klientów', false, {
+    dataset: 'OFFERS', chartType: 'PARETO', colorTheme: 'VIOLET',
+    groupBy: 'client', metricKey: 'total_netto', secondaryMetricKey: 'count', limit: 15
+  }),
+  mkPreset('OFF_5', 'OFERTY', 'Zaakceptowane oferty oczekujące na rozliczenie FV', false, {
+    dataset: 'OFFERS', chartType: 'HBAR', colorTheme: 'EKOEN',
+    groupBy: 'client', metricKey: 'total_netto', secondaryMetricKey: 'count',
+    filters: [
+      { id: 'fo1', field: 'status_offer', op: 'eq', value: 'ZAAKCEPTOWANA' },
+      { id: 'fo2', field: 'status_billing', op: 'eq', value: 'NIEROZLICZONE' }
+    ]
+  }),
+  mkPreset('OFF_6', 'OFERTY', 'Pule faktur zbiorczych wg Klientów (Mapa drzewa)', false, {
+    dataset: 'OFFERS', chartType: 'TREEMAP', colorTheme: 'VIOLET',
+    groupBy: 'client', metricKey: 'total_netto', secondaryMetricKey: 'count',
+    filters: [{ id: 'fo_col', field: 'is_collective', op: 'eq', value: 'TAK' }]
+  }),
+  mkPreset('OFF_7', 'OFERTY', 'Skuteczność handlowa: Wartość i liczba ofert wg autora', false, {
+    dataset: 'OFFERS', chartType: 'COMBO', colorTheme: 'AMBER',
+    groupBy: 'author', metricKey: 'total_netto', secondaryMetricKey: 'count'
+  }),
+
+  // ================= 6. INFRASTRUKTURA I MAGAZYN (7) =================
+  mkPreset('INF_1', 'MAGAZYN_STACJE', 'Mapa drzewa wartości magazynu wg kategorii (PLN)', false, {
+    dataset: 'PARTS', chartType: 'TREEMAP', colorTheme: 'EKOEN',
+    groupBy: 'category', metricKey: 'stock_value_pln', secondaryMetricKey: 'total_stock'
+  }),
+  mkPreset('INF_2', 'MAGAZYN_STACJE', 'Alarm magazynowy: Niski stan w ZG (≤ 3 szt.)', false, {
+    dataset: 'PARTS', chartType: 'HBAR', colorTheme: 'ROSE',
+    groupBy: 'name', metricKey: 'zg_stock', secondaryMetricKey: 'field_stock', limit: 25,
+    filters: [{ id: 'fp_low', field: 'stock_alert', op: 'contains', value: 'Niski' }]
+  }),
+  mkPreset('INF_3', 'MAGAZYN_STACJE', 'Alokacja części: Magazyn Centralny ZG vs Auta', false, {
+    dataset: 'PARTS', chartType: 'COMBO', colorTheme: 'OCEAN',
+    groupBy: 'category', metricKey: 'zg_stock', secondaryMetricKey: 'field_stock'
+  }),
+  mkPreset('INF_4', 'MAGAZYN_STACJE', 'YTD: Operacje magazynowe wg typu (Dostawy/Zużycia)', true, {
+    dataset: 'STORAGE_LOGS', chartType: 'STACKED_BAR', colorTheme: 'SPECTRUM', dynamicPeriod: 'YTD',
+    groupBy: 'month', subGroupBy: 'operation_type', metricKey: 'quantity', sortBy: 'KEY_ASC'
+  }),
+  mkPreset('INF_5', 'MAGAZYN_STACJE', 'Pareto rotacji: Najczęściej zużywane części SKU', false, {
+    dataset: 'PARTS', chartType: 'PARETO', colorTheme: 'AMBER',
+    groupBy: 'name', metricKey: 'used_stock', secondaryMetricKey: 'total_stock', limit: 15
+  }),
+  mkPreset('INF_6', 'MAGAZYN_STACJE', 'Sprawność stacji u Klientów (Sprawne vs Awarie)', false, {
+    dataset: 'STATIONS', chartType: 'STACKED_BAR', colorTheme: 'EKOEN',
+    groupBy: 'client', subGroupBy: 'has_fault', metricKey: 'count', limit: 15
+  }),
+  mkPreset('INF_7', 'MAGAZYN_STACJE', 'Struktura floty ładowarek wg modeli i mocy kW', false, {
+    dataset: 'STATIONS', chartType: 'DONUT', colorTheme: 'OCEAN',
+    groupBy: 'model', metricKey: 'count', secondaryMetricKey: 'power_kw'
+  })
+]
+
+const cloneDeep = (obj) => JSON.parse(JSON.stringify(obj))
+
+const toQuarterLabel = (isoDate) => {
+  if (!isoDate || isoDate.length < 7) return 'Brak daty'
+  const y = isoDate.slice(0, 4)
+  const m = parseInt(isoDate.slice(5, 7), 10)
+  if (isNaN(m)) return 'Brak daty'
+  return `${y}-Q${Math.floor((m - 1) / 3) + 1}`
+}
+
+const toWeekdayLabel = (isoDate) => {
+  if (!isoDate || isoDate.length < 10) return 'Brak daty'
+  const d = new Date(`${isoDate.slice(0, 10)}T12:00:00`)
+  if (isNaN(d.getTime())) return 'Brak daty'
+  const names = ['7. Niedziela', '1. Poniedziałek', '2. Wtorek', '3. Środa', '4. Czwartek', '5. Piątek', '6. Sobota']
+  return names[d.getDay()]
+}
+
+export const resolveDynamicDateBounds = (cfg) => {
+  const mode = cfg?.dynamicPeriod || 'ALL'
+  if (mode === 'ALL') return { from: '', to: '' }
+  if (mode === 'CUSTOM') return { from: cfg?.dateFrom || '', to: cfg?.dateTo || '' }
+
+  const now = new Date()
+  const pad = n => String(n).padStart(2, '0')
+  const fmt = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  const todayIso = fmt(now)
+
+  if (mode === 'THIS_MONTH') {
+    return {
+      from: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`,
+      to: fmt(new Date(now.getFullYear(), now.getMonth() + 1, 0))
+    }
+  }
+  if (mode === 'PREV_MONTH') {
+    return {
+      from: fmt(new Date(now.getFullYear(), now.getMonth() - 1, 1)),
+      to: fmt(new Date(now.getFullYear(), now.getMonth(), 0))
+    }
+  }
+  if (mode === 'LAST_30_DAYS') {
+    const d30 = new Date(now.getTime() - 30 * 86400000)
+    return { from: fmt(d30), to: todayIso }
+  }
+  if (mode === 'LAST_90_DAYS') {
+    const d90 = new Date(now.getTime() - 90 * 86400000)
+    return { from: fmt(d90), to: todayIso }
+  }
+  if (mode === 'THIS_QUARTER') {
+    const qMonth = Math.floor(now.getMonth() / 3) * 3
+    return {
+      from: `${now.getFullYear()}-${pad(qMonth + 1)}-01`,
+      to: fmt(new Date(now.getFullYear(), qMonth + 3, 0))
+    }
+  }
+  if (mode === 'YTD') {
+    return { from: `${now.getFullYear()}-01-01`, to: todayIso }
+  }
+  if (mode === 'LAST_12_MONTHS') {
+    const d12 = new Date(now.getFullYear(), now.getMonth() - 11, 1)
+    return { from: fmt(d12), to: todayIso }
+  }
+  return { from: '', to: '' }
+}
+
+const computeMetricValue = (rows, metricDef) => {
+  if (!metricDef || !rows.length) return 0
+  if (metricDef.agg === 'count') return rows.length
+  const fieldName = metricDef.field || metricDef.key
+
+  if (metricDef.agg === 'distinct') {
+    const s = new Set()
+    rows.forEach(r => {
+      const v = String(r[fieldName] ?? '').trim()
+      if (v && v !== '-') s.add(v)
+    })
+    return s.size
+  }
+
+  const nums = rows.map(r => Number(r[fieldName]) || 0)
+  if (metricDef.agg === 'max') return Math.round(Math.max(...nums) * 100) / 100
+  if (metricDef.agg === 'min') return Math.round(Math.min(...nums) * 100) / 100
+
+  const sum = nums.reduce((a, b) => a + b, 0)
+  if (metricDef.agg === 'avg') return Math.round((sum / rows.length) * 100) / 100
+  return Math.round(sum * 100) / 100
+}
+
+export const useAnalyticsStore = defineStore('analytics', () => {
+  const auth = useAuthStore()
+
+  const rawDatasets = ref({
+    BILLINGS: [],
+    OFFERS: [],
+    TICKETS: [],
+    SCHEDULE: [],
+    STATIONS: [],
+    PARTS: [],
+    STORAGE_LOGS: [],
+    REPORTS: []
+  })
+
+  const customModels = ref([])
+  const nbpRate = ref(4.30)
+  const generatedAt = ref('')
+  const lastSyncTime = ref('')
+  const isLoading = ref(false)
+  const isExportingSheet = ref(false)
+  const isSavingModel = ref(false)
+
+  const activeCategory = ref('KSIĘGOWOŚĆ')
+  const activeModelId = ref('ACC_1')
+  const quickSearch = ref('')
+  const activeConfig = ref(cloneDeep(DEFAULT_ANALYTICS_MODELS[0].config))
+
+  const isGasEnv = () => typeof google !== 'undefined' && google.script && google.script.run
+
+  const runGas = (fnName, ...args) => {
+    return new Promise((resolve, reject) => {
+      google.script.run
+        .withSuccessHandler(res => {
+          if (typeof res === 'string') {
+            try { resolve(JSON.parse(res)) } catch (_) { resolve({ success: false, error: res }) }
+          } else {
+            resolve(res || { success: false })
+          }
+        })
+        .withFailureHandler(err => reject(err))
+        [fnName](...args)
+    })
+  }
+
+  const loadLocalModels = () => {
+    try {
+      const raw = localStorage.getItem(LOCAL_MODELS_KEY)
+      if (raw) customModels.value = JSON.parse(raw) || []
+    } catch (_) {}
+  }
+
+  const persistLocalModels = () => {
+    try {
+      localStorage.setItem(LOCAL_MODELS_KEY, JSON.stringify(customModels.value))
+    } catch (_) {}
+  }
+
+  const fetchNbpRate = () => {
+    fetch('https://api.nbp.pl/api/exchangerates/rates/a/eur/?format=json')
+      .then(r => r.json())
+      .then(d => {
+        if (d?.rates?.[0]?.mid) nbpRate.value = Number(d.rates[0].mid)
+      })
+      .catch(() => {})
+  }
+
+  // Ciche odświeżanie (silent = true nie włącza loadera i nie przerywa pracy użytkownika)
+  const fetchAnalyticsData = async (silent = false) => {
+    if (!silent) isLoading.value = true
+    if (!silent) loadLocalModels()
+    fetchNbpRate()
+
+    try {
+      if (isGasEnv()) {
+        const res = await runGas('getAnalyticsHubData')
+        if (res && res.success) {
+          rawDatasets.value = { ...rawDatasets.value, ...(res.datasets || {}) }
+          generatedAt.value = res.generatedAt || ''
+          lastSyncTime.value = new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+          if (Array.isArray(res.savedModels)) {
+            customModels.value = res.savedModels
+            persistLocalModels()
+          }
+        }
+      } else {
+        lastSyncTime.value = new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        generatedAt.value = 'Tryb lokalny DEV'
+        if (rawDatasets.value.BILLINGS.length === 0) {
+          rawDatasets.value.BILLINGS = [
+            { id: '84210', mode: 'EEP', month: '2026-10', date: '2026-10-14', client: 'LIDL', qp: 'QP-20536', tech: 'Bartosz Poprawski', status: 'Rozliczone', offer_number: '-', invoice_issued: 'N/D (EEP)', eur: 445, pln: 0, internal_pln: 0, labor_pln: 0, order_cost_eur: 20, visits_count: 1, rbh: 2, km: 0, route: '', lodging: 'NIE', revisit: 'NIE', items_summary: 'AXE 1.3: 1.1, 2.4 + Dojazd', report_url: '' },
+            { id: 'EE_018', mode: 'EKOEN', month: '2026-11', date: '2026-11-08', client: 'MZA Warszawa', qp: 'QP-17424', tech: 'Jakub Fugiel', status: 'Rozliczone', offer_number: 'OES/042/2026', invoice_issued: 'NIE', eur: 0, pln: 5400, internal_pln: 0, labor_pln: 950, order_cost_eur: 0, visits_count: 2, rbh: 4, km: 410, route: 'ZG - WWA - ZG', lodging: 'TAK', revisit: 'NIE', items_summary: 'Oferta: OES/042/2026', report_url: '' },
+            { id: '84992', mode: 'EEP', month: '2026-11', date: '2026-11-19', client: 'ORLEN', qp: 'QP-19002', tech: 'Andrzej Kusoski', status: 'Wstępnie rozliczone', offer_number: '-', invoice_issued: 'N/D (EEP)', eur: 320, pln: 0, internal_pln: 0, labor_pln: 0, order_cost_eur: 0, visits_count: 1, rbh: 1.5, km: 180, route: '', lodging: 'NIE', revisit: 'TAK', items_summary: 'AXS DLBS: 1.1 + Dojazd', report_url: '' }
+          ]
+        }
+      }
+    } catch (err) {
+      console.error('Błąd synchronizacji danych analitycznych:', err)
+    } finally {
+      if (!silent) isLoading.value = false
+    }
+  }
+
+  // Wzbogacenie wszystkich zbiorów o dynamiczne pola pochodne (marża, kwartały, dni tygodnia, alerty)
+  const enrichedDatasets = computed(() => {
+    const rate = Number(nbpRate.value) || 4.30
+
+    const billings = (rawDatasets.value.BILLINGS || []).map(r => {
+      const eur = Number(r.eur) || 0
+      const pln = Number(r.pln) || 0
+      const ordCostEur = Number(r.order_cost_eur) || 0
+      const laborPln = Number(r.labor_pln) || 0
+      const internalPln = Number(r.internal_pln) || 0
+
+      const eurInPln = Math.round(eur * rate * 100) / 100
+      const totalRevPln = Math.round((eurInPln + pln) * 100) / 100
+      const totalCostsPln = Math.round(((ordCostEur * rate) + laborPln + internalPln) * 100) / 100
+      const netMarginPln = Math.round((totalRevPln - ((ordCostEur * rate) + laborPln)) * 100) / 100
+
+      return {
+        ...r,
+        quarter: toQuarterLabel(r.date),
+        year: r.date ? r.date.slice(0, 4) : 'Brak',
+        has_report_flag: r.report_url ? 'Z raportem PDF' : 'Brak raportu PDF',
+        eur_in_pln: eurInPln,
+        total_revenue_pln: totalRevPln,
+        total_costs_pln: totalCostsPln,
+        net_margin_pln: netMarginPln
+      }
+    })
+
+    const offers = (rawDatasets.value.OFFERS || []).map(o => ({
+      ...o,
+      quarter: toQuarterLabel(o.date),
+      year: o.date ? o.date.slice(0, 4) : 'Brak',
+      vat_pln: Math.round(((Number(o.total_brutto) || 0) - (Number(o.total_netto) || 0)) * 100) / 100
+    }))
+
+    const tickets = (rawDatasets.value.TICKETS || []).map(t => {
+      const wLow = String(t.status_work || '').toLowerCase()
+      const sLow = String(t.status_sys || '').toLowerCase()
+      const isDone = wLow.includes('zrealizowano') || wLow.includes('wykonano') || wLow.includes('rozlicz') || sLow.includes('closed')
+      return {
+        ...t,
+        quarter: toQuarterLabel(t.date),
+        year: t.date ? t.date.slice(0, 4) : 'Brak',
+        is_open_state: isDone ? 'Zakończone' : 'Otwarte (W toku)',
+        audit_alert: (isDone && t.has_report === 'NIE') ? 'BRAK RAPORTU!' : 'OK'
+      }
+    })
+
+    const schedule = (rawDatasets.value.SCHEDULE || []).map(s => ({
+      ...s,
+      quarter: toQuarterLabel(s.date),
+      day_of_week: toWeekdayLabel(s.date)
+    }))
+
+    const stations = (rawDatasets.value.STATIONS || []).map(st => {
+      const kw = Number(st.power_kw) || 0
+      const powerSegment = kw >= 150 ? 'DC High Power (≥150 kW)' : (kw >= 50 ? 'DC Standard (50–149 kW)' : (kw > 0 ? 'AC / Mniejsze (<50 kW)' : 'Brak danych kW'))
+      return { ...st, power_segment: powerSegment }
+    })
+
+    const parts = (rawDatasets.value.PARTS || []).map(p => {
+      const price = Number(p.unit_price) || 0
+      return {
+        ...p,
+        zg_value_pln: Math.round((Number(p.zg_stock) || 0) * price * 100) / 100,
+        field_value_pln: Math.round((Number(p.field_stock) || 0) * price * 100) / 100
+      }
+    })
+
+    return {
+      BILLINGS: billings,
+      OFFERS: offers,
+      TICKETS: tickets,
+      SCHEDULE: schedule,
+      STATIONS: stations,
+      PARTS: parts,
+      STORAGE_LOGS: rawDatasets.value.STORAGE_LOGS || [],
+      REPORTS: rawDatasets.value.REPORTS || []
+    }
+  })
+
+  // Uniwersalny silnik wyliczający dowolny model (używany na pulpicie oraz w podglądzie na żywo w modalu!)
+  const evaluateConfig = (cfg, searchOverride = '') => {
+    const schema = DATASET_SCHEMAS[cfg.dataset] || DATASET_SCHEMAS.BILLINGS
+    const sourceRows = enrichedDatasets.value[schema.id] || []
+    const bounds = resolveDynamicDateBounds(cfg)
+    const dateKey = schema.dateField
+    const q = String(searchOverride || '').toLowerCase().trim()
+
+    const validFilters = (cfg.filters || []).filter(f => {
+      if (!f.field) return false
+      if (f.op === 'empty' || f.op === 'not_empty') return true
+      return String(f.value ?? '').trim() !== ''
+    })
+
+    const testSingleFilter = (row, f) => {
+      const rawCell = row[f.field]
+      const cellStr = String(rawCell ?? '').trim()
+      const cellLow = cellStr.toLowerCase()
+      const targetLow = String(f.value ?? '').toLowerCase().trim()
+
+      if (f.op === 'empty') return !cellStr || cellStr === '-'
+      if (f.op === 'not_empty') return Boolean(cellStr && cellStr !== '-')
+      if (f.op === 'eq') return cellLow === targetLow
+      if (f.op === 'neq') return cellLow !== targetLow
+      if (f.op === 'contains') return cellLow.includes(targetLow)
+      if (f.op === 'not_contains') return !cellLow.includes(targetLow)
+      if (f.op === 'gt') return Number(rawCell) > Number(f.value)
+      if (f.op === 'gte') return Number(rawCell) >= Number(f.value)
+      if (f.op === 'lt') return Number(rawCell) < Number(f.value)
+      if (f.op === 'lte') return Number(rawCell) <= Number(f.value)
+      return true
+    }
+
+    const filteredRows = sourceRows.filter(row => {
+      if (dateKey && (bounds.from || bounds.to)) {
+        const dVal = String(row[dateKey] || '')
+        if (!dVal) return false
+        if (bounds.from && dVal < bounds.from) return false
+        if (bounds.to && dVal > bounds.to) return false
+      }
+
+      if (validFilters.length > 0) {
+        const isOr = cfg.filterLogic === 'OR'
+        const pass = isOr
+          ? validFilters.some(f => testSingleFilter(row, f))
+          : validFilters.every(f => testSingleFilter(row, f))
+        if (!pass) return false
+      }
+
+      if (q) {
+        const hay = Object.values(row).join(' ').toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+
+    const pDef = schema.metrics.find(m => m.key === cfg.metricKey) || schema.metrics[0]
+    const sDef = cfg.secondaryMetricKey ? (schema.metrics.find(m => m.key === cfg.secondaryMetricKey) || null) : null
+    const groupKey = cfg.groupBy || schema.dimensions[0]?.key
+
+    // Czy używamy podziału 2D (subGroupBy)
+    const needs2D = ['STACKED_BAR', 'GROUPED_BAR', 'HEATMAP'].includes(cfg.chartType)
+    let subKeyField = cfg.subGroupBy || ''
+    if (needs2D && !subKeyField) {
+      const fallbackDim = schema.dimensions.find(d => d.key !== groupKey)
+      subKeyField = fallbackDim ? fallbackDim.key : ''
+    }
+
+    // Wyznaczenie najpopularniejszych podgrup 2D (maks. 8 czytelnych kolumn/serii + Inne)
+    let subSeriesKeys = []
+    if (subKeyField) {
+      const subTotals = new Map()
+      filteredRows.forEach(r => {
+        const sk = String(r[subKeyField] ?? '').trim() || 'Brak'
+        subTotals.set(sk, (subTotals.get(sk) || 0) + 1)
+      })
+      let sortedSub = Array.from(subTotals.keys())
+      if (subKeyField === 'month' || subKeyField === 'quarter' || subKeyField === 'date') {
+        sortedSub.sort((a, b) => a.localeCompare(b, 'pl'))
+        subSeriesKeys = sortedSub.slice(-12)
+      } else {
+        sortedSub.sort((a, b) => (subTotals.get(b) || 0) - (subTotals.get(a) || 0))
+        subSeriesKeys = sortedSub.slice(0, 8)
+      }
+    }
+
+    const buckets = new Map()
+    filteredRows.forEach(row => {
+      const gLabel = String(row[groupKey] ?? '').trim() || 'Brak / Nieokreślone'
+      if (!buckets.has(gLabel)) buckets.set(gLabel, [])
+      buckets.get(gLabel).push(row)
+    })
+
+    let list = []
+    buckets.forEach((gRows, label) => {
+      let breakdown = []
+      if (subKeyField && subSeriesKeys.length > 0) {
+        const bySub = new Map()
+        gRows.forEach(r => {
+          const rawSk = String(r[subKeyField] ?? '').trim() || 'Brak'
+          const sk = subSeriesKeys.includes(rawSk) ? rawSk : 'Pozostałe'
+          if (!bySub.has(sk)) bySub.set(sk, [])
+          bySub.get(sk).push(r)
+        })
+        const keysWithOther = bySub.has('Pozostałe') && !subSeriesKeys.includes('Pozostałe')
+          ? [...subSeriesKeys, 'Pozostałe']
+          : subSeriesKeys
+
+        breakdown = keysWithOther.map(sk => ({
+          subKey: sk,
+          value: computeMetricValue(bySub.get(sk) || [], pDef),
+          count: (bySub.get(sk) || []).length
+        }))
+      }
+
+      list.push({
+        label,
+        count: gRows.length,
+        value: computeMetricValue(gRows, pDef),
+        secondaryValue: sDef ? computeMetricValue(gRows, sDef) : null,
+        breakdown
+      })
+    })
+
+    if (cfg.chartType === 'PARETO') {
+      list.sort((a, b) => b.value - a.value)
+    } else if (cfg.sortBy === 'KEY_ASC' || ((groupKey === 'month' || groupKey === 'date' || groupKey === 'quarter' || groupKey === 'day_of_week') && cfg.sortBy !== 'KEY_DESC' && cfg.sortBy !== 'VAL_DESC')) {
+      list.sort((a, b) => a.label.localeCompare(b.label, 'pl'))
+    } else if (cfg.sortBy === 'KEY_DESC') {
+      list.sort((a, b) => b.label.localeCompare(a.label, 'pl'))
+    } else if (cfg.sortBy === 'VAL_ASC') {
+      list.sort((a, b) => a.value - b.value)
+    } else {
+      list.sort((a, b) => b.value - a.value)
+    }
+
+    const maxItems = Number(cfg.limit) || 20
+    if (list.length > maxItems && maxItems < 900) {
+      const head = list.slice(0, maxItems)
+      if (cfg.groupOthers !== false && groupKey !== 'month') {
+        const tail = list.slice(maxItems)
+        const restVal = Math.round(tail.reduce((a, x) => a + x.value, 0) * 100) / 100
+        const restCnt = tail.reduce((a, x) => a + x.count, 0)
+        const restSec = sDef ? Math.round(tail.reduce((a, x) => a + (x.secondaryValue || 0), 0) * 100) / 100 : null
+        head.push({ label: `Pozostałe (${tail.length})`, count: restCnt, value: restVal, secondaryValue: restSec, breakdown: [] })
+      }
+      list = head
+    }
+
+    // Tryb narastający (Cumulative)
+    if (cfg.cumulative && list.length > 1) {
+      let runVal = 0
+      let runSec = 0
+      list = list.map(it => {
+        runVal = Math.round((runVal + it.value) * 100) / 100
+        if (sDef && it.secondaryValue !== null) {
+          runSec = Math.round((runSec + it.secondaryValue) * 100) / 100
+        }
+        return { ...it, value: runVal, secondaryValue: sDef ? runSec : null }
+      })
+    }
+
+    const totalPositive = list.reduce((acc, it) => acc + Math.max(0, it.value), 0)
+    let cumShare = 0
+    const finalSeries = list.map(it => {
+      const sharePct = totalPositive > 0 ? Math.round((Math.max(0, it.value) / totalPositive) * 1000) / 10 : 0
+      cumShare = Math.min(100, Math.round((cumShare + sharePct) * 10) / 10)
+      return { ...it, sharePct, cumulativePct: cumShare }
+    })
+
+    const hasOtherSub = finalSeries.some(s => (s.breakdown || []).some(b => b.subKey === 'Pozostałe'))
+    const finalSubKeys = hasOtherSub && !subSeriesKeys.includes('Pozostałe')
+      ? [...subSeriesKeys, 'Pozostałe']
+      : subSeriesKeys
+
+    const visKeys = Array.isArray(cfg.visibleColumns) && cfg.visibleColumns.length > 0
+      ? cfg.visibleColumns
+      : schema.columns.map(c => c.key)
+    const orderedCols = visKeys
+      .map(k => schema.columns.find(c => c.key === k))
+      .filter(Boolean)
+
+    return {
+      schema,
+      dateBounds: bounds,
+      primaryMetricDef: pDef,
+      secondaryMetricDef: sDef,
+      subKeyField,
+      subSeriesKeys: finalSubKeys,
+      filteredRows,
+      series: finalSeries,
+      tableColumns: orderedCols.length > 0 ? orderedCols : schema.columns,
+      totals: {
+        rowCount: filteredRows.length,
+        primaryTotal: computeMetricValue(filteredRows, pDef),
+        secondaryTotal: sDef ? computeMetricValue(filteredRows, sDef) : null
+      }
+    }
+  }
+
+  const allModels = computed(() => [...DEFAULT_ANALYTICS_MODELS, ...customModels.value])
+
+  const activeEvaluation = computed(() =>
+    evaluateConfig(activeConfig.value, quickSearch.value)
+  )
+
+  const applyModel = (model) => {
+    if (!model || !model.config) return
+    activeModelId.value = model.id
+    if (model.category) activeCategory.value = model.category
+    activeConfig.value = cloneDeep({
+      ...DEFAULT_ANALYTICS_MODELS[0].config,
+      ...model.config
+    })
+  }
+
+  const applyAdHocConfig = (newCfg) => {
+    activeConfig.value = cloneDeep(newCfg)
+    activeModelId.value = 'ADHOC_CUSTOM'
+  }
+
+  const saveModel = async ({ id, name, category, config }) => {
+    const cleanName = String(name || '').trim()
+    if (!cleanName) return { success: false, error: 'Podaj nazwę raportu / wykresu.' }
+
+    isSavingModel.value = true
+    try {
+      const modelId = id || `MOD_${Date.now()}`
+      const entry = {
+        id: modelId,
+        name: cleanName,
+        category: category || 'MOJE RAPORTY',
+        isBuiltIn: false,
+        isDynamic: Boolean(config.dynamicPeriod && config.dynamicPeriod !== 'ALL' && config.dynamicPeriod !== 'CUSTOM'),
+        author: auth.user?.username || auth.user?.email || '',
+        isShared: true,
+        config: cloneDeep(config)
+      }
+
+      if (isGasEnv()) {
+        const res = await runGas('saveAnalyticsModelToCloud', entry)
+        if (!res || !res.success) {
+          return { success: false, error: res?.error || 'Błąd zapisu modelu w arkuszu.' }
+        }
+      }
+
+      const idx = customModels.value.findIndex(m => m.id === modelId)
+      if (idx > -1) customModels.value[idx] = entry
+      else customModels.value.push(entry)
+
+      persistLocalModels()
+      activeModelId.value = modelId
+      activeCategory.value = entry.category
+      activeConfig.value = cloneDeep(config)
+      return { success: true, id: modelId }
+    } finally {
+      isSavingModel.value = false
+    }
+  }
+
+  const deleteUserModel = async (modelId) => {
+    customModels.value = customModels.value.filter(m => m.id !== modelId)
+    persistLocalModels()
+    if (activeModelId.value === modelId) {
+      applyModel(DEFAULT_ANALYTICS_MODELS[0])
+    }
+    if (isGasEnv()) {
+      await runGas('deleteAnalyticsModelFromCloud', modelId)
+    }
+  }
+
+  // Eksport CSV (działa zarówno dla głównego widoku, jak i bezpośrednio z podglądu w Modalu!)
+  const exportEvaluationToCsv = (evalObj, mode = 'DETAILS', reportTitle = 'Raport_EKOEN') => {
+    const esc = (val) => {
+      if (val === null || val === undefined) return ''
+      if (typeof val === 'number') return String(val).replace('.', ',')
+      const str = String(val).replace(/"/g, '""').replace(/\r?\n/g, ' ')
+      return str.includes(';') || str.includes('"') ? `"${str}"` : str
+    }
+
+    const lines = []
+    if (mode === 'SUMMARY') {
+      const headers = ['Grupa', evalObj.primaryMetricDef?.label || 'Wartość']
+      if (evalObj.secondaryMetricDef) headers.push(evalObj.secondaryMetricDef.label)
+      if (evalObj.subSeriesKeys?.length) {
+        evalObj.subSeriesKeys.forEach(sk => headers.push(`[Podgrupa] ${sk}`))
+      }
+      headers.push('Liczba rekordów', 'Udział (%)')
+      lines.push(headers.map(esc).join(';'))
+
+      evalObj.series.forEach(s => {
+        const row = [s.label, s.value]
+        if (evalObj.secondaryMetricDef) row.push(s.secondaryValue ?? 0)
+        if (evalObj.subSeriesKeys?.length) {
+          evalObj.subSeriesKeys.forEach(sk => {
+            const hit = (s.breakdown || []).find(b => b.subKey === sk)
+            row.push(hit ? hit.value : 0)
+          })
+        }
+        row.push(s.count, s.sharePct)
+        lines.push(row.map(esc).join(';'))
+      })
+    } else {
+      const cols = evalObj.tableColumns || []
+      lines.push(cols.map(c => esc(c.label)).join(';'))
+      evalObj.filteredRows.forEach(r => {
+        lines.push(cols.map(c => esc(r[c.key])).join(';'))
+      })
+    }
+
+    const csvContent = '\uFEFF' + lines.join('\r\n')
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${reportTitle.replace(/[^\wąćęłńóśźżĄĆĘŁŃÓŚŹŻ-]/g, '_')}_${mode === 'SUMMARY' ? 'Grupy' : 'Dane'}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  // Kopiowanie tabeli prosto do schowka (wklejenie Ctrl+V w Excelu / Google Sheets)
+  const copyEvaluationToClipboard = async (evalObj, mode = 'DETAILS') => {
+    const lines = []
+    if (mode === 'SUMMARY') {
+      lines.push(['Grupa', evalObj.primaryMetricDef?.label || 'Wartość', 'Rekordy', 'Udział %'].join('\t'))
+      evalObj.series.forEach(s => {
+        lines.push([s.label, String(s.value).replace('.', ','), s.count, `${s.sharePct}%`].join('\t'))
+      })
+    } else {
+      const cols = evalObj.tableColumns || []
+      lines.push(cols.map(c => c.label).join('\t'))
+      evalObj.filteredRows.forEach(r => {
+        lines.push(cols.map(c => {
+          const v = r[c.key]
+          return typeof v === 'number' ? String(v).replace('.', ',') : String(v ?? '').replace(/\r?\n/g, ' ')
+        }).join('\t'))
+      })
+    }
+    await navigator.clipboard?.writeText(lines.join('\n'))
+    return lines.length - 1
+  }
+
+  // Eksport do sformatowanego Arkusza Google
+  const exportEvaluationToGoogleSheet = async (evalObj, exportType = 'CUSTOM', customTitle = '') => {
+    if (!isGasEnv()) {
+      alert('Tworzenie arkusza na Dysku Google działa w środowisku Google Apps Script. Lokalnie skorzystaj z CSV (Excel) lub Kopiuj do schowka.')
+      return null
+    }
+
+    isExportingSheet.value = true
+    try {
+      if (exportType === 'ACCOUNTING_PACK') {
+        const billRows = activeConfig.value.dataset === 'BILLINGS'
+          ? evalObj.filteredRows
+          : (enrichedDatasets.value.BILLINGS || [])
+        const b = evalObj.dateBounds || { from: '', to: '' }
+        const periodLabel = (b.from || b.to) ? `${b.from || 'start'}_${b.to || 'dzis'}` : 'Pelny_okres'
+
+        return await runGas('exportAnalyticsReportSheet', {
+          exportType: 'ACCOUNTING_PACK',
+          periodLabel,
+          nbpRate: nbpRate.value,
+          rows: billRows
+        })
+      }
+
+      const summaryHeaders = ['Grupa', `${evalObj.primaryMetricDef?.label || 'Wartość'} (${evalObj.primaryMetricDef?.unit || ''})`]
+      if (evalObj.secondaryMetricDef) summaryHeaders.push(evalObj.secondaryMetricDef.label)
+      if (evalObj.subSeriesKeys?.length) {
+        evalObj.subSeriesKeys.forEach(sk => summaryHeaders.push(sk))
+      }
+      summaryHeaders.push('Liczba rekordów', 'Udział %')
+
+      const summaryRows = evalObj.series.map(s => {
+        const row = [s.label, s.value]
+        if (evalObj.secondaryMetricDef) row.push(s.secondaryValue ?? 0)
+        if (evalObj.subSeriesKeys?.length) {
+          evalObj.subSeriesKeys.forEach(sk => {
+            const hit = (s.breakdown || []).find(b => b.subKey === sk)
+            row.push(hit ? hit.value : 0)
+          })
+        }
+        row.push(s.count, `${s.sharePct}%`)
+        return row
+      })
+
+      const cols = evalObj.tableColumns || []
+      return await runGas('exportAnalyticsReportSheet', {
+        exportType: 'CUSTOM',
+        title: customTitle || 'Raport_Analityczny_EKOEN',
+        datasetLabel: evalObj.schema.label,
+        nbpRate: nbpRate.value,
+        summaryHeaders,
+        summaryRows,
+        detailHeaders: cols.map(c => c.label),
+        detailRows: evalObj.filteredRows.map(r => cols.map(c => r[c.key] ?? ''))
+      })
+    } finally {
+      isExportingSheet.value = false
+    }
+  }
+
+  return {
+    rawDatasets,
+    enrichedDatasets,
+    customModels,
+    allModels,
+    nbpRate,
+    generatedAt,
+    lastSyncTime,
+    isLoading,
+    isExportingSheet,
+    isSavingModel,
+    activeCategory,
+    activeModelId,
+    quickSearch,
+    activeConfig,
+    activeEvaluation,
+    fetchAnalyticsData,
+    evaluateConfig,
+    applyModel,
+    applyAdHocConfig,
+    saveModel,
+    deleteUserModel,
+    exportEvaluationToCsv,
+    copyEvaluationToClipboard,
+    exportEvaluationToGoogleSheet
+  }
+})

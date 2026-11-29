@@ -141,6 +141,7 @@
               <TicketsView v-if="currentActiveView === 'tickets'" />
               <ClientsView v-else-if="currentActiveView === 'clients'" />
               <ScheduleView v-else-if="currentActiveView === 'schedule'" />
+              <AnalyticsView v-else-if="currentActiveView === 'analytics'" />
               <BillingsView v-else-if="currentActiveView === 'billings'" />
               <StorageView v-else-if="currentActiveView === 'storage'" />
               <TechniciansView v-else-if="currentActiveView === 'technicians'" />
@@ -173,6 +174,8 @@
 import { ref, onMounted, watch } from 'vue'
 import { useAuthStore } from './stores/useAuthStore'
 import { useOffersStore } from './stores/useOffersStore'
+import { useSettingsStore } from './stores/useSettingsStore'
+import { useTheme } from './composables/useTheme'
 
 // Importy komponentów pracownika
 import Sidebar from './components/sidebar/Sidebar.vue'
@@ -181,8 +184,9 @@ import StorageView from './panels/storage/StorageView.vue'
 import TechniciansView from './panels/technicians/TechniciansView.vue'
 import ClientsView from './panels/clients/ClientsView.vue'
 import ScheduleView from './panels/schedule/ScheduleView.vue' 
+import AnalyticsView from './panels/analytics/AnalyticsView.vue'
 import TicketsView from './panels/tickets/TicketsView.vue'
-import BillingsView from './panels/billings/BillingsView.vue'
+import BillingsView from './panels/billings/BillingsView.vue' 
 import StationsView from './panels/stations/StationsView.vue'
 import MapView from './panels/map/MapView.vue'
 import OffersView from './panels/offers/OffersView.vue' 
@@ -204,9 +208,8 @@ const isMobileOrTablet = () => {
 
 const setUiMode = (mode) => {
   uiMode.value = mode
-  localStorage.setItem('ekoen_ui_mode', mode)
-  
-  // Jeśli wracamy do Classic będąc na dashboardzie, przerzuć na mapę (bo Classic nie ma dashboardu)
+  settingsStore.syncModuleState('uiMode', mode, 'ekoen_ui_mode')
+
   if (mode === 'classic' && currentActiveView.value === 'dashboard') {
     currentActiveView.value = 'map'
   }
@@ -257,6 +260,13 @@ const currentActiveView = ref(uiMode.value === 'modern' ? 'dashboard' : 'map')
 
 const authStore = useAuthStore()
 const offersStore = useOffersStore()
+const settingsStore = useSettingsStore()
+useTheme()
+settingsStore.loadSettings()
+
+if (uiMode.value === 'classic' && settingsStore.defaultPage && settingsStore.defaultPage !== 'dashboard') {
+  currentActiveView.value = settingsStore.defaultPage === 'warehouse' ? 'storage' : settingsStore.defaultPage
+}
 
 const changeView = (viewName) => {
   if (viewName === 'offers' && !authStore.offerPermissions.canViewPanel) return
@@ -264,12 +274,33 @@ const changeView = (viewName) => {
   isMobileMenuOpen.value = false
 }
 
-// Automatyczne przełączenie na panel Ofert po kliknięciu skrótu ze Zgłoszeń
+// Automatyczne przełączenie na panel Ofert po kliknięciu skrótu ze Zgłoszeń / Klientów
 watch(
   () => [offersStore.pendingOpenOfferId, offersStore.pendingDraftFromTicket],
   ([openId, draftData]) => {
     if ((openId || draftData) && authStore.offerPermissions.canViewPanel) {
       currentActiveView.value = 'offers'
+    }
+  }
+)
+
+// Natychmiastowe przełączenie na Mapę po kliknięciu „Skok do mapy” w Bazie Stacji
+watch(
+  () => settingsStore.pendingMapJump,
+  (jumpTarget) => {
+    if (jumpTarget) {
+      currentActiveView.value = 'map'
+    }
+  }
+)
+
+// Aktualizacja trybu pulpitu po pobraniu profilu z chmury na nowym komputerze
+watch(
+  () => settingsStore.cloudSyncVersion,
+  () => {
+    const syncedMode = localStorage.getItem('ekoen_ui_mode')
+    if (syncedMode && (syncedMode === 'classic' || syncedMode === 'modern')) {
+      uiMode.value = syncedMode
     }
   }
 )
@@ -358,6 +389,11 @@ function grantAccess(userData) {
 
   localStorage.setItem('ekoen_user_session', JSON.stringify(authStore.user))
   sessionStorage.setItem('user_panels', authStore.user.panels)
+
+  if (parsedSettings && Object.keys(parsedSettings).length > 0) {
+    settingsStore.hydrateAllFromCloud(parsedSettings)
+  }
+  settingsStore.pullCloudSettings(resolvedEmail)
 
   isAuthenticated.value = true
 }
