@@ -221,6 +221,9 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useScheduleStore } from '../../stores/useScheduleStore'
+import { useTicketsStore } from '../../stores/useTicketsStore'
+import { useTechniciansStore } from '../../stores/useTechniciansStore'
+import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useScheduleLayout } from '../../composables/useCalendar'
 import { useSearchFilters } from '../../composables/useSearchFilters'
 import { useSmartKpiFilters } from '../../composables/useSmartKpiFilters'
@@ -232,8 +235,18 @@ import ConfirmModal from '../../common/ConfirmModal.vue'
 import ScheduleList from './ScheduleList.vue'
 
 const store = useScheduleStore()
-const { isMatrixLayout } = useScheduleLayout()
-const matrixShowWeekend = ref(false)
+const ticketsStore = useTicketsStore()
+const techniciansStore = useTechniciansStore()
+const settingsStore = useSettingsStore()
+const { isMatrixLayout, reloadLayoutFromStorage } = useScheduleLayout()
+
+const loadSavedWeekendPref = () => {
+  try {
+    const s = JSON.parse(localStorage.getItem('EKOEN_SCHEDULE_UI')) || {}
+    return Boolean(s.matrix_show_weekend)
+  } catch (_) { return false }
+}
+const matrixShowWeekend = ref(loadSavedWeekendPref())
 
 const headerViews = computed(() => {
   if (isMatrixLayout.value) {
@@ -257,9 +270,11 @@ const activeHeaderView = computed(() => {
 const handleSwitchHeaderView = (v) => {
   if (isMatrixLayout.value) {
     matrixShowWeekend.value = (v === '7d')
+    store.saveTabsConfiguration({ matrix_show_weekend: matrixShowWeekend.value })
     return
   }
   store.currentView = v
+  store.saveTabsConfiguration()
   focusToday()
 }
 const { checkTicketSearch } = useSearchFilters()
@@ -430,6 +445,7 @@ const currentTechColor = computed(() => {
 const selectTech = (id) => {
   store.selectedTechId = id
   isTechDropdownOpen.value = false
+  store.saveTabsConfiguration()
 }
 
 const activeCalendarDate = computed(() => {
@@ -457,73 +473,70 @@ const computeEventDurationHours = (ev) => {
   return 2
 }
 
-const getTechWeekWorkload = (tech) => {
-  if (!tech) return { visitCount: 0, totalHours: 0, hasAbsence: false, label: '0 wiz.', badgeClass: 'bg-slate-100 text-slate-500 border-slate-200' }
+// Jednokrotne przeliczenie obłożenia dla całej floty w wybranym tygodniu (odczyt O(1) w dropdownie)
+const weekWorkloadIndex = computed(() => {
   const { startMs, endMs } = viewedWeekBounds.value
-  const tId = String(tech.id || '').trim()
-  const tNameLow = String(tech.name || '').toLowerCase().trim()
+  const byTechId = new Map()
+  let fleetVisits = 0
 
-  let visitCount = 0
-  let totalHours = 0
-  let hasAbsence = false
-
-  ;(store.events || []).forEach(ev => {
+  const eventsInWeek = (store.events || []).filter(ev => {
     const sDate = parseSafeScheduleDate(ev.start_time)
-    if (!sDate) return
-    const sMs = sDate.getTime()
-    if (sMs < startMs || sMs > endMs) return
-
-    const evTechId = String(ev.technician_id || '').trim()
-    const evTechNameLow = String(ev.extendedProps?.technicianName || '').toLowerCase().trim()
-    const isMatch = (tId && evTechId === tId) || (tNameLow && (evTechId.toLowerCase() === tNameLow || evTechNameLow === tNameLow))
-    if (!isMatch) return
-
-    const evType = ev.event_type || ev.extendedProps?.event_type
-    if (evType === 'absence') {
-      hasAbsence = true
-    } else {
-      visitCount++
-      totalHours += computeEventDurationHours(ev)
-    }
+    if (!sDate) return false
+    const ms = sDate.getTime()
+    return ms >= startMs && ms <= endMs
   })
 
-  if (visitCount === 0) {
-    return {
-      visitCount: 0,
-      totalHours: 0,
-      hasAbsence,
-      label: hasAbsence ? 'Nieobecny' : 'Wolny (0)',
-      badgeClass: hasAbsence
+  eventsInWeek.forEach(ev => {
+    const evType = ev.event_type || ev.extendedProps?.event_type
+    if (evType !== 'absence') fleetVisits++
+  })
+
+  ;(store.techList || []).forEach(tech => {
+    const tId = String(tech.id || '').trim()
+    const tNameLow = String(tech.name || '').toLowerCase().trim()
+    let visitCount = 0
+    let totalHours = 0
+    let hasAbsence = false
+
+    eventsInWeek.forEach(ev => {
+      const evTechId = String(ev.technician_id || '').trim()
+      const evTechNameLow = String(ev.extendedProps?.technicianName || '').toLowerCase().trim()
+      if ((tId && evTechId === tId) || (tNameLow && (evTechId.toLowerCase() === tNameLow || evTechNameLow === tNameLow))) {
+        if ((ev.event_type || ev.extendedProps?.event_type) === 'absence') hasAbsence = true
+        else {
+          visitCount++
+          totalHours += computeEventDurationHours(ev)
+        }
+      }
+    })
+
+    let label = `${visitCount} wiz. • ${Math.round(totalHours)}h`
+    let badgeClass = visitCount >= 5
+      ? 'bg-amber-50 text-amber-800 border-amber-200'
+      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+
+    if (visitCount === 0) {
+      label = hasAbsence ? 'Nieobecny' : 'Wolny (0)'
+      badgeClass = hasAbsence
         ? 'bg-red-50 text-red-600 border-red-200'
         : 'bg-slate-100 text-slate-500 border-slate-200'
     }
-  }
 
-  const label = `${visitCount} wiz. • ${Math.round(totalHours)}h`
-  const badgeClass = visitCount >= 5
-    ? 'bg-amber-50 text-amber-800 border-amber-200'
-    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-
-  return { visitCount, totalHours, hasAbsence, label, badgeClass }
-}
-
-const fleetWeekWorkload = computed(() => {
-  const { startMs, endMs } = viewedWeekBounds.value
-  let visitCount = 0
-  ;(store.events || []).forEach(ev => {
-    const evType = ev.event_type || ev.extendedProps?.event_type
-    if (evType === 'absence') return
-    const sDate = parseSafeScheduleDate(ev.start_time)
-    if (!sDate) return
-    const sMs = sDate.getTime()
-    if (sMs >= startMs && sMs <= endMs) visitCount++
+    byTechId.set(tech.id, { visitCount, totalHours, hasAbsence, label, badgeClass })
   })
+
   return {
-    visitCount,
-    label: `${visitCount} wiz. / tydz.`,
-    badgeClass: 'bg-slate-100 text-slate-600 border-slate-200'
+    byTechId,
+    fleet: { visitCount: fleetVisits, label: `${fleetVisits} wiz. / tydz.`, badgeClass: 'bg-slate-100 text-slate-600 border-slate-200' }
   }
 })
+
+const getTechWeekWorkload = (tech) => {
+  if (!tech) return { visitCount: 0, totalHours: 0, hasAbsence: false, label: '0 wiz.', badgeClass: 'bg-slate-100 text-slate-500 border-slate-200' }
+  return weekWorkloadIndex.value.byTechId.get(tech.id) || { visitCount: 0, totalHours: 0, hasAbsence: false, label: 'Wolny (0)', badgeClass: 'bg-slate-100 text-slate-500 border-slate-200' }
+}
+
+const fleetWeekWorkload = computed(() => weekWorkloadIndex.value.fleet)
 
 const currentTechWorkload = computed(() => {
   if (store.selectedTechId === 'ALL') return fleetWeekWorkload.value
@@ -983,13 +996,64 @@ onMounted(() => {
   window.addEventListener('mousedown', handleOutsidePointerDown, true)
   window.addEventListener('keydown', handleGlobalKeydown)
 
-  store.fetchScheduleData()
+  store.fetchScheduleData(false)
   setTimeout(focusToday, 300)
+
+  silentScheduleTimer = setInterval(() => {
+    if (!showTabModal.value && !confirmModal.value.show && store.pendingSyncCount === 0 && !scheduleListRef.value?.isBusyInteracting?.()) {
+      store.fetchScheduleData(true)
+    }
+  }, 60000)
 })
+
+let silentScheduleTimer = null
+
+// Natychmiastowa reakcja na zmiany zgłoszeń w TicketsView (statusy, przypisani technicy, nowe zlecenia)
+watch(
+  () => ticketsStore.tickets,
+  (liveTickets) => {
+    if (!Array.isArray(liveTickets) || liveTickets.length === 0) return
+    const converted = liveTickets.map(store.extractTicketData).filter(Boolean)
+    if (converted.length === 0) return
+
+    const byKey = new Map()
+    ;(store.tickets || []).forEach(t => byKey.set(normalizeTicketKey(t.t_id || t.t_code), t))
+    converted.forEach(ct => {
+      const k = normalizeTicketKey(ct.t_id || ct.t_code)
+      if (k) byKey.set(k, { ...(byKey.get(k) || {}), ...ct })
+    })
+    store.tickets = Array.from(byKey.values())
+  }
+)
+
+// Natychmiastowa reakcja na zmiany kadr / kolorów techników
+watch(
+  () => techniciansStore.technicians,
+  (liveTechs) => {
+    if (Array.isArray(liveTechs) && liveTechs.length > 0) {
+      store.techList = [...liveTechs]
+      store.setupTechTabs()
+    }
+  }
+)
+
+// Odtworzenie ustawień po zalogowaniu na nowym komputerze
+watch(
+  () => settingsStore.cloudSyncVersion,
+  () => {
+    store.loadTabsConfiguration()
+    reloadLayoutFromStorage()
+    matrixShowWeekend.value = loadSavedWeekendPref()
+  }
+)
 
 onUnmounted(() => {
   window.removeEventListener('mousedown', handleOutsidePointerDown, true)
   window.removeEventListener('keydown', handleGlobalKeydown)
+  if (silentScheduleTimer) {
+    clearInterval(silentScheduleTimer)
+    silentScheduleTimer = null
+  }
 })
 </script>
 

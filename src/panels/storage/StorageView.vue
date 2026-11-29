@@ -1,5 +1,5 @@
 <template>
-  <div class="flex flex-col h-full bg-[#f4f6f8] relative z-10 overflow-y-auto custom-scrollbar" @click="closeAllDropdowns">
+  <div class="flex flex-col h-full bg-[#f4f6f8] relative z-10 overflow-y-auto custom-scrollbar" @click="closeAllDropdowns" @scroll="handleStorageScroll">
     
     <!-- AKTUALNY WIDOK (Wersja 1) -->
     <template v-if="settingsStore.warehouseViewMode === 'v1'">
@@ -60,7 +60,7 @@
     <div class="px-8 pt-6 pb-8 w-full flex items-stretch gap-6 relative">
       
       <!-- SZKIELET ŁADOWANIA (Tylko przy absolutnie pustej bazie na start) -->
-      <div v-if="store.isLoading && store.parts.length === 0" class="w-full flex gap-6">
+      <div v-if="store.isLoading && store.parts.length === 0 && store.logs.length === 0" class="w-full flex gap-6">
         <div class="flex-1 flex flex-col gap-3">
           <div class="w-full bg-white border border-slate-100 rounded-2xl p-4 shadow-sm animate-pulse flex flex-col gap-4" v-for="n in 5" :key="n">
              <div class="h-10 bg-slate-200 rounded-xl w-full"></div>
@@ -81,12 +81,14 @@
           @lock-part="lockPart"
           @hover-part="hoverPart"
           @open-movement="openMovementModal"
+          @copy-sku="handleCopySku"
         />
 
-        <!-- WIDOK: HISTORIA ZMIAN (LOGI) -->
-        <div v-if="store.activeModule === 'logs'" class="w-full bg-white/95 backdrop-blur-sm border border-white/60 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] flex flex-col h-max overflow-hidden flex-1">
+        <!-- WIDOK: HISTORIA ZMIAN (LOGI — PRZEFILTROWANE I STRONICOWANE) -->
+        <div v-if="store.activeModule === 'logs'" class="w-full bg-white/95 backdrop-blur-sm border border-slate-200/80 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] flex flex-col h-max overflow-hidden flex-1">
           <div class="p-5 border-b border-slate-100/60 flex justify-between items-center bg-white shrink-0 sticky top-0 z-20">
             <h2 class="font-bold text-sm text-slate-800 uppercase tracking-widest">Rejestr Operacji Magazynowych</h2>
+            <span class="text-[11px] font-black font-mono text-slate-400">Wyświetlono: {{ paginatedLogs.length }} / {{ filteredLogs.length }}</span>
           </div>
           <div class="flex-1 overflow-x-auto">
             <table class="w-full text-left text-sm">
@@ -101,47 +103,47 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100/60 text-xs">
-                <tr v-for="log in store.logs" :key="log.id" class="hover:bg-slate-50/80 transition-colors">
+                <tr v-for="(log, lIdx) in paginatedLogs" :key="log.id || lIdx" class="hover:bg-slate-50/80 transition-colors">
                   
                   <td class="px-6 py-4 text-[11px] font-bold text-slate-400 font-mono whitespace-nowrap uppercase tracking-wider">
-                    {{ log.date ? new Date(log.date).toLocaleString('pl-PL') : 'Brak daty' }}
+                    {{ formatLogDate(log.date || log.created_at || log.timestamp) }}
                   </td>
                   
                   <td class="px-6 py-4 whitespace-nowrap">
                     <span class="text-[9px] font-bold px-2.5 py-1 rounded-md border uppercase tracking-widest"
                           :class="{
-                            'border-[#58b347]/50 text-[#499b3a] bg-[#58b347]/10': log.operation_type === 'DOSTAWA',
-                            'border-blue-300 text-blue-600 bg-blue-50': log.operation_type === 'PRZESUNIĘCIE',
-                            'border-orange-300 text-orange-600 bg-orange-50': log.operation_type === 'ZUŻYCIE',
-                            'border-slate-300 text-slate-600 bg-slate-100': !['DOSTAWA', 'PRZESUNIĘCIE', 'ZUŻYCIE'].includes(log.operation_type)
+                            'border-[#58b347]/50 text-[#499b3a] bg-[#58b347]/10': normalizeOpType(log.operation_type) === 'DOSTAWA',
+                            'border-blue-300 text-blue-600 bg-blue-50': normalizeOpType(log.operation_type) === 'PRZESUNIĘCIE',
+                            'border-orange-300 text-orange-600 bg-orange-50': normalizeOpType(log.operation_type) === 'ZUŻYCIE',
+                            'border-slate-300 text-slate-600 bg-slate-100': !['DOSTAWA', 'PRZESUNIĘCIE', 'ZUŻYCIE'].includes(normalizeOpType(log.operation_type))
                           }">
-                      {{ log.operation_type }}
+                      {{ normalizeOpType(log.operation_type) }}
                     </span>
                   </td>
                   
                   <td class="px-6 py-4">
-                    <div class="text-slate-800 font-bold text-sm leading-tight">{{ getPartName(log.part_sku) }}</div>
-                    <div class="text-[10px] font-bold text-slate-400 font-mono mt-1 uppercase tracking-wider">{{ log.part_sku }}</div>
+                    <div class="text-slate-800 font-bold text-sm leading-tight">{{ getPartName(log.part_sku || log.sku || log.part_id) }}</div>
+                    <div class="text-[10px] font-bold text-slate-400 font-mono mt-1 uppercase tracking-wider">{{ log.part_sku || log.sku || log.part_id || '-' }}</div>
                   </td>
                   
                   <td class="px-6 py-4 font-bold text-slate-800 text-center text-sm tabular-nums">
-                    {{ log.quantity }} <span class="font-bold text-[9px] text-slate-400 uppercase">{{ getPartUnit(log.part_sku) }}</span>
+                    {{ log.quantity }} <span class="font-bold text-[9px] text-slate-400 uppercase">{{ getPartUnit(log.part_sku || log.sku || log.part_id) }}</span>
                   </td>
                   
                   <td class="px-6 py-4 text-xs font-bold text-slate-700">
-                    {{ formatLocation(log.technician_id) }}
+                    {{ formatLogRoute(log) }}
                   </td>
 
                   <td class="px-6 py-4 text-xs">
-                    <div v-if="log.ticket_id" class="text-[10px] font-bold font-mono text-orange-600 bg-orange-50 border border-orange-200 px-2 py-0.5 rounded w-max mb-1">
-                      {{ log.ticket_id }}
+                    <div v-if="log.ticket_id || log.ticket_code" class="text-[10px] font-bold font-mono text-orange-600 bg-orange-50 border border-orange-200 px-2 py-0.5 rounded w-max mb-1">
+                      {{ log.ticket_id || log.ticket_code }}
                     </div>
-                    <div class="text-slate-500 font-medium leading-relaxed max-w-xs">{{ log.notes }}</div>
+                    <div class="text-slate-500 font-medium leading-relaxed max-w-xs">{{ log.notes || '' }}</div>
                   </td>
 
                 </tr>
-                <tr v-if="store.logs.length === 0">
-                  <td colspan="6" class="text-center p-12 text-slate-400 font-bold">Brak zapisanych operacji w logach.</td>
+                <tr v-if="filteredLogs.length === 0">
+                  <td colspan="6" class="text-center p-12 text-slate-400 font-bold">Brak operacji spełniających kryteria wyszukiwania.</td>
                 </tr>
               </tbody>
             </table>
@@ -433,7 +435,7 @@
       :initialType="movementInitialType"
       :initialSource="movementInitialSource"
       :initialDest="movementInitialDest"
-      :openTickets="store.openTickets || []"
+      :openTickets="mergedOpenTickets"
       @close="showMovementModal = false"
       @save="handleSaveMovement"
     />
@@ -442,10 +444,12 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useStorageStore } from '../../stores/useStorageStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
-import { useSearchFilters } from '../../composables/useSearchFilters'
+import { useTicketsStore } from '../../stores/useTicketsStore'
+import { useScheduleStore } from '../../stores/useScheduleStore'
+import { useTechniciansStore } from '../../stores/useTechniciansStore'
 import { useSmartKpiFilters } from '../../composables/useSmartKpiFilters'
 
 import UniversalKpi from '../../common/UniversalKpi.vue'
@@ -458,6 +462,12 @@ import StorageFormModal from '../../modals/StorageFormModal.vue'
 
 const store = useStorageStore()
 const settingsStore = useSettingsStore()
+const ticketsStore = useTicketsStore()
+const scheduleStore = useScheduleStore()
+const techniciansStore = useTechniciansStore()
+
+const logsPage = ref(1)
+const LOGS_PER_PAGE = 80
 
 const toast = ref({ show: false, msg: '' })
 const showTabModal = ref(false)
@@ -466,12 +476,63 @@ const modalForm = ref({ name: "", color: "#58b347", iconPreviewBase64: "", selec
 const searchQueriesModal = ref([{ id: 'd_' + Date.now(), logic: 'AND', text: '' }])
 const confirmModal = ref({ show: false, message: "", onConfirm: null })
 
+const showToast = (msg, duration = 2600) => {
+  toast.value = { show: true, msg }
+  setTimeout(() => { toast.value.show = false }, duration)
+}
+
+// --- SŁOWNIKI O(1) DLA ASORTYMENTU I LOKALIZACJI / TECHNIKÓW ---
+const partsLookupMap = computed(() => {
+  const map = new Map()
+  ;(store.parts || []).forEach(p => {
+    if (p.id_sku) map.set(String(p.id_sku).trim().toLowerCase(), p)
+    if (p.sku) map.set(String(p.sku).trim().toLowerCase(), p)
+    if (p.id) map.set(String(p.id).trim().toLowerCase(), p)
+  })
+  return map
+})
+
+const techsLookupMap = computed(() => {
+  const map = new Map()
+  ;[...(techniciansStore.technicians || []), ...(store.techs || [])].forEach(t => {
+    if (!t) return
+    if (t.id) map.set(String(t.id).trim().toLowerCase(), t)
+    if (t.name) map.set(String(t.name).trim().toLowerCase(), t)
+  })
+  return map
+})
+
+// Połączona, żywa lista otwartych zgłoszeń z innych zakładek do modala zużycia części
+const mergedOpenTickets = computed(() => {
+  const byKey = new Map()
+  const addTicket = (t) => {
+    if (!t) return
+    const st = String(t.ticket_status || t.status || t.t_status || '').toLowerCase()
+    if (st.includes('wykonano') || st.includes('zrealizowano') || st.includes('zamknięt') || st.includes('closed') || st.includes('anulow')) return
+    const key = String(t.ticket_code || t.ekoen_code || t.ticket_number || t.t_code || t.id || '').trim()
+    if (!key) return
+    byKey.set(key.toLowerCase(), {
+      ...t,
+      id: t.id || key,
+      ticket_code: key,
+      qp_id: t.qp_id || t.station_id || t.t_qp || ''
+    })
+  }
+  ;(store.openTickets || []).forEach(addTicket)
+  ;(scheduleStore.tickets || []).forEach(addTicket)
+  ;(ticketsStore.tickets || []).forEach(addTicket)
+  return Array.from(byKey.values())
+})
+
 // --- ZARZĄDZANIE MODALAMI ---
 const showAddPartModal = ref(false)
 const partToEditData = ref(null)
 
 const showMovementModal = ref(false)
 const movementInitialSku = ref('')
+const movementInitialType = ref('PRZESUNIĘCIE')
+const movementInitialSource = ref('')
+const movementInitialDest = ref('')
 
 const openAddPartModal = (part = null) => {
   partToEditData.value = part ? JSON.parse(JSON.stringify(part)) : null
@@ -483,86 +544,209 @@ const closeAddPartModal = () => {
   partToEditData.value = null
 }
 
-// --- ZARZĄDZANIE MODALEM RUCHÓW MAGAZYNOWYCH ---
-const movementInitialType = ref('PRZESUNIĘCIE')
-const movementInitialSource = ref('')
-const movementInitialDest = ref('')
-
 const openMovementModal = (sku = '', defaultType = 'PRZESUNIĘCIE', from = '', to = '') => {
-  movementInitialSku.value = sku;
-  movementInitialType.value = defaultType;
-  movementInitialSource.value = from;
-  movementInitialDest.value = to;
-  showMovementModal.value = true;
+  movementInitialSku.value = sku
+  movementInitialType.value = defaultType
+  movementInitialSource.value = from
+  movementInitialDest.value = to
+  showMovementModal.value = true
 }
 
-// --- POMOCNICZE FUNKCJE DLA WIDOKU HISTORII (LOGÓW) ---
+const handleCopySku = (sku) => {
+  if (!sku || sku === '-') return
+  navigator.clipboard?.writeText(String(sku)).then(() => {
+    showToast(`Skopiowano indeks: ${sku}`, 2000)
+  })
+}
+
+// --- POMOCNICZE FUNKCJE O(1) DLA WIDOKU HISTORII (LOGÓW) ---
+const normalizeOpType = (rawType) => {
+  const up = String(rawType || '').trim().toUpperCase()
+  if (up === 'ZUZYCIE' || up === 'ZUŻYCIE') return 'ZUŻYCIE'
+  if (up === 'PRZESUNIECIE' || up === 'PRZESUNIĘCIE') return 'PRZESUNIĘCIE'
+  if (up === 'DOSTAWA') return 'DOSTAWA'
+  return up || 'OPERACJA'
+}
+
+const formatLogDate = (rawDate) => {
+  if (!rawDate) return 'Brak daty'
+  const d = new Date(rawDate)
+  return isNaN(d.getTime()) ? String(rawDate) : d.toLocaleString('pl-PL')
+}
+
 const getPartName = (sku) => {
-  if (!sku) return 'Nieznany asortyment';
-  const part = store.parts.find(p => (p.id_sku || p.sku) === sku);
-  return part ? part.name : 'Usunięta część (brak w katalogu)';
+  if (!sku) return 'Nieznany asortyment'
+  const part = partsLookupMap.value.get(String(sku).trim().toLowerCase())
+  return part ? part.name : 'Usunięta część (brak w katalogu)'
 }
 
 const getPartUnit = (sku) => {
-  const part = store.parts.find(p => (p.id_sku || p.sku) === sku);
-  return part && part.unit ? part.unit : 'szt.';
+  if (!sku) return 'szt.'
+  const part = partsLookupMap.value.get(String(sku).trim().toLowerCase())
+  return part && part.unit ? part.unit : 'szt.'
 }
 
 const formatLocation = (locId) => {
-  if (!locId) return 'Nieznana lokalizacja';
-  if (locId === 'ZG') return 'Magazyn Centralny (ZG)';
-  if (locId === 'WA') return 'Filia (Warszawa)';
-  
-  if (locId.includes('->')) {
-    const parts = locId.split('->').map(s => s.trim());
-    const from = formatLocation(parts[0]);
-    const to = formatLocation(parts[1]);
-    return `${from} ➔ ${to}`;
+  if (!locId) return 'Nieznana lokalizacja'
+  const clean = String(locId).trim()
+  if (clean === 'ZG') return 'Magazyn Centralny (ZG)'
+  if (clean === 'WA' || clean === 'WAW') return 'Filia (Warszawa)'
+
+  if (clean.includes('->')) {
+    const parts = clean.split('->').map(s => s.trim())
+    return `${formatLocation(parts[0])} ➔ ${formatLocation(parts[1])}`
   }
 
-  const tech = store.techs.find(t => t.id === locId);
-  return tech ? `Auto: ${tech.name}` : locId;
+  const tech = techsLookupMap.value.get(clean.toLowerCase())
+  return tech ? `Auto: ${tech.name}` : clean
 }
 
-// --- FUNKCJE ZAPISU DO BACKENDU ---
+const formatLogRoute = (log) => {
+  if (log.technician_id) return formatLocation(log.technician_id)
+  if (log.source && log.destination) return `${formatLocation(log.source)} ➔ ${formatLocation(log.destination)}`
+  if (log.source) return formatLocation(log.source)
+  if (log.destination) return formatLocation(log.destination)
+  return 'Nieznana lokalizacja'
+}
+
+// --- NATYCHMIASTOWY (OPTYMISTYCZNY) ZAPIS DO BAZY BEZ MROŻENIA EKRANU ---
+const resolveStockFieldForLoc = (locKey) => {
+  const k = String(locKey || '').trim()
+  if (!k) return ''
+  if (k === 'ZG') return 'zg_stock'
+  if (k === 'WA' || k === 'WAW') return 'warsaw_stock'
+  const tech = techsLookupMap.value.get(k.toLowerCase())
+  return tech ? tech.name : k
+}
+
 const handleSavePart = (payload) => {
-  store.isLoading = true 
-  google.script.run
-    .withSuccessHandler((res) => {
-      closeAddPartModal()
-      toast.value = { show: true, msg: 'Asortyment zapisany pomyślnie!' }
-      setTimeout(() => { toast.value.show = false }, 3000)
-      loadAllStorageData(true)
+  closeAddPartModal()
+
+  // Natychmiastowa aktualizacja lokalna (0ms)
+  const key = String(payload.id_sku || payload.sku || payload.id || '').trim().toLowerCase()
+  const existingIdx = (store.parts || []).findIndex(p =>
+    (p.id && payload.id && String(p.id) === String(payload.id)) ||
+    (key && (String(p.id_sku || '').toLowerCase() === key || String(p.sku || '').toLowerCase() === key))
+  )
+
+  const updatedList = [...(store.parts || [])]
+  if (existingIdx > -1) {
+    updatedList[existingIdx] = { ...updatedList[existingIdx], ...payload }
+  } else {
+    updatedList.unshift({
+      id: payload.id || ('part_' + Date.now()),
+      zg_stock: 0,
+      warsaw_stock: 0,
+      used_stock: 0,
+      ...payload
     })
-    .withFailureHandler((err) => {
-      store.isLoading = false
-      alert('Błąd podczas zapisywania: ' + err)
-    })
-    .savePartToBase(payload)
+  }
+  store.parts = updatedList
+  showToast('Asortyment zapisany!')
+
+  if (typeof google !== 'undefined' && google.script?.run) {
+    google.script.run
+      .withSuccessHandler(() => loadAllStorageData(true))
+      .withFailureHandler((err) => {
+        loadAllStorageData(true)
+        alert('Błąd podczas zapisywania w arkuszu: ' + (err?.message || err))
+      })
+      .savePartToBase(payload)
+  }
 }
 
 const handleSaveMovement = (payload) => {
-  store.isLoading = true
-  google.script.run
-    .withSuccessHandler(() => {
-      showMovementModal.value = false
-      toast.value = { show: true, msg: 'Operacja zapisana i przeliczona pomyślnie!' }
-      setTimeout(() => { toast.value.show = false }, 3000)
-      loadAllStorageData(true)
-    })
-    .withFailureHandler((err) => {
-      store.isLoading = false
-      alert('Błąd operacji: ' + err.message)
-    })
-    .saveStorageOperation(payload)
+  showMovementModal.value = false
+
+  // Optymistyczne przeliczenie stanów i dopisanie logu (0ms)
+  const skuRaw = payload.part_sku || payload.sku || payload.part_id || ''
+  const qty = Math.max(0, parseInt(payload.quantity ?? payload.qty, 10) || 0)
+  const opNorm = normalizeOpType(payload.operation_type || payload.type)
+  const srcRaw = payload.source || payload.from || ''
+  const dstRaw = payload.destination || payload.to || ''
+
+  if (skuRaw && qty > 0) {
+    const pIdx = (store.parts || []).findIndex(p =>
+      String(p.id_sku || p.sku || p.id).trim().toLowerCase() === String(skuRaw).trim().toLowerCase()
+    )
+    if (pIdx > -1) {
+      const copyPart = { ...store.parts[pIdx] }
+      const srcField = resolveStockFieldForLoc(srcRaw)
+      const dstField = resolveStockFieldForLoc(dstRaw)
+
+      if (opNorm === 'DOSTAWA' && dstField) {
+        copyPart[dstField] = (parseInt(copyPart[dstField], 10) || 0) + qty
+      } else if (opNorm === 'PRZESUNIĘCIE') {
+        if (srcField) copyPart[srcField] = Math.max(0, (parseInt(copyPart[srcField], 10) || 0) - qty)
+        if (dstField) copyPart[dstField] = (parseInt(copyPart[dstField], 10) || 0) + qty
+      } else if (opNorm === 'ZUŻYCIE') {
+        if (srcField) copyPart[srcField] = Math.max(0, (parseInt(copyPart[srcField], 10) || 0) - qty)
+        copyPart.used_stock = (parseInt(copyPart.used_stock, 10) || 0) + qty
+      }
+
+      const nextParts = [...store.parts]
+      nextParts[pIdx] = copyPart
+      store.parts = nextParts
+    }
+
+    const locCombined = opNorm === 'PRZESUNIĘCIE' && srcRaw && dstRaw
+      ? `${srcRaw} -> ${dstRaw}`
+      : (srcRaw || dstRaw || payload.technician_id || '')
+
+    store.logs = [
+      {
+        id: 'log_temp_' + Date.now(),
+        date: new Date().toISOString(),
+        operation_type: opNorm,
+        part_sku: skuRaw,
+        quantity: qty,
+        technician_id: locCombined,
+        source: srcRaw,
+        destination: dstRaw,
+        ticket_id: payload.ticket_id || '',
+        notes: payload.notes || ''
+      },
+      ...(store.logs || [])
+    ]
+  }
+
+  showToast('Operacja zapisana i przeliczona!')
+
+  if (typeof google !== 'undefined' && google.script?.run) {
+    google.script.run
+      .withSuccessHandler(() => loadAllStorageData(true))
+      .withFailureHandler((err) => {
+        loadAllStorageData(true)
+        alert('Błąd zapisu operacji: ' + (err?.message || err))
+      })
+      .saveStorageOperation(payload)
+  }
 }
 
+// Pełne wyszukiwanie O(1) po częściach ORAZ po logach (uwzględnia nazwę części z SKU, nazwisko technika, zlecenie i notatki)
 const checkStorageSearch = (item, queryText) => {
-  const q = String(queryText).toLowerCase().trim()
+  const q = String(queryText || '').toLowerCase().trim()
   if (!q) return true
+
+  const skuRef = item.part_sku || item.id_sku || item.sku || item.part_id || ''
+  const resolvedPartName = item.name || (skuRef ? getPartName(skuRef) : '')
+  const resolvedLoc = item.technician_id ? formatLocation(item.technician_id) : ''
+
   const superString = [
-      item.name, item.id_sku, item.sku, item.category, item.serial_number, item.operation_type, item.source, item.technician_id, item.destination
+    resolvedPartName,
+    skuRef,
+    item.category,
+    item.serial_number,
+    item.operation_type,
+    normalizeOpType(item.operation_type),
+    resolvedLoc,
+    item.source,
+    item.destination,
+    item.ticket_id,
+    item.ticket_code,
+    item.notes
   ].filter(Boolean).join(' | ').toLowerCase()
+
   return superString.includes(q)
 }
 
@@ -570,37 +754,31 @@ store.getBaseList = () => store.activeModule === 'logs' ? store.logs : store.par
 store.duplicateIds = []
 const { evaluateQueries } = useSmartKpiFilters(store, checkStorageSearch)
 
-// --- DYNAMICZNIE WIDOCZNE ZAKŁADKI (Ukrywanie Niski Stan w Logach) ---
 const visibleKpiTabs = computed(() => {
-  if (!store.kpiTabs) return [];
+  if (!store.kpiTabs) return []
   if (store.activeModule === 'logs') {
-    return store.kpiTabs.filter(t => t.id !== 'LOW_STOCK');
+    return store.kpiTabs.filter(t => t.id !== 'LOW_STOCK')
   }
-  return store.kpiTabs;
+  return store.kpiTabs
 })
 
 const evaluateStorageTab = (item, tab) => {
   if (tab.filter === 'ALL') return true
-  
+
   if (tab.filter === 'LOW_STOCK') {
-    const threshold = store.lowStockThreshold !== undefined ? Number(store.lowStockThreshold) : 3;
-    
-    // Jeśli jesteśmy w widoku terenowym, sprawdzamy zsumowany zapas w autach
+    const threshold = store.lowStockThreshold !== undefined ? Number(store.lowStockThreshold) : 3
     if (store.activeModule === 'mobile') {
-      const techNames = store.techs.map(t => t.name);
-      const totalInField = techNames.reduce((sum, tn) => sum + (parseInt(item[tn]) || 0), 0);
-      // Musi być > 0 (żeby nie alarmowało o częściach, których w terenie w ogóle nie ma) i <= limit
-      return totalInField > 0 && totalInField <= threshold;
-    } else {
-      // W widoku Centralnym sprawdzamy tylko ZG
-      return (parseInt(item.zg_stock) || 0) <= threshold;
+      const techNames = (store.techs || []).map(t => t.name)
+      const totalInField = techNames.reduce((sum, tn) => sum + (parseInt(item[tn]) || 0), 0)
+      return totalInField > 0 && totalInField <= threshold
     }
+    return (parseInt(item.zg_stock) || 0) <= threshold
   }
-  
+
   if (tab.filter === 'CUSTOM' && tab.customQueries) {
     const validSearch = tab.customQueries.filter(q => q.text.trim() !== '')
     if (validSearch.length === 0) return true
-    
+
     let match = checkStorageSearch(item, validSearch[0].text)
     if (validSearch[0].logic === 'NOT') match = !match
     for (let i = 1; i < validSearch.length; i++) {
@@ -617,80 +795,66 @@ const evaluateStorageTab = (item, tab) => {
 const tabCounts = computed(() => {
   const counts = {}
   if (!store.kpiTabs) return counts
-  
-  const baseData = store.activeModule === 'logs' ? store.logs : store.parts
-  
+
+  const baseData = store.activeModule === 'logs' ? (store.logs || []) : (store.parts || [])
   let searchFilteredBase = baseData
   const validSearch = store.searchQueriesMain.filter(q => q.text.trim() !== '')
-  
+
   if (validSearch.length > 0) {
     searchFilteredBase = searchFilteredBase.filter(item => evaluateQueries(item, store.searchQueriesMain))
   }
 
   store.kpiTabs.forEach(tab => {
-    // SPECJALNA LOGIKA DLA "NISKI STAN" ZALEŻNA OD WIDOKU
     if (tab.id === 'LOW_STOCK') {
-      if (store.activeModule === 'logs') return; // Nie liczymy w ogóle dla logów
-      
-      const threshold = store.lowStockThreshold !== undefined ? Number(store.lowStockThreshold) : 3;
-      let partsToCount = store.parts;
-      
-      if (validSearch.length > 0 && store.activeModule !== 'logs') {
-        partsToCount = partsToCount.filter(item => evaluateQueries(item, store.searchQueriesMain));
+      if (store.activeModule === 'logs') return
+      const threshold = store.lowStockThreshold !== undefined ? Number(store.lowStockThreshold) : 3
+      let partsToCount = store.parts || []
+      if (validSearch.length > 0) {
+        partsToCount = partsToCount.filter(item => evaluateQueries(item, store.searchQueriesMain))
       }
-      
       if (store.activeModule === 'mobile') {
-        const techNames = store.techs.map(t => t.name);
+        const techNames = (store.techs || []).map(t => t.name)
         counts[tab.id] = partsToCount.filter(p => {
-          const sum = techNames.reduce((acc, tn) => acc + (parseInt(p[tn]) || 0), 0);
-          return sum > 0 && sum <= threshold;
-        }).length;
+          const sum = techNames.reduce((acc, tn) => acc + (parseInt(p[tn]) || 0), 0)
+          return sum > 0 && sum <= threshold
+        }).length
       } else {
-        counts[tab.id] = partsToCount.filter(p => (parseInt(p.zg_stock) || 0) <= threshold).length;
+        counts[tab.id] = partsToCount.filter(p => (parseInt(p.zg_stock) || 0) <= threshold).length
       }
-      return;
+      return
     }
 
-    // LOGIKA DLA POZOSTAŁYCH FILTRÓW (np. ALL)
     const activeTabsIds = store.activeTabs || ['ALL']
     const activeTabObjs = activeTabsIds.filter(id => id !== 'ALL' && id !== 'LOW_STOCK').map(id => store.kpiTabs.find(t => t.id === id)).filter(Boolean)
-    
     let simulatedGroup = [...activeTabObjs, tab]
     simulatedGroup = simulatedGroup.filter((value, index, self) => index === self.findIndex((t) => t.id === value.id))
 
-    const filtered = searchFilteredBase.filter(item => {
-      return simulatedGroup.every(t => evaluateStorageTab(item, t))
-    })
+    const filtered = searchFilteredBase.filter(item => simulatedGroup.every(t => evaluateStorageTab(item, t)))
 
     if (store.activeModule === 'mobile') {
-      const techNames = store.techs.map(t => t.name)
-      const itemsInField = filtered.filter(p => techNames.some(tn => (parseInt(p[tn]) || 0) > 0))
-      counts[tab.id] = itemsInField.length
+      const techNames = (store.techs || []).map(t => t.name)
+      counts[tab.id] = filtered.filter(p => techNames.some(tn => (parseInt(p[tn]) || 0) > 0)).length
     } else {
       counts[tab.id] = filtered.length
     }
   })
-  
+
   return counts
 })
 
 const getBaseFilteredItems = (isLogs = false) => {
-  let base = isLogs ? store.logs : store.parts
+  let base = isLogs ? (store.logs || []) : (store.parts || [])
   const activeTabsIds = store.activeTabs || ['ALL']
-  
+
   if (!activeTabsIds.includes('ALL')) {
-      const activeTabObjs = activeTabsIds.map(id => store.kpiTabs.find(t => t.id === id)).filter(Boolean)
-      
-      base = base.filter(item => {
-          return activeTabObjs.every(tab => evaluateStorageTab(item, tab))
-      })
+    const activeTabObjs = activeTabsIds.map(id => store.kpiTabs.find(t => t.id === id)).filter(Boolean)
+    base = base.filter(item => activeTabObjs.every(tab => evaluateStorageTab(item, tab)))
   }
 
   const validSearch = store.searchQueriesMain.filter(q => q.text.trim() !== '')
   if (validSearch.length > 0) {
     base = base.filter(item => evaluateQueries(item, store.searchQueriesMain))
   }
-
   return base
 }
 
@@ -704,11 +868,25 @@ const filteredLogs = computed(() => {
   return getBaseFilteredItems(true)
 })
 
+const paginatedLogs = computed(() =>
+  filteredLogs.value.slice(0, logsPage.value * LOGS_PER_PAGE)
+)
+
+const handleStorageScroll = (e) => {
+  if (store.activeModule !== 'logs') return
+  const t = e.target
+  if (t.scrollTop + t.clientHeight >= t.scrollHeight - 220) {
+    if (filteredLogs.value.length > logsPage.value * LOGS_PER_PAGE) {
+      logsPage.value++
+    }
+  }
+}
+
 const visibleCount = computed(() => {
   if (store.activeModule === 'logs') return filteredLogs.value.length
   if (store.activeModule === 'mobile') {
-     let techNames = store.techs.map(t => t.name)
-     return filteredParts.value.reduce((sum, p) => sum + techNames.reduce((tSum, tn) => tSum + (parseInt(p[tn]) || 0), 0), 0)
+    const techNames = (store.techs || []).map(t => t.name)
+    return filteredParts.value.reduce((sum, p) => sum + techNames.reduce((tSum, tn) => tSum + (parseInt(p[tn]) || 0), 0), 0)
   }
   return filteredParts.value.length
 })
@@ -716,52 +894,51 @@ const visibleCount = computed(() => {
 const groupedParts = computed(() => {
   if (store.activeModule === 'logs') return []
   const isCatalog = store.activeModule === 'zg_central'
-
-  let groups = []
+  const groups = []
 
   if (isCatalog) {
-    const categoriesRaw = [...new Set(filteredParts.value.map(p => {
-      return p.category && p.category.trim() !== '' ? p.category.trim() : 'Inne'
-    }))].sort()
-
-    categoriesRaw.forEach(cat => {
-      const itemsInCat = filteredParts.value.filter(p => {
-        const pCat = p.category && p.category.trim() !== '' ? p.category.trim() : 'Inne';
-        return pCat === cat;
-      });
-      groups.push({ id: cat, name: cat, items: itemsInCat, color: null })
+    const catMap = new Map()
+    filteredParts.value.forEach(p => {
+      const cat = p.category && p.category.trim() !== '' ? p.category.trim() : 'Inne'
+      if (!catMap.has(cat)) catMap.set(cat, [])
+      catMap.get(cat).push(p)
+    })
+    Array.from(catMap.keys()).sort((a, b) => a.localeCompare(b, 'pl')).forEach(cat => {
+      groups.push({ id: cat, name: cat, items: catMap.get(cat), color: null })
     })
   } else {
-    let allMobileItemsMap = new Map()
-    store.techs.forEach(tech => {
-      let techItems = filteredParts.value.filter(p => (parseInt(p[tech.name]) || 0) > 0)
-      techItems.forEach(p => {
-        if (!allMobileItemsMap.has(p.id)) {
-          allMobileItemsMap.set(p.id, { ...p, stockOverride: parseInt(p[tech.name]) || 0 })
-        } else {
-          let existing = allMobileItemsMap.get(p.id)
-          existing.stockOverride += parseInt(p[tech.name]) || 0
+    const allMobileItemsMap = new Map()
+    ;(store.techs || []).forEach(tech => {
+      filteredParts.value.forEach(p => {
+        const qty = parseInt(p[tech.name]) || 0
+        if (qty > 0) {
+          if (!allMobileItemsMap.has(p.id)) {
+            allMobileItemsMap.set(p.id, { ...p, stockOverride: qty })
+          } else {
+            allMobileItemsMap.get(p.id).stockOverride += qty
+          }
         }
       })
     })
-    
-    let allMobileItems = Array.from(allMobileItemsMap.values())
-    groups.push({ 
-      id: 'WIDOK OGÓLNY (WSZYSTKIE CZĘŚCI)', 
-      name: 'Wszystkie Części W Terenie', 
-      items: allMobileItems, 
-      color: null 
+
+    groups.push({
+      id: 'WIDOK OGÓLNY (WSZYSTKIE CZĘŚCI)',
+      name: 'Wszystkie Części W Terenie',
+      items: Array.from(allMobileItemsMap.values()),
+      color: null
     })
 
-    store.techs.forEach(tech => {
-      let items = filteredParts.value.filter(p => (parseInt(p[tech.name]) || 0) > 0).map(p => ({ ...p, stockOverride: parseInt(p[tech.name]) || 0 }))
-      
-      groups.push({ 
-        id: tech.id, 
-        name: tech.name, 
-        color: tech.zone_color || tech.color || '#94a3b8', 
-        items: items,
-        isTechGroup: true 
+    ;(store.techs || []).forEach(tech => {
+      const items = filteredParts.value
+        .filter(p => (parseInt(p[tech.name]) || 0) > 0)
+        .map(p => ({ ...p, stockOverride: parseInt(p[tech.name]) || 0 }))
+
+      groups.push({
+        id: tech.id,
+        name: tech.name,
+        color: tech.zone_color || tech.color || '#94a3b8',
+        items,
+        isTechGroup: true
       })
     })
   }
@@ -776,15 +953,41 @@ const getInitials = (name) => {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
 }
 
-const toggleCategory = (id) => {
-  let targetArr = store.activeModule === 'zg_central' ? store.expandedCategoriesZG : store.expandedCategoriesMobile
-  if (targetArr) {
-    if (targetArr.includes(id)) {
-      targetArr.splice(targetArr.indexOf(id), 1)
-    } else {
-      targetArr.push(id)
+// --- SYNCHRONIZACJA PREFERENCJI MAGAZYNU Z CHMURĄ (sys_users) ---
+const loadStorageUiConfig = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem('EKOEN_STORAGE_UI')) || {}
+    if (saved.active_module) store.activeModule = saved.active_module
+    if (saved.low_stock_threshold !== undefined) store.lowStockThreshold = Number(saved.low_stock_threshold)
+    if (Array.isArray(saved.active_tabs) && saved.active_tabs.length > 0) store.activeTabs = saved.active_tabs
+    if (Array.isArray(saved.expanded_zg)) store.expandedCategoriesZG = saved.expanded_zg
+    if (Array.isArray(saved.expanded_mobile)) store.expandedCategoriesMobile = saved.expanded_mobile
+    if (Array.isArray(saved.storage_tabs) && saved.storage_tabs.length > 0) store.kpiTabs = saved.storage_tabs
+  } catch (_) {}
+}
+
+const persistStorageUiConfig = () => {
+  try {
+    const payload = {
+      active_module: store.activeModule || 'zg_central',
+      low_stock_threshold: store.lowStockThreshold !== undefined ? Number(store.lowStockThreshold) : 3,
+      active_tabs: store.activeTabs || ['ALL'],
+      expanded_zg: store.expandedCategoriesZG || [],
+      expanded_mobile: store.expandedCategoriesMobile || [],
+      storage_tabs: store.kpiTabs || []
     }
+    settingsStore.syncModuleState('storageUi', payload, 'EKOEN_STORAGE_UI')
+  } catch (_) {}
+}
+
+const toggleCategory = (id) => {
+  const targetArr = store.activeModule === 'zg_central' ? store.expandedCategoriesZG : store.expandedCategoriesMobile
+  if (targetArr) {
+    const idx = targetArr.indexOf(id)
+    if (idx > -1) targetArr.splice(idx, 1)
+    else targetArr.push(id)
     localStorage.setItem(`EKOEN_EXPANDED_${store.activeModule}`, JSON.stringify(targetArr))
+    persistStorageUiConfig()
   }
 }
 
@@ -792,20 +995,19 @@ const hoverPart = (id) => {
   if (!store.lockedPartId) store.hoveredPartId = id
 }
 const lockPart = (id) => {
-  if (store.lockedPartId === id) store.lockedPartId = null
-  else store.lockedPartId = id
+  store.lockedPartId = store.lockedPartId === id ? null : id
 }
 
 const activePartDetails = computed(() => {
   const targetId = store.lockedPartId || store.hoveredPartId
   if (!targetId) return null
-  return store.parts.find(x => String(x.id_sku) === String(targetId) || String(x.id) === String(targetId) || String(x.sku) === String(targetId))
+  return partsLookupMap.value.get(String(targetId).trim().toLowerCase()) || null
 })
 
 const mobileBreakdown = computed(() => {
   if (!activePartDetails.value) return []
-  let breakdown = []
-  store.techs.forEach(tech => {
+  const breakdown = []
+  ;(store.techs || []).forEach(tech => {
     const qty = parseInt(activePartDetails.value[tech.name]) || 0
     if (qty > 0) {
       const nameParts = tech.name.trim().split(/\s+/)
@@ -815,7 +1017,7 @@ const mobileBreakdown = computed(() => {
         firstName: nameParts[0] || '',
         lastName: nameParts.slice(1).join(' ') || '',
         color: tech.zone_color || tech.color || '#58b347',
-        qty: qty
+        qty
       })
     }
   })
@@ -829,6 +1031,8 @@ const switchModule = (mod) => {
   store.activeTabs = ['ALL']
   store.hoveredPartId = null
   store.lockedPartId = null
+  logsPage.value = 1
+  persistStorageUiConfig()
   loadAllStorageData(true)
 }
 
@@ -841,19 +1045,17 @@ const setActiveTab = (filterId) => {
     current = ['ALL']
   } else {
     current = current.filter(id => id !== 'ALL')
-
     const index = current.indexOf(filterId)
     if (index !== -1) {
       current.splice(index, 1)
-      if (current.length === 0) {
-        current = ['ALL']
-      }
+      if (current.length === 0) current = ['ALL']
     } else {
       current.push(filterId)
     }
   }
 
   store.activeTabs = current
+  logsPage.value = 1
   saveUserConfig()
 }
 
@@ -878,8 +1080,8 @@ const confirmDeleteTab = (id) => {
     onConfirm: () => {
       store.kpiTabs = store.kpiTabs.filter(t => t.id !== id)
       if (store.activeTabs && store.activeTabs.includes(id)) {
-          store.activeTabs = store.activeTabs.filter(tabId => tabId !== id);
-          if (store.activeTabs.length === 0) store.activeTabs = ['ALL']; 
+        store.activeTabs = store.activeTabs.filter(tabId => tabId !== id)
+        if (store.activeTabs.length === 0) store.activeTabs = ['ALL']
       }
       saveUserConfig()
     }
@@ -916,104 +1118,101 @@ const executeConfirm = () => {
   confirmModal.value.show = false
 }
 
-const saveUserConfig = () => store.saveTabsConfiguration()
+const saveUserConfig = () => {
+  store.saveTabsConfiguration()
+  persistStorageUiConfig()
+}
 
-let refreshInterval = null;
+watch(() => settingsStore.cloudSyncVersion, () => {
+  loadStorageUiConfig()
+})
+
+watch(() => JSON.stringify(store.searchQueriesMain), () => {
+  logsPage.value = 1
+})
+
+let refreshInterval = null
 
 const loadAllStorageData = (silent = false) => {
-  if (!silent) store.isLoading = true;
+  if (typeof google === 'undefined' || !google.script?.run) {
+    store.isLoading = false
+    return
+  }
+
+  if (!silent && store.parts.length === 0) store.isLoading = true
 
   google.script.run
     .withSuccessHandler((response) => {
       try {
-        const res = typeof response === 'string' ? JSON.parse(response) : response;
+        const res = typeof response === 'string' ? JSON.parse(response) : response
         if (res && res.success) {
-          store.parts = res.parts || [];
-          store.techs = res.techs || [];
-          store.logs = res.logs || [];
-          store.openTickets = res.open_tickets || [];
+          store.parts = res.parts || []
+          store.techs = res.techs || []
+          store.logs = res.logs || []
+          store.openTickets = res.open_tickets || []
         }
-      } catch(e) {
-        console.warn("Błąd parsowania bazy magazynu:", e);
+      } catch (e) {
+        console.warn("Błąd parsowania bazy magazynu:", e)
       } finally {
-        store.isLoading = false;
+        store.isLoading = false
       }
     })
     .withFailureHandler((err) => {
-      store.isLoading = false;
-      console.error("Błąd pobierania danych magazynu:", err);
+      store.isLoading = false
+      console.error("Błąd pobierania danych magazynu:", err)
     })
-    .getStorageData();
-};
+    .getStorageData()
+}
 
 const performSilentRefresh = () => {
-  // Blokada podczas otwartego formularza
   if (showAddPartModal.value || showMovementModal.value || showTabModal.value || confirmModal.value.show) {
-    return;
+    return
   }
-  loadAllStorageData(true);
-};
+  loadAllStorageData(true)
+}
 
 onMounted(() => {
-  // 1. Twarda gwarancja inicjalizacji zakładek KPI
+  loadStorageUiConfig()
+
+  const newBoxIcon = `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>`
+  const newAlertIcon = `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`
+
   if (!store.kpiTabs || store.kpiTabs.length === 0) {
     store.kpiTabs = [
-      { 
-        id: 'ALL', 
-        name: 'Katalog Magazynu', 
-        filter: 'ALL', 
-        color: '#58b347', 
-        icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>` 
-      },
-      { 
-        id: 'LOW_STOCK', 
-        name: 'Niski Stan', 
-        filter: 'LOW_STOCK', 
-        color: '#ef4444', 
-        icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>` 
-      }
-    ];
-    saveUserConfig();
+      { id: 'ALL', name: 'Katalog Magazynu', filter: 'ALL', color: '#58b347', icon: newBoxIcon },
+      { id: 'LOW_STOCK', name: 'Niski Stan', filter: 'LOW_STOCK', color: '#ef4444', icon: newAlertIcon }
+    ]
+    saveUserConfig()
   } else {
-    // 2. TWARDE NADPISANIE IKON JEŚLI JUŻ ISTNIEJĄ W PAMIĘCI
-    let changed = false;
-    
-    const allTab = store.kpiTabs.find(t => t.id === 'ALL');
-    const newBoxIcon = `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>`;
-    if (allTab && allTab.icon !== newBoxIcon) {
-      allTab.icon = newBoxIcon;
-      changed = true;
-    }
-    
-    const lowStockTab = store.kpiTabs.find(t => t.id === 'LOW_STOCK');
-    const newAlertIcon = `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
-    if (lowStockTab && lowStockTab.icon !== newAlertIcon) {
-      lowStockTab.icon = newAlertIcon;
-      changed = true;
-    }
-
-    if (changed) saveUserConfig();
+    let changed = false
+    const allTab = store.kpiTabs.find(t => t.id === 'ALL')
+    if (allTab && allTab.icon !== newBoxIcon) { allTab.icon = newBoxIcon; changed = true }
+    const lowStockTab = store.kpiTabs.find(t => t.id === 'LOW_STOCK')
+    if (lowStockTab && lowStockTab.icon !== newAlertIcon) { lowStockTab.icon = newAlertIcon; changed = true }
+    if (changed) saveUserConfig()
   }
 
-  // 3. Gwarancja zaznaczenia głównego filtra na starcie
   if (!store.activeTabs || store.activeTabs.length === 0) {
-    store.activeTabs = ['ALL'];
+    store.activeTabs = ['ALL']
   }
 
-  // Natychmiastowe pobranie kompletu danych (w tym zleceń)
-  loadAllStorageData(false);
+  // Błyskawiczne zasilenie listy techników z Kadr (jeśli już pobrane)
+  if ((!store.techs || store.techs.length === 0) && Array.isArray(techniciansStore.technicians) && techniciansStore.technicians.length > 0) {
+    store.techs = [...techniciansStore.technicians]
+  }
 
-  // Cichy interwał w tle
+  loadAllStorageData(store.parts && store.parts.length > 0)
+
   refreshInterval = setInterval(() => {
-    performSilentRefresh();
-  }, 60000);
-});
+    performSilentRefresh()
+  }, 60000)
+})
 
 onUnmounted(() => {
   if (refreshInterval) {
-    clearInterval(refreshInterval);
+    clearInterval(refreshInterval)
   }
-});
+})
 </script>
 
 <style scoped>

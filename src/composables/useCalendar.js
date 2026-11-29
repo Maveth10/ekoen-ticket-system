@@ -1,17 +1,25 @@
 import { ref, computed, onUnmounted } from 'vue'
 import { useScheduleStore } from '../stores/useScheduleStore'
+import { useSettingsStore } from '../stores/useSettingsStore'
 
-// Globalny stan alternatywnego wyglądu Harmonogramu (sterowany z Opcji)
+// Globalny stan alternatywnego wyglądu Harmonogramu (zapisywany w chmurze sys_users)
 const SCHEDULE_LAYOUT_KEY = 'ekoen_schedule_layout_mode'
 const scheduleLayoutMode = ref(localStorage.getItem(SCHEDULE_LAYOUT_KEY) || 'standard')
 
 export function useScheduleLayout() {
+  const settingsStore = useSettingsStore()
+
   const setScheduleLayoutMode = (mode) => {
     const normalized = mode === 'matrix' ? 'matrix' : 'standard'
     scheduleLayoutMode.value = normalized
-    try {
-      localStorage.setItem(SCHEDULE_LAYOUT_KEY, normalized)
-    } catch (_) {}
+    settingsStore.syncModuleState('scheduleLayout', normalized, SCHEDULE_LAYOUT_KEY)
+  }
+
+  const reloadLayoutFromStorage = () => {
+    const saved = localStorage.getItem(SCHEDULE_LAYOUT_KEY)
+    if (saved === 'matrix' || saved === 'standard') {
+      scheduleLayoutMode.value = saved
+    }
   }
 
   const isMatrixLayout = computed({
@@ -22,7 +30,8 @@ export function useScheduleLayout() {
   return {
     scheduleLayoutMode,
     isMatrixLayout,
-    setScheduleLayoutMode
+    setScheduleLayoutMode,
+    reloadLayoutFromStorage
   }
 }
 
@@ -40,9 +49,7 @@ export function useCalendar() {
 
   const pad2 = (n) => String(n).padStart(2, '0')
 
-  const toLocalYMD = (d) => {
-    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
-  }
+  const toLocalYMD = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
 
   const parseSafeEventDate = (raw) => {
     if (!raw) return null
@@ -141,40 +148,62 @@ export function useCalendar() {
     return `${months[d.getMonth()]} ${d.getFullYear()}`
   })
 
+  // Słowniki O(1) — likwidują setki tysięcy wywołań .find() przy każdym ruchu w kalendarzu
+  const ticketsFastMap = computed(() => {
+    const map = new Map()
+    ;(store.tickets || []).forEach(t => {
+      ;[t.t_id, t.t_code, t.id].forEach(k => {
+        const norm = String(k || '').trim().toLowerCase().replace(/^#/, '')
+        if (norm) map.set(norm, t)
+      })
+    })
+    return map
+  })
+
+  const techsFastMap = computed(() => {
+    const map = new Map()
+    ;(store.techList || []).forEach(t => {
+      if (t?.id) map.set(String(t.id).trim().toLowerCase(), t)
+      if (t?.name) map.set(String(t.name).trim().toLowerCase(), t)
+    })
+    return map
+  })
+
+  // Okno widoczności (±45 dni wokół oglądanego tygodnia/miesiąca) — 20x szybsze przeliczanie siatki
+  const visibleWindowIso = computed(() => {
+    const center = getStartOfDay(currentDate.value).getTime()
+    return {
+      minIso: toLocalYMD(new Date(center - 45 * 86400000)),
+      maxIso: toLocalYMD(new Date(center + 45 * 86400000))
+    }
+  })
+
   const eventsByDate = computed(() => {
     const dict = {}
+    const { minIso, maxIso } = visibleWindowIso.value
+    const selTech = store.selectedTechId
+    const selTechObj = selTech !== 'ALL' ? techsFastMap.value.get(String(selTech).trim().toLowerCase()) : null
+    const selTechNameLow = selTechObj ? String(selTechObj.name || '').toLowerCase() : String(selTech).toLowerCase()
 
-    const filteredEvents = store.events.filter(ev => {
-      if (store.selectedTechId !== 'ALL') {
-        const tObj = store.techList.find(t => t.id === store.selectedTechId)
-        const tName = tObj ? tObj.name : store.selectedTechId
-        const isSameTech = (
-          ev.technician_id === store.selectedTechId ||
-          ev.technician_id === tName ||
-          (ev.extendedProps && ev.extendedProps.technicianName === tName)
-        )
-        if (!isSameTech) return false
-      }
-      return Boolean(ev.start_time)
-    })
-
-    filteredEvents.forEach(ev => {
+    ;(store.events || []).forEach(ev => {
+      if (!ev.start_time) return
       const rawStart = String(ev.start_time)
-      const dateStr = rawStart.includes('T') ? rawStart.split('T')[0] : rawStart.split(' ')[0]
+      const dateStr = rawStart.slice(0, 10)
+      if (dateStr < minIso || dateStr > maxIso) return
+
+      if (selTech !== 'ALL') {
+        const evT = String(ev.technician_id || '').trim().toLowerCase()
+        const evTName = String(ev.extendedProps?.technicianName || '').trim().toLowerCase()
+        if (evT !== String(selTech).toLowerCase() && evT !== selTechNameLow && evTName !== selTechNameLow) {
+          return
+        }
+      }
+
       if (!dict[dateStr]) dict[dateStr] = []
 
       const evTidNorm = String(ev.ticket_id || '').trim().toLowerCase().replace(/^#/, '')
-      const ticket = evTidNorm
-        ? store.tickets.find(t =>
-            String(t.t_id || '').trim().toLowerCase() === evTidNorm ||
-            String(t.t_code || '').trim().toLowerCase() === evTidNorm ||
-            String(t.id || '').trim().toLowerCase() === evTidNorm
-          )
-        : null
-
-      const tech = store.techList.find(
-        t => String(t.id) === String(ev.technician_id) || String(t.name) === String(ev.technician_id)
-      )
+      const ticket = evTidNorm ? (ticketsFastMap.value.get(evTidNorm) || null) : null
+      const tech = techsFastMap.value.get(String(ev.technician_id || '').trim().toLowerCase()) || null
 
       const qpFallback = (String(ev.title || '').match(/QP-\d+/i) || [])[0] || ''
       const resolvedQp = (ticket?.t_qp || qpFallback || '').toUpperCase()
@@ -185,8 +214,11 @@ export function useCalendar() {
         ? 'EKOEN'
         : (srcHint.includes('axon') || isAxonPattern ? 'EEP' : (ticket ? 'EEP' : 'EKOEN'))
 
+      const parsedStart = parseSafeEventDate(ev.start_time)
+
       dict[dateStr].push({
         ...ev,
+        _startMs: parsedStart ? parsedStart.getTime() : 0,
         extendedProps: {
           technicianId: tech ? tech.id : (ev.technician_id || ''),
           technicianName: tech ? tech.name : (ev.technician_id || 'Brak'),
@@ -208,9 +240,7 @@ export function useCalendar() {
 
     Object.keys(dict).forEach(date => {
       const dayEvents = dict[date].sort((a, b) => {
-        const aMs = parseSafeEventDate(a.start_time)?.getTime() || 0
-        const bMs = parseSafeEventDate(b.start_time)?.getTime() || 0
-        if (aMs !== bMs) return aMs - bMs
+        if (a._startMs !== b._startMs) return a._startMs - b._startMs
         return a.extendedProps.technicianName.localeCompare(b.extendedProps.technicianName)
       })
 
@@ -227,7 +257,7 @@ export function useCalendar() {
             return
           }
 
-          const start = parseSafeEventDate(ev.start_time) || new Date(`${date}T08:00:00`)
+          const start = ev._startMs ? new Date(ev._startMs) : new Date(`${date}T08:00:00`)
           const end = parseSafeEventDate(ev.end_time) || new Date(start.getTime() + 2 * 3600000)
 
           const rawStartHour = start.getHours() + (start.getMinutes() / 60)
@@ -249,7 +279,6 @@ export function useCalendar() {
           const isDayView = store.currentView === 'day'
           const width = isDayView ? `calc(85% - ${offset + 8}px)` : `calc(100% - ${offset + 8}px)`
           const left = `${offset + 4}px`
-
           const isTask = ev.extendedProps.event_type === 'task'
 
           ev.computedStyle = {
@@ -269,36 +298,38 @@ export function useCalendar() {
 
   const absencesByDate = computed(() => {
     const dict = {}
-    const absences = store.events.filter(
-      ev => (ev.extendedProps ? ev.extendedProps.event_type : ev.event_type) === 'absence'
-    )
+    const { minIso, maxIso } = visibleWindowIso.value
+    const selTech = store.selectedTechId
+    const selTechObj = selTech !== 'ALL' ? techsFastMap.value.get(String(selTech).trim().toLowerCase()) : null
+    const selTechNameLow = selTechObj ? String(selTechObj.name || '').toLowerCase() : String(selTech).toLowerCase()
 
-    absences.forEach(ev => {
-      if (store.selectedTechId !== 'ALL') {
-        const tObj = store.techList.find(t => t.id === store.selectedTechId)
-        const tName = tObj ? tObj.name : store.selectedTechId
-        const isSameTech = (
-          ev.technician_id === store.selectedTechId ||
-          ev.technician_id === tName ||
-          (ev.extendedProps && ev.extendedProps.technicianName === tName)
-        )
-        if (!isSameTech) return
+    ;(store.events || []).forEach(ev => {
+      const eType = ev.extendedProps ? ev.extendedProps.event_type : ev.event_type
+      if (eType !== 'absence' || !ev.start_time) return
+
+      if (selTech !== 'ALL') {
+        const evT = String(ev.technician_id || '').trim().toLowerCase()
+        const evTName = String(ev.extendedProps?.technicianName || '').trim().toLowerCase()
+        if (evT !== String(selTech).toLowerCase() && evT !== selTechNameLow && evTName !== selTechNameLow) {
+          return
+        }
       }
-      if (!ev.start_time) return
 
-      const startStr = String(ev.start_time).includes('T') ? String(ev.start_time).split('T')[0] : String(ev.start_time).split(' ')[0]
-      const endStr = ev.end_time
-        ? (String(ev.end_time).includes('T') ? String(ev.end_time).split('T')[0] : String(ev.end_time).split(' ')[0])
-        : startStr
+      const startStr = String(ev.start_time).slice(0, 10)
+      const endStr = ev.end_time ? String(ev.end_time).slice(0, 10) : startStr
+      if (endStr < minIso || startStr > maxIso) return
 
-      let current = new Date(`${startStr}T12:00:00Z`)
-      const endObj = new Date(`${endStr}T12:00:00Z`)
+      const clampedStart = startStr < minIso ? minIso : startStr
+      const clampedEnd = endStr > maxIso ? maxIso : endStr
+
+      const current = new Date(`${clampedStart}T12:00:00Z`)
+      const endObj = new Date(`${clampedEnd}T12:00:00Z`)
 
       const evTechId = ev.technician_id || (ev.extendedProps ? ev.extendedProps.technicianName : '')
-      const tech = store.techList.find(t => String(t.id) === String(evTechId) || String(t.name) === String(evTechId))
+      const tech = techsFastMap.value.get(String(evTechId).trim().toLowerCase()) || null
 
       let safetyCount = 0
-      while (current <= endObj && safetyCount < 365) {
+      while (current <= endObj && safetyCount < 100) {
         const dStr = current.toISOString().split('T')[0]
         if (!dict[dStr]) dict[dStr] = []
 
@@ -373,7 +404,7 @@ export function useCalendar() {
     return { start: formatISO(sDef), end: formatISO(eDef) }
   }
 
-  const resizeData = { evId: null, startY: 0, startDurationMs: 0, snapshot: [], modifiedEvents: new Set() }
+  const resizeData = { evId: null, startY: 0, startDurationMs: 0, lastSnappedDurationMs: 0, snapshot: [], modifiedEvents: new Set() }
 
   const startResize = (e, ev) => {
     e.preventDefault()
@@ -416,6 +447,10 @@ export function useCalendar() {
     newDurationMs = Math.round(newDurationMs / 1800000) * 1800000
     if (newDurationMs < 1800000) newDurationMs = 1800000
     if (newDurationMs > 86400000) newDurationMs = 86400000
+
+    // Aktualizuj stan tylko po przekroczeniu progu 30 minut (brak przycinania przy ruchu o 1px!)
+    if (resizeData.lastSnappedDurationMs === newDurationMs) return
+    resizeData.lastSnappedDurationMs = newDurationMs
 
     const eventsCopy = [...store.events]
     const evIndex = eventsCopy.findIndex(x => x.id === resizeData.evId)

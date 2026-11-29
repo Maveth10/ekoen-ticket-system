@@ -5,8 +5,8 @@
     <!-- WIDOK STANDARDOWY (Wersja v1) -->
     <!-- ========================================================================= -->
     <template v-if="settingsStore.ticketsViewMode === 'v1' || !settingsStore.ticketsViewMode">
-      <!-- 1. UNIWERSALNE KPI -->
-      <div class="flex-1 overflow-auto ticket-custom-scrollbar" @scroll="handleScroll">
+      <!-- 1. UNIWERSALNE KPI (Zablokowany scroll poziomy na kontenerze głównym) -->
+      <div class="flex-1 overflow-y-auto overflow-x-hidden ticket-custom-scrollbar" @scroll="handleScroll">
 
     <UniversalKpi 
       title="Centrum Zgłoszeń"
@@ -81,12 +81,14 @@
 
     <!-- 3. ZEWNĘTRZNY KOMPONENT TABELI ZGŁOSZEŃ -->
     <TicketsList 
+      ref="ticketsListRef"
       :tickets="paginatedTickets"
       :isLoading="store.isLoading"
       :visibleColumns="visibleColumns"
       :selectedIds="selectedIds"
       :currentSort="currentSort"
       :activeDropId="activeInlineDropId"
+      :reportsIndex="ticketReportsMap"
       @sort="sortBy"
       @toggle-select-all="toggleSelectAll"
       @toggle-select="toggleSelectOne"
@@ -102,6 +104,7 @@
       @change-tech="changeTechnician"
       @update-axon-transfer="handleUpdateAxonTransfer"
       @update-offer="handleUpdateOffer"
+      @report-created="handleReportCreated"
     />
 
     </div>
@@ -561,15 +564,14 @@
 
           <!-- Pasek akcji Teczki -->
           <div class="flex items-center gap-2 flex-wrap">
-            <a
-              v-if="caseGeneratorUrl"
-              :href="caseGeneratorUrl"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="px-3 py-2 rounded-xl text-[11px] font-extrabold uppercase tracking-wider bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors flex items-center gap-1.5"
+            <button
+              v-if="attachmentsModal.ticketId || attachmentsModal.ticketCode"
+              type="button"
+              @click="openNativeGeneratorFromCaseFolder"
+              class="px-3 py-2 rounded-xl text-[11px] font-extrabold uppercase tracking-wider bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
             >
-              Generuj PDF ↗
-            </a>
+              Generuj PDF +
+            </button>
 
             <button
               type="button"
@@ -808,11 +810,24 @@ const { checkTicketSearch } = useSearchFilters()
 
 const isClosedTicket = (t) => {
   const check = (str) => {
-    let lower = String(str || '').toLowerCase()
-    return lower.includes('zakończ') || lower.includes('close') || lower.includes('done') || 
-           lower.includes('zrobione') || lower.includes('zamknięt') || lower.includes('anulowan') || lower.includes('cancel')
+    const lower = String(str || '').toLowerCase()
+    if (
+      lower.includes('zakończ') || lower.includes('close') || lower.includes('done') ||
+      lower.includes('zrobione') || lower.includes('zamknięt') || lower.includes('anulowan') || lower.includes('cancel')
+    ) {
+      return true
+    }
+    if (
+      (lower.includes('rozliczone') || lower.includes('poprawione')) &&
+      !lower.includes('nierozliczone') &&
+      !lower.includes('wstępnie') &&
+      !lower.includes('wstepnie')
+    ) {
+      return true
+    }
+    return false
   }
-  return check(t.status) || check(t.ticket_status)
+  return check(t.status) || check(t.ticket_status) || check(t.settlement_status)
 }
 
 // Przygotowanie do użycia SmartKpiFilters
@@ -949,16 +964,20 @@ const closeDetailScreen = () => {
 }
 // -------------------------------------------------------
 
+const ticketsListRef = ref(null)
+const ticketReportsMap = ref({})
+
+// Kompaktowe szerokości dopasowane pod ekran FHD/laptop (opis elastyczny 'auto', prawe przyciski zawsze widoczne)
 const columns = ref([
-  { id: 'actions', label: '', visible: true, locked: true, sortable: false, width: '60px' },
-  { id: 'code', label: 'ZGŁOSZENIE I STATUS', visible: true, sortable: true, width: '160px' },
-  { id: 'station', label: 'QP / PRODUKT / ADRES', visible: true, sortable: true, width: '230px' },
-  { id: 'client_contact', label: 'KLIENT / KONTAKT', visible: true, sortable: true, width: '250px' },
-  { id: 'description', label: 'OPIS ZGŁOSZENIA', visible: true, sortable: true, width: '320px' },
-  { id: 'tech_parts', label: 'TECHNIK / STATUS', visible: true, sortable: true, width: '180px' },
-  { id: 'used_parts', label: 'UŻYTE CZĘŚCI', visible: true, sortable: true, width: '280px' },
-  { id: 'diagnoza', label: 'DIAGNOZA EKOEN', visible: true, sortable: true, width: '250px' },
-  { id: 'audit', label: 'RAPORT / OFERTA / UWAGI', visible: true, sortable: true, width: '205px' }
+  { id: 'actions', label: '', visible: true, locked: true, sortable: false, width: '42px' },
+  { id: 'code', label: 'ZGŁOSZENIE I STATUS', visible: true, sortable: true, width: '136px' },
+  { id: 'station', label: 'QP / PRODUKT / ADRES', visible: true, sortable: true, width: '172px' },
+  { id: 'client_contact', label: 'KLIENT / KONTAKT', visible: true, sortable: true, width: '162px' },
+  { id: 'description', label: 'OPIS ZGŁOSZENIA', visible: true, sortable: true, width: 'auto' },
+  { id: 'tech_parts', label: 'TECHNIK / STATUS', visible: true, sortable: true, width: '154px' },
+  { id: 'used_parts', label: 'UŻYTE CZĘŚCI', visible: true, sortable: true, width: '180px' },
+  { id: 'diagnoza', label: 'DIAGNOZA EKOEN', visible: true, sortable: true, width: '174px' },
+  { id: 'audit', label: 'RAPORT / OFERTA / UWAGI', visible: true, sortable: true, width: '188px' }
 ])
 
 const visibleColumns = computed(() => columns.value.filter(c => c.visible))
@@ -1194,6 +1213,35 @@ const submitCaseVisitReport = async () => {
     const res = typeof resRaw === 'string' ? JSON.parse(resRaw) : resRaw
     if (res && res.success) {
       syncCaseResultToTicket(res)
+      const newestReportFile = (res.files || []).find(f => f.category === 'RAPORT')
+      if (newestReportFile?.url) {
+        const repItem = {
+          id: newestReportFile.id || ('man_' + Date.now()),
+          docType: 'SKAN / WGRANY',
+          date: visitReportForm.value.date || new Date().toISOString().slice(0, 10),
+          fileName: newestReportFile.name || file.name,
+          pdfUrl: newestReportFile.url,
+          folderUrl: res.folderUrl || ''
+        }
+        handleReportCreated({
+          ticketCode: attachmentsModal.value.ticketCode,
+          ticketId: attachmentsModal.value.ticketId,
+          reportEntry: repItem
+        })
+        if (typeof google !== 'undefined' && google.script?.run) {
+          google.script.run.registerManualReportInSysReports({
+            ticketCode: attachmentsModal.value.ticketCode || attachmentsModal.value.ticketId,
+            ticketId: attachmentsModal.value.ticketId,
+            qp: attachmentsModal.value.qp,
+            date: visitReportForm.value.date,
+            tech: visitReportForm.value.tech,
+            fileId: newestReportFile.id || '',
+            fileName: newestReportFile.name || file.name,
+            pdfUrl: newestReportFile.url,
+            folderUrl: res.folderUrl || ''
+          })
+        }
+      }
       showVisitReportForm.value = false
       toast.value = { show: true, msg: 'Zapisano raport z wizyty w teczce!' }
       setTimeout(() => { toast.value.show = false }, 2500)
@@ -1248,19 +1296,105 @@ const handleKeydown = (e) => {
   }
 }
 
-const loadColumnsConfig = () => {
+const DEFAULT_TICKETS_COLS = JSON.parse(JSON.stringify(columns.value))
+const TICKETS_COLS_SCHEMA_VERSION = 2
+
+const loadTicketsUiConfig = () => {
   try {
     const localStore = JSON.parse(localStorage.getItem('EKOEN_TICKETS_UI')) || {}
-    if (localStore.cols_axon && localStore.cols_axon.length > 0) {
-      const savedCols = localStore.cols_axon
-      columns.value.forEach(defCol => {
-        if (!savedCols.find(c => c.id === defCol.id)) {
-          savedCols.push(defCol)
-        }
+    if (Array.isArray(localStore.cols_axon) && localStore.cols_axon.length > 0) {
+      const isLatestSchema = localStore.schemaVersion === TICKETS_COLS_SCHEMA_VERSION
+      const merged = localStore.cols_axon
+        .map(sc => {
+          const def = DEFAULT_TICKETS_COLS.find(d => d.id === sc.id)
+          if (!def) return null
+          return {
+            ...def,
+            visible: sc.visible !== undefined ? sc.visible : def.visible,
+            width: isLatestSchema && sc.width ? sc.width : def.width
+          }
+        })
+        .filter(Boolean)
+
+      DEFAULT_TICKETS_COLS.forEach(defCol => {
+        if (!merged.some(c => c.id === defCol.id)) merged.push({ ...defCol })
       })
-      columns.value = savedCols
+      columns.value = merged
+    }
+    if (localStore.sort_tickets && localStore.sort_tickets.col !== undefined) {
+      currentSort.value = localStore.sort_tickets
+    }
+    if (localStore.active_module) {
+      store.activeModule = localStore.active_module
+    }
+    if (Array.isArray(localStore.active_tabs) && localStore.active_tabs.length > 0) {
+      store.activeTabs = localStore.active_tabs
     }
   } catch (e) {}
+}
+
+const persistTicketsUiConfig = () => {
+  try {
+    const existing = JSON.parse(localStorage.getItem('EKOEN_TICKETS_UI')) || {}
+    const updated = {
+      ...existing,
+      schemaVersion: TICKETS_COLS_SCHEMA_VERSION,
+      cols_axon: columns.value,
+      sort_tickets: currentSort.value,
+      active_module: store.activeModule,
+      active_tabs: store.activeTabs || ['ALL'],
+      tickets_tabs: store.kpiTabs || existing.tickets_tabs || []
+    }
+    settingsStore.syncModuleState('ticketsUi', updated, 'EKOEN_TICKETS_UI')
+  } catch (e) {}
+}
+
+const saveColumnsConfig = () => persistTicketsUiConfig()
+
+const fetchReportsIndex = () => {
+  if (typeof google === 'undefined' || !google.script?.run) return
+  google.script.run
+    .withSuccessHandler((resStr) => {
+      try {
+        const res = typeof resStr === 'string' ? JSON.parse(resStr) : resStr
+        if (res?.success && res.byKey) {
+          ticketReportsMap.value = res.byKey
+        }
+      } catch (_) {}
+    })
+    .withFailureHandler(() => {})
+    .getTicketReportsIndex()
+}
+
+const handleReportCreated = ({ ticketCode, ticketId, reportEntry }) => {
+  if (!reportEntry?.pdfUrl) return
+  const nextMap = { ...ticketReportsMap.value }
+  ;[ticketCode, ticketId].forEach(rawKey => {
+    const k = String(rawKey || '').replace(/^#/, '').trim().toLowerCase()
+    if (!k) return
+    const list = Array.isArray(nextMap[k]) ? [...nextMap[k]] : []
+    if (!list.some(x => x.pdfUrl === reportEntry.pdfUrl)) {
+      list.unshift(reportEntry)
+      nextMap[k] = list
+    }
+  })
+  ticketReportsMap.value = nextMap
+}
+
+const openNativeGeneratorFromCaseFolder = () => {
+  const code = attachmentsModal.value.ticketCode || attachmentsModal.value.ticketId
+  attachmentsModal.value.show = false
+  if (ticketsListRef.value && typeof ticketsListRef.value.openReportGeneratorByCode === 'function') {
+    ticketsListRef.value.openReportGeneratorByCode(code)
+  }
+}
+
+const handleUpdateAttention = (payload) => {
+  const msg = payload?.attention_status === 'ACTIVE'
+    ? 'Oznaczono: Wymaga uwagi!'
+    : (payload?.attention_status === 'DONE' ? 'Oznaczono uwagę jako wykonaną!' : 'Zaktualizowano status uwagi')
+  toast.value = { show: true, msg }
+  setTimeout(() => { toast.value.show = false }, 2200)
 }
 
 const handleUpdateOffer = (payload) => {
@@ -1272,14 +1406,6 @@ const handleUpdateOffer = (payload) => {
 
   toast.value = { show: true, msg }
   setTimeout(() => { toast.value.show = false }, 2500)
-}
-
-const saveColumnsConfig = () => {
-  try {
-    const localStore = JSON.parse(localStorage.getItem('EKOEN_TICKETS_UI')) || {}
-    localStore.cols_axon = columns.value
-    localStorage.setItem('EKOEN_TICKETS_UI', JSON.stringify(localStore))
-  } catch (e) {}
 }
 
 const onMenuColDrop = (targetIdx) => {
@@ -1412,12 +1538,15 @@ const switchModule = (mod) => {
   store.activeModule = mod
   store.activeTabs = ['ALL']
   currentPage.value = 1
+  persistTicketsUiConfig()
   store.fetchTicketsData()
+  fetchReportsIndex()
 }
 
 const sortBy = (colId) => {
   if (currentSort.value.col === colId) currentSort.value.dir = currentSort.value.dir === 'asc' ? 'desc' : 'asc'
   else { currentSort.value.col = colId; currentSort.value.dir = 'asc' }
+  persistTicketsUiConfig()
 }
 
 const handleScroll = (e) => {
@@ -1563,16 +1692,49 @@ const handleReorderTabs = ({ sourceId, targetId }) => {
   }
 }
 
-const saveUserConfig = () => store.saveTabsConfiguration()
+const saveUserConfig = () => {
+  store.saveTabsConfiguration()
+  persistTicketsUiConfig()
+}
+
+watch(() => settingsStore.cloudSyncVersion, () => {
+  loadTicketsUiConfig()
+})
+
+let silentTicketsTimer = null
 
 onMounted(() => {
-  loadColumnsConfig()
+  loadTicketsUiConfig()
   store.fetchTicketsData()
+  fetchReportsIndex()
   window.addEventListener('keydown', handleKeydown)
+
+  silentTicketsTimer = setInterval(() => {
+    const anyModalOpen =
+      showAddTicketModal.value ||
+      showDiagnoseModal.value ||
+      showSettlementModal.value ||
+      showAnalyticsModal.value ||
+      showTabModal.value ||
+      attachmentsModal.value.show ||
+      lightbox.value.show ||
+      confirmModal.value.show ||
+      isColDropdownOpen.value ||
+      Boolean(activeInlineDropId.value)
+
+    if (!anyModalOpen) {
+      store.fetchTicketsData()
+      fetchReportsIndex()
+    }
+  }, 60000)
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown)
+  if (silentTicketsTimer) {
+    clearInterval(silentTicketsTimer)
+    silentTicketsTimer = null
+  }
 })
 </script>
 

@@ -63,7 +63,7 @@
     </UniversalSearch>
 
     <div class="px-8 pt-6 pb-8 flex-1 flex flex-col relative shrink-0 min-h-0">
-      <div v-if="store.isLoading" class="flex-1 flex flex-col gap-3 w-full">
+      <div v-if="store.isLoading && (!store.technicians || store.technicians.length === 0)" class="flex-1 flex flex-col gap-3 w-full">
         <div class="w-full bg-white border border-slate-100 rounded-2xl p-4 shadow-sm animate-pulse flex flex-col gap-4" v-for="n in 5" :key="n">
            <div class="h-10 bg-slate-200 rounded-xl w-full"></div>
         </div>

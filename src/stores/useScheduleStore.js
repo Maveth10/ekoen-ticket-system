@@ -1,6 +1,17 @@
 import { defineStore } from 'pinia'
+import { useSettingsStore } from './useSettingsStore'
 
 const ICON_USER = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTE5IDIxdi0yYTQgNCAwIDAgMC00LTRIOWE0IDQgMCAwIDAtNCA0djIiLz48Y2lyY2xlIGN4PSIxMiIgY3k9IjciIHI9IjQiLz48L3N2Zz4="
+
+// Kolejka zapisów w tle i tarcza anty-nadpisywania (chroni szybkie ruchy przed wolnym GAS)
+let tempIdSeq = 1
+const makeTempId = () => `temp_${Date.now()}_${tempIdSeq++}`
+const mutationQueue = []
+let inFlightMutation = null
+const tempToRealIdMap = new Map()
+const localModifiedEvents = new Map() // id -> { ev, ts }
+const deletedEventIds = new Set()
+let cacheWriteTimer = null
 
 export const useScheduleStore = defineStore('schedule', {
   state: () => ({
@@ -16,6 +27,8 @@ export const useScheduleStore = defineStore('schedule', {
     kpiTabs: [],
     searchQueriesMain: [{ id: 'm_' + Date.now(), logic: 'AND', text: '' }],
     isLoading: false,
+    pendingSyncCount: 0,
+    lastSyncSavedAt: 0,
     
     usersMap: {}
   }),
@@ -31,8 +44,17 @@ export const useScheduleStore = defineStore('schedule', {
     loadTabsConfiguration() {
       try {
         const localStore = JSON.parse(localStorage.getItem('EKOEN_SCHEDULE_UI')) || {}
+        if (localStore.current_view && ['month', 'week', 'day'].includes(localStore.current_view)) {
+          this.currentView = localStore.current_view
+        }
+        if (localStore.selected_tech_id) {
+          this.selectedTechId = localStore.selected_tech_id
+        }
+        if (Array.isArray(localStore.active_tabs) && localStore.active_tabs.length > 0) {
+          this.activeTabs = localStore.active_tabs
+        }
+
         let savedTabs = localStore.tabs || []
-        
         if (savedTabs.length > 0) {
           const defaults = this.getDefaultTabs()
           savedTabs = savedTabs.map(tab => {
@@ -53,11 +75,19 @@ export const useScheduleStore = defineStore('schedule', {
         this.kpiTabs = this.getDefaultTabs()
       }
     },
-    saveTabsConfiguration() {
+    saveTabsConfiguration(extraUiPatch = {}) {
       try {
         const localStore = JSON.parse(localStorage.getItem('EKOEN_SCHEDULE_UI')) || {}
-        localStore.tabs = this.kpiTabs
-        localStorage.setItem('EKOEN_SCHEDULE_UI', JSON.stringify(localStore))
+        const updated = {
+          ...localStore,
+          tabs: this.kpiTabs,
+          active_tabs: this.activeTabs || ['ALL'],
+          current_view: this.currentView || 'week',
+          selected_tech_id: this.selectedTechId || 'ALL',
+          ...extraUiPatch
+        }
+        const settingsStore = useSettingsStore()
+        settingsStore.syncModuleState('scheduleUi', updated, 'EKOEN_SCHEDULE_UI')
       } catch (e) {}
     },
     setupTechTabs() {
@@ -171,90 +201,148 @@ export const useScheduleStore = defineStore('schedule', {
         }
       } catch (err) { return null }
     },
-    async fetchScheduleData() {
-      this.loadTabsConfiguration()
-      
-      const cachedData = localStorage.getItem('CACHE_SCHEDULE_DATA')
-      if (cachedData) {
+    scheduleDebouncedCacheWrite() {
+      if (cacheWriteTimer) clearTimeout(cacheWriteTimer)
+      cacheWriteTimer = setTimeout(() => {
         try {
-          const parsedCache = JSON.parse(cachedData)
-          this.events = parsedCache.events || []
-          this.techList = parsedCache.techList || []
-          this.tickets = parsedCache.tickets || []
-          if (this.events.length > 0 || this.tickets.length > 0) {
-             this.setupTechTabs()
-             this.isLoading = false
-          }
-        } catch(e) {}
-      } else {
-        this.isLoading = true
+          localStorage.setItem('CACHE_SCHEDULE_DATA', JSON.stringify({
+            events: this.events,
+            techList: this.techList,
+            tickets: this.tickets
+          }))
+        } catch (e) {}
+      }, 400)
+    },
+
+    async fetchScheduleData(silent = false) {
+      if (!silent) this.loadTabsConfiguration()
+
+      // Wczytujemy lokalny cache TYLKO przy zimnym starcie (nigdy nie nadpisujemy żywych zmian użytkownika!)
+      if (this.events.length === 0 && this.tickets.length === 0) {
+        const cachedData = localStorage.getItem('CACHE_SCHEDULE_DATA')
+        if (cachedData) {
+          try {
+            const parsedCache = JSON.parse(cachedData)
+            this.events = parsedCache.events || []
+            this.techList = parsedCache.techList || []
+            this.tickets = parsedCache.tickets || []
+            if (this.events.length > 0 || this.tickets.length > 0) {
+              this.setupTechTabs()
+              this.isLoading = false
+            }
+          } catch (e) {}
+        } else if (!silent) {
+          this.isLoading = true
+        }
       }
 
       if (typeof google === 'undefined' || !google.script || !google.script.run) {
-        console.warn("Brak dostępu do google.script.run w fetchScheduleData - działanie lokalne.");
-        setTimeout(() => { this.isLoading = false }, 500)
+        this.isLoading = false
         return
       }
+
+      const fetchStartedAt = Date.now()
 
       google.script.run
         .withSuccessHandler((response) => {
           try {
             const res = typeof response === 'string' ? JSON.parse(response) : response
             if (res && res.success !== false) {
-              
               const rawTechList = Array.isArray(res.technicians) ? res.technicians : []
+              const techFastMap = new Map()
+              rawTechList.forEach(t => {
+                if (t?.id) techFastMap.set(String(t.id).trim().toLowerCase(), t)
+                if (t?.name) techFastMap.set(String(t.name).trim().toLowerCase(), t)
+              })
 
-              this.events = Array.isArray(res.events) ? res.events.map(ev => {
-                let mappedEv = null;
+              const serverEvents = Array.isArray(res.events) ? res.events.map(ev => {
+                let mappedEv = null
                 if (Array.isArray(ev)) {
-                   if(String(ev[0]||'').toLowerCase() === 'id') return null
-                   mappedEv = { 
-                     id: String(ev[0]||''), ticket_id: String(ev[1]||''), technician_id: String(ev[2]||''), 
-                     title: String(ev[3]||''), start_time: String(ev[4]||''), end_time: String(ev[5]||''), 
-                     event_type: String(ev[6]||'service'), event_subtype: String(ev[7]||''), 
-                     description: String(ev[8]||''), all_day: String(ev[9]||'NIE'), created_at: String(ev[10]||'') 
-                   }
+                  if (String(ev[0] || '').toLowerCase() === 'id') return null
+                  mappedEv = {
+                    id: String(ev[0] || ''), ticket_id: String(ev[1] || ''), technician_id: String(ev[2] || ''),
+                    title: String(ev[3] || ''), start_time: String(ev[4] || ''), end_time: String(ev[5] || ''),
+                    event_type: String(ev[6] || 'service'), event_subtype: String(ev[7] || ''),
+                    description: String(ev[8] || ''), all_day: String(ev[9] || 'NIE'), created_at: String(ev[10] || '')
+                  }
                 } else {
-                   if(String(ev.id||'').toLowerCase() === 'id') return null
-                   mappedEv = { 
-                     id: String(ev.id||ev.ID||''), ticket_id: String(ev.ticket_id||''), technician_id: String(ev.technician_id||''), 
-                     title: String(ev.title||''), start_time: String(ev.start_time||''), end_time: String(ev.end_time||''), 
-                     event_type: String(ev.event_type||'service'), event_subtype: String(ev.event_subtype||''),
-                     description: String(ev.description||''), all_day: String(ev.all_day||'NIE'), created_at: String(ev.created_at||'') 
-                   }
+                  if (String(ev.id || '').toLowerCase() === 'id') return null
+                  mappedEv = {
+                    id: String(ev.id || ev.ID || ''), ticket_id: String(ev.ticket_id || ''), technician_id: String(ev.technician_id || ''),
+                    title: String(ev.title || ''), start_time: String(ev.start_time || ''), end_time: String(ev.end_time || ''),
+                    event_type: String(ev.event_type || 'service'), event_subtype: String(ev.event_subtype || ''),
+                    description: String(ev.description || ''), all_day: String(ev.all_day || 'NIE'), created_at: String(ev.created_at || '')
+                  }
                 }
-                
-                if (mappedEv) {
-                   const tech = rawTechList.find(t => t.id === mappedEv.technician_id || t.name === mappedEv.technician_id)
-                   mappedEv.extendedProps = {
-                     technicianName: tech ? tech.name : (mappedEv.technician_id || 'BRAK'),
-                     techColor: tech ? (tech.zone_color || tech.color) : '#cbd5e1',
-                     event_type: mappedEv.event_type,
-                     event_subtype: mappedEv.event_subtype,
-                     all_day: mappedEv.all_day === 'TAK'
-                   }
+
+                if (mappedEv && mappedEv.id) {
+                  const tech = techFastMap.get(String(mappedEv.technician_id || '').trim().toLowerCase())
+                  mappedEv.extendedProps = {
+                    technicianName: tech ? tech.name : (mappedEv.technician_id || 'BRAK'),
+                    techColor: tech ? (tech.zone_color || tech.color) : '#cbd5e1',
+                    event_type: mappedEv.event_type,
+                    event_subtype: mappedEv.event_subtype,
+                    all_day: mappedEv.all_day === 'TAK'
+                  }
+                  return mappedEv
                 }
-                return mappedEv;
+                return null
               }).filter(Boolean) : []
 
-              this.techList = Array.isArray(res.technicians) ? res.technicians : []
+              // TARCZA OPTYMISTYCZNA: Scalamy odpowiedź serwera z lokalnymi zmianami w locie (zero znikających wizyt!)
+              const nowTs = Date.now()
+              const hasActiveQueue = Boolean(inFlightMutation || mutationQueue.length > 0)
+              const mergedEvents = []
+              const seenIds = new Set()
+
+              serverEvents.forEach(srvEv => {
+                const sid = String(srvEv.id)
+                if (deletedEventIds.has(sid)) return
+                seenIds.add(sid)
+
+                const localEntry = localModifiedEvents.get(sid)
+                if (localEntry && (hasActiveQueue || localEntry.ts >= fetchStartedAt - 8000)) {
+                  mergedEvents.push(localEntry.ev)
+                } else {
+                  if (localEntry && nowTs - localEntry.ts > 45000) {
+                    localModifiedEvents.delete(sid)
+                  }
+                  mergedEvents.push(srvEv)
+                }
+              })
+
+              // Zachowujemy nowe wizyty (temp_ oraz świeżo zapisane, których nie było jeszcze w cache GAS)
+              this.events.forEach(localEv => {
+                const lid = String(localEv.id)
+                const aliasedId = tempToRealIdMap.get(lid)
+                if (deletedEventIds.has(lid) || (aliasedId && deletedEventIds.has(aliasedId))) return
+                if (seenIds.has(lid) || (aliasedId && seenIds.has(aliasedId))) return
+
+                const isTemp = lid.startsWith('temp_')
+                const recentMod = localModifiedEvents.get(lid)
+                if (isTemp || hasActiveQueue || (recentMod && nowTs - recentMod.ts < 45000)) {
+                  mergedEvents.push(localEv)
+                  seenIds.add(lid)
+                }
+              })
+
+              this.events = mergedEvents
+              this.techList = rawTechList
               this.setupTechTabs()
-              
+
               const rawTickets = Array.isArray(res.tickets) ? res.tickets : []
               this.tickets = rawTickets.map(this.extractTicketData).filter(Boolean)
-              
+
               this.usersMap = {}
               this.techList.forEach(t => {
                 if (t.name) this.usersMap[t.name.toUpperCase()] = t
               })
 
-              localStorage.setItem('CACHE_SCHEDULE_DATA', JSON.stringify({
-                 events: this.events,
-                 techList: this.techList,
-                 tickets: this.tickets
-              }))
+              this.scheduleDebouncedCacheWrite()
             }
-          } catch(e) {}
+          } catch (e) {
+            console.warn('Błąd aktualizacji Harmonogramu:', e)
+          }
           this.isLoading = false
         })
         .withFailureHandler(() => {
@@ -262,54 +350,157 @@ export const useScheduleStore = defineStore('schedule', {
         })
         .getScheduleData()
     },
-    
+
+    processMutationQueue() {
+      this.pendingSyncCount = mutationQueue.length + (inFlightMutation ? 1 : 0)
+      if (inFlightMutation || mutationQueue.length === 0) return
+
+      if (typeof google === 'undefined' || !google.script || !google.script.run) {
+        mutationQueue.length = 0
+        this.pendingSyncCount = 0
+        return
+      }
+
+      const item = mutationQueue.shift()
+      // Podmiana tymczasowego ID na docelowe ID z Arkusza, jeśli poprzedni krok kolejki już je utworzył
+      if (tempToRealIdMap.has(item.eventId)) {
+        const mapped = tempToRealIdMap.get(item.eventId)
+        item.eventId = mapped
+        if (item.payload) item.payload.id = mapped
+      }
+
+      if (item.type === 'delete' && String(item.eventId).startsWith('temp_')) {
+        this.processMutationQueue()
+        return
+      }
+
+      inFlightMutation = item
+      this.pendingSyncCount = mutationQueue.length + 1
+
+      if (item.type === 'delete') {
+        google.script.run
+          .withSuccessHandler(() => {
+            inFlightMutation = null
+            this.lastSyncSavedAt = Date.now()
+            this.processMutationQueue()
+          })
+          .withFailureHandler(() => {
+            inFlightMutation = null
+            this.processMutationQueue()
+          })
+          .deleteCalendarEvent(item.eventId)
+        return
+      }
+
+      // Zapis / aktualizacja wizyty (wykonywane ściśle pojedynczo bez kolizji wierszy w Google Sheets)
+      google.script.run
+        .withSuccessHandler((rawRes) => {
+          try {
+            const res = typeof rawRes === 'string' ? JSON.parse(rawRes) : rawRes
+            if (res && res.success === false) {
+              console.error('Błąd saveCalendarEvent:', res.error)
+            } else {
+              const realId = res?.newId || res?.id || res?.eventId
+              if (realId && String(realId) !== String(item.eventId)) {
+                const oldIdStr = String(item.eventId)
+                const newIdStr = String(realId)
+                tempToRealIdMap.set(oldIdStr, newIdStr)
+
+                // Aktualizujemy samo ID w tablicy (nie nadpisujemy pozycji, jeśli użytkownik zdążył przesunąć kafelek dalej!)
+                const idx = this.events.findIndex(x => String(x.id) === oldIdStr)
+                if (idx > -1) {
+                  const nextEvents = [...this.events]
+                  const updatedEv = { ...nextEvents[idx], id: newIdStr }
+                  nextEvents[idx] = updatedEv
+                  this.events = nextEvents
+                  localModifiedEvents.set(newIdStr, { ev: updatedEv, ts: Date.now() })
+                }
+                localModifiedEvents.delete(oldIdStr)
+
+                // Przepinamy oczekujące w kolejce ruchy dla tego kafelka na nowe ID z bazy
+                mutationQueue.forEach(q => {
+                  if (String(q.eventId) === oldIdStr) {
+                    q.eventId = newIdStr
+                    if (q.payload) q.payload.id = newIdStr
+                  }
+                })
+                this.scheduleDebouncedCacheWrite()
+              }
+            }
+          } catch (e) {
+            console.error('Błąd parsowania odpowiedzi saveCalendarEvent:', e)
+          } finally {
+            inFlightMutation = null
+            this.lastSyncSavedAt = Date.now()
+            this.processMutationQueue()
+          }
+        })
+        .withFailureHandler((err) => {
+          if ((item.retries || 0) < 1) {
+            item.retries = (item.retries || 0) + 1
+            mutationQueue.unshift(item)
+            setTimeout(() => {
+              inFlightMutation = null
+              this.processMutationQueue()
+            }, 1200)
+          } else {
+            inFlightMutation = null
+            console.error('Wywołanie saveCalendarEvent nie powiodło się:', err)
+            alert('Nie udało się zapisać wizyty w Arkuszu Google: ' + (err?.message || err))
+            this.processMutationQueue()
+          }
+        })
+        .saveCalendarEvent(item.payload)
+    },
+
     saveEventToCloud(evData) {
-      const activeTechRaw = String(evData.technician_id || evData.tech_id || evData.techName || '').trim();
-      const activeTechLow = activeTechRaw.toLowerCase();
+      const activeTechRaw = String(evData.technician_id || evData.tech_id || evData.techName || '').trim()
+      const activeTechLow = activeTechRaw.toLowerCase()
       const techObj = this.techList.find(t =>
         String(t.id || '').trim() === activeTechRaw ||
         String(t.name || '').toLowerCase().trim() === activeTechLow
-      );
-      const finalTechId = techObj ? techObj.id : activeTechRaw;
-      const tempOrRealId = evData.id || ('temp_' + Date.now());
+      )
+      const finalTechId = techObj ? techObj.id : activeTechRaw
+
+      let rawId = String(evData.id || '').trim()
+      if (rawId && tempToRealIdMap.has(rawId)) {
+        rawId = tempToRealIdMap.get(rawId)
+      }
+
+      const existingIdx = rawId ? this.events.findIndex(e => String(e.id) === rawId) : -1
+      // GWARANCJA ZAPISU: każdy nowy wpis (nieobecny jeszcze w store.events, nawet z prefiksem EV_) dostaje 'temp_...'
+      if (existingIdx === -1 && (!rawId || !rawId.startsWith('temp_'))) {
+        rawId = makeTempId()
+      }
+
+      deletedEventIds.delete(rawId)
 
       const fullEvData = {
         ...evData,
-        id: tempOrRealId,
+        id: rawId,
         technician_id: finalTechId,
         created_at: evData.created_at || new Date().toISOString(),
         extendedProps: {
           ...(evData.extendedProps || {}),
           technicianName: techObj ? techObj.name : (activeTechRaw || 'BRAK'),
           techColor: techObj ? (techObj.zone_color || techObj.color) : '#cbd5e1',
-          event_type: evData.event_type || 'service',
-          event_subtype: evData.event_subtype || 'Awaria',
-          all_day: evData.all_day === 'TAK' || evData.is_all_day === true
+          event_type: evData.event_type || evData.extendedProps?.event_type || 'service',
+          event_subtype: evData.event_subtype || evData.extendedProps?.event_subtype || 'Awaria',
+          all_day: evData.all_day === 'TAK' || evData.is_all_day === true || Boolean(evData.extendedProps?.all_day)
         }
-      };
+      }
 
-      const existingIdx = this.events.findIndex(e => String(e.id) === String(tempOrRealId));
+      // Natychmiastowa, niemutująca aktualizacja tablicy dla Vue (0ms opóźnienia!)
+      const nextEvents = [...this.events]
       if (existingIdx !== -1) {
-        this.events[existingIdx] = { ...this.events[existingIdx], ...fullEvData };
+        nextEvents[existingIdx] = { ...nextEvents[existingIdx], ...fullEvData }
       } else {
-        this.events.push(fullEvData);
+        nextEvents.push(fullEvData)
       }
+      this.events = nextEvents
 
-      const syncLocalCache = () => {
-        try {
-          localStorage.setItem('CACHE_SCHEDULE_DATA', JSON.stringify({
-            events: this.events,
-            techList: this.techList,
-            tickets: this.tickets
-          }));
-        } catch (e) {}
-      };
-      syncLocalCache();
-
-      if (typeof google === 'undefined' || !google.script || !google.script.run) {
-        console.warn('Brak google.script.run (tryb localhost) — wizyta dodana tylko lokalnie w przeglądarce.');
-        return;
-      }
+      localModifiedEvents.set(rawId, { ev: fullEvData, ts: Date.now() })
+      this.scheduleDebouncedCacheWrite()
 
       const payload = {
         id: String(fullEvData.id || ''),
@@ -323,39 +514,48 @@ export const useScheduleStore = defineStore('schedule', {
         event_subtype: String(fullEvData.extendedProps.event_subtype || 'Awaria'),
         all_day: fullEvData.extendedProps.all_day ? 'TAK' : 'NIE',
         created_by: window.CURRENT_USERNAME || ''
-      };
-
-      google.script.run
-        .withSuccessHandler((rawRes) => {
-          try {
-            const res = typeof rawRes === 'string' ? JSON.parse(rawRes) : rawRes;
-            if (res && res.success === false) {
-              console.error('Błąd saveCalendarEvent:', res.error);
-              alert('Błąd zapisu wizyty w Arkuszu: ' + (res.error || 'Nieznany błąd'));
-              return;
-            }
-            if (res && res.newId) {
-              const idx = this.events.findIndex(x => String(x.id) === String(payload.id));
-              if (idx > -1) {
-                this.events[idx].id = res.newId;
-                syncLocalCache();
-              }
-            }
-          } catch (e) {
-            console.error('Błąd parsowania odpowiedzi saveCalendarEvent:', e);
-          }
-        })
-        .withFailureHandler((err) => {
-          console.error('Wywołanie saveCalendarEvent nie powiodło się:', err);
-          alert('Nie udało się zapisać wizyty w Arkuszu Google: ' + err);
-        })
-        .saveCalendarEvent(payload);
-    },
-    deleteEventFromCloud(eventId) {
-      this.events = this.events.filter(e => String(e.id) !== String(eventId))
-      if (typeof google !== 'undefined' && google.script) {
-        google.script.run.deleteCalendarEvent(eventId) // Backend API method name
       }
+
+      // Koalescencja: jeśli ta sama wizyta czeka już w kolejce (np. szybkie klikanie ← →), podmieniamy jej docelową datę
+      const queuedIdx = mutationQueue.findIndex(q => q.type === 'save' && String(q.eventId) === rawId)
+      if (queuedIdx > -1) {
+        mutationQueue[queuedIdx].payload = payload
+      } else {
+        mutationQueue.push({ type: 'save', eventId: rawId, payload, retries: 0 })
+      }
+
+      this.processMutationQueue()
+    },
+
+    deleteEventFromCloud(eventId) {
+      const rawId = String(eventId || '').trim()
+      if (!rawId) return
+      const resolvedId = tempToRealIdMap.get(rawId) || rawId
+
+      deletedEventIds.add(rawId)
+      deletedEventIds.add(resolvedId)
+      localModifiedEvents.delete(rawId)
+      localModifiedEvents.delete(resolvedId)
+
+      this.events = this.events.filter(e => String(e.id) !== rawId && String(e.id) !== resolvedId)
+      this.scheduleDebouncedCacheWrite()
+
+      // Usuń oczekujące zapisy dla kasowanej wizyty
+      for (let i = mutationQueue.length - 1; i >= 0; i--) {
+        if (String(mutationQueue[i].eventId) === rawId || String(mutationQueue[i].eventId) === resolvedId) {
+          mutationQueue.splice(i, 1)
+        }
+      }
+
+      // Jeśli wizyta była tylko lokalna (temp_) i nie jest obecnie wysyłana -> nie trzeba nawet odpytywać GAS
+      const isCurrentlyInFlight = inFlightMutation && (String(inFlightMutation.eventId) === rawId || String(inFlightMutation.eventId) === resolvedId)
+      if (resolvedId.startsWith('temp_') && !isCurrentlyInFlight) {
+        this.pendingSyncCount = mutationQueue.length + (inFlightMutation ? 1 : 0)
+        return
+      }
+
+      mutationQueue.push({ type: 'delete', eventId: resolvedId, retries: 0 })
+      this.processMutationQueue()
     }
   }
 })

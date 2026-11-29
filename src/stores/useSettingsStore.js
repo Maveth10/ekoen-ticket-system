@@ -7,13 +7,17 @@ let pendingCloudPatch = {}
 let isHydratingFromCloud = false
 
 const LOCAL_MIRROR_KEYS = {
+  ticketsUi: 'EKOEN_TICKETS_UI',
+  clientsUi: 'EKOEN_CLIENTS_UI',
   stationsUi: 'EKOEN_STATIONS_UI',
   techniciansUi: 'EKOEN_TECHS_UI',
+  storageUi: 'EKOEN_STORAGE_UI',
   billingsUi: 'EKOEN_BILLINGS_UI',
   clientsTabs: 'ekoen_clients_tabs',
   panelViews: 'ekoen_panel_views',
   uiMode: 'ekoen_ui_mode',
-  scheduleLayout: 'ekoen_schedule_layout',
+  scheduleUi: 'EKOEN_SCHEDULE_UI',
+  scheduleLayout: 'ekoen_schedule_layout_mode',
   hiddenTechs: 'ekoen_hidden_techs',
   hiddenAreas: 'ekoen_hidden_areas',
   savedMeters: 'ekoen_saved_meters_v1'

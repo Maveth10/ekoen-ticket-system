@@ -15,7 +15,7 @@
         :activeTabs="store.activeTabs"
         :tabs="store.kpiTabs"
         :tabCounts="tabCounts"
-        @switch-view="activeBillingMode = $event"
+        @switch-view="switchBillingMode"
         @select-tab="setActiveTab"
         @edit-tab="editTab"
         @delete-tab="confirmDeleteTab"
@@ -32,33 +32,70 @@
         @remove-row="(id) => store.searchQueriesMain = store.searchQueriesMain.filter(q => q.id !== id)"
       >
         <template #actions>
-          <!-- Szybki filtr kontroli fakturowania i ponownych wizyt -->
-          <select
-            v-model="quickBillingFilter"
-            class="bg-white border rounded-xl px-3.5 text-xs font-extrabold h-[42px] mr-2 shadow-sm focus:outline-none focus:border-[#58b347] cursor-pointer transition-colors"
-            :class="quickBillingFilter !== 'ALL' ? 'border-amber-400 text-amber-800 bg-amber-50' : 'border-slate-200 text-slate-600'"
-          >
-            <option value="ALL">Filtr: Wszystkie pozycje</option>
-            <option value="UNBILLED_PLN">EKOEN bez faktury (FV: NIE)</option>
-            <option value="INVOICED_PLN">EKOEN zafakturowane (FV: TAK)</option>
-            <option value="REVISIT">Wymagana ponowna wizyta</option>
-            <option value="PRELIM">Wstępne (Do weryfikacji)</option>
-          </select>
-
+          <!-- Licznik Widocznych -->
           <div class="bg-slate-50 border border-slate-200/80 rounded-xl px-4 text-[11px] font-black tracking-wider uppercase text-slate-500 shadow-sm flex items-center gap-2 h-[42px] mr-2">
             <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-            WIDOCZNE: <span class="text-[#58b347] font-black text-sm ml-1">{{ filteredBillings.length }} / {{ store.billings.length }}</span>
+            WIDOCZNE: <span class="text-[#58b347] font-black text-sm ml-1">{{ filteredBillings.length }} / {{ validBillingsCount }}</span>
+          </div>
+
+          <!-- Spójny wizualnie Popover Szybkiego Filtra (w stylu przycisku Kolumny) -->
+          <div class="relative mr-2">
+            <button
+              type="button"
+              @click.stop="isQuickFilterOpen = !isQuickFilterOpen; isColDropdownOpen = false"
+              class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
+              :class="quickBillingFilter !== 'ALL'
+                ? 'bg-[#f0f7f1] border-[#58b347]/40 text-[#58b347]'
+                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
+            >
+              <svg class="w-4 h-4 shrink-0" :class="quickBillingFilter !== 'ALL' ? 'text-[#58b347]' : 'text-slate-400'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+              <span>{{ activeQuickFilterLabel }}</span>
+              <span
+                v-if="quickBillingFilter !== 'ALL'"
+                @click.stop="selectQuickFilter('ALL')"
+                class="ml-0.5 w-4 h-4 rounded-full hover:bg-[#58b347]/20 flex items-center justify-center text-[10px] leading-none"
+                title="Wyczyść filtr"
+              >✕</span>
+            </button>
+
+            <div
+              v-show="isQuickFilterOpen"
+              @click.stop
+              class="absolute right-0 top-full mt-2 w-72 bg-white border border-slate-200 rounded-2xl shadow-xl z-[155] p-3 animate-fadeIn"
+            >
+              <p class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-2 border-b border-slate-100 pb-2 px-2">
+                STATUS ROZLICZENIA I FAKTURY
+              </p>
+              <div class="flex flex-col gap-1">
+                <button
+                  v-for="opt in quickFilterOptions"
+                  :key="opt.id"
+                  type="button"
+                  @click="selectQuickFilter(opt.id)"
+                  class="flex items-center justify-between gap-3 w-full cursor-pointer px-3 py-2 rounded-xl transition-all text-left"
+                  :class="quickBillingFilter === opt.id ? 'bg-[#f0f7f1] text-[#58b347]' : 'bg-transparent text-slate-600 hover:bg-slate-50'"
+                >
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-1.5 h-5 rounded-full shrink-0 transition-all" :class="quickBillingFilter === opt.id ? 'bg-[#58b347]' : 'bg-slate-200'"></div>
+                    <span class="text-[11px] font-black uppercase tracking-wider truncate">{{ opt.label }}</span>
+                  </div>
+                  <span class="text-[10px] font-black px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 border border-slate-200/70 shrink-0">
+                    {{ opt.count }}
+                  </span>
+                </button>
+              </div>
+            </div>
           </div>
 
           <!-- Przycisk Masowego Usuwania -->
-          <button v-if="selectedIds.length > 0" @click="massDelete" class="bg-red-50 text-red-600 border border-red-100 font-extrabold px-4 py-2.5 rounded-xl text-[13px] hover:bg-red-100 shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2">
+          <button v-if="selectedIds.length > 0" @click="massDelete" class="bg-red-50 text-red-600 border border-red-100 font-extrabold px-4 py-2.5 rounded-xl text-[13px] hover:bg-red-100 shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2 cursor-pointer">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
             Usuń ({{ selectedIds.length }})
           </button>
 
           <!-- Przycisk Wyboru Kolumn -->
-          <div class="relative">
-            <button @click.stop="isColDropdownOpen = !isColDropdownOpen" class="bg-white border border-slate-200 text-slate-600 font-extrabold px-4 py-2.5 rounded-xl text-[13px] hover:bg-slate-50 shadow-sm transition-all flex items-center gap-2 h-[42px]">
+          <div class="relative mr-2">
+            <button @click.stop="isColDropdownOpen = !isColDropdownOpen; isQuickFilterOpen = false" class="bg-white border border-slate-200 text-slate-600 font-extrabold px-4 py-2.5 rounded-xl text-[13px] hover:bg-slate-50 shadow-sm transition-all flex items-center gap-2 h-[42px] cursor-pointer">
               <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg> Kolumny
             </button>
             <div v-show="isColDropdownOpen" @click.stop class="absolute right-0 top-full mt-2 w-56 bg-white border border-slate-200 rounded-2xl shadow-xl z-[150] p-4">
@@ -78,54 +115,99 @@
               </div>
             </div>
           </div>
+
+          <!-- Rozliczenie dowolnego zlecenia bez czekania na zamknięcie w Axon Connect -->
+          <button
+            type="button"
+            @click.stop="openQuickPickModal"
+            class="bg-[#58b347] text-white font-extrabold px-5 py-2.5 rounded-xl text-[13px] hover:bg-[#499b3a] shadow-md shadow-[#58b347]/20 transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
+            title="Rozlicz dowolne zlecenie od ręki (nawet jeśli jest jeszcze otwarte w Axon Connect)"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>Rozlicz zlecenie</span>
+          </button>
         </template>
       </UniversalSearch>
 
-      <!-- PASEK PODSUMOWANIA FINANSOWEGO (EEP EUR + EKOEN PLN + KOSZTY) -->
-      <div v-if="!store.isLoading && filteredBillings.length > 0" class="px-8 pt-3 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-        <div class="bg-white rounded-2xl border border-slate-200/90 border-l-4 border-l-emerald-500 p-4 shadow-2xs">
-          <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Rozliczone EEP (EUR)</div>
-          <div class="text-xl font-black font-mono text-emerald-700 mt-1">€ {{ financialSummary.eepEurSettled.toFixed(2) }}</div>
-          <div class="text-[11px] font-bold text-slate-400 mt-0.5 flex items-center justify-between">
-            <span>≈ {{ (financialSummary.eepEurSettled * (Number(store.nbpRate) || 4.3)).toFixed(2) }} PLN</span>
-            <span v-if="financialSummary.eepEurPrelim > 0" class="text-blue-600 font-extrabold">+€{{ financialSummary.eepEurPrelim.toFixed(0) }} wstępne</span>
+      <!-- PASEK PODSUMOWANIA FINANSOWEGO W CZYSTYM STYLU EKOEN (BEZ BOCZNYCH PASKÓW) -->
+      <div v-if="(!store.isLoading || store.billings.length > 0) && filteredBillings.length > 0" class="px-8 pt-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        
+        <!-- Karta 1: EEP (EUR) -->
+        <div
+          @click="switchBillingMode(activeBillingMode === 'EEP' ? 'ALL' : 'EEP')"
+          class="bg-white rounded-2xl border p-4 shadow-sm transition-all flex items-center justify-between gap-3 cursor-pointer"
+          :class="activeBillingMode === 'EEP' ? 'border-[#58b347] ring-1 ring-[#58b347]/20' : 'border-slate-200/80 hover:border-slate-300'"
+        >
+          <div class="min-w-0">
+            <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Rozliczone EEP (EUR)</div>
+            <div class="text-2xl font-black tracking-tight text-slate-800 mt-1">€ {{ financialSummary.eepEurSettled.toFixed(2) }}</div>
+            <div class="text-[10px] font-bold text-slate-400 mt-1 flex items-center gap-2 flex-wrap">
+              <span>≈ {{ (financialSummary.eepEurSettled * (Number(store.nbpRate) || 4.3)).toFixed(2) }} PLN</span>
+              <span v-if="financialSummary.eepEurPrelim > 0" class="text-sky-600 font-extrabold">• +€{{ financialSummary.eepEurPrelim.toFixed(0) }} wstępne</span>
+            </div>
+          </div>
+          <div class="w-11 h-11 rounded-xl bg-[#58b347]/10 text-[#58b347] border border-[#58b347]/20 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 10h12"/><path d="M4 14h9"/><path d="M19 6a7.7 7.7 0 0 0-5.2-2A7.9 7.9 0 0 0 6 12c0 4.4 3.5 8 7.8 8 2 0 3.8-.8 5.2-2"/></svg>
           </div>
         </div>
 
-        <div class="bg-white rounded-2xl border border-slate-200/90 border-l-4 border-l-sky-500 p-4 shadow-2xs">
-          <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Zlecenia EKOEN do FV (PLN)</div>
-          <div class="text-xl font-black font-mono text-sky-700 mt-1">{{ financialSummary.ekoenPlnSettled.toFixed(2) }} PLN</div>
-          <div class="text-[11px] font-bold mt-0.5 flex items-center justify-between">
-            <span class="text-slate-400">Zatwierdzone netto</span>
-            <span
-              v-if="financialSummary.unbilledPlnCount > 0"
-              @click="quickBillingFilter = quickBillingFilter === 'UNBILLED_PLN' ? 'ALL' : 'UNBILLED_PLN'"
-              class="text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded text-[10px] font-black cursor-pointer hover:bg-amber-100"
-            >
-              Brak FV: {{ financialSummary.unbilledPlnCount }}
-            </span>
+        <!-- Karta 2: EKOEN (PLN) -->
+        <div
+          @click="switchBillingMode(activeBillingMode === 'EKOEN' ? 'ALL' : 'EKOEN')"
+          class="bg-white rounded-2xl border p-4 shadow-sm transition-all flex items-center justify-between gap-3 cursor-pointer"
+          :class="activeBillingMode === 'EKOEN' ? 'border-[#58b347] ring-1 ring-[#58b347]/20' : 'border-slate-200/80 hover:border-slate-300'"
+        >
+          <div class="min-w-0">
+            <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Zlecenia EKOEN do FV</div>
+            <div class="text-2xl font-black tracking-tight text-slate-800 mt-1">{{ financialSummary.ekoenPlnSettled.toFixed(2) }} PLN</div>
+            <div class="text-[10px] font-bold text-slate-400 mt-1 flex items-center gap-2">
+              <span>Zatwierdzone netto</span>
+              <span
+                v-if="financialSummary.unbilledPlnCount > 0"
+                @click.stop="selectQuickFilter(quickBillingFilter === 'UNBILLED_PLN' ? 'ALL' : 'UNBILLED_PLN')"
+                class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[9.5px] font-black uppercase hover:bg-amber-100"
+              >
+                Brak FV: {{ financialSummary.unbilledPlnCount }}
+              </span>
+            </div>
+          </div>
+          <div class="w-11 h-11 rounded-xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
           </div>
         </div>
 
-        <div class="bg-white rounded-2xl border border-slate-200/90 border-l-4 border-l-slate-400 p-4 shadow-2xs">
-          <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Wewnętrzne bez FV & Koszty</div>
-          <div class="text-xl font-black font-mono text-slate-700 mt-1">{{ financialSummary.internalPlnTotal.toFixed(2) }} PLN</div>
-          <div class="text-[11px] font-bold text-rose-500 mt-0.5 truncate">
-            Koszty: €{{ financialSummary.orderCostEurTotal.toFixed(2) }} • Robocizna: {{ financialSummary.laborPlnTotal.toFixed(2) }} zł
+        <!-- Karta 3: Wewnętrzne i Koszty -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Wewnętrzne & Koszty</div>
+            <div class="text-2xl font-black tracking-tight text-slate-800 mt-1">{{ financialSummary.internalPlnTotal.toFixed(2) }} PLN</div>
+            <div class="text-[10px] font-bold text-slate-400 mt-1 truncate">
+              Dodatkowe: €{{ financialSummary.orderCostEurTotal.toFixed(2) }} • Robocizna: {{ financialSummary.laborPlnTotal.toFixed(0) }} zł
+            </div>
+          </div>
+          <div class="w-11 h-11 rounded-xl bg-slate-100 text-slate-500 border border-slate-200/80 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
           </div>
         </div>
 
-        <div class="bg-white rounded-2xl border border-slate-200/90 border-l-4 border-l-[#58b347] p-4 shadow-2xs">
-          <div class="text-[10px] font-black uppercase tracking-widest text-[#499b3a]">Łączna Wartość Widoku (PLN)</div>
-          <div class="text-xl font-black font-mono text-[#499b3a] mt-1">{{ financialSummary.combinedPlnSettled.toFixed(2) }} PLN</div>
-          <div class="text-[11px] font-bold text-slate-400 mt-0.5">
-            Suma EEP (wg NBP {{ (Number(store.nbpRate) || 4.3).toFixed(4) }}) + EKOEN
+        <!-- Karta 4: Suma Łączna w PLN -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-[10px] font-black uppercase tracking-widest text-[#58b347]">Łączna wartość (PLN)</div>
+            <div class="text-2xl font-black tracking-tight text-[#58b347] mt-1">{{ financialSummary.combinedPlnSettled.toFixed(2) }} PLN</div>
+            <div class="text-[10px] font-bold text-slate-400 mt-1 truncate">
+              EEP (NBP {{ (Number(store.nbpRate) || 4.3).toFixed(4) }}) + EKOEN
+            </div>
+          </div>
+          <div class="w-11 h-11 rounded-xl bg-[#58b347] text-white border border-[#58b347] shadow-sm shadow-[#58b347]/25 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
           </div>
         </div>
+
       </div>
 
-      <!-- SKELETON LOADER -->
-      <div v-if="store.isLoading" class="px-8 pt-6 pb-8 flex-1 flex flex-col gap-3 w-full">
+      <!-- SKELETON LOADER (Tylko przy absolutnie pustej bazie na start) -->
+      <div v-if="store.isLoading && (!store.billings || store.billings.length === 0)" class="px-8 pt-6 pb-8 flex-1 flex flex-col gap-3 w-full">
         <SkeletonCard v-for="n in 5" :key="n" />
       </div>
 
@@ -173,12 +255,78 @@
       @close="showSettlementModal = false"
       @save="saveSettlement"
     />
+
+    <!-- SZYBKI WYBÓR DOWOLNEGO ZLECENIA (OTWARTEGO W AXON LUB EKOEN) DO ROZLICZENIA -->
+    <Teleport to="body">
+      <div
+        v-if="showQuickPickModal"
+        @click.self="showQuickPickModal = false"
+        class="fixed inset-0 z-[2140] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 font-sans"
+      >
+        <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden flex flex-col max-h-[82vh]">
+          <div class="px-6 py-4 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-black uppercase tracking-wider text-slate-800">Rozlicz dowolne zlecenie</h3>
+              <p class="text-[11px] font-semibold text-slate-400 mt-0.5">Nie musisz czekać na zamknięcie zgłoszenia przez Axon Connect (EEP).</p>
+            </div>
+            <button type="button" @click="showQuickPickModal = false" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">✕</button>
+          </div>
+
+          <div class="p-4 border-b border-slate-100">
+            <input
+              v-model="quickPickQuery"
+              type="text"
+              placeholder="Wpisz numer zlecenia AC, kod EE_XXX, stację QP lub klienta..."
+              class="w-full h-10 px-4 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-[#58b347]"
+            />
+          </div>
+
+          <div class="flex-1 overflow-y-auto billings-custom-scrollbar divide-y divide-slate-100 p-2">
+            <div v-if="quickPickCandidates.length === 0" class="py-10 text-center text-xs font-bold text-slate-400">
+              Brak pasujących zgłoszeń — wpisz numer ręcznie poniżej, aby utworzyć rozliczenie.
+            </div>
+            <div
+              v-for="cand in quickPickCandidates"
+              :key="cand.key"
+              @click="startSettlementForCandidate(cand)"
+              class="p-3 rounded-xl hover:bg-[#f0f7f1] transition-colors cursor-pointer flex items-center justify-between gap-3 group"
+            >
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="font-mono font-black text-xs text-slate-800 group-hover:text-[#58b347]">#{{ cand.code }}</span>
+                  <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[10px] font-bold">{{ cand.qp }}</span>
+                  <span class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200 text-[9.5px] font-black uppercase">{{ cand.status }}</span>
+                </div>
+                <div class="text-[11px] font-semibold text-slate-500 truncate mt-0.5">{{ cand.client }} • {{ cand.city }}</div>
+              </div>
+              <span class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 group-hover:bg-[#58b347] group-hover:text-white group-hover:border-[#58b347] text-[10px] font-black uppercase tracking-wider shrink-0 transition-colors">
+                Rozlicz →
+              </span>
+            </div>
+          </div>
+
+          <div v-if="quickPickQuery.trim()" class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-3">
+            <span class="text-xs font-bold text-slate-500 truncate">Nowe rozliczenie dla numeru: <strong class="font-mono text-slate-800">{{ quickPickQuery.trim() }}</strong></span>
+            <button
+              type="button"
+              @click="startManualAdHocSettlement"
+              class="px-4 py-2 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-[11px] font-black uppercase tracking-wider shrink-0 cursor-pointer"
+            >
+              Utwórz ręcznie
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useBillingsStore } from '../../stores/useBillingsStore'
+import { useTicketsStore } from '../../stores/useTicketsStore'
+import { useScheduleStore } from '../../stores/useScheduleStore'
+import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useSearchFilters } from '../../composables/useSearchFilters'
 import { useSmartKpiFilters } from '../../composables/useSmartKpiFilters'
 
@@ -192,10 +340,14 @@ import ConfirmModal from '../../common/ConfirmModal.vue'
 import SettlementModal from '../../modals/SettlementModal.vue'
 
 const store = useBillingsStore()
+const ticketsStore = useTicketsStore()
+const scheduleStore = useScheduleStore()
+const settingsStore = useSettingsStore()
 const { checkBillingSearch } = useSearchFilters()
 
 // Stany UI
 const isColDropdownOpen = ref(false)
+const isQuickFilterOpen = ref(false)
 const selectedIds = ref([])
 const currentSort = ref({ col: 'closed_date', dir: 'desc' })
 const toast = ref({ show: false, msg: '' })
@@ -213,23 +365,46 @@ const confirmModal = ref({ show: false, message: "", onConfirm: null })
 const showSettlementModal = ref(false)
 const selectedTicketIdForSettlement = ref(null)
 
+const showQuickPickModal = ref(false)
+const quickPickQuery = ref('')
+
 const activeBillingMode = ref('ALL') // 'ALL' | 'EEP' | 'EKOEN'
-const quickBillingFilter = ref('ALL') // 'ALL' | 'UNBILLED_PLN' | 'INVOICED_PLN' | 'REVISIT' | 'PRELIM'
+const quickBillingFilter = ref('ALL') // 'ALL' | 'SETTLED_ONLY' | 'UNSETTLED_ONLY' | 'PRELIM' | 'UNBILLED_PLN' | 'INVOICED_PLN' | 'REVISIT'
 
 const columns = ref([
-  { id: 'selection', label: '', visible: true, locked: true, sortable: false, width: '50px' },
-  { id: 'status', label: 'STATUS', visible: true, sortable: true, width: '145px' },
-  { id: 'ticket_id', label: 'NR ZGŁOSZENIA', visible: true, sortable: true, width: '155px' },
-  { id: 'station', label: 'STACJA / KLIENT', visible: true, sortable: true, width: '210px' },
-  { id: 'closed_date', label: 'DATA ZAMKNIĘCIA', visible: true, sortable: true, width: '155px' },
-  { id: 'technician', label: 'OSTATNI TECHNIK', visible: true, sortable: true, width: '170px' },
-  { id: 'details', label: 'ZAKRES / LOGISTYKA', visible: true, sortable: false, width: '250px' },
-  { id: 'amount', label: 'KWOTA / TRYB', visible: true, sortable: true, width: '185px' },
-  { id: 'actions', label: 'AKCJE', visible: true, locked: true, sortable: false, width: '110px' }
+  { id: 'selection', label: '', visible: true, locked: true, sortable: false, width: '40px' },
+  { id: 'status', label: 'STATUS', visible: true, sortable: true, width: '150px' },
+  { id: 'ticket_id', label: 'NR ZGŁOSZENIA', visible: true, sortable: true, width: '115px' },
+  { id: 'station', label: 'STACJA / KLIENT', visible: true, sortable: true, width: 'auto' },
+  { id: 'closed_date', label: 'DATA REALIZACJI', visible: true, sortable: true, width: '132px' },
+  { id: 'technician', label: 'OSTATNI TECHNIK', visible: true, sortable: true, width: '155px' },
+  { id: 'details', label: 'ZAKRES / LOGISTYKA', visible: true, sortable: false, width: 'auto' },
+  { id: 'amount', label: 'KWOTA / TRYB', visible: true, sortable: true, width: '170px' },
+  { id: 'actions', label: 'AKCJE', visible: true, locked: true, sortable: false, width: '112px' }
 ])
 
 const visibleColumns = computed(() => columns.value.filter(c => c.visible))
 
+const parseFlexibleDateObj = (rawDate) => {
+  if (!rawDate || rawDate === '-' || rawDate === 'Brak daty') return null
+  if (rawDate instanceof Date) return isNaN(rawDate.getTime()) ? null : rawDate
+  const str = String(rawDate).trim()
+  const direct = new Date(str.replace(/^(\d{4}-\d{2}-\d{2})\s+/, '$1T'))
+  if (!isNaN(direct.getTime())) return direct
+
+  const parts = str.split(/[-. /T:]/)
+  if (parts.length >= 3) {
+    let day = parseInt(parts[0], 10)
+    const month = parseInt(parts[1], 10) - 1
+    let year = parseInt(parts[2], 10)
+    if (year < 100) { year = parseInt(parts[0], 10); day = parseInt(parts[2], 10) }
+    const d = new Date(year, month, day)
+    if (!isNaN(d.getTime())) return d
+  }
+  return null
+}
+
+// Jednolita ewaluacja: jeśli rozliczyliśmy u siebie -> jest ROZLICZONE (bez czekania na zamknięcie w Axon Connect!)
 const parseBillingMeta = (item) => {
   let sd = item?.saved_data
   if (typeof sd === 'string') {
@@ -239,84 +414,239 @@ const parseBillingMeta = (item) => {
   const rawMode = String(sd?.settlement_mode || item?.settlement_mode || '').toUpperCase()
   const mode = rawMode === 'EKOEN' || (!rawMode && (dispId.startsWith('EE_') || dispId.startsWith('OES/'))) ? 'EKOEN' : 'EEP'
 
-  const isWstepne = item?.billing_state === 'PRE_SETTLED' ||
-    String(item?.billing_status || '').toUpperCase().includes('WSTĘPN') ||
-    String(item?.status || '').toUpperCase().includes('WSTĘPN') ||
-    String(item?.ticket_status || '').toUpperCase().includes('WSTĘPN')
+  const combinedStatusText = [
+    item?.billing_state,
+    sd?.billing_state,
+    item?.billing_status,
+    sd?.status_rozliczenia,
+    sd?.ticket_status,
+    item?.ticket_status,
+    item?.status
+  ].filter(Boolean).join(' | ').toUpperCase()
 
-  const isSettled = item?.billing_state === 'SETTLED' ||
-    item?.billing_state === 'CORRECTED' ||
-    (String(item?.status || '').toUpperCase().includes('ROZLICZONE') && !isWstepne)
+  const isWstepne =
+    item?.billing_state === 'PRE_SETTLED' ||
+    sd?.billing_state === 'PRE_SETTLED' ||
+    combinedStatusText.includes('WSTĘPN') ||
+    combinedStatusText.includes('WSTEPN')
 
   const eur = mode === 'EEP' ? (parseFloat(sd?.total_eur ?? item?.total_eur) || 0) : 0
   const orderCostEur = mode === 'EEP' ? (parseFloat(sd?.order_cost_eur) || 0) : 0
   const pln = mode === 'EKOEN' ? (parseFloat(sd?.total_pln ?? item?.total_pln) || 0) : 0
   const internalPln = mode === 'EKOEN' ? (parseFloat(sd?.internal_cost_pln) || 0) : 0
   const laborPln = mode === 'EKOEN' ? (parseFloat(sd?.labor_cost_pln) || 0) : 0
+
+  const hasExplicitSettledFlag =
+    item?.billing_state === 'SETTLED' ||
+    item?.billing_state === 'CORRECTED' ||
+    sd?.billing_state === 'SETTLED' ||
+    sd?.billing_state === 'CORRECTED' ||
+    combinedStatusText.includes('POPRAWION') ||
+    (combinedStatusText.includes('ROZLICZON') && !combinedStatusText.includes('NIEROZLICZON') && !isWstepne)
+
+  const hasSavedMoney = (eur > 0 || pln > 0 || internalPln > 0) && !isWstepne
+  const isSettled = Boolean((hasExplicitSettledFlag || hasSavedMoney) && !isWstepne)
+
+  const visits = Array.isArray(sd?.visits_array) ? sd.visits_array : []
+  const lastVisitDate = visits.length > 0 ? visits[visits.length - 1]?.date : ''
+
+  // Priorytet dla naszej daty rozliczenia / wizyty (nie wymaga closed_date z Axon Connect!)
+  const effectiveRawDate =
+    sd?.date ||
+    lastVisitDate ||
+    item?.date ||
+    item?.closed_date ||
+    item?.date_closed ||
+    item?.end_datetime ||
+    item?.updated_at ||
+    item?.created_at ||
+    item?.start_datetime ||
+    ''
+
   const invoiceIssued = String(sd?.invoice_issued || 'NIE').toUpperCase() === 'TAK'
   const revisit = String(sd?.status_revisit || '').toUpperCase() === 'TAK' ||
-    (Array.isArray(sd?.visits_array) && sd.visits_array.some(v => Boolean(v.status_revisit)))
+    visits.some(v => Boolean(v.status_revisit))
 
   return {
     sd, mode, isWstepne, isSettled,
     eur, orderCostEur, pln, internalPln, laborPln,
-    invoiceIssued, revisit
+    effectiveRawDate, invoiceIssued, revisit
   }
 }
 
-// --- UŻYCIE NOWEGO, INTELIGENTNEGO COMPOSABLE ---
+// Normalizacja rekordów w store.billings + automatyczne dołączenie wykonanych/rozliczonych zleceń z TicketsView (nawet otwartych w AC)
+const normalizeAndSyncBillingsPool = () => {
+  if (!Array.isArray(store.billings)) return
+
+  const byCode = new Map()
+  store.billings.forEach(item => {
+    const meta = parseBillingMeta(item)
+    if (meta.isSettled && item.billing_state !== 'SETTLED' && item.billing_state !== 'CORRECTED') {
+      item.billing_state = 'SETTLED'
+      item.status = 'Rozliczone'
+      item.ticket_status = 'Rozliczone'
+    } else if (meta.isWstepne && item.billing_state !== 'PRE_SETTLED') {
+      item.billing_state = 'PRE_SETTLED'
+    }
+    if (meta.effectiveRawDate && (!item.closed_date || item.closed_date === '-' || item.closed_date === 'Brak daty')) {
+      item.closed_date = meta.effectiveRawDate
+    }
+    const key = String(item.ticket_id || item.id || '').replace(/^#/, '').trim().toLowerCase()
+    if (key) byCode.set(key, item)
+  })
+
+  // Wstrzyknięcie zleceń z Centrum Zgłoszeń (Wykonano / Wstępnie rozliczone / Rozliczone), których Axon jeszcze nie zamknął
+  let addedAny = false
+  ;(ticketsStore.tickets || []).forEach(t => {
+    const workSt = String(t.ticket_status || '').toLowerCase()
+    const settSt = String(t.settlement_status || '').toLowerCase()
+    const isReadyOrSettled =
+      workSt.includes('wykonano') ||
+      workSt.includes('rozlicz') ||
+      workSt.includes('poprawion') ||
+      Boolean(settSt)
+
+    if (!isReadyOrSettled) return
+
+    const code = String(t.ekoen_code || t.ticket_code || t.ticket_number || t.id || '').trim()
+    const key = code.replace(/^#/, '').toLowerCase()
+    if (!key || byCode.has(key)) return
+
+    const shortQp = String(t.qp_id || t.station_id || '').split('-').slice(0, 2).join('-')
+    const isAlreadySettled = (workSt.includes('rozliczone') && !workSt.includes('wstępnie') && !workSt.includes('nierozliczone')) || settSt.includes('rozlicz')
+    const isPrelim = workSt.includes('wstępnie') || workSt.includes('wstepnie')
+
+    store.billings.unshift({
+      id: t.id || code,
+      ticket_id: code,
+      client: t.client || 'EKOEN',
+      qp: shortQp || t.qp_id || 'Brak stacji',
+      technician: t.technician_id || '',
+      technician_id: t.technician_id || '',
+      closed_date: t.updated_at || t.created_at || new Date().toISOString().slice(0, 10),
+      created_at: t.created_at || '',
+      billing_state: isAlreadySettled ? 'SETTLED' : (isPrelim ? 'PRE_SETTLED' : 'UNSETTLED'),
+      status: isAlreadySettled ? 'Rozliczone' : (isPrelim ? 'Wstępnie rozliczone' : 'Do rozliczenia'),
+      ticket_status: t.ticket_status || 'Wykonano',
+      report_url: t.report_url || '',
+      raw_diagnoza: t.raw_diagnoza || '',
+      notes: t.notes || '',
+      saved_data: t.saved_data || {
+        raw_diagnoza: t.raw_diagnoza || '',
+        notes: t.notes || '',
+        parts_str: t.parts_str || '',
+        report_url: t.report_url || ''
+      }
+    })
+    addedAny = true
+  })
+
+  if (addedAny) {
+    store.billings = [...store.billings]
+  }
+}
+
+const checkBillingSearchEnhanced = (item, queryStr) => {
+  const qUp = String(queryStr || '').trim().toUpperCase()
+  const meta = parseBillingMeta(item)
+  if (qUp === 'STATUS:ROZLICZONE' || qUp === 'SETTLED') return meta.isSettled
+  if (qUp === 'STATUS:DO ROZLICZENIA' || qUp === 'UNSETTLED') return !meta.isSettled
+  return checkBillingSearch(item, queryStr)
+}
+
 store.getBaseList = () => store.billings
 store.duplicateIds = []
 
-const { filteredBaseList, tabCounts } = useSmartKpiFilters(store, checkBillingSearch)
+const { filteredBaseList, tabCounts } = useSmartKpiFilters(store, checkBillingSearchEnhanced)
 
-const filteredBillings = computed(() => {
-  let base = filteredBaseList.value.filter(item => {
+const modeScopedBaseList = computed(() => {
+  return filteredBaseList.value.filter(item => {
     if (item.billing_state === 'NEW' || item.status === 'Nowe' || item.ticket_status === 'Nowe') return false
     const meta = parseBillingMeta(item)
-
     if (activeBillingMode.value === 'EEP' && meta.mode !== 'EEP') return false
     if (activeBillingMode.value === 'EKOEN' && meta.mode !== 'EKOEN') return false
+    return true
+  })
+})
 
-    if (quickBillingFilter.value === 'UNBILLED_PLN') {
-      if (meta.mode !== 'EKOEN' || meta.invoiceIssued || meta.pln <= 0) return false
-    } else if (quickBillingFilter.value === 'INVOICED_PLN') {
-      if (meta.mode !== 'EKOEN' || !meta.invoiceIssued) return false
-    } else if (quickBillingFilter.value === 'REVISIT') {
-      if (!meta.revisit) return false
-    } else if (quickBillingFilter.value === 'PRELIM') {
-      if (!meta.isWstepne) return false
-    }
+const validBillingsCount = computed(() =>
+  (store.billings || []).filter(item => !(item.billing_state === 'NEW' || item.status === 'Nowe' || item.ticket_status === 'Nowe')).length
+)
 
+const quickFilterOptions = computed(() => {
+  const list = modeScopedBaseList.value
+  let settled = 0, unsettled = 0, prelim = 0, unbilledPln = 0, invoicedPln = 0, revisit = 0
+  list.forEach(it => {
+    const m = parseBillingMeta(it)
+    if (m.isSettled) settled++
+    else unsettled++
+    if (m.isWstepne) prelim++
+    if (m.mode === 'EKOEN' && m.pln > 0 && !m.invoiceIssued) unbilledPln++
+    if (m.mode === 'EKOEN' && m.invoiceIssued) invoicedPln++
+    if (m.revisit) revisit++
+  })
+
+  return [
+    { id: 'ALL', label: 'Wszystkie pozycje', count: list.length },
+    { id: 'UNSETTLED_ONLY', label: 'Do rozliczenia', count: unsettled },
+    { id: 'SETTLED_ONLY', label: 'Rozliczone przez nas', count: settled },
+    { id: 'PRELIM', label: 'Wstępne (Do weryfikacji)', count: prelim },
+    { id: 'UNBILLED_PLN', label: 'EKOEN bez faktury (FV: NIE)', count: unbilledPln },
+    { id: 'INVOICED_PLN', label: 'EKOEN zafakturowane (FV: TAK)', count: invoicedPln },
+    { id: 'REVISIT', label: 'Wymagana ponowna wizyta', count: revisit }
+  ]
+})
+
+const activeQuickFilterLabel = computed(() => {
+  if (quickBillingFilter.value === 'ALL') return 'Filtr statusu'
+  return quickFilterOptions.value.find(o => o.id === quickBillingFilter.value)?.label || 'Filtr aktywny'
+})
+
+const selectQuickFilter = (filterId) => {
+  quickBillingFilter.value = filterId
+  isQuickFilterOpen.value = false
+  persistBillingsUiConfig()
+}
+
+const switchBillingMode = (mode) => {
+  activeBillingMode.value = mode
+  persistBillingsUiConfig()
+}
+
+const filteredBillings = computed(() => {
+  const base = modeScopedBaseList.value.filter(item => {
+    const meta = parseBillingMeta(item)
+    if (quickBillingFilter.value === 'SETTLED_ONLY') return meta.isSettled
+    if (quickBillingFilter.value === 'UNSETTLED_ONLY') return !meta.isSettled
+    if (quickBillingFilter.value === 'PRELIM') return meta.isWstepne
+    if (quickBillingFilter.value === 'UNBILLED_PLN') return meta.mode === 'EKOEN' && !meta.invoiceIssued && meta.pln > 0
+    if (quickBillingFilter.value === 'INVOICED_PLN') return meta.mode === 'EKOEN' && meta.invoiceIssued
+    if (quickBillingFilter.value === 'REVISIT') return meta.revisit
     return true
   })
 
-  // Aplikujemy tylko sortowanie (filtry obsługuje już Composable!)
   if (currentSort.value.col) {
     const col = currentSort.value.col
     const dir = currentSort.value.dir
 
-    base.sort((a, b) => {
-      let valA = a[col] || ''; let valB = b[col] || ''
-      if (col === 'station') { valA = a.qp || ''; valB = b.qp || '' }
-
+    return [...base].sort((a, b) => {
       if (col === 'closed_date') {
-        let isEmptyA = (!valA || valA === '-' || valA === 'Brak daty')
-        let isEmptyB = (!valB || valB === '-' || valB === 'Brak daty')
-        if (isEmptyA && !isEmptyB) return -1
-        if (!isEmptyA && isEmptyB) return 1
-        if (isEmptyA && isEmptyB) return 0
-        
-        let dateA = new Date(valA).getTime()
-        let dateB = new Date(valB).getTime()
-        if (!isNaN(dateA) && !isNaN(dateB)) return dir === 'asc' ? dateA - dateB : dateB - dateA
+        const dA = parseFlexibleDateObj(parseBillingMeta(a).effectiveRawDate)?.getTime() || 0
+        const dB = parseFlexibleDateObj(parseBillingMeta(b).effectiveRawDate)?.getTime() || 0
+        return dir === 'asc' ? dA - dB : dB - dA
+      }
+      if (col === 'amount') {
+        const mA = parseBillingMeta(a)
+        const mB = parseBillingMeta(b)
+        const rate = Number(store.nbpRate) || 4.3
+        const vA = mA.mode === 'EKOEN' ? mA.pln : mA.eur * rate
+        const vB = mB.mode === 'EKOEN' ? mB.pln : mB.eur * rate
+        return dir === 'asc' ? vA - vB : vB - vA
       }
 
-      valA = String(valA).toLowerCase()
-      valB = String(valB).toLowerCase()
-      if (valA < valB) return dir === 'asc' ? -1 : 1
-      if (valA > valB) return dir === 'asc' ? 1 : -1
-      return 0
+      let valA = col === 'station' ? (a.qp || '') : (a[col] || '')
+      let valB = col === 'station' ? (b.qp || '') : (b[col] || '')
+      return String(valA).localeCompare(String(valB), 'pl', { numeric: true }) * (dir === 'asc' ? 1 : -1)
     })
   }
 
@@ -326,49 +656,41 @@ const filteredBillings = computed(() => {
 const groupedBillings = computed(() => {
   const groups = {}
   const monthNames = ['Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec', 'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień']
+  const rate = Number(store.nbpRate) || 4.30
 
   filteredBillings.value.forEach(item => {
-    if (item.billing_state === 'NEW' || item.status === 'Nowe' || item.ticket_status === 'Nowe') return
-
+    const meta = parseBillingMeta(item)
     let sortKey = '9999-99'
-    let label = 'ZAMKNIĘTE BEZ DATY (Błąd Systemu / Do wyjaśnienia)'
-    
-    const isWstepne = item.billing_state === 'PRE_SETTLED' || 
-                      String(item.billing_status || '').toUpperCase().includes('WSTĘPN') || 
-                      String(item.status || '').toUpperCase().includes('WSTĘPN') ||
-                      String(item.ticket_status || '').toUpperCase().includes('WSTĘPN')
-    
-    if (isWstepne) {
-       sortKey = '9999-98'
-       label = 'WSTĘPNIE ROZLICZONE (Do weryfikacji)'
+    let label = 'BIEŻĄCE DO ROZLICZENIA (Brak daty realizacji)'
+
+    if (meta.isWstepne) {
+      sortKey = '9999-98'
+      label = 'WSTĘPNIE ROZLICZONE (Do weryfikacji)'
     } else {
-       let rawDate = item.closed_date || item.date_closed || item.end_datetime || item.updated_at || item.created_at || item.start_datetime
-       if (rawDate && rawDate !== '-' && rawDate !== 'Brak daty') {
-           let d = new Date(rawDate)
-           if (isNaN(d.getTime()) && typeof rawDate === 'string') {
-               let parts = rawDate.split(/[-. /T:]/)
-               if (parts.length >= 3) {
-                   let day = parseInt(parts[0], 10), month = parseInt(parts[1], 10) - 1, year = parseInt(parts[2], 10)
-                   if (year < 100) { year = parseInt(parts[0], 10); day = parseInt(parts[2], 10) }
-                   d = new Date(year, month, day)
-               }
-           }
-           if (!isNaN(d.getTime())) {
-             const y = d.getFullYear()
-             const m = String(d.getMonth() + 1).padStart(2, '0')
-             sortKey = `${y}-${m}`
-             label = `${monthNames[d.getMonth()]} ${y}`
-           }
-       }
+      const d = parseFlexibleDateObj(meta.effectiveRawDate)
+      if (d) {
+        const y = d.getFullYear()
+        const m = String(d.getMonth() + 1).padStart(2, '0')
+        sortKey = `${y}-${m}`
+        label = `${monthNames[d.getMonth()]} ${y}`
+      }
     }
 
     if (!groups[sortKey]) {
-      groups[sortKey] = { key: sortKey, label: label, items: [], settledCount: 0, totalEur: 0, eepEur: 0, ekoenPln: 0 }
+      groups[sortKey] = {
+        key: sortKey,
+        label,
+        items: [],
+        settledCount: 0,
+        totalEur: 0,
+        eepEur: 0,
+        ekoenPln: 0,
+        prelimEur: 0,
+        prelimPln: 0
+      }
     }
 
     groups[sortKey].items.push(item)
-    const meta = parseBillingMeta(item)
-    const rate = Number(store.nbpRate) || 4.30
 
     if (meta.isSettled) {
       groups[sortKey].settledCount++
@@ -377,6 +699,14 @@ const groupedBillings = computed(() => {
         groups[sortKey].totalEur += (meta.pln / rate)
       } else {
         groups[sortKey].eepEur += meta.eur
+        groups[sortKey].totalEur += meta.eur
+      }
+    } else if (meta.isWstepne) {
+      if (meta.mode === 'EKOEN') {
+        groups[sortKey].prelimPln += meta.pln
+        groups[sortKey].totalEur += (meta.pln / rate)
+      } else {
+        groups[sortKey].prelimEur += meta.eur
         groups[sortKey].totalEur += meta.eur
       }
     }
@@ -423,21 +753,122 @@ const financialSummary = computed(() => {
   }
 })
 
-// --- AKCJE INTERFEJSU WIDOKU ---
-const closeAllDropdowns = () => { isColDropdownOpen.value = false }
+// --- SZYBKI WYBÓR ZLECENIA Z CENTRUM ZGŁOSZEŃ (BEZ CZEKANIA NA AXON CONNECT) ---
+const openQuickPickModal = () => {
+  quickPickQuery.value = ''
+  showQuickPickModal.value = true
+  if ((!ticketsStore.tickets || ticketsStore.tickets.length === 0) && ticketsStore.fetchTicketsData) {
+    ticketsStore.fetchTicketsData()
+  }
+  if ((!scheduleStore.events || scheduleStore.events.length === 0) && scheduleStore.fetchScheduleData) {
+    scheduleStore.fetchScheduleData(true)
+  }
+}
+
+const quickPickCandidates = computed(() => {
+  const q = quickPickQuery.value.toLowerCase().trim()
+  const list = []
+  const seen = new Set()
+
+  ;(ticketsStore.tickets || []).forEach(t => {
+    const code = String(t.ekoen_code || t.ticket_code || t.ticket_number || t.id || '').trim()
+    if (!code || seen.has(code.toLowerCase())) return
+    seen.add(code.toLowerCase())
+
+    const shortQp = String(t.qp_id || t.station_id || '-').split('-').slice(0, 2).join('-')
+    const hay = `${code} ${shortQp} ${t.client || ''} ${t.city || ''} ${t.ticket_status || ''}`.toLowerCase()
+    if (q && !hay.includes(q)) return
+
+    list.push({
+      key: code,
+      raw: t,
+      code,
+      qp: shortQp,
+      client: t.client || 'EKOEN',
+      city: t.city || t.address || '-',
+      status: t.ticket_status || t.status || 'Otwarte'
+    })
+  })
+
+  return list.slice(0, 25)
+})
+
+const startSettlementForCandidate = (cand) => {
+  showQuickPickModal.value = false
+  const t = cand.raw
+  const existing = store.billings.find(b =>
+    String(b.ticket_id || '').toLowerCase() === cand.code.toLowerCase() ||
+    String(b.id || '').toLowerCase() === String(t.id || '').toLowerCase()
+  )
+  if (!existing) {
+    store.billings.unshift({
+      id: t.id || cand.code,
+      ticket_id: cand.code,
+      client: cand.client,
+      qp: cand.qp,
+      technician: t.technician_id || '',
+      technician_id: t.technician_id || '',
+      closed_date: new Date().toISOString().slice(0, 10),
+      billing_state: 'UNSETTLED',
+      status: 'Do rozliczenia',
+      ticket_status: t.ticket_status || 'W realizacji',
+      report_url: t.report_url || '',
+      raw_diagnoza: t.raw_diagnoza || '',
+      notes: t.notes || '',
+      saved_data: {
+        raw_diagnoza: t.raw_diagnoza || '',
+        notes: t.notes || '',
+        report_url: t.report_url || ''
+      }
+    })
+  }
+  openSettlementModal(existing ? existing.id : (t.id || cand.code))
+}
+
+const startManualAdHocSettlement = () => {
+  const code = quickPickQuery.value.trim()
+  if (!code) return
+  showQuickPickModal.value = false
+  const existing = store.billings.find(b => String(b.ticket_id || b.id || '').toLowerCase() === code.toLowerCase())
+  if (!existing) {
+    store.billings.unshift({
+      id: code,
+      ticket_id: code,
+      client: code.toUpperCase().startsWith('EE_') || code.toUpperCase().startsWith('OES/') ? 'EKOEN' : '',
+      qp: 'QP-',
+      technician: '',
+      closed_date: new Date().toISOString().slice(0, 10),
+      billing_state: 'UNSETTLED',
+      status: 'Do rozliczenia',
+      ticket_status: 'Do rozliczenia',
+      saved_data: {}
+    })
+  }
+  openSettlementModal(existing ? existing.id : code)
+}
+
+// --- AKCJE INTERFEJSU I CHMURA USTAWIEŃ (sys_users) ---
+const closeAllDropdowns = () => {
+  isColDropdownOpen.value = false
+  isQuickFilterOpen.value = false
+}
+
 const sortBy = (colId) => {
   if (currentSort.value.col === colId) currentSort.value.dir = currentSort.value.dir === 'asc' ? 'desc' : 'asc'
   else { currentSort.value.col = colId; currentSort.value.dir = 'asc' }
+  persistBillingsUiConfig()
 }
 
 const toggleAccordion = (key) => {
   if (openAccordions.value.includes(key)) openAccordions.value = openAccordions.value.filter(k => k !== key)
   else openAccordions.value.push(key)
+  persistBillingsUiConfig()
 }
 
 const toggleCurrency = (key) => {
   const current = store.groupCurrency[key] || 'EUR'
   store.groupCurrency[key] = current === 'EUR' ? 'PLN' : 'EUR'
+  persistBillingsUiConfig()
 }
 
 const toggleSelectAllInGroup = (group) => {
@@ -461,7 +892,7 @@ const copyValue = (val) => {
 
 const massDelete = () => {
   confirmModal.value = {
-    show: true, 
+    show: true,
     message: `Usunąć zaznaczone zgłoszenia (${selectedIds.value.length}) z rozliczeń?`,
     onConfirm: () => {
       selectedIds.value.forEach(id => store.deleteBilling(id))
@@ -473,7 +904,7 @@ const massDelete = () => {
 }
 
 // ===============================================
-// OBSŁUGA MODALA ROZLICZEŃ I BAZY
+// OBSŁUGA MODALA ROZLICZEŃ (0ms OPTYMISTYCZNY ZAPIS + AKTUALIZACJA ZGŁOSZEŃ)
 // ===============================================
 const openSettlementModal = (id) => {
   selectedTicketIdForSettlement.value = id
@@ -482,33 +913,39 @@ const openSettlementModal = (id) => {
 
 const saveSettlement = (payload) => {
   showSettlementModal.value = false
+  // Natychmiastowa aktualizacja lokalna w Rozliczeniach oraz w Centrum Zgłoszeń (0 ms)
+  updateStoreWithPayload(payload)
+
   if (typeof google !== 'undefined' && google.script) {
     google.script.run
       .withSuccessHandler(() => {
-        updateStoreWithPayload(payload)
         toast.value = { show: true, msg: `Zapisano (${payload.ticket_status})!` }
         setTimeout(() => { toast.value.show = false }, 3000)
       })
       .withFailureHandler(() => {
-        toast.value = { show: true, msg: 'Błąd połączenia. Zapisano tylko lokalnie!' }
+        toast.value = { show: true, msg: 'Błąd połączenia z chmurą — zachowano lokalnie!' }
         setTimeout(() => { toast.value.show = false }, 3000)
-        updateStoreWithPayload(payload)
       })
       .saveUnifiedSettlement(payload)
   } else {
-    updateStoreWithPayload(payload)
     toast.value = { show: true, msg: `Zapisano lokalnie (${payload.ticket_status})!` }
     setTimeout(() => { toast.value.show = false }, 3000)
   }
 }
 
 const updateStoreWithPayload = (payload) => {
-  const bIdx = store.billings.findIndex(t => String(t.id) === String(payload.raw_id) || String(t.ticket_id) === String(payload.raw_id))
+  const bIdx = store.billings.findIndex(t =>
+    String(t.id) === String(payload.raw_id) ||
+    String(t.ticket_id) === String(payload.raw_id) ||
+    String(t.ticket_id) === String(payload.ticket_id)
+  )
+
   if (payload.is_deleted) {
     if (bIdx > -1) store.billings.splice(bIdx, 1)
   } else {
+    const fallbackDate = payload.date || (bIdx > -1 ? store.billings[bIdx].closed_date : '') || new Date().toISOString().slice(0, 10)
     const updatedBilling = {
-      id: payload.raw_id,
+      id: payload.raw_id || payload.ticket_id,
       ticket_id: payload.ticket_id,
       client: payload.client,
       qp: payload.qp,
@@ -517,7 +954,8 @@ const updateStoreWithPayload = (payload) => {
       billing_state: payload.billing_state,
       status: payload.ticket_status,
       ticket_status: payload.ticket_status,
-      closed_date: payload.date || (bIdx > -1 ? store.billings[bIdx].closed_date : ''),
+      closed_date: fallbackDate,
+      date: fallbackDate,
       total_eur: payload.total_eur,
       total_pln: payload.total_pln,
       settlement_mode: payload.settlement_mode || 'EEP',
@@ -525,7 +963,26 @@ const updateStoreWithPayload = (payload) => {
       saved_data: JSON.parse(JSON.stringify(payload))
     }
     if (bIdx > -1) store.billings[bIdx] = { ...store.billings[bIdx], ...updatedBilling }
-    else store.billings.push(updatedBilling)
+    else store.billings.unshift(updatedBilling)
+  }
+
+  // Natychmiastowe oznaczenie zlecenia jako Rozliczone również w TicketsStore (bez czekania na Axon Connect)
+  const tIdx = (ticketsStore.tickets || []).findIndex(tk =>
+    String(tk.id) === String(payload.raw_id) ||
+    String(tk.ticket_code || tk.ticket_number || tk.ekoen_code || '') === String(payload.ticket_id)
+  )
+  if (tIdx > -1) {
+    if (payload.is_deleted) {
+      ticketsStore.tickets[tIdx].settlement_status = ''
+    } else {
+      ticketsStore.tickets[tIdx].ticket_status = payload.ticket_status
+      const amtStr = payload.settlement_mode === 'EKOEN'
+        ? `${Number(payload.total_pln || 0).toFixed(2)} PLN`
+        : `${Number(payload.total_eur || 0).toFixed(2)} €`
+      ticketsStore.tickets[tIdx].settlement_status = payload.billing_state === 'PRE_SETTLED'
+        ? 'Wstępnie rozliczone'
+        : `Rozliczone (${amtStr})`
+    }
   }
 }
 
@@ -534,36 +991,68 @@ const executeConfirm = () => {
   confirmModal.value.show = false
 }
 
-// LOGIKA ZAKŁADEK I KOLUMN
-const loadColumnsConfig = () => {
+// --- CHMURA KONFIGURACJI ROZLICZEŃ (sys_users) ---
+const DEFAULT_BILLINGS_COLS = JSON.parse(JSON.stringify(columns.value))
+const BILLINGS_COLS_SCHEMA_VERSION = 2
+
+const loadBillingsUiConfig = () => {
   try {
-    const localStore = JSON.parse(localStorage.getItem('EKOEN_BILLINGS_UI')) || {}
-    if (localStore.cols_billings && localStore.cols_billings.length > 0) {
-      const savedCols = localStore.cols_billings
-      if (!savedCols.some(c => c.id === 'details')) {
-        const amtIdx = savedCols.findIndex(c => c.id === 'amount' || c.id === 'actions')
-        const detailsCol = { id: 'details', label: 'ZAKRES / LOGISTYKA', visible: true, sortable: false, width: '250px' }
-        if (amtIdx > -1) savedCols.splice(amtIdx, 0, detailsCol)
-        else savedCols.push(detailsCol)
-      }
-      if (!savedCols.some(c => c.id === 'amount')) {
-        const actIdx = savedCols.findIndex(c => c.id === 'actions')
-        const amountCol = { id: 'amount', label: 'KWOTA / TRYB', visible: true, sortable: true, width: '185px' }
-        if (actIdx > -1) savedCols.splice(actIdx, 0, amountCol)
-        else savedCols.push(amountCol)
-      }
-      columns.value = savedCols
+    const saved = JSON.parse(localStorage.getItem('EKOEN_BILLINGS_UI')) || {}
+    if (Array.isArray(saved.cols_billings) && saved.cols_billings.length > 0) {
+      const isCurrentSchema = saved.schemaVersion === BILLINGS_COLS_SCHEMA_VERSION
+      const merged = saved.cols_billings
+        .map(sc => {
+          const def = DEFAULT_BILLINGS_COLS.find(d => d.id === sc.id)
+          if (!def) return null
+          return {
+            ...def,
+            visible: sc.visible !== undefined ? sc.visible : def.visible,
+            width: isCurrentSchema && sc.width ? sc.width : def.width
+          }
+        })
+        .filter(Boolean)
+      DEFAULT_BILLINGS_COLS.forEach(def => {
+        if (!merged.some(m => m.id === def.id)) {
+          const actIdx = merged.findIndex(c => c.id === 'actions')
+          if (actIdx > -1) merged.splice(actIdx, 0, { ...def })
+          else merged.push({ ...def })
+        }
+      })
+      columns.value = merged
+    }
+    if (saved.active_mode) activeBillingMode.value = saved.active_mode
+    if (saved.quick_filter) quickBillingFilter.value = saved.quick_filter
+    if (saved.sort_billings && saved.sort_billings.col) currentSort.value = saved.sort_billings
+    if (Array.isArray(saved.open_accordions)) openAccordions.value = saved.open_accordions
+    if (saved.group_currency && typeof saved.group_currency === 'object') {
+      store.groupCurrency = { ...store.groupCurrency, ...saved.group_currency }
+    }
+    if (Array.isArray(saved.active_tabs) && saved.active_tabs.length > 0) {
+      store.activeTabs = saved.active_tabs
     }
   } catch (e) {}
 }
 
-const saveColumnsConfig = () => {
+const persistBillingsUiConfig = () => {
   try {
-    const localStore = JSON.parse(localStorage.getItem('EKOEN_BILLINGS_UI')) || {}
-    localStore.cols_billings = columns.value
-    localStorage.setItem('EKOEN_BILLINGS_UI', JSON.stringify(localStore))
+    const existing = JSON.parse(localStorage.getItem('EKOEN_BILLINGS_UI')) || {}
+    const updated = {
+      ...existing,
+      schemaVersion: BILLINGS_COLS_SCHEMA_VERSION,
+      cols_billings: columns.value,
+      active_mode: activeBillingMode.value,
+      quick_filter: quickBillingFilter.value,
+      sort_billings: currentSort.value,
+      open_accordions: openAccordions.value,
+      group_currency: store.groupCurrency || {},
+      active_tabs: store.activeTabs || ['ALL'],
+      billings_tabs: store.kpiTabs || existing.billings_tabs || []
+    }
+    settingsStore.syncModuleState('billingsUi', updated, 'EKOEN_BILLINGS_UI')
   } catch (e) {}
 }
+
+const saveColumnsConfig = () => persistBillingsUiConfig()
 
 const onMenuColDrop = (targetIdx) => {
   if (draggedMenuColIdx.value === null || draggedMenuColIdx.value === targetIdx) return
@@ -578,17 +1067,15 @@ const onHeaderDrop = (targetIdx) => {
   const draggedColId = visibleColumns.value[draggedHeaderIdx.value].id
   const targetColId = visibleColumns.value[targetIdx].id
   if (draggedColId === 'selection' || targetColId === 'selection' || draggedColId === 'actions' || targetColId === 'actions') return
-  
+
   const realDraggedIdx = columns.value.findIndex(c => c.id === draggedColId)
   const realTargetIdx = columns.value.findIndex(c => c.id === targetColId)
-  
   const moved = columns.value.splice(realDraggedIdx, 1)[0]
   columns.value.splice(realTargetIdx, 0, moved)
   draggedHeaderIdx.value = null
   saveColumnsConfig()
 }
 
-// LOGIKA MULTI-SELECT 
 const setActiveTab = (filterId) => {
   let current = store.activeTabs ? [...store.activeTabs] : ['ALL']
 
@@ -603,7 +1090,7 @@ const setActiveTab = (filterId) => {
       current.push(filterId)
     }
   }
-  
+
   store.activeTabs = current
   saveUserConfig()
 }
@@ -629,8 +1116,8 @@ const confirmDeleteTab = (id) => {
     onConfirm: () => {
       store.kpiTabs = store.kpiTabs.filter(t => t.id !== id)
       if (store.activeTabs && store.activeTabs.includes(id)) {
-          store.activeTabs = store.activeTabs.filter(tabId => tabId !== id);
-          if (store.activeTabs.length === 0) store.activeTabs = ['ALL']; 
+        store.activeTabs = store.activeTabs.filter(tabId => tabId !== id)
+        if (store.activeTabs.length === 0) store.activeTabs = ['ALL']
       }
       saveUserConfig()
     }
@@ -662,11 +1149,41 @@ const handleReorderTabs = ({ sourceId, targetId }) => {
   }
 }
 
-const saveUserConfig = () => store.saveTabsConfiguration()
+const saveUserConfig = () => {
+  store.saveTabsConfiguration()
+  persistBillingsUiConfig()
+}
+
+watch(() => [store.billings.length, ticketsStore.tickets.length], () => {
+  normalizeAndSyncBillingsPool()
+})
+
+watch(() => settingsStore.cloudSyncVersion, () => {
+  loadBillingsUiConfig()
+})
+
+let silentBillingsTimer = null
 
 onMounted(() => {
-  loadColumnsConfig()
+  loadBillingsUiConfig()
   store.fetchBillingsData()
+  if ((!ticketsStore.tickets || ticketsStore.tickets.length === 0) && ticketsStore.fetchTicketsData) {
+    ticketsStore.fetchTicketsData()
+  }
+  normalizeAndSyncBillingsPool()
+
+  silentBillingsTimer = setInterval(() => {
+    if (!showSettlementModal.value && !showQuickPickModal.value && !showTabModal.value && !confirmModal.value.show && !isColDropdownOpen.value && !isQuickFilterOpen.value) {
+      store.fetchBillingsData()
+    }
+  }, 60000)
+})
+
+onUnmounted(() => {
+  if (silentBillingsTimer) {
+    clearInterval(silentBillingsTimer)
+    silentBillingsTimer = null
+  }
 })
 </script>
 

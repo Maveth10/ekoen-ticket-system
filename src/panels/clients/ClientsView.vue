@@ -5,16 +5,17 @@
       <!-- 1. UNIWERSALNE KAFELKI KPI -->
       <UniversalKpi 
         title="Baza Klientów"
-        subtitle="Zarządzanie kartoteką klientów i filtrami systemowymi."
+        subtitle="Zarządzanie kartoteką klientów, infrastrukturą stacji i ofertami."
         :views="[
           { label: 'Firmy', value: 'companies' },
-          { label: 'Osoby Prywatne', value: 'private' }
+          { label: 'Osoby Prywatne', value: 'private' },
+          { label: 'Wszyscy', value: 'all' }
         ]"
         :activeView="activeModule"
         :activeTabs="store.activeTabs"
         :tabs="store.kpiTabs"
         :tabCounts="tabCounts"
-        @switch-view="activeModule = $event"
+        @switch-view="switchClientModule"
         @select-tab="setActiveTab"
         @edit-tab="editTab"
         @delete-tab="deleteTab"
@@ -26,24 +27,44 @@
       <!-- 2. UNIWERSALNA WYSZUKIWARKA -->
       <UniversalSearch 
         :queries="store.searchQueriesMain"
-        placeholder="Szukaj danych (np. Orlen, MIASTO: Wrocław)..."
+        placeholder="Szukaj firmy, NIP, kontaktu lub stacji (np. Orlen, MIASTO: Wrocław)..."
         @add-row="store.searchQueriesMain.push({ id: 'm_' + Date.now(), logic: 'AND', text: '' })"
         @remove-row="(id) => store.searchQueriesMain = store.searchQueriesMain.filter(q => q.id !== id)"
       >
         <template #actions>
+          <!-- Sortowanie bazy klientów -->
+          <select
+            v-model="sortMode"
+            @change="persistClientsUiConfig"
+            class="bg-white border border-slate-200 rounded-xl px-3.5 text-xs font-extrabold text-slate-700 h-[42px] mr-2 shadow-sm focus:outline-none focus:border-[#58b347] cursor-pointer"
+          >
+            <option value="NAME_ASC">Sortuj: Alfabetycznie (A–Z)</option>
+            <option value="STATIONS_DESC">Sortuj: Liczba stacji</option>
+            <option value="EFFICIENCY_ASC">Sortuj: Awarie / Sprawność</option>
+            <option value="OFFERS_DESC">Sortuj: Wartość ofert (PLN)</option>
+          </select>
+
+          <button
+            type="button"
+            @click="toggleExpandAll"
+            class="bg-white border border-slate-200 hover:border-[#58b347] text-slate-600 hover:text-[#58b347] font-extrabold px-3.5 rounded-xl text-xs h-[42px] mr-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+          >
+            {{ areAllVisibleExpanded ? 'Zwiń wszystkie' : 'Rozwiń widoczne' }}
+          </button>
+
           <div class="bg-slate-50 border border-slate-200/80 rounded-xl px-4 text-[11px] font-black tracking-wider uppercase text-slate-500 shadow-sm flex items-center gap-2 h-[42px] mr-2">
             <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-            WIDOCZNYCH: <span class="text-[#58b347] font-black text-sm ml-1">{{ filteredClients.length }} / {{ store.clients.length }}</span>
+            WIDOCZNYCH: <span class="text-[#58b347] font-black text-sm ml-1">{{ filteredClients.length }} / {{ moduleFilteredBaseClients.length }}</span>
           </div>
 
-          <button @click="openAddClientModal" class="bg-[#58b347] text-white font-extrabold px-5 py-2.5 rounded-xl text-[13px] hover:bg-[#499b3a] shadow-md shadow-[#58b347]/20 transition-all flex items-center gap-2 h-[42px]">
+          <button @click="openAddClientModal" class="bg-[#58b347] text-white font-extrabold px-5 py-2.5 rounded-xl text-[13px] hover:bg-[#499b3a] shadow-md shadow-[#58b347]/20 transition-all flex items-center gap-2 h-[42px] cursor-pointer">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Nowy Klient
           </button>
         </template>
       </UniversalSearch>
 
-      <!-- Skeleton Loader -->
-      <div v-if="store.isLoading" class="px-8 pt-6 pb-8 flex-1 flex flex-col gap-3 w-full">
+      <!-- Skeleton Loader (Tylko przy absolutnie pustej bazie na start — cichy sync nie mruga) -->
+      <div v-if="store.isLoading && (!store.clients || store.clients.length === 0)" class="px-8 pt-6 pb-8 flex-1 flex flex-col gap-3 w-full">
         <SkeletonCard v-for="n in 5" :key="n" />
       </div>
 
@@ -51,7 +72,8 @@
       <ClientsList 
         v-else
         :clients="filteredClients"
-        :allStations="store.stations"
+        :allStations="enrichedClientStations"
+        :offersByClient="offersByClientMap"
         :expandedIds="store.expandedIds"
         :currentPage="currentPage"
         :itemsPerPage="itemsPerPage"
@@ -63,6 +85,7 @@
         @delete-client="confirmDeleteClient"
         @merge-client="openMergeClientModal"
         @create-offer="handleCreateOfferForClient"
+        @copy="showCopyToast"
       />
 
     </div>
@@ -158,232 +181,353 @@
       </div>
     </Teleport>
 
-    <!-- MODAL ANALITYKI WYBRANEJ STACJI -->
-    <Teleport to="body">
-      <div
-        v-if="analyticsStation"
-        @click.self="analyticsStation = null"
-        class="fixed inset-0 z-[2130] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4"
-      >
-        <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden flex flex-col max-h-[85vh]">
-          <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between gap-3">
-            <div>
-              <h3 class="text-xs font-black uppercase tracking-widest">
-                Analityka stacji: <span class="text-[#7ce368] font-mono">{{ analyticsStation.public_id || analyticsStation.name || analyticsStation.id }}</span>
-              </h3>
-              <div class="text-[11px] text-slate-400 font-semibold mt-0.5">
-                {{ analyticsStation.city || '-' }}{{ analyticsStation.street_number || analyticsStation.street ? `, ${analyticsStation.street_number || analyticsStation.street}` : '' }}
-              </div>
-            </div>
-            <button type="button" @click="analyticsStation = null" class="text-slate-400 hover:text-white cursor-pointer">✕</button>
-          </div>
+    <!-- UNIWERSALNY MODAL ANALITYKI STACJI -->
+    <StationAnalyticsModal
+      :show="showAnalyticsModal"
+      :stationQp="analyticsQp"
+      @close="showAnalyticsModal = false"
+    />
 
-          <div class="p-6 overflow-y-auto client-custom-scrollbar space-y-4 text-xs">
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200">
-                <div class="text-[9.5px] font-black uppercase text-slate-400">Status stacji</div>
-                <div class="font-black text-slate-800 mt-1">{{ analyticsStation.status || 'Aktywna' }}</div>
-              </div>
-              <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200">
-                <div class="text-[9.5px] font-black uppercase text-slate-400">Technik rejonu</div>
-                <div class="font-bold text-slate-700 mt-1 truncate">{{ analyticsStation.technician_id || analyticsStation.tech || 'Nieprzypisany' }}</div>
-              </div>
-              <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200">
-                <div class="text-[9.5px] font-black uppercase text-slate-400">Aktywne zgłoszenie</div>
-                <div class="font-mono font-black text-rose-600 mt-1">{{ analyticsStation.active_ticket_id || 'Brak' }}</div>
-              </div>
-              <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200">
-                <div class="text-[9.5px] font-black uppercase text-slate-400">Status zgłoszenia</div>
-                <div class="font-bold text-slate-700 mt-1">{{ analyticsStation.ticket_status || '-' }}</div>
-              </div>
-            </div>
-
-            <div class="p-3.5 rounded-2xl border border-slate-200 bg-white space-y-1.5">
-              <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Dane techniczne i logistyczne</div>
-              <div v-if="analyticsStation.model || analyticsStation.station_model || analyticsStation.product">
-                <span class="text-slate-400 font-bold">Model:</span>
-                <span class="font-bold text-slate-800 ml-1">{{ analyticsStation.model || analyticsStation.station_model || analyticsStation.product }}</span>
-              </div>
-              <div v-if="analyticsStation.logistics_info">
-                <span class="text-slate-400 font-bold">Logistyka / Dojazd:</span>
-                <span class="font-semibold text-slate-700 ml-1">{{ analyticsStation.logistics_info }}</span>
-              </div>
-              <div v-if="analyticsStation.gps_lat && analyticsStation.gps_lng">
-                <span class="text-slate-400 font-bold">Współrzędne GPS:</span>
-                <span class="font-mono font-bold text-slate-700 ml-1">{{ analyticsStation.gps_lat }}, {{ analyticsStation.gps_lng }}</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex justify-end">
-            <button type="button" @click="analyticsStation = null" class="px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-black uppercase tracking-wider cursor-pointer">
-              Zamknij
-            </button>
-          </div>
-        </div>
-      </div>
-    </Teleport>
+    <!-- POWIADOMIENIE TOAST -->
+    <div v-show="toast.show" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] bg-[#58b347] text-white px-8 py-3.5 rounded-full shadow-[0_10px_30px_rgba(88,179,71,0.5)] flex items-center justify-center gap-3 border border-[#499b3a] transition-all duration-300 pointer-events-none">
+      <svg class="w-5 h-5 shrink-0 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6L9 17l-5-5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="text-[13px] font-black uppercase tracking-widest whitespace-nowrap">{{ toast.msg }}</span>
+    </div>
 
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 
-// 1. IMPORTY LOKALNYCH KOMPONENTÓW UI
+// 1. IMPORTY KOMPONENTÓW UI
 import ClientsList from './ClientsList.vue'
-
-// 2. IMPORTY UNIWERSALNYCH KOMPONENTÓW UI
 import UniversalKpi from '../../common/UniversalKpi.vue'
 import UniversalSearch from '../../common/UniversalSearch.vue'
 import UniversalTabModal from '../../common/UniversalTabModal.vue'
 import ConfirmModal from '../../common/ConfirmModal.vue'
 import SkeletonCard from '../../common/SkeletonCard.vue'
 import ClientFormModal from '../../modals/ClientFormModal.vue'
+import StationAnalyticsModal from '../../modals/StationAnalyticsModal.vue'
 
-// 3. IMPORTY LOGIKI BIZNESOWEJ
+// 2. IMPORTY STORE'ÓW DO REAKTYWNOŚCI MIĘDZY PANELAMI I CHMURY
 import { useClientsStore } from '../../stores/useClientsStore'
+import { useStationsStore } from '../../stores/useStationsStore'
+import { useMapStore } from '../../stores/useMapStore'
+import { useTicketsStore } from '../../stores/useTicketsStore'
+import { useScheduleStore } from '../../stores/useScheduleStore'
 import { useOffersStore } from '../../stores/useOffersStore'
+import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useSearchFilters } from '../../composables/useSearchFilters'
-import { useSmartKpiFilters } from '../../composables/useSmartKpiFilters'
 
-// Inicjalizacja stanu i logiki
 const store = useClientsStore()
+const stationsStore = useStationsStore()
+const mapStore = useMapStore()
+const ticketsStore = useTicketsStore()
+const scheduleStore = useScheduleStore()
 const offersStore = useOffersStore()
+const settingsStore = useSettingsStore()
 const { checkClientSearch } = useSearchFilters()
 
-// Stany widoku (UI States)
-const activeModule = ref('companies')
+// Stany widoku
+const activeModule = ref('companies') // 'companies' | 'private' | 'all'
+const sortMode = ref('NAME_ASC')
 const currentPage = ref(1)
 const itemsPerPage = 50
+const toast = ref({ show: false, msg: '' })
 
-// Stan modalu filtrów/zakładek
 const showTabModal = ref(false)
 const editingTabId = ref(null)
 const modalForm = ref({ name: "", color: "#58b347", iconPreviewBase64: "", selectedIconName: "" })
 const searchQueriesModal = ref([{ id: 'd_' + Date.now(), logic: 'AND', text: '' }])
 
-// Stan modalu dodawania / edycji klienta
 const showClientModal = ref(false)
 const selectedClientForEdit = ref(null)
-
 const confirmModal = ref({ show: false, message: "", onConfirm: null })
 
-// ==========================================
-// POMOCNIK DO WYSZUKIWANIA STACJI KLIENTA
-// ==========================================
-const getClientStations = (c, allStations) => {
-  const cid = String(c.id || '').trim().toLowerCase()
-  const cname = String(c.name || '').trim().toLowerCase()
-  return allStations.filter(s => {
-    const sid = String(s.client_id || s.clientId || '').trim().toLowerCase()
-    return sid === cid || sid === cname
-  })
+const showAnalyticsModal = ref(false)
+const analyticsQp = ref('')
+
+const showCopyToast = (label) => {
+  toast.value = { show: true, msg: label.startsWith('Skopiowano') ? label : `Skopiowano: ${label}` }
+  setTimeout(() => { toast.value.show = false }, 2200)
 }
 
-// Funkcja testująca czy Klient zalicza dany filtr (odpowiednik evaluateTab)
-const evaluateClientTab = (c, tab, stationsList) => {
-    if (tab.filter === 'ALL') return true
-    if (tab.filter === 'VIP') { let sla = parseInt(c.sla_hours || c.sla) || 48; return sla > 0 && sla < 48 }
-    if (tab.filter === 'MISSING_CONTACT') return !c.contact_person || !c.phone || !c.email
-    if (tab.filter === 'NO_STATIONS') return getClientStations(c, stationsList).length === 0
-    if (tab.filter === 'HAS_STATIONS') return getClientStations(c, stationsList).length > 0
-    if (tab.filter === 'ACTIVE_TICKETS') {
-      return getClientStations(c, stationsList).some(s => {
-        const tStat = s.ticket_status ? String(s.ticket_status).trim().toLowerCase() : ''
-        return s.active_ticket_id && !tStat.includes('zakończ') && !tStat.includes('zamknięt') && !tStat.includes('wykonano')
+const getShortQp = (raw) => {
+  const s = String(raw || '').trim()
+  if (!s) return ''
+  return s.includes('-') ? s.split('-').slice(0, 2).join('-').toUpperCase() : s.toUpperCase()
+}
+
+// ==========================================
+// 1. ŻYWA PULA STACJI ZSYNCHRONIZOWANA ZE ZGŁOSZENIAMI I MAPĄ (0ms OPÓŹNIENIA)
+// ==========================================
+const enrichedClientStations = computed(() => {
+  const rawStations = (Array.isArray(stationsStore.stations) && stationsStore.stations.length > 0)
+    ? stationsStore.stations
+    : ((Array.isArray(store.stations) && store.stations.length > 0) ? store.stations : (mapStore.stations || []))
+
+  // Indeks otwartych zgłoszeń po krótkim kodzie QP
+  const openTicketByQp = new Map()
+  ;[...(ticketsStore.tickets || []), ...(scheduleStore.tickets || [])].forEach(t => {
+    const st = String(t.ticket_status || t.status || t.t_status || '').toLowerCase()
+    if (st.includes('wykonano') || st.includes('zrealizowano') || st.includes('zamknięt') || st.includes('zakończ') || st.includes('closed') || st.includes('anulow') || (st.includes('rozliczone') && !st.includes('nierozliczone'))) {
+      return
+    }
+    const q = getShortQp(t.qp_id || t.station_id || t.t_qp)
+    if (q && !openTicketByQp.has(q)) {
+      openTicketByQp.set(q, {
+        code: t.ekoen_code || t.ticket_code || t.ticket_number || t.t_code || t.id,
+        status: t.ticket_status || t.status || t.t_status || 'W toku'
       })
     }
-    if (tab.filter === 'CUSTOM' && tab.customQueries) {
-      const validSearch = tab.customQueries.filter(q => q.text.trim() !== '')
-      if (validSearch.length === 0) return true
-      let match = checkClientSearch(c, validSearch[0].text, stationsList)
-      if (validSearch[0].logic === 'NOT') match = !match
-      for (let i = 1; i < validSearch.length; i++) {
-        const cMet = checkClientSearch(c, validSearch[i].text, stationsList)
-        if (validSearch[i].logic === 'AND') match = match && cMet
-        else if (validSearch[i].logic === 'OR') match = match || cMet
-        else if (validSearch[i].logic === 'NOT') match = match && !cMet
+  })
+
+  return rawStations.map(s => {
+    const q = getShortQp(s.public_id || s.name || s.id)
+    const liveTk = q ? openTicketByQp.get(q) : null
+    if (liveTk) {
+      return {
+        ...s,
+        active_ticket_id: liveTk.code,
+        ticket_status: liveTk.status
       }
-      return match
     }
-    return true
+    return s
+  })
+})
+
+// Słownik O(1): przypisane stacje dla każdego klienta (po ID oraz po nazwie)
+const stationsByClientKeyMap = computed(() => {
+  const byRawRef = new Map()
+  enrichedClientStations.value.forEach(s => {
+    const sid = String(s.client_id || s.clientId || s.client_name || '').trim().toLowerCase()
+    if (!sid) return
+    if (!byRawRef.has(sid)) byRawRef.set(sid, [])
+    byRawRef.get(sid).push(s)
+  })
+
+  const byClientId = new Map()
+  ;(store.clients || []).forEach(c => {
+    const cid = String(c.id || '').trim().toLowerCase()
+    const cname = String(c.name || '').trim().toLowerCase()
+    const fromId = cid ? (byRawRef.get(cid) || []) : []
+    const fromName = (cname && cname !== cid) ? (byRawRef.get(cname) || []) : []
+    const merged = fromName.length === 0 ? fromId : (fromId.length === 0 ? fromName : [...new Set([...fromId, ...fromName])])
+    byClientId.set(c.id, merged)
+  })
+  return byClientId
+})
+
+const getClientStationsFast = (c) => {
+  if (!c) return []
+  return stationsByClientKeyMap.value.get(c.id) || []
+}
+
+// Słownik O(1): wartość i liczba ofert każdego klienta z useOffersStore
+const offersByClientMap = computed(() => {
+  const map = {}
+  ;(offersStore.offers || []).forEach(o => {
+    if (String(o.status_offer || '').toUpperCase() === 'ANULOWANE') return
+    const cName = String(o.client_name || o.client || '').trim().toLowerCase()
+    const cId = String(o.client_id || '').trim().toLowerCase()
+    const netto = parseFloat(String(o.total_netto ?? o.amount ?? 0).replace(/\s/g, '').replace(',', '.')) || 0
+
+    ;[cName, cId].filter(Boolean).forEach(k => {
+      if (!map[k]) map[k] = { count: 0, totalNetto: 0 }
+      map[k].count++
+      map[k].totalNetto = Math.round((map[k].totalNetto + netto) * 100) / 100
+    })
+  })
+  return map
+})
+
+const getClientOfferTotal = (c) => {
+  const kName = String(c?.name || '').trim().toLowerCase()
+  const kId = String(c?.id || '').trim().toLowerCase()
+  return (offersByClientMap.value[kName]?.totalNetto) || (offersByClientMap.value[kId]?.totalNetto) || 0
+}
+
+const getClientEfficiencyPct = (c) => {
+  const list = getClientStationsFast(c)
+  if (list.length === 0) return 101 // Klienci bez stacji na końcu przy sortowaniu po awariach
+  const working = list.filter(s => {
+    if (!s.active_ticket_id || String(s.active_ticket_id).trim() === '') return true
+    const tStat = String(s.ticket_status || '').trim().toLowerCase()
+    return tStat.includes('zakończ') || tStat.includes('zamknięt') || tStat.includes('closed') || tStat.includes('anulow') || tStat.includes('wykonano')
+  }).length
+  return Math.round((working / list.length) * 100)
 }
 
 // ==========================================
-// UŻYCIE LOGIKI MULTI-SELECT ORAZ ZLICZANIA KPI
+// 2. ROZRÓŻNIENIE FIRMY vs OSOBY PRYWATNE ORAZ FILTROWANIE KPI
 // ==========================================
+const isPrivateClient = (c) => {
+  const rawType = String(c?.client_type || c?.type || c?.category || '').toLowerCase()
+  if (c?.is_private === true || String(c?.is_private || '').toUpperCase() === 'TAK') return true
+  return rawType.includes('prywat') || rawType.includes('private') || rawType.includes('osoba') || rawType.includes('indywidual')
+}
+
+const moduleFilteredBaseClients = computed(() => {
+  const all = store.clients || []
+  if (activeModule.value === 'all') return all
+  if (activeModule.value === 'private') return all.filter(c => isPrivateClient(c))
+  return all.filter(c => !isPrivateClient(c))
+})
+
+const evaluateClientTab = (c, tab) => {
+  const cStations = getClientStationsFast(c)
+  if (tab.filter === 'ALL') return true
+  if (tab.filter === 'VIP') {
+    const sla = parseInt(c.sla_hours || c.sla, 10) || 48
+    return sla > 0 && sla < 48
+  }
+  if (tab.filter === 'MISSING_CONTACT') return !c.contact_person || !c.phone || !c.email
+  if (tab.filter === 'NO_STATIONS') return cStations.length === 0
+  if (tab.filter === 'HAS_STATIONS') return cStations.length > 0
+  if (tab.filter === 'ACTIVE_TICKETS') {
+    return cStations.some(s => {
+      const tStat = s.ticket_status ? String(s.ticket_status).trim().toLowerCase() : ''
+      return s.active_ticket_id && !tStat.includes('zakończ') && !tStat.includes('zamknięt') && !tStat.includes('wykonano')
+    })
+  }
+  if (tab.filter === 'CUSTOM' && tab.customQueries) {
+    const validSearch = tab.customQueries.filter(q => q.text.trim() !== '')
+    if (validSearch.length === 0) return true
+    let match = checkClientSearch(c, validSearch[0].text, cStations)
+    if (validSearch[0].logic === 'NOT') match = !match
+    for (let i = 1; i < validSearch.length; i++) {
+      const cMet = checkClientSearch(c, validSearch[i].text, cStations)
+      if (validSearch[i].logic === 'AND') match = match && cMet
+      else if (validSearch[i].logic === 'OR') match = match || cMet
+      else if (validSearch[i].logic === 'NOT') match = match && !cMet
+    }
+    return match
+  }
+  return true
+}
+
+const matchesMainSearchQueries = (c) => {
+  const validSearch = store.searchQueriesMain.filter(q => q.text.trim() !== '')
+  if (validSearch.length === 0) return true
+  const cStations = getClientStationsFast(c)
+  const extraHay = `${c.nip || ''} ${c.address || ''} ${c.city || ''}`.toLowerCase()
+
+  const evalSingle = (qText) => {
+    const qLow = qText.trim().toLowerCase()
+    return checkClientSearch(c, qText, cStations) || (qLow && !qLow.includes(':') && extraHay.includes(qLow))
+  }
+
+  let match = evalSingle(validSearch[0].text)
+  if (validSearch[0].logic === 'NOT') match = !match
+  for (let i = 1; i < validSearch.length; i++) {
+    const cMet = evalSingle(validSearch[i].text)
+    if (validSearch[i].logic === 'AND') match = match && cMet
+    else if (validSearch[i].logic === 'OR') match = match || cMet
+    else if (validSearch[i].logic === 'NOT') match = match && !cMet
+  }
+  return match
+}
 
 const tabCounts = computed(() => {
   const counts = {}
-  const clientsList = store.clients
-  const stationsList = store.stations
-
   if (!store.kpiTabs || !Array.isArray(store.kpiTabs)) return counts
-  
-  // W systemie klientów szukajka działa na wyniki KPI
-  let searchFilteredBase = clientsList
-  const validSearch = store.searchQueriesMain.filter(q => q.text.trim() !== '')
-  if (validSearch.length > 0) {
-    searchFilteredBase = searchFilteredBase.filter(c => {
-      let match = checkClientSearch(c, validSearch[0].text, stationsList)
-      if (validSearch[0].logic === 'NOT') match = !match
-      for (let i = 1; i < validSearch.length; i++) {
-        const cMet = checkClientSearch(c, validSearch[i].text, stationsList)
-        if (validSearch[i].logic === 'AND') match = match && cMet
-        else if (validSearch[i].logic === 'OR') match = match || cMet
-        else if (validSearch[i].logic === 'NOT') match = match && !cMet
-      }
-      return match
-    })
-  }
+  const searchFilteredBase = moduleFilteredBaseClients.value.filter(matchesMainSearchQueries)
 
-  // W bazie klientów (ponieważ nie ma konfliktów miedzy statusami jak 'Nowe' / 'Zamkniete'), 
-  // zliczamy czysty wynik każdego filtra.
   store.kpiTabs.forEach(tab => {
-    if (!tab || !tab.id) return 
-    counts[tab.id] = searchFilteredBase.filter(c => evaluateClientTab(c, tab, stationsList)).length
+    if (!tab || !tab.id) return
+    counts[tab.id] = searchFilteredBase.filter(c => evaluateClientTab(c, tab)).length
   })
-  
   return counts
 })
 
 const filteredClients = computed(() => {
-  let base = store.clients
+  let base = [...moduleFilteredBaseClients.value]
   const activeTabsIds = store.activeTabs || ['ALL']
-  
-  // Logika Multi-Select (Krzyżowanie warunków "LUB" / "ORAZ")
+
   if (!activeTabsIds.includes('ALL')) {
-      const activeTabObjs = activeTabsIds.map(id => store.kpiTabs.find(t => t.id === id)).filter(Boolean)
-      
-      base = base.filter(c => {
-          // Klienci muszą spełnić WSZYSTKIE zaznaczone warunki krzyżowo (Systemowe)
-          return activeTabObjs.every(tab => evaluateClientTab(c, tab, store.stations))
-      })
+    const activeTabObjs = activeTabsIds.map(id => store.kpiTabs.find(t => t.id === id)).filter(Boolean)
+    base = base.filter(c => activeTabObjs.every(tab => evaluateClientTab(c, tab)))
   }
 
-  // Zastosowanie głównej szukajki z inputa
-  const validSearch = store.searchQueriesMain.filter(q => q.text.trim() !== '')
-  if (validSearch.length > 0) {
-    base = base.filter(c => {
-      let match = checkClientSearch(c, validSearch[0].text, store.stations)
-      if (validSearch[0].logic === 'NOT') match = !match
-      for (let i = 1; i < validSearch.length; i++) {
-        const cMet = checkClientSearch(c, validSearch[i].text, store.stations)
-        if (validSearch[i].logic === 'AND') match = match && cMet
-        else if (validSearch[i].logic === 'OR') match = match || cMet
-        else if (validSearch[i].logic === 'NOT') match = match && !cMet
-      }
-      return match
-    })
-  }
+  base = base.filter(matchesMainSearchQueries)
 
-  return [...base]
+  base.sort((a, b) => {
+    if (sortMode.value === 'STATIONS_DESC') {
+      const diff = getClientStationsFast(b).length - getClientStationsFast(a).length
+      if (diff !== 0) return diff
+    } else if (sortMode.value === 'EFFICIENCY_ASC') {
+      const effA = getClientEfficiencyPct(a)
+      const effB = getClientEfficiencyPct(b)
+      if (effA !== effB) return effA - effB
+      const diffSt = getClientStationsFast(b).length - getClientStationsFast(a).length
+      if (diffSt !== 0) return diffSt
+    } else if (sortMode.value === 'OFFERS_DESC') {
+      const diffOff = getClientOfferTotal(b) - getClientOfferTotal(a)
+      if (diffOff !== 0) return diffOff
+    }
+    return String(a.name || '').localeCompare(String(b.name || ''), 'pl')
+  })
+
+  return base
 })
 
+const visibleSliceIds = computed(() =>
+  filteredClients.value.slice(0, currentPage.value * itemsPerPage).map(c => c.id)
+)
+
+const areAllVisibleExpanded = computed(() =>
+  visibleSliceIds.value.length > 0 && visibleSliceIds.value.every(id => store.expandedIds.includes(id))
+)
+
+const toggleExpandAll = () => {
+  if (areAllVisibleExpanded.value) {
+    store.expandedIds = []
+  } else {
+    store.expandedIds = [...visibleSliceIds.value]
+  }
+  persistClientsUiConfig()
+}
+
 // ==========================================
-// OBSŁUGA AKCJI UI
+// 3. CHMURA USTAWIEŃ (sys_users) I AKCJE UI
 // ==========================================
+const loadClientsUiConfig = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem('EKOEN_CLIENTS_UI')) || {}
+    if (saved.active_module) activeModule.value = saved.active_module
+    if (saved.sort_mode) sortMode.value = saved.sort_mode
+    if (Array.isArray(saved.active_tabs) && saved.active_tabs.length > 0) store.activeTabs = saved.active_tabs
+    if (Array.isArray(saved.expanded_ids)) store.expandedIds = saved.expanded_ids
+    if (Array.isArray(saved.clients_tabs) && saved.clients_tabs.length > 0) store.kpiTabs = saved.clients_tabs
+  } catch (_) {}
+}
+
+const persistClientsUiConfig = () => {
+  try {
+    const payload = {
+      active_module: activeModule.value,
+      sort_mode: sortMode.value,
+      active_tabs: store.activeTabs || ['ALL'],
+      expanded_ids: store.expandedIds || [],
+      clients_tabs: store.kpiTabs || []
+    }
+    settingsStore.syncModuleState('clientsUi', payload, 'EKOEN_CLIENTS_UI')
+    settingsStore.syncModuleState('clientsTabs', store.kpiTabs || [], 'ekoen_clients_tabs')
+  } catch (_) {}
+}
+
+const switchClientModule = (mod) => {
+  activeModule.value = mod
+  currentPage.value = 1
+  persistClientsUiConfig()
+}
+
+const syncClientsToOtherStores = () => {
+  if (Array.isArray(stationsStore.clients)) {
+    stationsStore.clients = [...(store.clients || [])]
+  }
+}
 
 const openAddClientModal = () => {
   selectedClientForEdit.value = null
@@ -397,7 +541,9 @@ const openEditClientModal = (client) => {
 
 const handleSaveClient = (clientPayload) => {
   store.saveClientToBase(clientPayload)
+  syncClientsToOtherStores()
   showClientModal.value = false
+  showCopyToast('Zapisano dane klienta!')
 }
 
 const confirmDeleteClient = (client) => {
@@ -406,6 +552,8 @@ const confirmDeleteClient = (client) => {
     message: `Czy na pewno chcesz usunąć klienta ${client.name}? Tej operacji nie można cofnąć.`,
     onConfirm: () => {
       store.deleteClientFromBase(client.id)
+      syncClientsToOtherStores()
+      showCopyToast('Usunięto klienta z bazy')
     }
   }
 }
@@ -423,6 +571,7 @@ const toggleAccordion = (id) => {
   } else {
     store.expandedIds.push(id)
   }
+  persistClientsUiConfig()
 }
 
 const setActiveTab = (filterId) => {
@@ -439,7 +588,7 @@ const setActiveTab = (filterId) => {
       current.push(filterId)
     }
   }
-  
+
   store.activeTabs = current
   currentPage.value = 1
   saveUserConfig()
@@ -462,6 +611,7 @@ const editTab = (tab) => {
 
 const saveUserConfig = () => {
   store.saveTabsConfiguration()
+  persistClientsUiConfig()
 }
 
 const deleteTab = (id) => {
@@ -471,10 +621,10 @@ const deleteTab = (id) => {
     onConfirm: () => {
       store.kpiTabs = store.kpiTabs.filter(t => t.id !== id)
       if (store.activeTabs && store.activeTabs.includes(id)) {
-          store.activeTabs = store.activeTabs.filter(tabId => tabId !== id);
-          if (store.activeTabs.length === 0) store.activeTabs = ['ALL']; 
+        store.activeTabs = store.activeTabs.filter(tabId => tabId !== id)
+        if (store.activeTabs.length === 0) store.activeTabs = ['ALL']
       }
-      saveUserConfig() 
+      saveUserConfig()
     }
   }
 }
@@ -486,7 +636,6 @@ const executeConfirm = () => {
 
 const saveTab = ({ form, queries }) => {
   const isEdit = !!editingTabId.value
-  
   const tabData = {
     id: isEdit ? editingTabId.value : 'CUSTOM_' + Date.now(),
     name: form.name.toUpperCase(),
@@ -510,34 +659,27 @@ const saveTab = ({ form, queries }) => {
 
 const handleReorderTabs = ({ sourceId, targetId }) => {
   if (sourceId === targetId) return
-  
   const tabs = [...store.kpiTabs]
   const srcIdx = tabs.findIndex(t => t.id === sourceId)
   const tgtIdx = tabs.findIndex(t => t.id === targetId)
-  
   if (srcIdx === -1 || tgtIdx === -1) return
-  
+
   const [movedTab] = tabs.splice(srcIdx, 1)
   tabs.splice(tgtIdx, 0, movedTab)
-  
   store.kpiTabs = tabs
   saveUserConfig()
 }
 
-const analyticsStation = ref(null)
-
+// Wspólny modal Analityki Stacji (jak w Bazie Stacji i Zgłoszeniach)
 const openStationAnalyticsModal = (stOrName) => {
-  if (stOrName && typeof stOrName === 'object') {
-    analyticsStation.value = stOrName
-    return
-  }
-  const q = String(stOrName || '').trim().toLowerCase()
-  const found = (store.stations || []).find(s =>
-    String(s.public_id || s.name || s.id || '').toLowerCase().includes(q)
-  )
-  analyticsStation.value = found || { public_id: String(stOrName || 'Stacja'), status: 'Aktywna' }
+  const raw = (stOrName && typeof stOrName === 'object')
+    ? (stOrName.public_id || stOrName.name || stOrName.id)
+    : stOrName
+  analyticsQp.value = getShortQp(raw) || String(raw || '')
+  showAnalyticsModal.value = true
 }
 
+// App.vue automatycznie przełącza na widok 'offers' dzięki watcherowi na pendingDraftFromTicket
 const handleCreateOfferForClient = (client) => {
   if (!client) return
   offersStore.openNewOfferFromTicket({
@@ -546,9 +688,6 @@ const handleCreateOfferForClient = (client) => {
     clientAddress: client.address || '',
     clientContact: [client.contact_person, client.email, client.phone].filter(Boolean).join(' • ')
   })
-  const offersNavBtn = document.querySelector('[data-nav="offers"], a[href*="offers"], button[data-module="offers"]')
-  if (offersNavBtn) offersNavBtn.click()
-  else window.location.hash = '#/offers'
 }
 
 const showMergeModal = ref(false)
@@ -556,6 +695,8 @@ const mergeSourceClient = ref(null)
 const mergeSearchFilter = ref('')
 const mergeTargetClientId = ref('')
 const isMergingClient = ref(false)
+
+const getClientStations = (c) => getClientStationsFast(c)
 
 const openMergeClientModal = (client) => {
   mergeSourceClient.value = client
@@ -586,8 +727,12 @@ const confirmMergeClient = async () => {
   try {
     const res = await store.mergeClients(mergeSourceClient.value, target)
     if (res && res.success) {
+      syncClientsToOtherStores()
+      if (stationsStore.fetchStationsData) stationsStore.fetchStationsData()
+      if (offersStore.fetchOffersData) offersStore.fetchOffersData()
       showMergeModal.value = false
       mergeSourceClient.value = null
+      showCopyToast('Pomyślnie scalono duplikat klienta!')
     } else {
       alert(res?.error || 'Nie udało się scalić klientów.')
     }
@@ -596,7 +741,34 @@ const confirmMergeClient = async () => {
   }
 }
 
+watch(() => settingsStore.cloudSyncVersion, () => {
+  loadClientsUiConfig()
+})
+
+let silentClientsTimer = null
+
 onMounted(() => {
+  loadClientsUiConfig()
   store.fetchClientsData()
+
+  if ((!offersStore.offers || offersStore.offers.length === 0) && offersStore.fetchOffersData) {
+    offersStore.fetchOffersData()
+  }
+  if ((!ticketsStore.tickets || ticketsStore.tickets.length === 0) && ticketsStore.fetchTicketsData) {
+    ticketsStore.fetchTicketsData()
+  }
+
+  silentClientsTimer = setInterval(() => {
+    if (!showClientModal.value && !showMergeModal.value && !showTabModal.value && !showAnalyticsModal.value && !confirmModal.value.show) {
+      store.fetchClientsData()
+    }
+  }, 60000)
+})
+
+onUnmounted(() => {
+  if (silentClientsTimer) {
+    clearInterval(silentClientsTimer)
+    silentClientsTimer = null
+  }
 })
 </script>

@@ -31,7 +31,7 @@
       </div>
       
       <div class="flex-1 overflow-y-auto schedule-custom-scrollbar p-4 bg-slate-100/30 flex flex-col">
-        <div v-if="store.isLoading" class="text-center text-xs font-bold text-slate-400 py-10 animate-pulse">Ładowanie...</div>
+        <div v-if="store.isLoading && displayedBacklogTickets.length === 0" class="text-center text-xs font-bold text-slate-400 py-10 animate-pulse">Ładowanie...</div>
         <div v-else-if="displayedBacklogTickets.length === 0" class="text-center text-xs font-bold text-slate-400 py-10">Brak zgłoszeń.</div>
         
         <div v-for="ticket in displayedBacklogTickets" :key="ticket.t_id"
@@ -271,7 +271,7 @@
                   v-for="day in matrixDaysArray"
                   :key="tech.id + '_' + day.YYYY_MM_DD"
                   @dragover.prevent="onDragOverMatrixCell($event, tech, day.YYYY_MM_DD)"
-                  @dragleave="onDragLeaveMatrixCell(tech.id, day.YYYY_MM_DD)"
+                  @dragleave="onDragLeaveMatrixCell($event, tech.id, day.YYYY_MM_DD)"
                   @drop.stop="onDropMatrixCell($event, tech, day.YYYY_MM_DD)"
                   class="border-r border-slate-200/80 last:border-r-0 p-2 flex flex-col gap-2 relative transition-colors min-w-0"
                   :class="day.isToday ? 'bg-[#58b347]/[0.03]' : ''"
@@ -580,7 +580,7 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick } from 'vue'
+import { ref, computed, nextTick, watch } from 'vue'
 import { useScheduleStore } from '../../stores/useScheduleStore'
 import { useCalendar } from '../../composables/useCalendar'
 import ScheduleFormModal from '../../modals/ScheduleFormModal.vue'
@@ -762,23 +762,21 @@ const buildCleanCloudEvent = (ev, overrides = {}) => {
 // =========================================================
 // LOGIKA WIDOKU MATRYCOWEGO (Technicy × Dni)
 // =========================================================
-const extraRowsByTech = ref({})
+const loadInitialExtraRows = () => {
+  try {
+    const s = JSON.parse(localStorage.getItem('EKOEN_SCHEDULE_UI')) || {}
+    return s.extra_rows_by_tech || {}
+  } catch (_) { return {} }
+}
+const extraRowsByTech = ref(loadInitialExtraRows())
 const matrixDragHover = ref({ active: false, techId: '', dateStr: '', blocked: false })
+
+const showSavedBadge = ref(false)
+let savedBadgeTimer = null
 
 const matrixDaysArray = computed(() => {
   const all = cal.activeDaysArray.value || []
-  if (props.matrixShowWeekend) return all
-  return all.slice(0, 5) // Pon–Pt
-})
-
-const weekendEventsCount = computed(() => {
-  const all = cal.activeDaysArray.value || []
-  if (all.length < 7) return 0
-  const sat = all[5]?.YYYY_MM_DD
-  const sun = all[6]?.YYYY_MM_DD
-  const satCount = (cal.eventsByDate.value[sat] || []).filter(e => e.extendedProps?.event_type !== 'absence').length
-  const sunCount = (cal.eventsByDate.value[sun] || []).filter(e => e.extendedProps?.event_type !== 'absence').length
-  return satCount + sunCount
+  return props.matrixShowWeekend ? all : all.slice(0, 5)
 })
 
 const doesEventBelongToTech = (ev, tech) => {
@@ -813,80 +811,19 @@ const matrixTechRows = computed(() => {
       return dayEvs.some(ev => !rows.some(t => doesEventBelongToTech(ev, t)))
     })
     if (hasUnassignedInWeek) {
-      rows.push({
-        id: '__UNASSIGNED__',
-        name: 'Nieprzypisane',
-        color: '#94a3b8',
-        isUnassigned: true
-      })
+      rows.push({ id: '__UNASSIGNED__', name: 'Nieprzypisane', color: '#94a3b8', isUnassigned: true })
     }
   }
   return rows
 })
 
-const getMatrixCellEvents = (tech, dateStr) => {
-  if (tech.isUnassigned) {
-    const realTechs = matrixRealTechList.value
-    return (cal.eventsByDate.value[dateStr] || []).filter(ev => !realTechs.some(t => doesEventBelongToTech(ev, t)))
-  }
-
-  // Zwykłe wizyty/zadania + wielodniowe urlopy z absencesByDate
-  const regular = (cal.eventsByDate.value[dateStr] || []).filter(
-    ev => ev.extendedProps?.event_type !== 'absence' && doesEventBelongToTech(ev, tech)
-  )
-  const absences = (cal.absencesByDate.value[dateStr] || []).filter(
-    abs => doesEventBelongToTech(abs, tech)
-  )
-  return [...absences, ...regular]
-}
-
-const getMatrixTechWeekCount = (tech) => {
-  return (cal.activeDaysArray.value || []).reduce((sum, d) => {
-    const evs = getMatrixCellEvents(tech, d.YYYY_MM_DD).filter(e => e.extendedProps?.event_type !== 'absence')
-    return sum + evs.length
-  }, 0)
-}
-
-const getEmptyMatrixSlotCount = (tech, dateStr) => {
-  if (tech.isUnassigned) return 0
-  const maxInAnyDay = matrixDaysArray.value.reduce((maxVal, d) => {
-    const count = getMatrixCellEvents(tech, d.YYYY_MM_DD).length
-    return Math.max(maxVal, count)
-  }, 0)
-  const targetRows = Math.max(2, maxInAnyDay) + (extraRowsByTech.value[tech.id] || 0)
-  const currentCellCount = getMatrixCellEvents(tech, dateStr).length
-  return Math.max(0, targetRows - currentCellCount)
-}
-
-const addExtraRowForTech = (techId) => {
-  extraRowsByTech.value = {
-    ...extraRowsByTech.value,
-    [techId]: (extraRowsByTech.value[techId] || 0) + 1
-  }
-}
-
-const removeExtraRowForTech = (techId) => {
-  const cur = extraRowsByTech.value[techId] || 0
-  if (cur <= 0) return
-  extraRowsByTech.value = {
-    ...extraRowsByTech.value,
-    [techId]: cur - 1
-  }
-}
-
-const getMatrixCardMeta = (ev) => {
+const computeCardMetaOnce = (ev) => {
   const propsExt = ev.extendedProps || {}
   const evType = propsExt.event_type || ev.event_type || 'service'
   const qp = propsExt.qpCode || ''
   const ticketCode = propsExt.ticketCode || ''
+  const timeLabel = (!propsExt.all_day && evType !== 'absence') ? formatEventTimeRange(ev) : ''
 
-  // Formatowanie godziny (pomijamy dla całodniowych)
-  let timeLabel = ''
-  if (!propsExt.all_day && evType !== 'absence') {
-    timeLabel = formatEventTimeRange(ev)
-  }
-
-  // Oczyszczenie surowego tytułu z Axona (np. "83340_QP-7843_PL_EKOEN_Nadarzyn" -> "EKOEN • Nadarzyn")
   let cleanTitle = String(ev.title || '').trim()
   const axonMatch = cleanTitle.match(/^\d+_QP-\d+_[A-Z]{2}_(.+)$/i)
   if (axonMatch && axonMatch[1]) {
@@ -917,7 +854,6 @@ const getMatrixCardMeta = (ev) => {
     }
   }
 
-  // Wizyta serwisowa: rozróżnienie EEP (fioletowy) vs EKOEN (błękitny) wzorem starego kodu
   const isEkoen = propsExt.sourceBrand === 'EKOEN'
   let subHeader = ''
   if (qp && ticketCode) subHeader = `${qp} (Zlec. ${ticketCode})`
@@ -935,6 +871,79 @@ const getMatrixCardMeta = (ev) => {
       : 'bg-[#f5f0ff] border-purple-300 text-purple-950',
     headerTextClass: isEkoen ? 'text-cyan-800' : 'text-purple-800'
   }
+}
+
+// Jednokrotny bufor O(1) dla całej siatki Matrycy i metadanych kart (zero pętli podczas renderowania i Drag&Drop!)
+const matrixPreparedCache = computed(() => {
+  const cellEvents = new Map()
+  const emptySlots = new Map()
+  const weekCounts = new Map()
+  const cardMetas = new Map()
+  const allWeekDays = cal.activeDaysArray.value || []
+  const visDays = matrixDaysArray.value
+  const realTechs = matrixRealTechList.value
+
+  matrixTechRows.value.forEach(tech => {
+    let wCount = 0
+    allWeekDays.forEach(d => {
+      const dateStr = d.YYYY_MM_DD
+      let evList = []
+      if (tech.isUnassigned) {
+        evList = (cal.eventsByDate.value[dateStr] || []).filter(ev => !realTechs.some(t => doesEventBelongToTech(ev, t)))
+      } else {
+        const regular = (cal.eventsByDate.value[dateStr] || []).filter(ev => ev.extendedProps?.event_type !== 'absence' && doesEventBelongToTech(ev, tech))
+        const absences = (cal.absencesByDate.value[dateStr] || []).filter(abs => doesEventBelongToTech(abs, tech))
+        evList = [...absences, ...regular]
+      }
+      evList.forEach(e => {
+        if (e.extendedProps?.event_type !== 'absence') wCount++
+        if (!cardMetas.has(e.id)) cardMetas.set(e.id, computeCardMetaOnce(e))
+      })
+      cellEvents.set(`${tech.id}_${dateStr}`, evList)
+    })
+    weekCounts.set(tech.id, wCount)
+
+    if (!tech.isUnassigned) {
+      const maxInVisDays = visDays.reduce((m, d) => Math.max(m, (cellEvents.get(`${tech.id}_${d.YYYY_MM_DD}`) || []).length), 0)
+      const targetRows = Math.max(2, maxInVisDays) + (extraRowsByTech.value[tech.id] || 0)
+      visDays.forEach(d => {
+        const curLen = (cellEvents.get(`${tech.id}_${d.YYYY_MM_DD}`) || []).length
+        emptySlots.set(`${tech.id}_${d.YYYY_MM_DD}`, Math.max(0, targetRows - curLen))
+      })
+    }
+  })
+
+  return { cellEvents, emptySlots, weekCounts, cardMetas }
+})
+
+const getMatrixCellEvents = (tech, dateStr) =>
+  matrixPreparedCache.value.cellEvents.get(`${tech.id}_${dateStr}`) || []
+
+const getMatrixTechWeekCount = (tech) =>
+  matrixPreparedCache.value.weekCounts.get(tech.id) || 0
+
+const getEmptyMatrixSlotCount = (tech, dateStr) =>
+  tech.isUnassigned ? 0 : (matrixPreparedCache.value.emptySlots.get(`${tech.id}_${dateStr}`) || 0)
+
+const getMatrixCardMeta = (ev) =>
+  matrixPreparedCache.value.cardMetas.get(ev.id) || computeCardMetaOnce(ev)
+
+const addExtraRowForTech = (techId) => {
+  extraRowsByTech.value = {
+    ...extraRowsByTech.value,
+    [techId]: (extraRowsByTech.value[techId] || 0) + 1
+  }
+  store.saveTabsConfiguration({ extra_rows_by_tech: extraRowsByTech.value })
+}
+
+const removeExtraRowForTech = (techId) => {
+  const cur = extraRowsByTech.value[techId] || 0
+  if (cur <= 0) return
+  extraRowsByTech.value = {
+    ...extraRowsByTech.value,
+    [techId]: cur - 1
+  }
+  store.saveTabsConfiguration({ extra_rows_by_tech: extraRowsByTech.value })
 }
 
 const checkTechHasAbsenceOnDate = (tech, dateStr) => {
@@ -1005,13 +1014,27 @@ const openMatrixSlotModal = (tech, dateStr) => {
   showEventModal.value = true
 }
 
+const buildBacklogDropTitle = (ticketData) => {
+  const rawTitle = String(ticketData.title || ticketData.subject || ticketData.t_title || '').trim()
+  const qp = String(ticketData.t_qp || '').trim()
+  const addr = String(ticketData.t_address || '').split(',')[0].trim()
+  if (rawTitle && rawTitle !== 'Brak tytułu') {
+    return (qp && !rawTitle.includes(qp)) ? `${qp} • ${rawTitle}` : rawTitle
+  }
+  return [qp, addr !== 'Brak lokalizacji' ? addr : '', 'Wizyta serwisowa'].filter(Boolean).join(' • ')
+}
+
 const onDragOverMatrixCell = (e, tech, dateStr) => {
   if (!dragPayload.value || tech.isUnassigned) return
+  if (matrixDragHover.value.active && matrixDragHover.value.techId === tech.id && matrixDragHover.value.dateStr === dateStr) {
+    return
+  }
   const blocked = checkTechHasAbsenceOnDate(tech, dateStr)
   matrixDragHover.value = { active: true, techId: tech.id, dateStr, blocked }
 }
 
-const onDragLeaveMatrixCell = (techId, dateStr) => {
+const onDragLeaveMatrixCell = (e, techId, dateStr) => {
+  if (e && e.currentTarget && e.relatedTarget && e.currentTarget.contains(e.relatedTarget)) return
   if (matrixDragHover.value.techId === techId && matrixDragHover.value.dateStr === dateStr) {
     matrixDragHover.value.active = false
   }
@@ -1035,15 +1058,15 @@ const onDropMatrixCell = (e, tech, dateStr) => {
 
   if (p.type === 'backlog') {
     store.saveEventToCloud({
-      id: 'EV_' + Date.now(),
+      id: `temp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       ticket_id: p.data.ticket_code || p.data.id || p.data.t_code || p.data.t_id || '',
       technician_id: tech.id,
-      title: p.data.title || p.data.subject || p.data.t_title || 'Awaria z backlogu',
+      title: buildBacklogDropTitle(p.data),
       description: p.data.description || p.data.t_desc || '',
       start_time: slot.start,
       end_time: slot.end,
       event_type: 'service',
-      event_subtype: 'Awaria',
+      event_subtype: p.data.t_category || 'Awaria',
       all_day: 'NIE'
     })
   } else {
@@ -1177,6 +1200,13 @@ const calculateDropPosition = (clientY, columnRect, dateStr) => {
   return { startMs, endMs, targetTech }
 }
 
+watch(() => store.lastSyncSavedAt, (ts) => {
+  if (!ts) return
+  showSavedBadge.value = true
+  if (savedBadgeTimer) clearTimeout(savedBadgeTimer)
+  savedBadgeTimer = setTimeout(() => { showSavedBadge.value = false }, 2200)
+})
+
 const onDragOverColumn = (e, dateStr) => {
   if (!dragPayload.value) return
 
@@ -1184,13 +1214,20 @@ const onDragOverColumn = (e, dateStr) => {
   const targetTech = resolveDragTargetTech(p)
   if (!targetTech) return
 
+  // W widoku Miesiąca i Tygodnia slot zależy wyłącznie od daty — nie przeliczaj 60x/s w obrębie tej samej kolumny!
+  if (store.currentView === 'month') {
+    if (dragHoverSlot.value.active && dragHoverSlot.value.dateStr === dateStr) return
+  } else if (store.currentView === 'week') {
+    if (dragHoverSlot.value.active && dragHoverSlot.value.dateStr === dateStr) return
+  }
+
   const techObj = store.techList.find(t => t.id === targetTech || t.name === targetTech)
   const techName = techObj ? techObj.name : targetTech
   const hasAbsence = (cal.absencesByDate.value[dateStr] || []).some(a =>
     a.extendedProps.technicianName === techName || a.technician_id === targetTech
   )
   if (hasAbsence) {
-    dragHoverSlot.value.active = false
+    if (dragHoverSlot.value.active) dragHoverSlot.value.active = false
     return
   }
 
@@ -1205,10 +1242,14 @@ const onDragOverColumn = (e, dateStr) => {
   if (store.currentView === 'day') {
     const res = calculateDropPosition(e.clientY, e.currentTarget.getBoundingClientRect(), dateStr)
     if (res) {
+      const nextTop = Math.max(0, ((res.startMs - gridStartMs) / 3600000) * 120)
+      if (dragHoverSlot.value.active && dragHoverSlot.value.dateStr === dateStr && dragHoverSlot.value.top === nextTop) {
+        return
+      }
       dragHoverSlot.value = {
         active: true,
         dateStr,
-        top: Math.max(0, ((res.startMs - gridStartMs) / 3600000) * 120),
+        top: nextTop,
         height: durHours * 120,
         text: 'ZAPISZ TUTAJ'
       }
@@ -1228,7 +1269,10 @@ const onDragOverColumn = (e, dateStr) => {
   }
 }
 
-const onDragLeaveColumn = () => { dragHoverSlot.value.active = false }
+const onDragLeaveColumn = (e) => {
+  if (e && e.currentTarget && e.relatedTarget && e.currentTarget.contains(e.relatedTarget)) return
+  dragHoverSlot.value.active = false
+}
 
 const onDropDayColumn = (e, dateStr) => {
   isDragging.value = false
@@ -1270,15 +1314,15 @@ const onDropDayColumn = (e, dateStr) => {
 
   if (p.type === 'backlog') {
     store.saveEventToCloud({
-      id: 'EV_' + Date.now(),
+      id: `temp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       ticket_id: p.data.ticket_code || p.data.id || p.data.t_code || p.data.t_id || '',
       technician_id: targetTech,
-      title: p.data.title || p.data.subject || p.data.t_title || 'Awaria z backlogu',
+      title: buildBacklogDropTitle(p.data),
       description: p.data.description || p.data.t_desc || '',
       start_time: sTime,
       end_time: eTime,
       event_type: 'service',
-      event_subtype: 'Awaria',
+      event_subtype: p.data.t_category || 'Awaria',
       all_day: 'NIE'
     })
   } else {
@@ -1309,7 +1353,7 @@ const openManualEventModal = () => {
   const payload = cal.handleEmptySlotClick(todayStr)
 
   editingEventData.value = {
-    id: 'EV_' + Date.now(),
+    id: `temp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     ticket_id: null,
     technician_id: payload.techId || '',
     title: '',
@@ -1324,7 +1368,7 @@ const onEmptySlotClick = (dateStr, hour) => {
   const payload = cal.handleEmptySlotClick(dateStr, hour)
 
   editingEventData.value = {
-    id: 'EV_' + Date.now(),
+    id: `temp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     ticket_id: null,
     technician_id: payload.techId || '',
     title: '',
@@ -1370,7 +1414,7 @@ const duplicateEventByDays = (ev, daysDelta = 1) => {
   if (!nextStart) return
 
   store.saveEventToCloud({
-    id: 'temp_' + Date.now() + '_' + Math.floor(Math.random() * 100),
+    id: `temp_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
     ticket_id: ev.ticket_id || '',
     technician_id: ev.technician_id || '',
     title: ev.title || '',
@@ -1390,11 +1434,14 @@ const saveManualEvent = (payload) => {
   showEventModal.value = false
 }
 
+const isBusyInteracting = () => Boolean(isDragging.value || showEventModal.value)
+
 defineExpose({
   focusToday,
   onGlobalDragEnd,
   openManualEventModal,
   jumpToDate,
+  isBusyInteracting,
   currentDate: cal.currentDate
 })
 </script>

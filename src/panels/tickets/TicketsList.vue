@@ -1,14 +1,14 @@
 <template>
-  <!-- SKELETON LOADER -->
-  <div v-if="isLoading" class="px-8 pt-6 pb-8 flex-1 flex flex-col gap-3 w-full">
+  <!-- SKELETON LOADER (Tylko przy absolutnie pustej bazie na start — cichy sync w tle nie mruga) -->
+  <div v-if="isLoading && (!tickets || tickets.length === 0)" class="px-6 pt-6 pb-8 flex-1 flex flex-col gap-3 w-full">
     <SkeletonCard v-for="n in 6" :key="n" />
   </div>
 
-  <!-- TABELA ZGŁOSZEŃ -->
-  <div v-else class="px-8 pt-4 pb-16 flex-1 flex flex-col relative shrink-0 min-h-0">
-    <div class="bg-white border border-slate-200/80 rounded-2xl shadow-sm relative z-10 w-max min-w-full pb-8">
+  <!-- TABELA ZGŁOSZEŃ DOPASOWANA DO SZEROKOŚCI EKRANU -->
+  <div v-else class="px-6 pt-3 pb-16 flex-1 flex flex-col relative shrink-0 min-h-0 w-full">
+    <div class="bg-white border border-slate-200/80 rounded-2xl shadow-sm relative z-10 w-full overflow-x-auto ticket-custom-scrollbar pb-12">
       
-      <table class="w-max min-w-full text-left border-collapse table-fixed select-none relative z-10">
+      <table class="w-full min-w-[1360px] text-left border-collapse table-fixed select-none relative z-10">
         <thead class="bg-gradient-to-r from-slate-50 to-slate-100 border-b border-slate-200 text-[10px] font-black text-slate-500 uppercase tracking-widest sticky top-0 z-[100] shadow-sm">
           <tr>
             <th v-for="(col, idx) in visibleColumns" :key="col.id" 
@@ -16,15 +16,15 @@
                 @dragstart="$emit('drag-start', idx)"
                 @dragover.prevent
                 @drop="$emit('drop-col', idx)"
-                :style="`width: ${col.width}`" 
-                class="py-4 px-4 border-r border-slate-100 last:border-none cursor-pointer hover:bg-slate-100 transition-colors" 
+                :style="col.width === 'auto' ? 'min-width: 190px;' : `width: ${col.width};`" 
+                class="py-3.5 px-3 border-r border-slate-100 last:border-none cursor-pointer hover:bg-slate-100 transition-colors" 
                 @click="col.sortable ? $emit('sort', col.id) : null">
               
               <div class="flex items-center justify-between w-full pointer-events-none">
-                <div v-if="col.id === 'actions'" class="flex items-center gap-3 pointer-events-auto">
+                <div v-if="col.id === 'actions'" class="flex items-center justify-center w-full pointer-events-auto">
                   <div @click.stop="$emit('toggle-select-all')" class="w-1.5 h-5 rounded-full cursor-pointer transition-all" :class="isAllSelected ? 'bg-[#58b347] shadow-[0_0_8px_rgba(88,179,71,0.6)] scale-y-110' : 'bg-slate-300 hover:bg-slate-400'"></div>
                 </div>
-                <span v-else>{{ col.label }}</span>
+                <span v-else class="truncate">{{ col.label }}</span>
                 
                 <svg v-if="col.sortable && currentSort.col === col.id" class="w-3.5 h-3.5 text-[#58b347] inline ml-1 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
                   <path v-if="currentSort.dir === 'asc'" d="m6 9 6 6 6-6"/>
@@ -45,7 +45,7 @@
             class="transition-colors border-b border-slate-200/90 hover:bg-[#eaf5e9]/65"
             :class="selectedIds.includes(t.id) ? 'bg-[#f0f7f1]' : (idx % 2 === 0 ? 'bg-white' : 'bg-slate-100/90')"
           >
-            <td v-for="col in visibleColumns" :key="col.id" class="py-3 px-4 border-r border-slate-200/70 last:border-r-0 align-top">
+            <td v-for="col in visibleColumns" :key="col.id" class="py-3 px-3 border-r border-slate-200/70 last:border-r-0 align-top">
               
               <!-- AKCJE -->
               <div v-if="col.id === 'actions'" class="flex items-center justify-center h-[48px]">
@@ -195,7 +195,7 @@
               <!-- TECHNIK I STATUS WEW. -->
               <div v-else-if="col.id === 'tech_parts'" class="h-[148px] overflow-visible flex flex-col items-start gap-1 relative pt-1">
                 <!-- PIGUŁKA TECHNIKA (CZARNY TEKST + WYBÓR Z LISTY) -->
-                <div class="relative w-36">
+                <div class="relative w-full">
                   <button
                     type="button"
                     @click.stop="toggleTechDrop(t.id)"
@@ -232,7 +232,7 @@
                   </div>
                 </div>
                 
-                <div class="relative w-36 mt-1">
+                <div class="relative w-full mt-1">
                   <button type="button" @click.stop="closeLocalPopovers(); $emit('toggle-drop', t.id)" :class="getStatusColorClass(t.ticket_status)" class="border rounded-xl px-2 py-1.5 text-[9px] font-extrabold uppercase tracking-widest text-center shadow-sm cursor-pointer transition-colors w-full truncate block">
                     {{ t.ticket_status || 'BRAK STATUSU' }}
                   </button>
@@ -248,7 +248,7 @@
                 </div>
 
                 <!-- TERMIN W HARMONOGRAMIE + SZYBKIE PLANOWANIE -->
-                <div class="relative w-36 mt-0.5 flex flex-col items-center">
+                <div class="relative w-full mt-0.5 flex flex-col items-center">
                   <button
                     type="button"
                     @click.stop="openQuickSchedule(t)"
@@ -383,54 +383,110 @@
               <!-- RAPORT / ROZLICZENIE / WYMAGA UWAGI -->
               <div v-else-if="col.id === 'audit'" class="h-[148px] overflow-visible flex flex-col justify-between py-0.5 relative">
                 
-                <!-- 1. RAPORT (NATYWNY KREATOR PDF) + SKRÓT DO TECZKI -->
-                <div class="flex items-center gap-1 w-full">
-                  <!-- Gdy raport już istnieje -> otwórz plik/AC + mały '+' na kolejny protokół -->
-                  <template v-if="getReportInfo(t).hasExistingReport">
+                <!-- 1. RAPORT (BEZPOŚREDNI LINK PO UTWORZENIU + ZINTEGROWANY '+' + TECZKA) -->
+                <div class="relative flex items-center gap-1 w-full">
+                  <!-- Gdy raport(y) dla tego zlecenia istnieją w naszym systemie -->
+                  <div
+                    v-if="getReportInfo(t, idx).hasExistingReport"
+                    class="flex-1 min-w-0 flex items-center rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 overflow-hidden shadow-2xs"
+                  >
+                    <!-- 1 raport -> bezpośredni link do pliku PDF -->
                     <a
-                      :href="getReportInfo(t).url"
+                      v-if="getReportInfo(t, idx).count === 1"
+                      :href="getReportInfo(t, idx).url"
                       target="_blank"
                       rel="noopener noreferrer"
                       @click.stop
-                      class="flex-1 min-w-0 rounded-xl px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wider border flex items-center justify-between gap-1 transition-all"
-                      :class="getReportInfo(t).badgeClass"
-                      :title="getReportInfo(t).title"
+                      class="flex-1 min-w-0 px-2 py-1 text-[9px] font-extrabold uppercase tracking-wider hover:bg-emerald-100 transition-colors flex items-center justify-between gap-1"
+                      :title="getReportInfo(t, idx).title"
                     >
-                      <span class="truncate">{{ getReportInfo(t).label }}</span>
-                      <svg class="w-2.5 h-2.5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M7 17L17 7M17 7H7M17 7v10"/></svg>
+                      <span class="truncate">{{ getReportInfo(t, idx).label }}</span>
+                      <svg class="w-2.5 h-2.5 shrink-0 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M7 17L17 7M17 7H7M17 7v10"/></svg>
                     </a>
+
+                    <!-- Wiele raportów/protokołów -> rozwijana lista bezpośrednich linków PDF -->
+                    <button
+                      v-else
+                      type="button"
+                      @click.stop="toggleReportsPopover(t.id)"
+                      class="flex-1 min-w-0 px-2 py-1 text-[9px] font-extrabold uppercase tracking-wider hover:bg-emerald-100 transition-colors flex items-center justify-between gap-1 cursor-pointer"
+                      title="Pokaż wszystkie wygenerowane raporty i protokoły dla tego zlecenia"
+                    >
+                      <span class="truncate">{{ getReportInfo(t, idx).label }}</span>
+                      <svg class="w-2.5 h-2.5 shrink-0 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+
+                    <!-- Zintegrowany '+' wewnątrz pigułki (nie rozpycha kolumny) -->
                     <button
                       type="button"
                       @click.stop="openReportGenerator(t, idx)"
-                      class="px-1.5 py-1 rounded-xl border border-slate-200 bg-white hover:border-blue-400 hover:text-blue-600 text-slate-500 text-[10px] font-black transition-colors shrink-0 cursor-pointer"
-                      title="Wygeneruj kolejny raport lub protokół pomiarowy (5.1–5.4)"
+                      class="px-1.5 py-1 border-l border-emerald-200/90 hover:bg-emerald-200/70 text-emerald-700 text-[10px] font-black transition-colors shrink-0 cursor-pointer leading-none"
+                      title="Dodaj kolejny raport lub protokół pomiarowy (5.1–5.4)"
                     >+</button>
-                  </template>
+                  </div>
 
-                  <!-- Gdy brak raportu -> otwórz natywny Generator Raportów PDF -->
+                  <!-- Gdy brak raportu -> otwiera Generator Raportów PDF -->
                   <button
                     v-else
                     type="button"
                     @click.stop="openReportGenerator(t, idx)"
                     class="flex-1 min-w-0 rounded-xl px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wider border flex items-center justify-between gap-1 transition-all cursor-pointer"
-                    :class="getReportInfo(t).badgeClass"
-                    :title="getReportInfo(t).title"
+                    :class="getReportInfo(t, idx).badgeClass"
+                    :title="getReportInfo(t, idx).title"
                   >
-                    <span class="truncate">{{ getReportInfo(t).label }}</span>
+                    <span class="truncate">{{ getReportInfo(t, idx).label }}</span>
                     <svg class="w-2.5 h-2.5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
                   </button>
 
+                  <!-- Przycisk Teczki Sprawy -->
                   <button
                     type="button"
                     @click.stop="$emit('open-attachments', t)"
-                    class="px-2 py-1 rounded-xl border transition-colors shrink-0 cursor-pointer"
-                    :class="(t.report_url || t.attachments_url || (t.attachments && t.attachments.length > 0))
+                    class="w-7 h-[26px] rounded-xl border flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                    :class="(getReportInfo(t, idx).hasExistingReport || t.attachments_url || (t.attachments && t.attachments.length > 0))
                       ? 'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100'
                       : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-700'"
                     title="Otwórz Teczkę Sprawy (raporty, zdjęcia, oferty)"
                   >
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
                   </button>
+
+                  <!-- Popover z listą wszystkich raportów zlecenia (wyrównany do prawej, nie ucieka za ekran) -->
+                  <div
+                    v-if="activeReportsTicketId === t.id"
+                    @click.stop
+                    class="absolute right-0 top-full mt-1.5 w-64 bg-white border border-slate-200 rounded-2xl shadow-2xl z-[245] p-2.5 flex flex-col gap-1.5 animate-fadeIn text-left"
+                  >
+                    <div class="px-1.5 pb-1 border-b border-slate-100 flex items-center justify-between">
+                      <span class="text-[9px] font-black uppercase tracking-widest text-emerald-700">Raporty zlecenia ({{ getReportInfo(t, idx).reports.length }})</span>
+                      <button type="button" @click="activeReportsTicketId = null" class="text-slate-400 hover:text-slate-700 text-xs font-black cursor-pointer">✕</button>
+                    </div>
+
+                    <a
+                      v-for="(rep, rIdx) in getReportInfo(t, idx).reports"
+                      :key="rep.pdfUrl + rIdx"
+                      :href="rep.pdfUrl"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200/80 hover:border-emerald-300 flex items-center justify-between gap-2 transition-colors group"
+                    >
+                      <div class="min-w-0">
+                        <div class="text-[10px] font-black text-slate-800 group-hover:text-emerald-800 truncate">{{ rep.fileName || rep.docType }}</div>
+                        <div class="text-[8.5px] font-bold text-slate-400 uppercase">{{ rep.docType }}{{ rep.date ? ` • ${rep.date}` : '' }}</div>
+                      </div>
+                      <svg class="w-3 h-3 text-slate-400 group-hover:text-emerald-700 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M7 17L17 7M17 7H7M17 7v10"/></svg>
+                    </a>
+
+                    <a
+                      v-if="getReportInfo(t, idx).folderUrl"
+                      :href="getReportInfo(t, idx).folderUrl"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="mt-0.5 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[9.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <span>Otwórz folder raportów (Drive) ↗</span>
+                    </a>
+                  </div>
                 </div>
 
                 <!-- 2. OFERTA (SPIĘTA Z sys_offers) -->
@@ -616,32 +672,35 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useTicketsStore } from '../../stores/useTicketsStore'
 import { useScheduleStore } from '../../stores/useScheduleStore'
+import { useBillingsStore } from '../../stores/useBillingsStore'
 import { useAuthStore } from '../../stores/useAuthStore'
 import SkeletonCard from '../../common/SkeletonCard.vue'
 import TicketOfferAction from '../offers/TicketOfferAction.vue'
 import ReportGeneratorModal from '../../modals/ReportGeneratorModal.vue'
 
 const props = defineProps({
-  tickets: Array,
+  tickets: { type: Array, default: () => [] },
   isLoading: Boolean,
-  visibleColumns: Array,
-  selectedIds: Array,
-  currentSort: Object,
-  activeDropId: [String, Number]
+  visibleColumns: { type: Array, default: () => [] },
+  selectedIds: { type: Array, default: () => [] },
+  currentSort: { type: Object, default: () => ({}) },
+  activeDropId: [String, Number],
+  reportsIndex: { type: Object, default: () => ({}) }
 })
 
 const emit = defineEmits([
   'sort', 'toggle-select-all', 'toggle-select', 'copy',
   'open-attachments', 'open-diagnose', 'open-analytics',
   'toggle-drop', 'change-status', 'drag-start', 'drop-col',
-  'update-attention', 'change-tech', 'update-axon-transfer', 'update-offer'
+  'update-attention', 'change-tech', 'update-axon-transfer', 'update-offer',
+  'report-created'
 ])
 
 const store = useTicketsStore()
 const scheduleStore = useScheduleStore()
+const billingsStore = useBillingsStore()
 const authStore = useAuthStore()
 
-// Role powyżej Dispatchera mogące nadawać i usuwać flagę "Wymaga uwagi"
 const ELEVATED_ROLES = ['ADMIN', 'SUPERADMIN', 'ZARZAD', 'MANAGER', 'KOORDYNATOR', '*']
 const canManageAttention = computed(() => {
   const role = String(authStore.user?.role || '').toUpperCase().trim()
@@ -662,19 +721,52 @@ const showReportModal = ref(false)
 const reportModalTicket = ref(null)
 const reportModalModule = ref('axon')
 const reportModalCode = ref('')
+const activeReportsTicketId = ref(null)
+
+const toggleReportsPopover = (ticketId) => {
+  const next = activeReportsTicketId.value === ticketId ? null : ticketId
+  closeLocalPopovers()
+  emit('toggle-drop', null)
+  activeReportsTicketId.value = next
+}
 
 const openReportGenerator = (t, idx) => {
   closeLocalPopovers()
+  emit('toggle-drop', null)
   reportModalTicket.value = t
   reportModalModule.value = resolveRowModule(t)
   reportModalCode.value = getTicketIdDisplay(t, idx)
   showReportModal.value = true
 }
 
+const openReportGeneratorByCode = (codeOrId) => {
+  const needle = String(codeOrId || '').trim().toLowerCase()
+  const idx = (store.tickets || []).findIndex(x =>
+    String(x.id || '').toLowerCase() === needle ||
+    String(x.ticket_code || '').toLowerCase() === needle ||
+    String(x.ticket_number || '').toLowerCase() === needle ||
+    String(x.ekoen_code || '').toLowerCase() === needle
+  )
+  const found = idx > -1 ? store.tickets[idx] : null
+  openReportGenerator(found, idx > -1 ? idx : 0)
+}
+
 const onReportGenerated = (res) => {
   if (!reportModalTicket.value || !res) return
   if (res.pdfUrl) {
     reportModalTicket.value.report_url = res.pdfUrl
+    emit('report-created', {
+      ticketCode: reportModalCode.value,
+      ticketId: reportModalTicket.value.id || reportModalTicket.value.ticket_code,
+      reportEntry: {
+        id: res.reportId || ('rep_' + Date.now()),
+        docType: res.docType || 'RAPORT',
+        date: new Date().toISOString().slice(0, 10),
+        fileName: res.fileName || 'Raport.pdf',
+        pdfUrl: res.pdfUrl,
+        folderUrl: res.folderUrl || ''
+      }
+    })
   }
   if (res.settlementSaved && res.ticket_status) {
     reportModalTicket.value.ticket_status = res.ticket_status
@@ -684,42 +776,86 @@ const onReportGenerated = (res) => {
   }
 }
 
-const getReportInfo = (t) => {
+// Zbiera wszystkie realne raporty PDF utworzone / wgrane dla danego zlecenia (bez fałszywego RAPORT W AC)
+const getReportInfo = (t, idx = 0) => {
+  const dispCode = getTicketIdDisplay(t, idx)
+  const candidateKeys = [
+    dispCode,
+    t.ticket_code,
+    t.ticket_number,
+    t.ekoen_code,
+    t.axon_ticket_id,
+    t.linked_ekoen_id,
+    t.id
+  ]
+    .filter(Boolean)
+    .map(k => String(k).replace(/^#/, '').trim().toLowerCase())
+
+  const collected = []
+  const seenUrls = new Set()
+
+  candidateKeys.forEach(k => {
+    const arr = props.reportsIndex?.[k]
+    if (Array.isArray(arr)) {
+      arr.forEach(item => {
+        if (item?.pdfUrl && !seenUrls.has(item.pdfUrl)) {
+          seenUrls.add(item.pdfUrl)
+          collected.push(item)
+        }
+      })
+    }
+  })
+
   const directUrl = t.report_url || t.raport_url || ''
-  const sysStatus = String(t.status || '').toUpperCase()
+  if (directUrl && !seenUrls.has(directUrl)) {
+    seenUrls.add(directUrl)
+    collected.unshift({
+      id: 'direct_' + t.id,
+      docType: 'RAPORT PDF',
+      date: '',
+      fileName: `Raport_${dispCode}.pdf`,
+      pdfUrl: directUrl,
+      folderUrl: t.attachments_url || ''
+    })
+  }
+
+  if (collected.length > 0) {
+    const folderUrl = collected.find(x => x.folderUrl)?.folderUrl || t.attachments_url || ''
+    return {
+      hasExistingReport: true,
+      count: collected.length,
+      reports: collected,
+      folderUrl,
+      label: collected.length > 1 ? `Raporty (${collected.length})` : 'Raport PDF',
+      badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100',
+      url: collected[0].pdfUrl,
+      title: collected.length > 1
+        ? 'Kliknij, aby wybrać z listy raportów dla tego zlecenia'
+        : `Otwórz raport: ${collected[0].fileName}`
+    }
+  }
+
   const workStatus = String(t.ticket_status || '').toLowerCase()
   const isWorkDone = workStatus.includes('wykonano') || workStatus.includes('rozlicz')
-  const acUrl = getAxonUrl(t)
 
-  if (directUrl) {
-    return {
-      hasExistingReport: true,
-      label: 'Raport PDF',
-      badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100',
-      url: directUrl,
-      title: 'Otwórz zapisany raport PDF z Teczki Sprawy'
-    }
-  }
-  if ((sysStatus.includes('REPORT') || sysStatus.includes('CLOSED')) && acUrl) {
-    return {
-      hasExistingReport: true,
-      label: 'Raport w AC',
-      badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100',
-      url: acUrl,
-      title: 'Raport złożony w Axon Connect'
-    }
-  }
   if (isWorkDone) {
     return {
       hasExistingReport: false,
+      count: 0,
+      reports: [],
+      folderUrl: '',
       label: 'Brak raportu!',
       badgeClass: 'bg-red-50 text-red-600 border-red-200 hover:bg-red-100',
       url: '',
-      title: 'Zlecenie wykonane bez raportu — kliknij, aby wygenerować PDF'
+      title: 'Zlecenie wykonane bez raportu w systemie — kliknij, aby wygenerować PDF'
     }
   }
+
   return {
     hasExistingReport: false,
+    count: 0,
+    reports: [],
+    folderUrl: '',
     label: 'Generuj raport',
     badgeClass: 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100 hover:text-slate-700',
     url: '',
@@ -727,7 +863,48 @@ const getReportInfo = (t) => {
   }
 }
 
+// Słownik O(1) żywych rozliczeń z useBillingsStore (natychmiastowa reakcja po rozliczeniu w innym panelu)
+const liveBillingsMap = computed(() => {
+  const map = new Map()
+  ;(billingsStore.billings || []).forEach(b => {
+    const st = String(b.billing_state || b.status || b.ticket_status || '').toUpperCase()
+    if (!st || st === 'NEW' || st === 'NOWE') return
+    let sd = b.saved_data
+    if (typeof sd === 'string') {
+      try { sd = JSON.parse(sd) } catch (_) { sd = null }
+    }
+    const isPrelim = st === 'PRE_SETTLED' || st.includes('WSTĘPN')
+    const mode = String(sd?.settlement_mode || b.settlement_mode || '').toUpperCase() === 'EKOEN' ? 'EKOEN' : 'EEP'
+    const amountTxt = mode === 'EKOEN'
+      ? (parseFloat(sd?.total_pln ?? b.total_pln) > 0 ? `${parseFloat(sd?.total_pln ?? b.total_pln).toFixed(0)} zł` : '')
+      : (parseFloat(sd?.total_eur ?? b.total_eur) > 0 ? `${parseFloat(sd?.total_eur ?? b.total_eur).toFixed(0)} €` : '')
+
+    ;[b.id, b.ticket_id, b.ticket_code, sd?.eko_id].forEach(k => {
+      const clean = String(k || '').replace(/^#/, '').trim().toLowerCase()
+      if (clean) map.set(clean, { isPrelim, amountTxt })
+    })
+  })
+  return map
+})
+
 const getSettlementInfo = (t) => {
+  const keys = [t.id, t.ticket_code, t.ticket_number, t.ekoen_code]
+    .filter(Boolean)
+    .map(k => String(k).replace(/^#/, '').trim().toLowerCase())
+
+  for (const k of keys) {
+    const liveHit = liveBillingsMap.value.get(k)
+    if (liveHit) {
+      if (liveHit.isPrelim) {
+        return { label: 'Wstępnie rozlicz.', badgeClass: 'bg-orange-50 text-orange-600 border-orange-200' }
+      }
+      return {
+        label: liveHit.amountTxt ? `Rozlicz. (${liveHit.amountTxt})` : 'Rozliczone',
+        badgeClass: 'bg-green-50 text-green-700 border-green-300'
+      }
+    }
+  }
+
   const sett = String(t.settlement_status || '').trim()
   const workStatus = String(t.ticket_status || '').toLowerCase()
 
@@ -823,23 +1000,43 @@ const parseScheduleTimestamp = (raw) => {
   return 0
 }
 
-// Wszystkie wizyty danego zgłoszenia posortowane od najnowszej do najstarszej
+// Zbuforowany indeks O(1) wszystkich wizyt w harmonogramie wg ID zlecenia (zamiast 7x filtrowania w każdym wierszu)
+const scheduleEventsByTicketMap = computed(() => {
+  const map = new Map()
+  ;(scheduleStore.events || []).forEach(ev => {
+    const evTid = String(ev.ticket_id || '').replace(/^#/, '').toLowerCase().trim()
+    if (!evTid || evTid === 'null' || evTid === 'undefined') return
+    if (!map.has(evTid)) map.set(evTid, [])
+    map.get(evTid).push(ev)
+  })
+  map.forEach((arr) => {
+    arr.sort((a, b) => {
+      const diff = parseScheduleTimestamp(b.start_time) - parseScheduleTimestamp(a.start_time)
+      return diff !== 0 ? diff : (parseScheduleTimestamp(b.created_at) - parseScheduleTimestamp(a.created_at))
+    })
+  })
+  return map
+})
+
 const getTicketScheduleEvents = (t) => {
-  if (!scheduleStore.events || scheduleStore.events.length === 0) return []
   const ids = [t.id, t.ticket_code, t.ticket_number, t.ekoen_code]
     .filter(Boolean)
-    .map(v => String(v).toLowerCase().trim())
+    .map(v => String(v).replace(/^#/, '').toLowerCase().trim())
 
-  return scheduleStore.events
-    .filter(ev => {
-      const evTid = String(ev.ticket_id || '').toLowerCase().trim()
-      return evTid && ids.includes(evTid)
-    })
-    .sort((a, b) => {
-      const diff = parseScheduleTimestamp(b.start_time) - parseScheduleTimestamp(a.start_time)
-      if (diff !== 0) return diff
-      return parseScheduleTimestamp(b.created_at) - parseScheduleTimestamp(a.created_at)
-    })
+  const seen = new Set()
+  const out = []
+  ids.forEach(k => {
+    const arr = scheduleEventsByTicketMap.value.get(k)
+    if (arr) {
+      arr.forEach(ev => {
+        if (!seen.has(ev.id)) {
+          seen.add(ev.id)
+          out.push(ev)
+        }
+      })
+    }
+  })
+  return out
 }
 
 // Najnowsza wizyta wyświetlana na głównej pigułce
@@ -952,7 +1149,10 @@ const closeLocalPopovers = () => {
   activeScheduleTicketId.value = null
   activeAttentionTicketId.value = null
   activeTechDropId.value = null
+  activeReportsTicketId.value = null
 }
+
+defineExpose({ openReportGeneratorByCode })
 
 onMounted(() => {
   if (scheduleStore.events.length === 0) {
@@ -1011,13 +1211,20 @@ const hexToRgba = (hex, alpha) => {
   return `rgba(${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}, ${alpha})`
 }
 
+const techLookupMap = computed(() => {
+  const map = new Map()
+  availableScheduleTechs.value.forEach(t => {
+    const nm = String(t.name || t || '').toLowerCase().trim()
+    const tid = String(t.id || '').toLowerCase().trim()
+    if (nm) map.set(nm, t)
+    if (tid) map.set(tid, t)
+  })
+  return map
+})
+
 const findTechObj = (techId) => {
   if (!techId || !String(techId).trim()) return null
-  const needle = String(techId).toLowerCase().trim()
-  return availableScheduleTechs.value.find(t =>
-    String(t.name || t).toLowerCase().trim() === needle ||
-    String(t.id || '').toLowerCase().trim() === needle
-  ) || null
+  return techLookupMap.value.get(String(techId).toLowerCase().trim()) || null
 }
 
 const getTechDisplayName = (techId) => {
