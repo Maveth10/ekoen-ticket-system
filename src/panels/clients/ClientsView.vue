@@ -1,9 +1,17 @@
 <template>
-  <div class="w-full h-full bg-[#f4f6f8] overflow-auto overflow-x-hidden client-custom-scrollbar" @scroll="handleScroll">
+  <div
+    :style="accentCssVars"
+    class="w-full h-full overflow-y-auto overflow-x-hidden client-custom-scrollbar transition-colors duration-300"
+    :class="[
+      isDark ? 'bg-[#0b1120] text-slate-100' : 'bg-[#f4f6f8] text-slate-800',
+      effectWrapperClass
+    ]"
+    @scroll="handleScroll"
+  >
     <div class="w-full flex flex-col pb-16 min-h-full">
-      
+
       <!-- 1. UNIWERSALNE KAFELKI KPI -->
-      <UniversalKpi 
+      <UniversalKpi
         title="Baza Klientów"
         subtitle="Zarządzanie kartoteką klientów, infrastrukturą stacji i ofertami."
         :views="[
@@ -25,7 +33,7 @@
       />
 
       <!-- 2. UNIWERSALNA WYSZUKIWARKA -->
-      <UniversalSearch 
+      <UniversalSearch
         :queries="store.searchQueriesMain"
         placeholder="Szukaj firmy, NIP, kontaktu lub stacji (np. Orlen, MIASTO: Wrocław)..."
         @add-row="store.searchQueriesMain.push({ id: 'm_' + Date.now(), logic: 'AND', text: '' })"
@@ -36,7 +44,8 @@
           <select
             v-model="sortMode"
             @change="persistClientsUiConfig"
-            class="bg-white border border-slate-200 rounded-xl px-3.5 text-xs font-extrabold text-slate-700 h-[42px] mr-2 shadow-sm focus:outline-none focus:border-[#58b347] cursor-pointer"
+            class="border rounded-xl px-3 sm:px-3.5 text-xs font-extrabold h-[42px] mr-2 shadow-sm focus:outline-none focus:border-[var(--acc)] cursor-pointer transition-colors"
+            :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-700'"
           >
             <option value="NAME_ASC">Sortuj: Alfabetycznie (A–Z)</option>
             <option value="STATIONS_DESC">Sortuj: Liczba stacji</option>
@@ -47,32 +56,44 @@
           <button
             type="button"
             @click="toggleExpandAll"
-            class="bg-white border border-slate-200 hover:border-[#58b347] text-slate-600 hover:text-[#58b347] font-extrabold px-3.5 rounded-xl text-xs h-[42px] mr-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+            class="border hover:border-[var(--acc)] hover:text-[var(--acc)] font-extrabold px-3.5 rounded-xl text-xs h-[42px] mr-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+            :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
           >
             {{ areAllVisibleExpanded ? 'Zwiń wszystkie' : 'Rozwiń widoczne' }}
           </button>
 
-          <div class="bg-slate-50 border border-slate-200/80 rounded-xl px-4 text-[11px] font-black tracking-wider uppercase text-slate-500 shadow-sm flex items-center gap-2 h-[42px] mr-2">
-            <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-            WIDOCZNYCH: <span class="text-[#58b347] font-black text-sm ml-1">{{ filteredClients.length }} / {{ moduleFilteredBaseClients.length }}</span>
+          <div
+            class="border rounded-xl px-3.5 sm:px-4 text-[11px] font-black tracking-wider uppercase shadow-sm flex items-center gap-2 h-[42px] mr-2"
+            :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200/80 text-slate-500'"
+          >
+            <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span class="hidden sm:inline">WIDOCZNYCH:</span>
+            <span class="text-[var(--acc)] font-black text-sm sm:ml-1">{{ filteredClients.length }} / {{ moduleFilteredBaseClients.length }}</span>
           </div>
 
-          <button @click="openAddClientModal" class="bg-[#58b347] text-white font-extrabold px-5 py-2.5 rounded-xl text-[13px] hover:bg-[#499b3a] shadow-md shadow-[#58b347]/20 transition-all flex items-center gap-2 h-[42px] cursor-pointer">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Nowy Klient
+          <button
+            v-if="canManage"
+            @click="openAddClientModal"
+            class="bg-[var(--acc)] text-white font-extrabold px-4 sm:px-5 py-2.5 rounded-xl text-[13px] hover:brightness-95 shadow-md transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
+            :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.28)}` }"
+          >
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>Nowy Klient</span>
           </button>
         </template>
       </UniversalSearch>
 
-      <!-- Skeleton Loader (Tylko przy absolutnie pustej bazie na start — cichy sync nie mruga) -->
-      <div v-if="store.isLoading && (!store.clients || store.clients.length === 0)" class="px-8 pt-6 pb-8 flex-1 flex flex-col gap-3 w-full">
+      <!-- Skeleton Loader -->
+      <div v-if="store.isLoading && (!store.clients || store.clients.length === 0)" class="px-3.5 sm:px-6 lg:px-8 pt-6 pb-8 flex-1 flex flex-col gap-3 w-full">
         <SkeletonCard v-for="n in 5" :key="n" />
       </div>
 
       <!-- Lista klientów -->
-      <ClientsList 
+      <ClientsList
         v-else
         :clients="filteredClients"
         :allStations="enrichedClientStations"
+        :stationsByClientMap="stationsByClientKeyMap"
         :offersByClient="offersByClientMap"
         :expandedIds="store.expandedIds"
         :currentPage="currentPage"
@@ -91,7 +112,7 @@
     </div>
 
     <!-- Modale -->
-    <UniversalTabModal 
+    <UniversalTabModal
       :show="showTabModal"
       :isEditing="!!editingTabId"
       :form="modalForm"
@@ -100,57 +121,66 @@
       @save="saveTab"
     />
 
-    <ClientFormModal 
+    <ClientFormModal
       :show="showClientModal"
       :clientData="selectedClientForEdit"
       @close="showClientModal = false"
       @save="handleSaveClient"
     />
 
-    <ConfirmModal 
+    <ConfirmModal
       :show="confirmModal.show"
       :message="confirmModal.message"
       @cancel="confirmModal.show = false"
       @confirm="executeConfirm"
     />
 
-    <!-- MODAL SCALANIA DUPLIKATÓW KLIENTÓW -->
+    <!-- MODAL SCALANIA DUPLIKATÓW KLIENTÓW (z obsługą trybu ciemnego) -->
     <Teleport to="body">
       <div
         v-if="showMergeModal"
+        :style="accentCssVars"
         @click.self="showMergeModal = false"
-        class="fixed inset-0 z-[2130] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4"
+        class="fixed inset-0 z-[2130] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
       >
-        <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden">
-          <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div
+          class="rounded-3xl shadow-2xl border w-full max-w-lg overflow-hidden"
+          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+        >
+          <div class="px-6 py-4 bg-slate-950 text-white flex items-center justify-between border-b border-slate-800">
             <h3 class="text-xs font-black uppercase tracking-widest">Scalanie duplikatu klienta</h3>
             <button type="button" @click="showMergeModal = false" class="text-slate-400 hover:text-white cursor-pointer">✕</button>
           </div>
 
           <div class="p-6 space-y-4">
-            <div class="p-3.5 rounded-2xl bg-rose-50/70 border border-rose-200 text-xs">
-              <div class="text-[10px] font-black uppercase tracking-wider text-rose-600 mb-0.5">
+            <div
+              class="p-3.5 rounded-2xl border text-xs"
+              :class="isDark ? 'bg-rose-500/15 border-rose-500/35' : 'bg-rose-50/70 border-rose-200'"
+            >
+              <div class="text-[10px] font-black uppercase tracking-wider text-rose-500 mb-0.5">
                 Scalany duplikat (zostanie usunięty po przepisaniu danych):
               </div>
-              <div class="font-black text-sm text-slate-800">{{ mergeSourceClient?.name || '-' }}</div>
-              <div class="text-[11px] font-semibold text-slate-500 mt-0.5">
-                Przypisane stacje: <span class="font-black text-slate-700">{{ getClientStations(mergeSourceClient || {}, store.stations).length }}</span>
+              <div class="font-black text-sm">{{ mergeSourceClient?.name || '-' }}</div>
+              <div class="text-[11px] font-semibold text-slate-400 mt-0.5">
+                Przypisane stacje: <span class="font-black" :class="isDark ? 'text-slate-200' : 'text-slate-700'">{{ getClientStations(mergeSourceClient || {}).length }}</span>
               </div>
             </div>
 
             <div>
-              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
                 Wybierz docelową, poprawną firmę *
               </label>
               <input
                 v-model="mergeSearchFilter"
                 type="text"
                 placeholder="Filtruj listę klientów..."
-                class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs font-bold text-slate-800 mb-2 focus:outline-none focus:border-[#58b347]"
+                class="w-full h-9 px-3 rounded-xl border text-xs font-bold mb-2 focus:outline-none focus:border-[var(--acc)]"
+                :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-slate-50 focus:bg-white text-slate-800'"
               />
               <select
                 v-model="mergeTargetClientId"
-                class="w-full h-10 px-3 rounded-xl border border-slate-300 bg-white text-xs font-extrabold text-slate-800 focus:outline-none focus:border-[#58b347]"
+                class="w-full h-10 px-3 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)]"
+                :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-300 bg-white text-slate-800'"
               >
                 <option value="">-- Wybierz firmę docelową --</option>
                 <option v-for="cand in mergeTargetCandidates" :key="cand.id" :value="cand.id">
@@ -159,13 +189,24 @@
               </select>
             </div>
 
-            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-900 leading-relaxed">
+            <div
+              class="p-3 rounded-xl border text-[11px] font-semibold leading-relaxed"
+              :class="isDark ? 'bg-amber-500/15 border-amber-500/35 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-900'"
+            >
               Wszystkie oferty, zgłoszenia i stacje przypisane do <strong>{{ mergeSourceClient?.name }}</strong> zostaną przepisane na wybraną firmę docelową.
             </div>
           </div>
 
-          <div class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2.5">
-            <button type="button" @click="showMergeModal = false" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600 cursor-pointer">
+          <div
+            class="px-6 py-4 border-t flex justify-end gap-2.5"
+            :class="isDark ? 'bg-[#0b1120]/60 border-slate-800' : 'bg-slate-50 border-slate-100'"
+          >
+            <button
+              type="button"
+              @click="showMergeModal = false"
+              class="px-4 py-2 rounded-xl border text-xs font-bold cursor-pointer"
+              :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-300' : 'border-slate-200 bg-white text-slate-600'"
+            >
               Anuluj
             </button>
             <button
@@ -189,9 +230,16 @@
     />
 
     <!-- POWIADOMIENIE TOAST -->
-    <div v-show="toast.show" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] bg-[#58b347] text-white px-8 py-3.5 rounded-full shadow-[0_10px_30px_rgba(88,179,71,0.5)] flex items-center justify-center gap-3 border border-[#499b3a] transition-all duration-300 pointer-events-none">
+    <div
+      v-show="toast.show"
+      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
+      :style="{
+        backgroundColor: activeAccentHex,
+        boxShadow: `0 10px 30px ${hexWithAlpha(activeAccentHex, 0.45)}`
+      }"
+    >
       <svg class="w-5 h-5 shrink-0 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6L9 17l-5-5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span class="text-[13px] font-black uppercase tracking-widest whitespace-nowrap">{{ toast.msg }}</span>
+      <span class="text-xs sm:text-[13px] font-black uppercase tracking-widest truncate">{{ toast.msg }}</span>
     </div>
 
   </div>
@@ -200,7 +248,6 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 
-// 1. IMPORTY KOMPONENTÓW UI
 import ClientsList from './ClientsList.vue'
 import UniversalKpi from '../../common/UniversalKpi.vue'
 import UniversalSearch from '../../common/UniversalSearch.vue'
@@ -210,8 +257,7 @@ import SkeletonCard from '../../common/SkeletonCard.vue'
 import ClientFormModal from '../../modals/ClientFormModal.vue'
 import StationAnalyticsModal from '../../modals/StationAnalyticsModal.vue'
 
-// 2. IMPORTY STORE'ÓW DO REAKTYWNOŚCI MIĘDZY PANELAMI I CHMURY
-import { useClientsStore } from '../../stores/useClientsStore'
+import { useClientsStore, CLIENTS_UI_KEY } from '../../stores/useClientsStore'
 import { useStationsStore } from '../../stores/useStationsStore'
 import { useMapStore } from '../../stores/useMapStore'
 import { useTicketsStore } from '../../stores/useTicketsStore'
@@ -219,6 +265,10 @@ import { useScheduleStore } from '../../stores/useScheduleStore'
 import { useOffersStore } from '../../stores/useOffersStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useSearchFilters } from '../../composables/useSearchFilters'
+import { isChannelBusy, useModalIntelligence } from '../../composables/useModalIntelligence'
+import { useTicketAutoStatus } from '../../composables/useTicketAutoStatus'
+
+defineEmits(['switch-view'])
 
 const store = useClientsStore()
 const stationsStore = useStationsStore()
@@ -228,8 +278,17 @@ const scheduleStore = useScheduleStore()
 const offersStore = useOffersStore()
 const settingsStore = useSettingsStore()
 const { checkClientSearch } = useSearchFilters()
+const { getAutoTicketStatusInfo } = useTicketAutoStatus()
 
-// Stany widoku
+const {
+  isDark,
+  canManage,
+  activeAccentHex,
+  accentCssVars,
+  effectWrapperClass,
+  hexWithAlpha
+} = useModalIntelligence()
+
 const activeModule = ref('companies') // 'companies' | 'private' | 'all'
 const sortMode = ref('NAME_ASC')
 const currentPage = ref(1)
@@ -238,19 +297,23 @@ const toast = ref({ show: false, msg: '' })
 
 const showTabModal = ref(false)
 const editingTabId = ref(null)
-const modalForm = ref({ name: "", color: "#58b347", iconPreviewBase64: "", selectedIconName: "" })
+const modalForm = ref({ name: '', color: activeAccentHex.value, iconPreviewBase64: '', selectedIconName: '' })
 const searchQueriesModal = ref([{ id: 'd_' + Date.now(), logic: 'AND', text: '' }])
 
 const showClientModal = ref(false)
 const selectedClientForEdit = ref(null)
-const confirmModal = ref({ show: false, message: "", onConfirm: null })
+const confirmModal = ref({ show: false, message: '', onConfirm: null })
 
 const showAnalyticsModal = ref(false)
 const analyticsQp = ref('')
 
+const showToast = (msg, duration = 2400) => {
+  toast.value = { show: true, msg }
+  setTimeout(() => { toast.value.show = false }, duration)
+}
+
 const showCopyToast = (label) => {
-  toast.value = { show: true, msg: label.startsWith('Skopiowano') ? label : `Skopiowano: ${label}` }
-  setTimeout(() => { toast.value.show = false }, 2200)
+  showToast(label.startsWith('Skopiowano') ? label : `Skopiowano: ${label}`, 2200)
 }
 
 const getShortQp = (raw) => {
@@ -259,26 +322,51 @@ const getShortQp = (raw) => {
   return s.includes('-') ? s.split('-').slice(0, 2).join('-').toUpperCase() : s.toUpperCase()
 }
 
+const isClosedTicketRecord = (t) => {
+  if (!t || t.t_is_closed === true) return true
+  const dates = [t.closed_at, t.completed_at, t.cancelled_at]
+  if (dates.some(d => d && String(d).trim() !== '' && String(d).trim() !== '-')) return true
+
+  const statusFields = [t.status, t.ticket_status, t.t_status, t.settlement_status]
+  for (const raw of statusFields) {
+    const s = String(raw || '').toLowerCase().trim()
+    if (!s) continue
+    if (
+      s.includes('close') || s.includes('complete') || s.includes('cancel') ||
+      s.includes('done') || s.includes('finish') || s.includes('archiv') ||
+      s.includes('reject') || s.includes('resolv') || s.includes('wykonano') ||
+      s.includes('zrealizowano') || s.includes('zamknięt') || s.includes('zakończ') ||
+      s.includes('anulow') ||
+      (s.includes('rozliczone') && !s.includes('nierozliczone') && !s.includes('wstępn') && !s.includes('wstepn'))
+    ) {
+      return true
+    }
+  }
+  return getAutoTicketStatusInfo(t).effectiveStatus === 'Rozliczone'
+}
+
 // ==========================================
-// 1. ŻYWA PULA STACJI ZSYNCHRONIZOWANA ZE ZGŁOSZENIAMI I MAPĄ (0ms OPÓŹNIENIA)
+// 1. ŻYWA PULA STACJI ZSYNCHRONIZOWANA ZE ZGŁOSZENIAMI I MAPĄ (0 ms)
 // ==========================================
 const enrichedClientStations = computed(() => {
   const rawStations = (Array.isArray(stationsStore.stations) && stationsStore.stations.length > 0)
     ? stationsStore.stations
     : ((Array.isArray(store.stations) && store.stations.length > 0) ? store.stations : (mapStore.stations || []))
 
-  // Indeks otwartych zgłoszeń po krótkim kodzie QP
   const openTicketByQp = new Map()
-  ;[...(ticketsStore.tickets || []), ...(scheduleStore.tickets || [])].forEach(t => {
-    const st = String(t.ticket_status || t.status || t.t_status || '').toLowerCase()
-    if (st.includes('wykonano') || st.includes('zrealizowano') || st.includes('zamknięt') || st.includes('zakończ') || st.includes('closed') || st.includes('anulow') || (st.includes('rozliczone') && !st.includes('nierozliczone'))) {
+  const closedTicketIds = new Set()
+
+  ;[...(scheduleStore.tickets || []), ...(ticketsStore.tickets || [])].forEach(t => {
+    const code = String(t.ekoen_code || t.ticket_code || t.ticket_number || t.t_code || t.id || '').replace(/^#/, '').trim()
+    if (isClosedTicketRecord(t)) {
+      if (code) closedTicketIds.add(code.toLowerCase())
       return
     }
     const q = getShortQp(t.qp_id || t.station_id || t.t_qp)
     if (q && !openTicketByQp.has(q)) {
       openTicketByQp.set(q, {
-        code: t.ekoen_code || t.ticket_code || t.ticket_number || t.t_code || t.id,
-        status: t.ticket_status || t.status || t.t_status || 'W toku'
+        code,
+        status: getAutoTicketStatusInfo(t).effectiveStatus || t.ticket_status || t.status || t.t_status || 'Nowe'
       })
     }
   })
@@ -293,11 +381,28 @@ const enrichedClientStations = computed(() => {
         ticket_status: liveTk.status
       }
     }
+
+    // Wyczyszczenie nieaktualnego, już zamkniętego zlecenia zaszytego na rekordzie stacji
+    const rawStTid = String(s.active_ticket_id || '').replace(/^#/, '').trim().toLowerCase()
+    const rawStStat = String(s.ticket_status || '').toLowerCase()
+    if (
+      !rawStTid ||
+      closedTicketIds.has(rawStTid) ||
+      rawStStat.includes('close') ||
+      rawStStat.includes('complete') ||
+      rawStStat.includes('cancel') ||
+      rawStStat.includes('wykonano') ||
+      rawStStat.includes('zamknięt') ||
+      rawStStat.includes('zakończ') ||
+      rawStStat.includes('rozliczone')
+    ) {
+      return { ...s, active_ticket_id: '', ticket_status: '' }
+    }
+
     return s
   })
 })
 
-// Słownik O(1): przypisane stacje dla każdego klienta (po ID oraz po nazwie)
 const stationsByClientKeyMap = computed(() => {
   const byRawRef = new Map()
   enrichedClientStations.value.forEach(s => {
@@ -324,7 +429,6 @@ const getClientStationsFast = (c) => {
   return stationsByClientKeyMap.value.get(c.id) || []
 }
 
-// Słownik O(1): wartość i liczba ofert każdego klienta z useOffersStore
 const offersByClientMap = computed(() => {
   const map = {}
   ;(offersStore.offers || []).forEach(o => {
@@ -350,12 +454,8 @@ const getClientOfferTotal = (c) => {
 
 const getClientEfficiencyPct = (c) => {
   const list = getClientStationsFast(c)
-  if (list.length === 0) return 101 // Klienci bez stacji na końcu przy sortowaniu po awariach
-  const working = list.filter(s => {
-    if (!s.active_ticket_id || String(s.active_ticket_id).trim() === '') return true
-    const tStat = String(s.ticket_status || '').trim().toLowerCase()
-    return tStat.includes('zakończ') || tStat.includes('zamknięt') || tStat.includes('closed') || tStat.includes('anulow') || tStat.includes('wykonano')
-  }).length
+  if (list.length === 0) return 101
+  const working = list.filter(s => !s.active_ticket_id || String(s.active_ticket_id).trim() === '').length
   return Math.round((working / list.length) * 100)
 }
 
@@ -386,10 +486,7 @@ const evaluateClientTab = (c, tab) => {
   if (tab.filter === 'NO_STATIONS') return cStations.length === 0
   if (tab.filter === 'HAS_STATIONS') return cStations.length > 0
   if (tab.filter === 'ACTIVE_TICKETS') {
-    return cStations.some(s => {
-      const tStat = s.ticket_status ? String(s.ticket_status).trim().toLowerCase() : ''
-      return s.active_ticket_id && !tStat.includes('zakończ') && !tStat.includes('zamknięt') && !tStat.includes('wykonano')
-    })
+    return cStations.some(s => Boolean(s.active_ticket_id))
   }
   if (tab.filter === 'CUSTOM' && tab.customQueries) {
     const validSearch = tab.customQueries.filter(q => q.text.trim() !== '')
@@ -411,7 +508,7 @@ const matchesMainSearchQueries = (c) => {
   const validSearch = store.searchQueriesMain.filter(q => q.text.trim() !== '')
   if (validSearch.length === 0) return true
   const cStations = getClientStationsFast(c)
-  const extraHay = `${c.nip || ''} ${c.address || ''} ${c.city || ''}`.toLowerCase()
+  const extraHay = `${c.nip || ''} ${c.address || ''} ${c.city || ''} ${c.notes || ''}`.toLowerCase()
 
   const evalSingle = (qText) => {
     const qLow = qText.trim().toLowerCase()
@@ -481,52 +578,35 @@ const areAllVisibleExpanded = computed(() =>
 )
 
 const toggleExpandAll = () => {
-  if (areAllVisibleExpanded.value) {
-    store.expandedIds = []
-  } else {
-    store.expandedIds = [...visibleSliceIds.value]
-  }
+  store.expandedIds = areAllVisibleExpanded.value ? [] : [...visibleSliceIds.value]
   persistClientsUiConfig()
 }
 
 // ==========================================
-// 3. CHMURA USTAWIEŃ (sys_users) I AKCJE UI
+// 3. CHMURA USTAWIEŃ I AKCJE UI (SPÓJNE ZE STORE'EM)
 // ==========================================
 const loadClientsUiConfig = () => {
   try {
-    const saved = JSON.parse(localStorage.getItem('EKOEN_CLIENTS_UI')) || {}
+    const saved = JSON.parse(localStorage.getItem(CLIENTS_UI_KEY) || '{}') || {}
     if (saved.active_module) activeModule.value = saved.active_module
     if (saved.sort_mode) sortMode.value = saved.sort_mode
     if (Array.isArray(saved.active_tabs) && saved.active_tabs.length > 0) store.activeTabs = saved.active_tabs
     if (Array.isArray(saved.expanded_ids)) store.expandedIds = saved.expanded_ids
-    if (Array.isArray(saved.clients_tabs) && saved.clients_tabs.length > 0) store.kpiTabs = saved.clients_tabs
+    store.loadTabsConfiguration()
   } catch (_) {}
 }
 
 const persistClientsUiConfig = () => {
-  try {
-    const payload = {
-      active_module: activeModule.value,
-      sort_mode: sortMode.value,
-      active_tabs: store.activeTabs || ['ALL'],
-      expanded_ids: store.expandedIds || [],
-      clients_tabs: store.kpiTabs || []
-    }
-    settingsStore.syncModuleState('clientsUi', payload, 'EKOEN_CLIENTS_UI')
-    settingsStore.syncModuleState('clientsTabs', store.kpiTabs || [], 'ekoen_clients_tabs')
-  } catch (_) {}
+  store.saveTabsConfiguration({
+    active_module: activeModule.value,
+    sort_mode: sortMode.value
+  })
 }
 
 const switchClientModule = (mod) => {
   activeModule.value = mod
   currentPage.value = 1
   persistClientsUiConfig()
-}
-
-const syncClientsToOtherStores = () => {
-  if (Array.isArray(stationsStore.clients)) {
-    stationsStore.clients = [...(store.clients || [])]
-  }
 }
 
 const openAddClientModal = () => {
@@ -540,10 +620,11 @@ const openEditClientModal = (client) => {
 }
 
 const handleSaveClient = (clientPayload) => {
-  store.saveClientToBase(clientPayload)
-  syncClientsToOtherStores()
   showClientModal.value = false
-  showCopyToast('Zapisano dane klienta!')
+  store.saveClientToBase(clientPayload, (err) => {
+    showToast(`Cofnięto zapis klienta: ${err?.message || err}`, 3400)
+  })
+  showToast('Zapisano dane klienta!')
 }
 
 const confirmDeleteClient = (client) => {
@@ -551,26 +632,27 @@ const confirmDeleteClient = (client) => {
     show: true,
     message: `Czy na pewno chcesz usunąć klienta ${client.name}? Tej operacji nie można cofnąć.`,
     onConfirm: () => {
-      store.deleteClientFromBase(client.id)
-      syncClientsToOtherStores()
-      showCopyToast('Usunięto klienta z bazy')
+      store.deleteClientFromBase(client.id, (err) => {
+        showToast(`Cofnięto usunięcie: ${err?.message || err}`, 3400)
+      })
+      showToast('Usunięto klienta z bazy')
     }
   }
 }
 
 const handleScroll = (e) => {
   const { scrollTop, scrollHeight, clientHeight } = e.target
-  if (scrollTop + clientHeight >= scrollHeight - 60) {
+  if (scrollTop + clientHeight >= scrollHeight - 120) {
     if (filteredClients.value.length > currentPage.value * itemsPerPage) currentPage.value++
   }
 }
 
 const toggleAccordion = (id) => {
-  if (store.expandedIds.includes(id)) {
-    store.expandedIds = store.expandedIds.filter(x => x !== id)
-  } else {
-    store.expandedIds.push(id)
-  }
+  const next = [...(store.expandedIds || [])]
+  const idx = next.indexOf(id)
+  if (idx > -1) next.splice(idx, 1)
+  else next.push(id)
+  store.expandedIds = next
   persistClientsUiConfig()
 }
 
@@ -596,7 +678,7 @@ const setActiveTab = (filterId) => {
 
 const openNewTabModal = () => {
   editingTabId.value = null
-  modalForm.value = { name: "", color: "#58b347", iconPreviewBase64: "", selectedIconName: "" }
+  modalForm.value = { name: '', color: activeAccentHex.value, iconPreviewBase64: '', selectedIconName: '' }
   searchQueriesModal.value = [{ id: 'd_' + Date.now(), logic: 'AND', text: '' }]
   showTabModal.value = true
 }
@@ -604,20 +686,17 @@ const openNewTabModal = () => {
 const editTab = (tab) => {
   if (tab.filter !== 'CUSTOM') return
   editingTabId.value = tab.id
-  modalForm.value = { name: tab.name, color: tab.color, iconPreviewBase64: tab.icon, selectedIconName: "" }
+  modalForm.value = { name: tab.name, color: tab.color, iconPreviewBase64: tab.icon, selectedIconName: '' }
   searchQueriesModal.value = tab.customQueries ? JSON.parse(JSON.stringify(tab.customQueries)) : [{ id: 'd_' + Date.now(), logic: 'AND', text: '' }]
   showTabModal.value = true
 }
 
-const saveUserConfig = () => {
-  store.saveTabsConfiguration()
-  persistClientsUiConfig()
-}
+const saveUserConfig = () => persistClientsUiConfig()
 
 const deleteTab = (id) => {
   confirmModal.value = {
     show: true,
-    message: "Usunąć ten filtr (zakładkę)?",
+    message: 'Usunąć ten filtr (zakładkę)?',
     onConfirm: () => {
       store.kpiTabs = store.kpiTabs.filter(t => t.id !== id)
       if (store.activeTabs && store.activeTabs.includes(id)) {
@@ -640,7 +719,7 @@ const saveTab = ({ form, queries }) => {
     id: isEdit ? editingTabId.value : 'CUSTOM_' + Date.now(),
     name: form.name.toUpperCase(),
     filter: 'CUSTOM',
-    color: form.color || '#58b347',
+    color: form.color || activeAccentHex.value,
     icon: form.iconPreviewBase64,
     customQueries: JSON.parse(JSON.stringify(queries))
   }
@@ -670,7 +749,6 @@ const handleReorderTabs = ({ sourceId, targetId }) => {
   saveUserConfig()
 }
 
-// Wspólny modal Analityki Stacji (jak w Bazie Stacji i Zgłoszeniach)
 const openStationAnalyticsModal = (stOrName) => {
   const raw = (stOrName && typeof stOrName === 'object')
     ? (stOrName.public_id || stOrName.name || stOrName.id)
@@ -679,7 +757,6 @@ const openStationAnalyticsModal = (stOrName) => {
   showAnalyticsModal.value = true
 }
 
-// App.vue automatycznie przełącza na widok 'offers' dzięki watcherowi na pendingDraftFromTicket
 const handleCreateOfferForClient = (client) => {
   if (!client) return
   offersStore.openNewOfferFromTicket({
@@ -725,16 +802,15 @@ const confirmMergeClient = async () => {
 
   isMergingClient.value = true
   try {
-    const res = await store.mergeClients(mergeSourceClient.value, target)
+    const res = await store.mergeClients(mergeSourceClient.value, target, (err) => {
+      showToast(`Cofnięto scalanie: ${err?.message || err}`, 3500)
+    })
     if (res && res.success) {
-      syncClientsToOtherStores()
-      if (stationsStore.fetchStationsData) stationsStore.fetchStationsData()
-      if (offersStore.fetchOffersData) offersStore.fetchOffersData()
       showMergeModal.value = false
       mergeSourceClient.value = null
-      showCopyToast('Pomyślnie scalono duplikat klienta!')
+      showToast('Pomyślnie scalono duplikat klienta!')
     } else {
-      alert(res?.error || 'Nie udało się scalić klientów.')
+      showToast(res?.error || 'Nie udało się scalić klientów.', 3200)
     }
   } finally {
     isMergingClient.value = false
@@ -745,22 +821,26 @@ watch(() => settingsStore.cloudSyncVersion, () => {
   loadClientsUiConfig()
 })
 
+watch(() => JSON.stringify(store.searchQueriesMain), () => {
+  currentPage.value = 1
+})
+
 let silentClientsTimer = null
 
 onMounted(() => {
   loadClientsUiConfig()
-  store.fetchClientsData()
+  store.fetchClientsData(store.clients?.length > 0)
 
   if ((!offersStore.offers || offersStore.offers.length === 0) && offersStore.fetchOffersData) {
-    offersStore.fetchOffersData()
+    offersStore.fetchOffersData(true)
   }
   if ((!ticketsStore.tickets || ticketsStore.tickets.length === 0) && ticketsStore.fetchTicketsData) {
-    ticketsStore.fetchTicketsData()
+    ticketsStore.fetchTicketsData(true)
   }
 
   silentClientsTimer = setInterval(() => {
-    if (!showClientModal.value && !showMergeModal.value && !showTabModal.value && !showAnalyticsModal.value && !confirmModal.value.show) {
-      store.fetchClientsData()
+    if (!showClientModal.value && !showMergeModal.value && !showTabModal.value && !showAnalyticsModal.value && !confirmModal.value.show && !isChannelBusy('clients')) {
+      store.fetchClientsData(true)
     }
   }, 60000)
 })
@@ -772,3 +852,21 @@ onUnmounted(() => {
   }
 })
 </script>
+
+<style scoped>
+.client-custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+.client-custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+.client-custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 10px; }
+.client-custom-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--acc); }
+
+@keyframes clientsPulse {
+  0%, 100% { filter: saturate(1); }
+  50% { filter: saturate(1.16) brightness(1.02); }
+}
+@keyframes clientsBreathe {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.04); }
+}
+.fx-pulse :deep(.client-card) { animation: clientsPulse 3.2s ease-in-out infinite; }
+.fx-breathe :deep(.client-card) { animation: clientsBreathe 5s ease-in-out infinite; }
+</style>

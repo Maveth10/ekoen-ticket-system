@@ -1,9 +1,17 @@
 <template>
-  <div class="w-full h-full bg-[#f4f6f8] overflow-auto overflow-x-hidden billings-custom-scrollbar" @click="closeAllDropdowns">
+  <div
+    :style="accentCssVars"
+    class="w-full h-full overflow-y-auto overflow-x-hidden billings-custom-scrollbar transition-colors duration-300"
+    :class="[
+      isDark ? 'bg-[#0b1120] text-slate-100' : 'bg-[#f4f6f8] text-slate-800',
+      effectWrapperClass
+    ]"
+    @click="closeAllDropdowns"
+  >
     <div class="w-full flex flex-col pb-16 min-h-full">
-      
+
       <!-- 1. UNIWERSALNE KPI -->
-      <UniversalKpi 
+      <UniversalKpi
         title="Rozliczenia i Biling"
         subtitle="Kalkulacje usług EEP (EUR), zlecenia własne i komercyjne EKOEN (PLN) oraz weryfikacja cenników."
         :views="[
@@ -25,45 +33,64 @@
       />
 
       <!-- 2. UNIWERSALNA WYSZUKIWARKA -->
-      <UniversalSearch 
+      <UniversalSearch
         :queries="store.searchQueriesMain"
-        placeholder="Szukaj po numerze zgłoszenia, stacji, kliencie..."
+        placeholder="Szukaj po numerze zgłoszenia, stacji QP, kliencie, techniku..."
         @add-row="store.searchQueriesMain.push({ id: 'tq_' + Date.now(), logic: 'AND', text: '' })"
         @remove-row="(id) => store.searchQueriesMain = store.searchQueriesMain.filter(q => q.id !== id)"
       >
         <template #actions>
+          <!-- Szybkie rozwinięcie / zwinięcie wszystkich miesięcy -->
+          <button
+            v-if="groupedBillings.length > 1"
+            type="button"
+            @click.stop="toggleExpandAllGroups"
+            class="border hover:border-[var(--acc)] hover:text-[var(--acc)] font-extrabold px-3.5 rounded-xl text-xs h-[42px] mr-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+            :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+          >
+            {{ areAllGroupsOpen ? 'Zwiń miesiące' : 'Rozwiń miesiące' }}
+          </button>
+
           <!-- Licznik Widocznych -->
-          <div class="bg-slate-50 border border-slate-200/80 rounded-xl px-4 text-[11px] font-black tracking-wider uppercase text-slate-500 shadow-sm flex items-center gap-2 h-[42px] mr-2">
-            <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-            WIDOCZNE: <span class="text-[#58b347] font-black text-sm ml-1">{{ filteredBillings.length }} / {{ validBillingsCount }}</span>
+          <div
+            class="border rounded-xl px-3.5 sm:px-4 text-[11px] font-black tracking-wider uppercase shadow-sm flex items-center gap-2 h-[42px] mr-2 whitespace-nowrap"
+            :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200/80 text-slate-500'"
+          >
+            <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span class="hidden sm:inline">WIDOCZNE:</span>
+            <span class="text-[var(--acc)] font-black text-sm sm:ml-1">{{ filteredBillings.length }} / {{ validBillingsCount }}</span>
           </div>
 
-          <!-- Spójny wizualnie Popover Szybkiego Filtra (w stylu przycisku Kolumny) -->
+          <!-- Popover Szybkiego Filtra Statusu -->
           <div class="relative mr-2">
             <button
               type="button"
               @click.stop="isQuickFilterOpen = !isQuickFilterOpen; isColDropdownOpen = false"
               class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
               :class="quickBillingFilter !== 'ALL'
-                ? 'bg-[#f0f7f1] border-[#58b347]/40 text-[#58b347]'
-                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
+                ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
+                : (isDark ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50')"
             >
-              <svg class="w-4 h-4 shrink-0" :class="quickBillingFilter !== 'ALL' ? 'text-[#58b347]' : 'text-slate-400'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+              <svg class="w-4 h-4 shrink-0" :class="quickBillingFilter !== 'ALL' ? 'text-[var(--acc)]' : 'text-slate-400'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
               <span>{{ activeQuickFilterLabel }}</span>
               <span
                 v-if="quickBillingFilter !== 'ALL'"
                 @click.stop="selectQuickFilter('ALL')"
-                class="ml-0.5 w-4 h-4 rounded-full hover:bg-[#58b347]/20 flex items-center justify-center text-[10px] leading-none"
+                class="ml-0.5 w-4 h-4 rounded-full hover:bg-black/15 flex items-center justify-center text-[10px] leading-none"
                 title="Wyczyść filtr"
               >✕</span>
             </button>
 
             <div
-              v-show="isQuickFilterOpen"
+              v-if="isQuickFilterOpen"
               @click.stop
-              class="absolute right-0 top-full mt-2 w-72 bg-white border border-slate-200 rounded-2xl shadow-xl z-[155] p-3 animate-fadeIn"
+              class="absolute right-0 top-full mt-2 w-72 border rounded-2xl shadow-xl z-[155] p-3 animate-fadeIn"
+              :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
             >
-              <p class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-2 border-b border-slate-100 pb-2 px-2">
+              <p
+                class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-2 border-b pb-2 px-2"
+                :class="isDark ? 'border-slate-800' : 'border-slate-100'"
+              >
                 STATUS ROZLICZENIA I FAKTURY
               </p>
               <div class="flex flex-col gap-1">
@@ -73,13 +100,18 @@
                   type="button"
                   @click="selectQuickFilter(opt.id)"
                   class="flex items-center justify-between gap-3 w-full cursor-pointer px-3 py-2 rounded-xl transition-all text-left"
-                  :class="quickBillingFilter === opt.id ? 'bg-[#f0f7f1] text-[#58b347]' : 'bg-transparent text-slate-600 hover:bg-slate-50'"
+                  :class="quickBillingFilter === opt.id
+                    ? 'bg-[var(--acc-soft)] text-[var(--acc)]'
+                    : (isDark ? 'text-slate-300 hover:bg-slate-800' : 'text-slate-600 hover:bg-slate-50')"
                 >
                   <div class="flex items-center gap-2.5 min-w-0">
-                    <div class="w-1.5 h-5 rounded-full shrink-0 transition-all" :class="quickBillingFilter === opt.id ? 'bg-[#58b347]' : 'bg-slate-200'"></div>
+                    <div class="w-1.5 h-5 rounded-full shrink-0 transition-all" :class="quickBillingFilter === opt.id ? 'bg-[var(--acc)]' : (isDark ? 'bg-slate-700' : 'bg-slate-200')"></div>
                     <span class="text-[11px] font-black uppercase tracking-wider truncate">{{ opt.label }}</span>
                   </div>
-                  <span class="text-[10px] font-black px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 border border-slate-200/70 shrink-0">
+                  <span
+                    class="text-[10px] font-mono font-black px-2 py-0.5 rounded-md border shrink-0"
+                    :class="isDark ? 'bg-[#0b1120] text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-500 border-slate-200/70'"
+                  >
                     {{ opt.count }}
                   </span>
                 </button>
@@ -88,65 +120,98 @@
           </div>
 
           <!-- Przycisk Masowego Usuwania -->
-          <button v-if="selectedIds.length > 0" @click="massDelete" class="bg-red-50 text-red-600 border border-red-100 font-extrabold px-4 py-2.5 rounded-xl text-[13px] hover:bg-red-100 shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2 cursor-pointer">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
-            Usuń ({{ selectedIds.length }})
+          <button
+            v-if="canManage && selectedIds.length > 0"
+            @click="massDelete"
+            class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2 cursor-pointer whitespace-nowrap"
+            :class="isDark ? 'bg-red-500/15 border-red-500/35 text-red-300 hover:bg-red-500/25' : 'bg-red-50 text-red-600 border-red-100 hover:bg-red-100'"
+          >
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+            <span>Usuń ({{ selectedIds.length }})</span>
           </button>
 
-          <!-- Przycisk Wyboru Kolumn -->
-          <div class="relative mr-2">
-            <button @click.stop="isColDropdownOpen = !isColDropdownOpen; isQuickFilterOpen = false" class="bg-white border border-slate-200 text-slate-600 font-extrabold px-4 py-2.5 rounded-xl text-[13px] hover:bg-slate-50 shadow-sm transition-all flex items-center gap-2 h-[42px] cursor-pointer">
-              <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg> Kolumny
+          <!-- Przycisk Wyboru Kolumn (Desktop) -->
+          <div class="relative mr-2 hidden lg:block">
+            <button
+              @click.stop="isColDropdownOpen = !isColDropdownOpen; isQuickFilterOpen = false"
+              class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-colors flex items-center gap-2 h-[42px] cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)]"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-600'"
+            >
+              <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+              <span>Kolumny</span>
             </button>
-            <div v-show="isColDropdownOpen" @click.stop class="absolute right-0 top-full mt-2 w-56 bg-white border border-slate-200 rounded-2xl shadow-xl z-[150] p-4">
-              <p class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3 border-b border-slate-100 pb-2 px-2">WIDOCZNE KOLUMNY</p>
+            <div
+              v-if="isColDropdownOpen"
+              @click.stop
+              class="absolute right-0 top-full mt-2 w-56 border rounded-2xl shadow-xl z-[150] p-4 animate-fadeIn"
+              :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
+            >
+              <p
+                class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3 border-b pb-2 px-2"
+                :class="isDark ? 'border-slate-800' : 'border-slate-100'"
+              >
+                WIDOCZNE KOLUMNY
+              </p>
               <div class="max-h-[320px] overflow-y-auto billings-custom-scrollbar pr-1">
-                <div v-for="(col, idx) in columns" :key="col.id" v-show="!col.locked" 
-                     draggable="true" 
-                     @dragstart="draggedMenuColIdx = idx" 
-                     @dragover.prevent 
-                     @drop="onMenuColDrop(idx)"
-                     @click.stop="col.visible = !col.visible; saveColumnsConfig()" 
-                     class="flex items-center gap-3 w-full cursor-pointer px-3 py-2.5 rounded-lg transition-all mb-1 group" 
-                     :class="col.visible ? 'bg-[#f0f7f1] text-[#58b347]' : 'bg-transparent text-slate-500 hover:bg-slate-50'">
-                  <div class="w-1.5 h-6 rounded-full shrink-0 transition-all" :class="col.visible ? 'bg-[#58b347]' : 'bg-transparent'"></div>
-                  <span class="text-[11px] font-black uppercase tracking-widest flex-1">{{ col.label }}</span>
+                <div
+                  v-for="(col, idx) in columns"
+                  :key="col.id"
+                  v-show="!col.locked"
+                  draggable="true"
+                  @dragstart="draggedMenuColIdx = idx"
+                  @dragover.prevent
+                  @drop="onMenuColDrop(idx)"
+                  @click.stop="col.visible = !col.visible; saveColumnsConfig()"
+                  class="flex items-center gap-3 w-full cursor-pointer px-3 py-2.5 rounded-lg transition-all mb-1"
+                  :class="col.visible
+                    ? 'bg-[var(--acc-soft)] text-[var(--acc)]'
+                    : (isDark ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-500 hover:bg-slate-50')"
+                >
+                  <div class="w-1.5 h-6 rounded-full shrink-0 transition-all" :class="col.visible ? 'bg-[var(--acc)]' : 'bg-transparent'"></div>
+                  <span class="text-[11px] font-black uppercase tracking-widest flex-1 truncate">{{ col.label }}</span>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- Rozliczenie dowolnego zlecenia bez czekania na zamknięcie w Axon Connect -->
+          <!-- Rozliczenie dowolnego zlecenia od ręki -->
           <button
             type="button"
             @click.stop="openQuickPickModal"
-            class="bg-[#58b347] text-white font-extrabold px-5 py-2.5 rounded-xl text-[13px] hover:bg-[#499b3a] shadow-md shadow-[#58b347]/20 transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
+            class="bg-[var(--acc)] text-white font-extrabold px-4 sm:px-5 py-2.5 rounded-xl text-[13px] hover:brightness-95 shadow-md transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
+            :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.28)}` }"
             title="Rozlicz dowolne zlecenie od ręki (nawet jeśli jest jeszcze otwarte w Axon Connect)"
           >
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             <span>Rozlicz zlecenie</span>
           </button>
         </template>
       </UniversalSearch>
 
-      <!-- PASEK PODSUMOWANIA FINANSOWEGO W CZYSTYM STYLU EKOEN (BEZ BOCZNYCH PASKÓW) -->
-      <div v-if="(!store.isLoading || store.billings.length > 0) && filteredBillings.length > 0" class="px-8 pt-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        
+      <!-- 3. PASEK 4 KART PODSUMOWANIA FINANSOWEGO -->
+      <div
+        v-if="(!store.isLoading || store.billings.length > 0) && filteredBillings.length > 0"
+        class="px-3.5 sm:px-6 lg:px-8 pt-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4"
+      >
         <!-- Karta 1: EEP (EUR) -->
         <div
           @click="switchBillingMode(activeBillingMode === 'EEP' ? 'ALL' : 'EEP')"
-          class="bg-white rounded-2xl border p-4 shadow-sm transition-all flex items-center justify-between gap-3 cursor-pointer"
-          :class="activeBillingMode === 'EEP' ? 'border-[#58b347] ring-1 ring-[#58b347]/20' : 'border-slate-200/80 hover:border-slate-300'"
+          class="billing-card rounded-2xl border p-4 shadow-sm transition-all flex items-center justify-between gap-3 cursor-pointer"
+          :class="activeBillingMode === 'EEP'
+            ? 'border-[var(--acc)] ring-1 ring-[var(--acc-border)]'
+            : (isDark ? 'bg-slate-900 border-slate-800 hover:border-slate-700' : 'bg-white border-slate-200/80 hover:border-slate-300')"
         >
           <div class="min-w-0">
             <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Rozliczone EEP (EUR)</div>
-            <div class="text-2xl font-black tracking-tight text-slate-800 mt-1">€ {{ financialSummary.eepEurSettled.toFixed(2) }}</div>
+            <div class="text-xl sm:text-2xl font-black font-mono tracking-tight mt-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+              € {{ financialSummary.eepEurSettled.toFixed(2) }}
+            </div>
             <div class="text-[10px] font-bold text-slate-400 mt-1 flex items-center gap-2 flex-wrap">
               <span>≈ {{ (financialSummary.eepEurSettled * (Number(store.nbpRate) || 4.3)).toFixed(2) }} PLN</span>
-              <span v-if="financialSummary.eepEurPrelim > 0" class="text-sky-600 font-extrabold">• +€{{ financialSummary.eepEurPrelim.toFixed(0) }} wstępne</span>
+              <span v-if="financialSummary.eepEurPrelim > 0" class="text-sky-500 font-extrabold">• +€{{ financialSummary.eepEurPrelim.toFixed(0) }} wstępne</span>
             </div>
           </div>
-          <div class="w-11 h-11 rounded-xl bg-[#58b347]/10 text-[#58b347] border border-[#58b347]/20 flex items-center justify-center shrink-0">
+          <div class="w-11 h-11 rounded-xl bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)] flex items-center justify-center shrink-0">
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 10h12"/><path d="M4 14h9"/><path d="M19 6a7.7 7.7 0 0 0-5.2-2A7.9 7.9 0 0 0 6 12c0 4.4 3.5 8 7.8 8 2 0 3.8-.8 5.2-2"/></svg>
           </div>
         </div>
@@ -154,65 +219,90 @@
         <!-- Karta 2: EKOEN (PLN) -->
         <div
           @click="switchBillingMode(activeBillingMode === 'EKOEN' ? 'ALL' : 'EKOEN')"
-          class="bg-white rounded-2xl border p-4 shadow-sm transition-all flex items-center justify-between gap-3 cursor-pointer"
-          :class="activeBillingMode === 'EKOEN' ? 'border-[#58b347] ring-1 ring-[#58b347]/20' : 'border-slate-200/80 hover:border-slate-300'"
+          class="billing-card rounded-2xl border p-4 shadow-sm transition-all flex items-center justify-between gap-3 cursor-pointer"
+          :class="activeBillingMode === 'EKOEN'
+            ? 'border-[var(--acc)] ring-1 ring-[var(--acc-border)]'
+            : (isDark ? 'bg-slate-900 border-slate-800 hover:border-slate-700' : 'bg-white border-slate-200/80 hover:border-slate-300')"
         >
           <div class="min-w-0">
             <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Zlecenia EKOEN do FV</div>
-            <div class="text-2xl font-black tracking-tight text-slate-800 mt-1">{{ financialSummary.ekoenPlnSettled.toFixed(2) }} PLN</div>
-            <div class="text-[10px] font-bold text-slate-400 mt-1 flex items-center gap-2">
+            <div class="text-xl sm:text-2xl font-black font-mono tracking-tight mt-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+              {{ financialSummary.ekoenPlnSettled.toFixed(2) }} PLN
+            </div>
+            <div class="text-[10px] font-bold text-slate-400 mt-1 flex items-center gap-2 flex-wrap">
               <span>Zatwierdzone netto</span>
               <span
                 v-if="financialSummary.unbilledPlnCount > 0"
                 @click.stop="selectQuickFilter(quickBillingFilter === 'UNBILLED_PLN' ? 'ALL' : 'UNBILLED_PLN')"
-                class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[9.5px] font-black uppercase hover:bg-amber-100"
+                class="px-2 py-0.5 rounded-md border text-[9.5px] font-black uppercase"
+                :class="isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'"
               >
                 Brak FV: {{ financialSummary.unbilledPlnCount }}
               </span>
             </div>
           </div>
-          <div class="w-11 h-11 rounded-xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center shrink-0">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <div
+            class="w-11 h-11 rounded-xl border flex items-center justify-center shrink-0"
+            :class="isDark ? 'bg-sky-500/15 text-sky-300 border-sky-500/30' : 'bg-sky-50 text-sky-600 border-sky-100'"
+          >
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="12.01" y2="17"/></svg>
           </div>
         </div>
 
         <!-- Karta 3: Wewnętrzne i Koszty -->
-        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm flex items-center justify-between gap-3">
+        <div
+          class="billing-card rounded-2xl border p-4 shadow-sm flex items-center justify-between gap-3"
+          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+        >
           <div class="min-w-0">
             <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Wewnętrzne & Koszty</div>
-            <div class="text-2xl font-black tracking-tight text-slate-800 mt-1">{{ financialSummary.internalPlnTotal.toFixed(2) }} PLN</div>
+            <div class="text-xl sm:text-2xl font-black font-mono tracking-tight mt-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+              {{ financialSummary.internalPlnTotal.toFixed(2) }} PLN
+            </div>
             <div class="text-[10px] font-bold text-slate-400 mt-1 truncate">
               Dodatkowe: €{{ financialSummary.orderCostEurTotal.toFixed(2) }} • Robocizna: {{ financialSummary.laborPlnTotal.toFixed(0) }} zł
             </div>
           </div>
-          <div class="w-11 h-11 rounded-xl bg-slate-100 text-slate-500 border border-slate-200/80 flex items-center justify-center shrink-0">
+          <div
+            class="w-11 h-11 rounded-xl border flex items-center justify-center shrink-0"
+            :class="isDark ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-500 border-slate-200/80'"
+          >
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
           </div>
         </div>
 
         <!-- Karta 4: Suma Łączna w PLN -->
-        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm flex items-center justify-between gap-3">
+        <div
+          class="billing-card rounded-2xl border p-4 shadow-sm flex items-center justify-between gap-3"
+          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+        >
           <div class="min-w-0">
-            <div class="text-[10px] font-black uppercase tracking-widest text-[#58b347]">Łączna wartość (PLN)</div>
-            <div class="text-2xl font-black tracking-tight text-[#58b347] mt-1">{{ financialSummary.combinedPlnSettled.toFixed(2) }} PLN</div>
+            <div class="text-[10px] font-black uppercase tracking-widest text-[var(--acc)]">Łączna wartość (PLN)</div>
+            <div class="text-xl sm:text-2xl font-black font-mono tracking-tight text-[var(--acc)] mt-1">
+              {{ financialSummary.combinedPlnSettled.toFixed(2) }} PLN
+            </div>
             <div class="text-[10px] font-bold text-slate-400 mt-1 truncate">
               EEP (NBP {{ (Number(store.nbpRate) || 4.3).toFixed(4) }}) + EKOEN
             </div>
           </div>
-          <div class="w-11 h-11 rounded-xl bg-[#58b347] text-white border border-[#58b347] shadow-sm shadow-[#58b347]/25 flex items-center justify-center shrink-0">
+          <div
+            class="w-11 h-11 rounded-xl bg-[var(--acc)] text-white border border-[var(--acc)] shadow-sm flex items-center justify-center shrink-0"
+            :style="{ boxShadow: `0 6px 16px ${hexWithAlpha(activeAccentHex, 0.30)}` }"
+          >
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
           </div>
         </div>
 
       </div>
 
-      <!-- SKELETON LOADER (Tylko przy absolutnie pustej bazie na start) -->
-      <div v-if="store.isLoading && (!store.billings || store.billings.length === 0)" class="px-8 pt-6 pb-8 flex-1 flex flex-col gap-3 w-full">
+      <!-- SKELETON LOADER -->
+      <div v-if="store.isLoading && (!store.billings || store.billings.length === 0)" class="px-3.5 sm:px-6 lg:px-8 pt-6 pb-8 flex-1 flex flex-col gap-3 w-full">
         <SkeletonCard v-for="n in 5" :key="n" />
       </div>
 
-      <!-- 3. ZEWNĘTRZNA LISTA AKORDEONÓW ROZLICZEŃ -->
-      <BillingsList v-else
+      <!-- 4. LISTA AKORDEONÓW ROZLICZEŃ -->
+      <BillingsList
+        v-else
         :groupedBillings="groupedBillings"
         :isLoading="store.isLoading"
         :visibleColumns="visibleColumns"
@@ -233,84 +323,117 @@
     </div>
 
     <!-- TOAST -->
-    <div v-show="toast.show" class="fixed bottom-8 left-1/2 -translate-x-1/2 z-[9999] flex justify-center pointer-events-none">
-      <div class="bg-[#58b347] text-white px-8 py-3.5 rounded-full shadow-[0_10px_30px_rgba(88,179,71,0.5)] flex items-center justify-center gap-3 border border-[#499b3a] transition-all duration-300">
-        <svg class="w-5 h-5 shrink-0 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6L9 17l-5-5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span class="text-[13px] font-black uppercase tracking-widest whitespace-nowrap">{{ toast.msg }}</span>
-      </div>
+    <div
+      v-show="toast.show"
+      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
+      :style="{
+        backgroundColor: activeAccentHex,
+        boxShadow: `0 10px 30px ${hexWithAlpha(activeAccentHex, 0.45)}`
+      }"
+    >
+      <svg class="w-5 h-5 shrink-0 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6L9 17l-5-5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="text-xs sm:text-[13px] font-black uppercase tracking-widest truncate">{{ toast.msg }}</span>
     </div>
 
     <!-- MODALE -->
-    <UniversalTabModal 
+    <UniversalTabModal
       :show="showTabModal" :isEditing="!!editingTabId" :form="modalForm" :searchQueries="searchQueriesModal"
       @close="showTabModal = false" @save="saveTab"
     />
-    <ConfirmModal 
+    <ConfirmModal
       :show="confirmModal.show" :message="confirmModal.message"
       @cancel="confirmModal.show = false" @confirm="executeConfirm"
     />
-    <SettlementModal 
-      :show="showSettlementModal" 
+    <SettlementModal
+      :show="showSettlementModal"
       :ticketId="selectedTicketIdForSettlement"
       @close="showSettlementModal = false"
       @save="saveSettlement"
     />
 
-    <!-- SZYBKI WYBÓR DOWOLNEGO ZLECENIA (OTWARTEGO W AXON LUB EKOEN) DO ROZLICZENIA -->
+    <!-- SZYBKI WYBÓR DOWOLNEGO ZLECENIA DO ROZLICZENIA (Z TRYBEM CIEMNYM I ZEBRĄ) -->
     <Teleport to="body">
       <div
         v-if="showQuickPickModal"
+        :style="accentCssVars"
         @click.self="showQuickPickModal = false"
-        class="fixed inset-0 z-[2140] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 font-sans"
+        class="fixed inset-0 z-[2140] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4 font-sans animate-fadeIn"
       >
-        <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden flex flex-col max-h-[82vh]">
-          <div class="px-6 py-4 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between">
+        <div
+          class="rounded-3xl shadow-2xl border w-full max-w-xl overflow-hidden flex flex-col max-h-[82vh]"
+          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+        >
+          <div
+            class="px-6 py-4 border-b flex items-center justify-between"
+            :class="isDark ? 'border-slate-800 bg-[#0b1120]/70' : 'border-slate-100 bg-slate-50/80'"
+          >
             <div>
-              <h3 class="text-sm font-black uppercase tracking-wider text-slate-800">Rozlicz dowolne zlecenie</h3>
+              <h3 class="text-sm font-black uppercase tracking-wider">Rozlicz dowolne zlecenie</h3>
               <p class="text-[11px] font-semibold text-slate-400 mt-0.5">Nie musisz czekać na zamknięcie zgłoszenia przez Axon Connect (EEP).</p>
             </div>
-            <button type="button" @click="showQuickPickModal = false" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">✕</button>
+            <button type="button" @click="showQuickPickModal = false" class="p-2 rounded-xl text-slate-400 hover:text-red-500 cursor-pointer">✕</button>
           </div>
 
-          <div class="p-4 border-b border-slate-100">
+          <div class="p-4 border-b" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
             <input
               v-model="quickPickQuery"
               type="text"
-              placeholder="Wpisz numer zlecenia AC, kod EE_XXX, stację QP lub klienta..."
-              class="w-full h-10 px-4 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-[#58b347]"
+              placeholder="Wpisz numer zlecenia AC, kod EKO / EE_XXX, stację QP lub klienta..."
+              class="w-full h-10 px-4 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)]"
+              :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-slate-50 focus:bg-white text-slate-800'"
             />
           </div>
 
-          <div class="flex-1 overflow-y-auto billings-custom-scrollbar divide-y divide-slate-100 p-2">
+          <div class="flex-1 overflow-y-auto billings-custom-scrollbar divide-y p-2" :class="isDark ? 'divide-slate-800' : 'divide-slate-200/80'">
             <div v-if="quickPickCandidates.length === 0" class="py-10 text-center text-xs font-bold text-slate-400">
               Brak pasujących zgłoszeń — wpisz numer ręcznie poniżej, aby utworzyć rozliczenie.
             </div>
             <div
-              v-for="cand in quickPickCandidates"
+              v-for="(cand, cIdx) in quickPickCandidates"
               :key="cand.key"
               @click="startSettlementForCandidate(cand)"
-              class="p-3 rounded-xl hover:bg-[#f0f7f1] transition-colors cursor-pointer flex items-center justify-between gap-3 group"
+              class="p-3 rounded-xl hover:bg-[var(--acc-soft)] transition-colors cursor-pointer flex items-center justify-between gap-3 group"
+              :class="isDark ? (cIdx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800') : (cIdx % 2 === 0 ? 'bg-white' : 'bg-slate-200/60')"
             >
               <div class="min-w-0">
-                <div class="flex items-center gap-2">
-                  <span class="font-mono font-black text-xs text-slate-800 group-hover:text-[#58b347]">#{{ cand.code }}</span>
-                  <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[10px] font-bold">{{ cand.qp }}</span>
-                  <span class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200 text-[9.5px] font-black uppercase">{{ cand.status }}</span>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-mono font-black text-xs group-hover:text-[var(--acc)]">#{{ cand.code }}</span>
+                  <span
+                    class="px-2 py-0.5 rounded-md font-mono text-[10px] font-bold border"
+                    :class="isDark ? 'bg-[#0b1120] text-slate-300 border-slate-700' : 'bg-white text-slate-700 border-slate-200'"
+                  >
+                    {{ cand.qp }}
+                  </span>
+                  <span
+                    class="px-2 py-0.5 rounded-md border text-[9.5px] font-black uppercase"
+                    :class="isDark ? 'bg-sky-500/15 text-sky-300 border-sky-500/35' : 'bg-sky-50 text-sky-700 border-sky-200'"
+                  >
+                    {{ cand.status }}
+                  </span>
                 </div>
-                <div class="text-[11px] font-semibold text-slate-500 truncate mt-0.5">{{ cand.client }} • {{ cand.city }}</div>
+                <div class="text-[11px] font-semibold text-slate-400 truncate mt-0.5">{{ cand.client }} • {{ cand.city }}</div>
               </div>
-              <span class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 group-hover:bg-[#58b347] group-hover:text-white group-hover:border-[#58b347] text-[10px] font-black uppercase tracking-wider shrink-0 transition-colors">
+              <span
+                class="px-3 py-1.5 rounded-lg border group-hover:bg-[var(--acc)] group-hover:text-white group-hover:border-[var(--acc)] text-[10px] font-black uppercase tracking-wider shrink-0 transition-colors"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
+              >
                 Rozlicz →
               </span>
             </div>
           </div>
 
-          <div v-if="quickPickQuery.trim()" class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-3">
-            <span class="text-xs font-bold text-slate-500 truncate">Nowe rozliczenie dla numeru: <strong class="font-mono text-slate-800">{{ quickPickQuery.trim() }}</strong></span>
+          <div
+            v-if="quickPickQuery.trim()"
+            class="px-5 py-3.5 border-t flex items-center justify-between gap-3"
+            :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-100'"
+          >
+            <span class="text-xs font-bold text-slate-400 truncate">
+              Nowe rozliczenie dla numeru: <strong class="font-mono" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ quickPickQuery.trim() }}</strong>
+            </span>
             <button
               type="button"
               @click="startManualAdHocSettlement"
-              class="px-4 py-2 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-[11px] font-black uppercase tracking-wider shrink-0 cursor-pointer"
+              class="px-4 py-2 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[11px] font-black uppercase tracking-wider shrink-0 cursor-pointer"
             >
               Utwórz ręcznie
             </button>
@@ -323,12 +446,13 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useBillingsStore } from '../../stores/useBillingsStore'
+import { useBillingsStore, BILLINGS_UI_KEY } from '../../stores/useBillingsStore'
 import { useTicketsStore } from '../../stores/useTicketsStore'
 import { useScheduleStore } from '../../stores/useScheduleStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useSearchFilters } from '../../composables/useSearchFilters'
 import { useSmartKpiFilters } from '../../composables/useSmartKpiFilters'
+import { isChannelBusy, useModalIntelligence } from '../../composables/useModalIntelligence'
 
 import UniversalKpi from '../../common/UniversalKpi.vue'
 import UniversalSearch from '../../common/UniversalSearch.vue'
@@ -345,22 +469,35 @@ const scheduleStore = useScheduleStore()
 const settingsStore = useSettingsStore()
 const { checkBillingSearch } = useSearchFilters()
 
-// Stany UI
+const {
+  isDark,
+  canManage,
+  activeAccentHex,
+  accentCssVars,
+  effectWrapperClass,
+  hexWithAlpha
+} = useModalIntelligence()
+
 const isColDropdownOpen = ref(false)
 const isQuickFilterOpen = ref(false)
 const selectedIds = ref([])
 const currentSort = ref({ col: 'closed_date', dir: 'desc' })
 const toast = ref({ show: false, msg: '' })
 const openAccordions = ref([])
+const hasRestoredAccordions = ref(false)
 const draggedMenuColIdx = ref(null)
 const draggedHeaderIdx = ref(null)
 
-// Stany Modali
+const showToast = (msg, duration = 2500) => {
+  toast.value = { show: true, msg }
+  setTimeout(() => { toast.value.show = false }, duration)
+}
+
 const showTabModal = ref(false)
 const editingTabId = ref(null)
-const modalForm = ref({ name: "", color: "#58b347", iconPreviewBase64: "", selectedIconName: "" })
+const modalForm = ref({ name: '', color: activeAccentHex.value, iconPreviewBase64: '', selectedIconName: '' })
 const searchQueriesModal = ref([{ id: 'd_' + Date.now(), logic: 'AND', text: '' }])
-const confirmModal = ref({ show: false, message: "", onConfirm: null })
+const confirmModal = ref({ show: false, message: '', onConfirm: null })
 
 const showSettlementModal = ref(false)
 const selectedTicketIdForSettlement = ref(null)
@@ -369,18 +506,18 @@ const showQuickPickModal = ref(false)
 const quickPickQuery = ref('')
 
 const activeBillingMode = ref('ALL') // 'ALL' | 'EEP' | 'EKOEN'
-const quickBillingFilter = ref('ALL') // 'ALL' | 'SETTLED_ONLY' | 'UNSETTLED_ONLY' | 'PRELIM' | 'UNBILLED_PLN' | 'INVOICED_PLN' | 'REVISIT'
+const quickBillingFilter = ref('ALL')
 
 const columns = ref([
   { id: 'selection', label: '', visible: true, locked: true, sortable: false, width: '40px' },
   { id: 'status', label: 'STATUS', visible: true, sortable: true, width: '150px' },
-  { id: 'ticket_id', label: 'NR ZGŁOSZENIA', visible: true, sortable: true, width: '115px' },
+  { id: 'ticket_id', label: 'NR ZGŁOSZENIA', visible: true, sortable: true, width: '122px' },
   { id: 'station', label: 'STACJA / KLIENT', visible: true, sortable: true, width: 'auto' },
   { id: 'closed_date', label: 'DATA REALIZACJI', visible: true, sortable: true, width: '132px' },
   { id: 'technician', label: 'OSTATNI TECHNIK', visible: true, sortable: true, width: '155px' },
   { id: 'details', label: 'ZAKRES / LOGISTYKA', visible: true, sortable: false, width: 'auto' },
-  { id: 'amount', label: 'KWOTA / TRYB', visible: true, sortable: true, width: '170px' },
-  { id: 'actions', label: 'AKCJE', visible: true, locked: true, sortable: false, width: '112px' }
+  { id: 'amount', label: 'KWOTA / TRYB', visible: true, sortable: true, width: '174px' },
+  { id: 'actions', label: 'AKCJE', visible: true, locked: true, sortable: false, width: '116px' }
 ])
 
 const visibleColumns = computed(() => columns.value.filter(c => c.visible))
@@ -404,15 +541,17 @@ const parseFlexibleDateObj = (rawDate) => {
   return null
 }
 
-// Jednolita ewaluacja: jeśli rozliczyliśmy u siebie -> jest ROZLICZONE (bez czekania na zamknięcie w Axon Connect!)
-const parseBillingMeta = (item) => {
+// ============================================================================
+// ZBUFOROWANY INDEKS METADANYCH BILINGOWYCH O(1) (ZERO POWTÓRNYCH PARSOWAŃ)
+// ============================================================================
+const computeBillingMetaRaw = (item) => {
   let sd = item?.saved_data
   if (typeof sd === 'string') {
-    try { sd = JSON.parse(sd) } catch (e) { sd = null }
+    try { sd = JSON.parse(sd) } catch (_) { sd = null }
   }
-  const dispId = String(item?.ticket_id || item?.id || '').toUpperCase()
+  const dispId = String(item?.ticket_id || item?.id || '').toUpperCase().trim()
   const rawMode = String(sd?.settlement_mode || item?.settlement_mode || '').toUpperCase()
-  const mode = rawMode === 'EKOEN' || (!rawMode && (dispId.startsWith('EE_') || dispId.startsWith('OES/'))) ? 'EKOEN' : 'EEP'
+  const mode = rawMode === 'EKOEN' || (!rawMode && /^(EE_|EKO-|OES\/)/.test(dispId)) ? 'EKOEN' : 'EEP'
 
   const combinedStatusText = [
     item?.billing_state,
@@ -450,7 +589,6 @@ const parseBillingMeta = (item) => {
   const visits = Array.isArray(sd?.visits_array) ? sd.visits_array : []
   const lastVisitDate = visits.length > 0 ? visits[visits.length - 1]?.date : ''
 
-  // Priorytet dla naszej daty rozliczenia / wizyty (nie wymaga closed_date z Axon Connect!)
   const effectiveRawDate =
     sd?.date ||
     lastVisitDate ||
@@ -463,6 +601,9 @@ const parseBillingMeta = (item) => {
     item?.start_datetime ||
     ''
 
+  const parsedDateObj = parseFlexibleDateObj(effectiveRawDate)
+  const effectiveTimeMs = parsedDateObj ? parsedDateObj.getTime() : 0
+
   const invoiceIssued = String(sd?.invoice_issued || 'NIE').toUpperCase() === 'TAK'
   const revisit = String(sd?.status_revisit || '').toUpperCase() === 'TAK' ||
     visits.some(v => Boolean(v.status_revisit))
@@ -470,17 +611,29 @@ const parseBillingMeta = (item) => {
   return {
     sd, mode, isWstepne, isSettled,
     eur, orderCostEur, pln, internalPln, laborPln,
-    effectiveRawDate, invoiceIssued, revisit
+    effectiveRawDate, parsedDateObj, effectiveTimeMs, invoiceIssued, revisit
   }
 }
 
-// Normalizacja rekordów w store.billings + automatyczne dołączenie wykonanych/rozliczonych zleceń z TicketsView (nawet otwartych w AC)
+const billingMetaCache = computed(() => {
+  const map = new WeakMap()
+  ;(store.billings || []).forEach(it => {
+    if (it && typeof it === 'object') {
+      map.set(it, computeBillingMetaRaw(it))
+    }
+  })
+  return map
+})
+
+const parseBillingMeta = (item) =>
+  (item && billingMetaCache.value.get(item)) || computeBillingMetaRaw(item)
+
 const normalizeAndSyncBillingsPool = () => {
   if (!Array.isArray(store.billings)) return
 
   const byCode = new Map()
   store.billings.forEach(item => {
-    const meta = parseBillingMeta(item)
+    const meta = computeBillingMetaRaw(item)
     if (meta.isSettled && item.billing_state !== 'SETTLED' && item.billing_state !== 'CORRECTED') {
       item.billing_state = 'SETTLED'
       item.status = 'Rozliczone'
@@ -495,7 +648,6 @@ const normalizeAndSyncBillingsPool = () => {
     if (key) byCode.set(key, item)
   })
 
-  // Wstrzyknięcie zleceń z Centrum Zgłoszeń (Wykonano / Wstępnie rozliczone / Rozliczone), których Axon jeszcze nie zamknął
   let addedAny = false
   ;(ticketsStore.tickets || []).forEach(t => {
     const workSt = String(t.ticket_status || '').toLowerCase()
@@ -547,11 +699,11 @@ const normalizeAndSyncBillingsPool = () => {
 }
 
 const checkBillingSearchEnhanced = (item, queryStr) => {
-  const qUp = String(queryStr || '').trim().toUpperCase()
+  const qUp = String(queryStr?.text ?? queryStr ?? '').trim().toUpperCase()
   const meta = parseBillingMeta(item)
   if (qUp === 'STATUS:ROZLICZONE' || qUp === 'SETTLED') return meta.isSettled
   if (qUp === 'STATUS:DO ROZLICZENIA' || qUp === 'UNSETTLED') return !meta.isSettled
-  return checkBillingSearch(item, queryStr)
+  return checkBillingSearch(item, queryStr?.text ?? queryStr)
 }
 
 store.getBaseList = () => store.billings
@@ -628,24 +780,24 @@ const filteredBillings = computed(() => {
   if (currentSort.value.col) {
     const col = currentSort.value.col
     const dir = currentSort.value.dir
+    const rate = Number(store.nbpRate) || 4.3
 
     return [...base].sort((a, b) => {
       if (col === 'closed_date') {
-        const dA = parseFlexibleDateObj(parseBillingMeta(a).effectiveRawDate)?.getTime() || 0
-        const dB = parseFlexibleDateObj(parseBillingMeta(b).effectiveRawDate)?.getTime() || 0
+        const dA = parseBillingMeta(a).effectiveTimeMs
+        const dB = parseBillingMeta(b).effectiveTimeMs
         return dir === 'asc' ? dA - dB : dB - dA
       }
       if (col === 'amount') {
         const mA = parseBillingMeta(a)
         const mB = parseBillingMeta(b)
-        const rate = Number(store.nbpRate) || 4.3
         const vA = mA.mode === 'EKOEN' ? mA.pln : mA.eur * rate
         const vB = mB.mode === 'EKOEN' ? mB.pln : mB.eur * rate
         return dir === 'asc' ? vA - vB : vB - vA
       }
 
-      let valA = col === 'station' ? (a.qp || '') : (a[col] || '')
-      let valB = col === 'station' ? (b.qp || '') : (b[col] || '')
+      const valA = col === 'station' ? (a.qp || '') : (a[col] || '')
+      const valB = col === 'station' ? (b.qp || '') : (b[col] || '')
       return String(valA).localeCompare(String(valB), 'pl', { numeric: true }) * (dir === 'asc' ? 1 : -1)
     })
   }
@@ -666,14 +818,12 @@ const groupedBillings = computed(() => {
     if (meta.isWstepne) {
       sortKey = '9999-98'
       label = 'WSTĘPNIE ROZLICZONE (Do weryfikacji)'
-    } else {
-      const d = parseFlexibleDateObj(meta.effectiveRawDate)
-      if (d) {
-        const y = d.getFullYear()
-        const m = String(d.getMonth() + 1).padStart(2, '0')
-        sortKey = `${y}-${m}`
-        label = `${monthNames[d.getMonth()]} ${y}`
-      }
+    } else if (meta.parsedDateObj) {
+      const d = meta.parsedDateObj
+      const y = d.getFullYear()
+      const m = String(d.getMonth() + 1).padStart(2, '0')
+      sortKey = `${y}-${m}`
+      label = `${monthNames[d.getMonth()]} ${y}`
     }
 
     if (!groups[sortKey]) {
@@ -715,6 +865,25 @@ const groupedBillings = computed(() => {
   return Object.values(groups).sort((a, b) => b.key.localeCompare(a.key))
 })
 
+// Przy pierwszym wejściu (gdy brak jeszcze zapisanego stanu akordeonów) otwieramy pierwszą grupę automatycznie
+watch(groupedBillings, (groups) => {
+  if (!hasRestoredAccordions.value && groups.length > 0 && openAccordions.value.length === 0) {
+    openAccordions.value = [groups[0].key]
+    hasRestoredAccordions.value = true
+  }
+}, { immediate: true })
+
+const areAllGroupsOpen = computed(() =>
+  groupedBillings.value.length > 0 &&
+  groupedBillings.value.every(g => openAccordions.value.includes(g.key))
+)
+
+const toggleExpandAllGroups = () => {
+  openAccordions.value = areAllGroupsOpen.value ? [] : groupedBillings.value.map(g => g.key)
+  hasRestoredAccordions.value = true
+  persistBillingsUiConfig()
+}
+
 const financialSummary = computed(() => {
   let eepEurSettled = 0
   let eepEurPrelim = 0
@@ -753,12 +922,12 @@ const financialSummary = computed(() => {
   }
 })
 
-// --- SZYBKI WYBÓR ZLECENIA Z CENTRUM ZGŁOSZEŃ (BEZ CZEKANIA NA AXON CONNECT) ---
+// --- SZYBKI WYBÓR ZLECENIA Z CENTRUM ZGŁOSZEŃ ---
 const openQuickPickModal = () => {
   quickPickQuery.value = ''
   showQuickPickModal.value = true
   if ((!ticketsStore.tickets || ticketsStore.tickets.length === 0) && ticketsStore.fetchTicketsData) {
-    ticketsStore.fetchTicketsData()
+    ticketsStore.fetchTicketsData(true)
   }
   if ((!scheduleStore.events || scheduleStore.events.length === 0) && scheduleStore.fetchScheduleData) {
     scheduleStore.fetchScheduleData(true)
@@ -831,23 +1000,25 @@ const startManualAdHocSettlement = () => {
   showQuickPickModal.value = false
   const existing = store.billings.find(b => String(b.ticket_id || b.id || '').toLowerCase() === code.toLowerCase())
   if (!existing) {
+    const isEko = /^(EE_|EKO-|OES\/)/i.test(code)
     store.billings.unshift({
       id: code,
       ticket_id: code,
-      client: code.toUpperCase().startsWith('EE_') || code.toUpperCase().startsWith('OES/') ? 'EKOEN' : '',
+      client: isEko ? 'EKOEN' : '',
       qp: 'QP-',
       technician: '',
       closed_date: new Date().toISOString().slice(0, 10),
       billing_state: 'UNSETTLED',
       status: 'Do rozliczenia',
       ticket_status: 'Do rozliczenia',
+      settlement_mode: isEko ? 'EKOEN' : 'EEP',
       saved_data: {}
     })
   }
   openSettlementModal(existing ? existing.id : code)
 }
 
-// --- AKCJE INTERFEJSU I CHMURA USTAWIEŃ (sys_users) ---
+// --- AKCJE INTERFEJSU I CHMURA USTAWIEŃ ---
 const closeAllDropdowns = () => {
   isColDropdownOpen.value = false
   isQuickFilterOpen.value = false
@@ -862,6 +1033,7 @@ const sortBy = (colId) => {
 const toggleAccordion = (key) => {
   if (openAccordions.value.includes(key)) openAccordions.value = openAccordions.value.filter(k => k !== key)
   else openAccordions.value.push(key)
+  hasRestoredAccordions.value = true
   persistBillingsUiConfig()
 }
 
@@ -884,9 +1056,8 @@ const toggleSelectOne = (id) => {
 
 const copyValue = (val) => {
   if (!val || val === '-' || !String(val).trim()) return
-  navigator.clipboard.writeText(String(val)).then(() => {
-    toast.value = { show: true, msg: 'Skopiowano do schowka!' }
-    setTimeout(() => { toast.value.show = false }, 2000)
+  navigator.clipboard?.writeText(String(val)).then(() => {
+    showToast('Skopiowano do schowka!', 2000)
   })
 }
 
@@ -895,16 +1066,19 @@ const massDelete = () => {
     show: true,
     message: `Usunąć zaznaczone zgłoszenia (${selectedIds.value.length}) z rozliczeń?`,
     onConfirm: () => {
-      selectedIds.value.forEach(id => store.deleteBilling(id))
+      selectedIds.value.forEach(id => {
+        store.deleteBilling(id, (err) => {
+          showToast(`Cofnięto usunięcie: ${err?.message || err}`, 3400)
+        })
+      })
       selectedIds.value = []
-      toast.value = { show: true, msg: 'Zgłoszenia usunięte z bilingu.' }
-      setTimeout(() => { toast.value.show = false }, 3000)
+      showToast('Zgłoszenia usunięte z bilingu.')
     }
   }
 }
 
 // ===============================================
-// OBSŁUGA MODALA ROZLICZEŃ (0ms OPTYMISTYCZNY ZAPIS + AKTUALIZACJA ZGŁOSZEŃ)
+// OBSŁUGA MODALA ROZLICZEŃ (0ms FIFO PRZEZ STORE)
 // ===============================================
 const openSettlementModal = (id) => {
   selectedTicketIdForSettlement.value = id
@@ -913,77 +1087,11 @@ const openSettlementModal = (id) => {
 
 const saveSettlement = (payload) => {
   showSettlementModal.value = false
-  // Natychmiastowa aktualizacja lokalna w Rozliczeniach oraz w Centrum Zgłoszeń (0 ms)
-  updateStoreWithPayload(payload)
-
-  if (typeof google !== 'undefined' && google.script) {
-    google.script.run
-      .withSuccessHandler(() => {
-        toast.value = { show: true, msg: `Zapisano (${payload.ticket_status})!` }
-        setTimeout(() => { toast.value.show = false }, 3000)
-      })
-      .withFailureHandler(() => {
-        toast.value = { show: true, msg: 'Błąd połączenia z chmurą — zachowano lokalnie!' }
-        setTimeout(() => { toast.value.show = false }, 3000)
-      })
-      .saveUnifiedSettlement(payload)
-  } else {
-    toast.value = { show: true, msg: `Zapisano lokalnie (${payload.ticket_status})!` }
-    setTimeout(() => { toast.value.show = false }, 3000)
-  }
-}
-
-const updateStoreWithPayload = (payload) => {
-  const bIdx = store.billings.findIndex(t =>
-    String(t.id) === String(payload.raw_id) ||
-    String(t.ticket_id) === String(payload.raw_id) ||
-    String(t.ticket_id) === String(payload.ticket_id)
+  store.saveSettlementToCloud(
+    payload,
+    () => showToast(payload.is_deleted ? 'Wyczyszczono rozliczenie!' : `Zapisano (${payload.ticket_status})!`),
+    (err) => showToast(`Cofnięto zapis bilingu: ${err?.message || err}`, 3500)
   )
-
-  if (payload.is_deleted) {
-    if (bIdx > -1) store.billings.splice(bIdx, 1)
-  } else {
-    const fallbackDate = payload.date || (bIdx > -1 ? store.billings[bIdx].closed_date : '') || new Date().toISOString().slice(0, 10)
-    const updatedBilling = {
-      id: payload.raw_id || payload.ticket_id,
-      ticket_id: payload.ticket_id,
-      client: payload.client,
-      qp: payload.qp,
-      technician: payload.tech,
-      technician_id: payload.tech,
-      billing_state: payload.billing_state,
-      status: payload.ticket_status,
-      ticket_status: payload.ticket_status,
-      closed_date: fallbackDate,
-      date: fallbackDate,
-      total_eur: payload.total_eur,
-      total_pln: payload.total_pln,
-      settlement_mode: payload.settlement_mode || 'EEP',
-      report_url: payload.report_url || '',
-      saved_data: JSON.parse(JSON.stringify(payload))
-    }
-    if (bIdx > -1) store.billings[bIdx] = { ...store.billings[bIdx], ...updatedBilling }
-    else store.billings.unshift(updatedBilling)
-  }
-
-  // Natychmiastowe oznaczenie zlecenia jako Rozliczone również w TicketsStore (bez czekania na Axon Connect)
-  const tIdx = (ticketsStore.tickets || []).findIndex(tk =>
-    String(tk.id) === String(payload.raw_id) ||
-    String(tk.ticket_code || tk.ticket_number || tk.ekoen_code || '') === String(payload.ticket_id)
-  )
-  if (tIdx > -1) {
-    if (payload.is_deleted) {
-      ticketsStore.tickets[tIdx].settlement_status = ''
-    } else {
-      ticketsStore.tickets[tIdx].ticket_status = payload.ticket_status
-      const amtStr = payload.settlement_mode === 'EKOEN'
-        ? `${Number(payload.total_pln || 0).toFixed(2)} PLN`
-        : `${Number(payload.total_eur || 0).toFixed(2)} €`
-      ticketsStore.tickets[tIdx].settlement_status = payload.billing_state === 'PRE_SETTLED'
-        ? 'Wstępnie rozliczone'
-        : `Rozliczone (${amtStr})`
-    }
-  }
 }
 
 const executeConfirm = () => {
@@ -991,13 +1099,13 @@ const executeConfirm = () => {
   confirmModal.value.show = false
 }
 
-// --- CHMURA KONFIGURACJI ROZLICZEŃ (sys_users) ---
+// --- SPÓJNA PAMIĘĆ UI ZE STORE'EM ---
 const DEFAULT_BILLINGS_COLS = JSON.parse(JSON.stringify(columns.value))
 const BILLINGS_COLS_SCHEMA_VERSION = 2
 
 const loadBillingsUiConfig = () => {
   try {
-    const saved = JSON.parse(localStorage.getItem('EKOEN_BILLINGS_UI')) || {}
+    const saved = JSON.parse(localStorage.getItem(BILLINGS_UI_KEY) || '{}') || {}
     if (Array.isArray(saved.cols_billings) && saved.cols_billings.length > 0) {
       const isCurrentSchema = saved.schemaVersion === BILLINGS_COLS_SCHEMA_VERSION
       const merged = saved.cols_billings
@@ -1023,33 +1131,23 @@ const loadBillingsUiConfig = () => {
     if (saved.active_mode) activeBillingMode.value = saved.active_mode
     if (saved.quick_filter) quickBillingFilter.value = saved.quick_filter
     if (saved.sort_billings && saved.sort_billings.col) currentSort.value = saved.sort_billings
-    if (Array.isArray(saved.open_accordions)) openAccordions.value = saved.open_accordions
-    if (saved.group_currency && typeof saved.group_currency === 'object') {
-      store.groupCurrency = { ...store.groupCurrency, ...saved.group_currency }
+    if (Array.isArray(saved.open_accordions)) {
+      openAccordions.value = saved.open_accordions
+      hasRestoredAccordions.value = true
     }
-    if (Array.isArray(saved.active_tabs) && saved.active_tabs.length > 0) {
-      store.activeTabs = saved.active_tabs
-    }
-  } catch (e) {}
+    store.loadTabsConfiguration()
+  } catch (_) {}
 }
 
 const persistBillingsUiConfig = () => {
-  try {
-    const existing = JSON.parse(localStorage.getItem('EKOEN_BILLINGS_UI')) || {}
-    const updated = {
-      ...existing,
-      schemaVersion: BILLINGS_COLS_SCHEMA_VERSION,
-      cols_billings: columns.value,
-      active_mode: activeBillingMode.value,
-      quick_filter: quickBillingFilter.value,
-      sort_billings: currentSort.value,
-      open_accordions: openAccordions.value,
-      group_currency: store.groupCurrency || {},
-      active_tabs: store.activeTabs || ['ALL'],
-      billings_tabs: store.kpiTabs || existing.billings_tabs || []
-    }
-    settingsStore.syncModuleState('billingsUi', updated, 'EKOEN_BILLINGS_UI')
-  } catch (e) {}
+  store.saveTabsConfiguration({
+    schemaVersion: BILLINGS_COLS_SCHEMA_VERSION,
+    cols_billings: columns.value,
+    active_mode: activeBillingMode.value,
+    quick_filter: quickBillingFilter.value,
+    sort_billings: currentSort.value,
+    open_accordions: openAccordions.value
+  })
 }
 
 const saveColumnsConfig = () => persistBillingsUiConfig()
@@ -1097,7 +1195,7 @@ const setActiveTab = (filterId) => {
 
 const openNewTabModal = () => {
   editingTabId.value = null
-  modalForm.value = { name: "", color: "#58b347", iconPreviewBase64: "", selectedIconName: "" }
+  modalForm.value = { name: '', color: activeAccentHex.value, iconPreviewBase64: '', selectedIconName: '' }
   searchQueriesModal.value = [{ id: 'd_' + Date.now(), logic: 'AND', text: '' }]
   showTabModal.value = true
 }
@@ -1105,14 +1203,15 @@ const openNewTabModal = () => {
 const editTab = (tab) => {
   if (tab.filter !== 'CUSTOM') return
   editingTabId.value = tab.id
-  modalForm.value = { name: tab.name, color: tab.color, iconPreviewBase64: tab.icon, selectedIconName: "" }
+  modalForm.value = { name: tab.name, color: tab.color, iconPreviewBase64: tab.icon, selectedIconName: '' }
   searchQueriesModal.value = tab.customQueries ? JSON.parse(JSON.stringify(tab.customQueries)) : [{ id: 'd_' + Date.now(), logic: 'AND', text: '' }]
   showTabModal.value = true
 }
 
 const confirmDeleteTab = (id) => {
   confirmModal.value = {
-    show: true, message: "Usunąć ten filtr (zakładkę)?",
+    show: true,
+    message: 'Usunąć ten filtr (zakładkę)?',
     onConfirm: () => {
       store.kpiTabs = store.kpiTabs.filter(t => t.id !== id)
       if (store.activeTabs && store.activeTabs.includes(id)) {
@@ -1130,7 +1229,7 @@ const saveTab = ({ form, queries }) => {
     const tab = store.kpiTabs.find(t => t.id === editingTabId.value)
     if (tab) { tab.name = form.name; tab.color = form.color; tab.icon = form.iconPreviewBase64; tab.customQueries = JSON.parse(JSON.stringify(validQ)) }
   } else {
-    store.kpiTabs.push({ id: "TAB_" + Date.now(), name: form.name, filter: "CUSTOM", color: form.color, icon: form.iconPreviewBase64, customQueries: JSON.parse(JSON.stringify(validQ)) })
+    store.kpiTabs.push({ id: 'TAB_' + Date.now(), name: form.name, filter: 'CUSTOM', color: form.color, icon: form.iconPreviewBase64, customQueries: JSON.parse(JSON.stringify(validQ)) })
     store.activeTabs = [store.kpiTabs[store.kpiTabs.length - 1].id]
   }
   saveUserConfig()
@@ -1149,10 +1248,11 @@ const handleReorderTabs = ({ sourceId, targetId }) => {
   }
 }
 
-const saveUserConfig = () => {
-  store.saveTabsConfiguration()
-  persistBillingsUiConfig()
-}
+const saveUserConfig = () => persistBillingsUiConfig()
+
+watch(activeAccentHex, () => {
+  store.syncAccentColorOnTabs()
+})
 
 watch(() => [store.billings.length, ticketsStore.tickets.length], () => {
   normalizeAndSyncBillingsPool()
@@ -1166,15 +1266,26 @@ let silentBillingsTimer = null
 
 onMounted(() => {
   loadBillingsUiConfig()
-  store.fetchBillingsData()
+  store.syncAccentColorOnTabs()
+  store.fetchBillingsData(store.billings?.length > 0)
+
   if ((!ticketsStore.tickets || ticketsStore.tickets.length === 0) && ticketsStore.fetchTicketsData) {
-    ticketsStore.fetchTicketsData()
+    ticketsStore.fetchTicketsData(true)
   }
   normalizeAndSyncBillingsPool()
 
   silentBillingsTimer = setInterval(() => {
-    if (!showSettlementModal.value && !showQuickPickModal.value && !showTabModal.value && !confirmModal.value.show && !isColDropdownOpen.value && !isQuickFilterOpen.value) {
-      store.fetchBillingsData()
+    const busy =
+      showSettlementModal.value ||
+      showQuickPickModal.value ||
+      showTabModal.value ||
+      confirmModal.value.show ||
+      isColDropdownOpen.value ||
+      isQuickFilterOpen.value ||
+      isChannelBusy('billings')
+
+    if (!busy) {
+      store.fetchBillingsData(true)
     }
   }, 60000)
 })
@@ -1191,5 +1302,16 @@ onUnmounted(() => {
 .billings-custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
 .billings-custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .billings-custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 10px; }
-.billings-custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(88, 179, 71, 0.8); }
+.billings-custom-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--acc); }
+
+@keyframes billingsPulse {
+  0%, 100% { filter: saturate(1); }
+  50% { filter: saturate(1.16) brightness(1.02); }
+}
+@keyframes billingsBreathe {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.04); }
+}
+.fx-pulse :deep(.billing-card) { animation: billingsPulse 3.2s ease-in-out infinite; }
+.fx-breathe :deep(.billing-card) { animation: billingsBreathe 5s ease-in-out infinite; }
 </style>

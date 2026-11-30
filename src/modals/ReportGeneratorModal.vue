@@ -1063,15 +1063,25 @@
                   </div>
                 </div>
 
-                <!-- Historia wcześniejszych wizyt z sys_billings -->
+                <!-- Historia wcześniejszych wizyt z sys_billings + przejście do widoku wielowizytowego -->
                 <div
                   v-if="orderSettlementHistory && orderSettlementHistory.found"
-                  class="p-3 rounded-xl border text-xs space-y-1"
+                  class="p-3 rounded-xl border text-xs space-y-1.5"
                   :class="isDark ? 'bg-amber-500/10 border-amber-500/30 text-amber-200' : 'bg-amber-50/70 border-amber-200 text-amber-900'"
                 >
-                  <div class="flex items-center justify-between font-black">
+                  <div class="flex items-center justify-between gap-2 flex-wrap font-black">
                     <span>Wcześniejsze rozliczenie w bazie ({{ orderSettlementHistory.status }})</span>
-                    <span v-if="orderSettlementHistory.totalEur > 0" class="font-mono" :style="{ color: activeAccentHex }">{{ orderSettlementHistory.totalEur.toFixed(2) }} €</span>
+                    <div class="flex items-center gap-2">
+                      <span v-if="orderSettlementHistory.totalEur > 0" class="font-mono" :style="{ color: activeAccentHex }">{{ orderSettlementHistory.totalEur.toFixed(2) }} €</span>
+                      <button
+                        type="button"
+                        @click="switchToFullSettlementModal"
+                        class="px-2.5 py-0.5 rounded-lg border text-[10px] font-black uppercase cursor-pointer transition-colors"
+                        :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white' : 'bg-white border-amber-300 text-amber-900 hover:bg-amber-100'"
+                      >
+                        Pełny widok wizyt ↗
+                      </button>
+                    </div>
                   </div>
                   <div class="text-[11px] font-semibold opacity-90">
                     Ostatnia wizyta: {{ orderSettlementHistory.lastDate }} • {{ orderSettlementHistory.technician }}
@@ -1082,7 +1092,18 @@
                   </div>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label class="block text-[10px] font-black uppercase tracking-wider mb-1" :style="{ color: activeAccentHex }">Płatnik / Kontrahent</label>
+                    <input
+                      v-model="settlement.client"
+                      list="rgmClientsList"
+                      type="text"
+                      placeholder="Na kogo rozliczenie..."
+                      class="rgm-input w-full h-9 px-3 rounded-xl border text-xs font-extrabold focus:outline-none"
+                      :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                    />
+                  </div>
                   <div>
                     <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Data realizacji</label>
                     <input
@@ -1201,16 +1222,31 @@
 
                 <!-- Dojazd + RBH + Dodatkowy koszt -->
                 <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-2 border-t" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
-                  <div class="sm:col-span-5">
+                  <div class="sm:col-span-4">
+                    <label class="block text-[10px] font-black uppercase tracking-wider text-sky-500 mb-1">Region cennikowy EEP</label>
+                    <select
+                      v-model.number="settlement.region"
+                      @change="onSettlementRegionChange"
+                      class="rgm-input w-full h-9 px-2.5 rounded-xl border text-xs font-bold focus:outline-none cursor-pointer"
+                      :class="isDark ? 'bg-sky-500/10 border-sky-500/30 text-slate-100' : 'bg-sky-50/60 border-sky-200 text-slate-800'"
+                    >
+                      <option :value="1">Reg. 1 (DE, AT, FR, NL — €90/h)</option>
+                      <option :value="2">Reg. 2 (PL, CZ, SK, RO — €60/h)</option>
+                      <option :value="3">Reg. 3 (CH, LU — €125/h)</option>
+                      <option :value="4">Reg. 4 (DK, FI, SE, NO — €100/h)</option>
+                    </select>
+                  </div>
+
+                  <div class="sm:col-span-4">
                     <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Dojazd serwisowy</label>
                     <select
                       v-model="settlement.travelType"
-                      class="rgm-input w-full h-9 px-3 rounded-xl border text-xs font-bold focus:outline-none"
+                      class="rgm-input w-full h-9 px-2.5 rounded-xl border text-xs font-bold focus:outline-none cursor-pointer"
                       :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
                     >
-                      <option value="FIXED_EEP">Ryczałt EEP (120 €)</option>
+                      <option value="FIXED_EEP">Ryczałt Reg. {{ settlement.region }} ({{ currentRegionRates.travel_flat }} €)</option>
                       <option value="NONE">Brak dojazdu (0 €)</option>
-                      <option value="MANUAL">Własna stawka ryczałtowa (€)</option>
+                      <option value="MANUAL">Własny ryczałt (€)</option>
                       <option value="KM">Kilometrówka (km × €/km)</option>
                     </select>
                   </div>
@@ -1326,8 +1362,13 @@
                   <div class="text-[11px] font-semibold truncate max-w-md" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
                     Pozycje: <span class="font-mono font-bold" :class="isDark ? 'text-white' : 'text-slate-900'">{{ eepPositionsSummaryText }}</span>
                   </div>
-                  <div class="text-base font-black font-mono" :style="{ color: activeAccentHex }">
-                    RAZEM: {{ calculatedEepTotalEur.toFixed(2) }} €
+                  <div class="flex items-baseline gap-2">
+                    <span class="text-base font-black font-mono" :style="{ color: activeAccentHex }">
+                      RAZEM: {{ calculatedEepTotalEur.toFixed(2) }} €
+                    </span>
+                    <span class="text-xs font-mono font-bold text-slate-400">
+                      (~ {{ (calculatedEepTotalEur * activeNbpRate).toFixed(2) }} PLN)
+                    </span>
                   </div>
                 </div>
               </div>
@@ -1831,7 +1872,7 @@ const props = defineProps({
   displayCode: { type: String, default: '' }
 })
 
-const emit = defineEmits(['close', 'saved'])
+const emit = defineEmits(['close', 'saved', 'open-settlement'])
 
 const store = useReportsStore()
 const auth = useAuthStore()
@@ -1897,8 +1938,29 @@ const settlementStatusMsg = ref('')
 const settlementStatusOk = ref(true)
 const orderSettlementHistory = ref({ found: false })
 
+const activeNbpRate = computed(() =>
+  Number(billingsStore.nbpRate) || Number(store.eurRate) || 4.30
+)
+
+const detectRegionByCountry = (countryStr) => {
+  const c = String(countryStr || '').toUpperCase()
+  if (/(NIEMCY|GERMANY|\bDE\b|AUSTRIA|\bAT\b|FRANCJA|FRANCE|\bFR\b|HOLANDIA|NETHERLANDS|\bNL\b|BELGIA)/.test(c)) return 1
+  if (/(SZWAJCARIA|SWITZERLAND|\bCH\b|LUKSEMBURG|\bLU\b)/.test(c)) return 3
+  if (/(DANIA|DENMARK|\bDK\b|SZWECJA|SWEDEN|\bSE\b|NORWEGIA|NORWAY|\bNO\b|FINLANDIA|\bFI\b)/.test(c)) return 4
+  return 2
+}
+
+const getRatesForRegion = (regionIdx) => {
+  if (regionIdx === 1) return { travel_flat: 170, rbg_rate: 90, travel_rate: 0.80 }
+  if (regionIdx === 3) return { travel_flat: 245, rbg_rate: 125, travel_rate: 1.20 }
+  if (regionIdx === 4) return { travel_flat: 190, rbg_rate: 100, travel_rate: 0.90 }
+  return { travel_flat: 120, rbg_rate: 60, travel_rate: 0.60 }
+}
+
 const settlement = ref({
   mode: 'EEP',
+  client: '',
+  region: 2,
   markAsFinalSettled: false,
   travelType: 'FIXED_EEP',
   manualTravelEur: 0,
@@ -1946,9 +2008,13 @@ const actionsEurSummary = computed(() => {
   return { totalEur, grouped }
 })
 
+const currentRegionRates = computed(() =>
+  getRatesForRegion(Number(settlement.value.region) || 2)
+)
+
 const calculatedEepTotalEur = computed(() => {
   let travel = 0
-  if (settlement.value.travelType === 'FIXED_EEP') travel = 120
+  if (settlement.value.travelType === 'FIXED_EEP') travel = currentRegionRates.value.travel_flat
   else if (settlement.value.travelType === 'MANUAL') travel = Number(settlement.value.manualTravelEur) || 0
   else if (settlement.value.travelType === 'KM') {
     travel = (Number(settlement.value.travelKm) || 0) * (Number(settlement.value.travelRate) || 0)
@@ -1956,6 +2022,31 @@ const calculatedEepTotalEur = computed(() => {
   const rbh = (Number(settlement.value.rbhHours) || 0) * (Number(settlement.value.rbhRate) || 0)
   return actionsEurSummary.value.totalEur + travel + rbh
 })
+
+const onSettlementRegionChange = () => {
+  const regIdx = Number(settlement.value.region) || 2
+  const rates = getRatesForRegion(regIdx)
+  settlement.value.rbhRate = rates.rbg_rate
+  settlement.value.travelRate = rates.travel_rate
+
+  // Przelicz ceny wybranych pozycji cennikowych wg nowego Regionu (identycznie jak w SettlementModal)
+  form.value.actionRows.forEach(act => {
+    if (!act.listKey || act.listKey === 'MANUAL' || !act.itemNum) return
+    const items = unifiedPriceLists.value[act.listKey] || []
+    const found = items.find(it => String(it.num) === String(act.itemNum))
+    if (found && Array.isArray(found.prices) && found.prices.length >= regIdx) {
+      act.itemPrice = Number(found.prices[regIdx - 1]) || 0
+    }
+  })
+}
+
+const switchToFullSettlementModal = () => {
+  const targetId = form.value.internalTicketId || form.value.orderId || form.value.ekoId
+  emit('close')
+  setTimeout(() => {
+    emit('open-settlement', props.ticket || targetId)
+  }, 80)
+}
 
 const eepPositionsSummaryText = computed(() => {
   const parts = []
@@ -2025,31 +2116,42 @@ const activeOrderRef = computed(() =>
 // Wspólny słownik cenników łączący w 0 ms moduł Rozliczeń (billingsStore.pricelists) oraz reportsStore.priceLists
 const unifiedPriceLists = computed(() => {
   const out = {}
+  const regIdx = Number(settlement.value.region) || 2
 
   Object.entries(billingsStore.pricelists || {}).forEach(([rawKey, items]) => {
     const cleanKey = String(rawKey || '').replace(/^cennik\s+/i, '').trim()
     if (!cleanKey || !Array.isArray(items) || items.length === 0) return
     out[cleanKey] = items
-      .filter(it => it && !String(it.lp || '').includes('L.p') && !String(it.name || '').toLowerCase().includes('aktywnoś'))
-      .map((it, idx) => ({
-        num: String(it.lp || it.num || idx + 1).trim(),
-        lp: String(it.lp || it.num || idx + 1).trim(),
-        name: String(it.name || '').trim(),
-        price: Array.isArray(it.prices)
-          ? (Number(it.prices[1]) || Number(it.prices[0]) || 0)
-          : (Number(it.price) || 0)
-      }))
+      .map((it, origIdx) => ({ it, origIdx }))
+      .filter(({ it }) => it && !String(it.lp || '').includes('L.p') && !String(it.name || '').toLowerCase().includes('aktywnoś'))
+      .map(({ it, origIdx }) => {
+        const pricesArr = Array.isArray(it.prices) ? it.prices : [Number(it.price) || 0, Number(it.price) || 0, Number(it.price) || 0, Number(it.price) || 0]
+        return {
+          origIdx,
+          num: String(it.lp || it.num || origIdx + 1).trim(),
+          lp: String(it.lp || it.num || origIdx + 1).trim(),
+          name: String(it.name || '').trim(),
+          prices: pricesArr,
+          price: Number(pricesArr[regIdx - 1]) || Number(pricesArr[1]) || 0
+        }
+      })
   })
 
   Object.entries(store.priceLists || {}).forEach(([rawKey, items]) => {
     const cleanKey = String(rawKey || '').replace(/^cennik\s+/i, '').trim()
     if (!cleanKey || out[cleanKey] || !Array.isArray(items) || items.length === 0) return
-    out[cleanKey] = items.map((it, idx) => ({
-      num: String(it.num || it.lp || idx + 1).trim(),
-      lp: String(it.lp || it.num || idx + 1).trim(),
-      name: String(it.name || '').trim(),
-      price: Number(it.price) || 0
-    }))
+    out[cleanKey] = items.map((it, origIdx) => {
+      const pVal = Number(it.price) || 0
+      const pricesArr = Array.isArray(it.prices) ? it.prices : [pVal, pVal, pVal, pVal]
+      return {
+        origIdx,
+        num: String(it.num || it.lp || origIdx + 1).trim(),
+        lp: String(it.lp || it.num || origIdx + 1).trim(),
+        name: String(it.name || '').trim(),
+        prices: pricesArr,
+        price: Number(pricesArr[regIdx - 1]) || pVal
+      }
+    })
   })
 
   return out
@@ -2402,7 +2504,11 @@ const applyActionSuggestion = (act, it) => {
   act.displayText = `${it.num}. ${it.name}`
   act.cleanText = it.name
   act.itemNum = it.num
-  act.itemPrice = Number(it.price) || 0
+  const regIdx = Number(settlement.value.region) || 2
+  act.origIdx = it.origIdx
+  act.itemPrice = (Array.isArray(it.prices) && it.prices.length >= regIdx)
+    ? (Number(it.prices[regIdx - 1]) || 0)
+    : (Number(it.price) || 0)
   activeActionUid.value = ''
   invalidatePreview()
 }
@@ -2656,6 +2762,8 @@ const pullActionsFromExistingSettlement = (forceOverwrite = false) => {
 
   // 1. Zaciągnięcie parametrów rozliczeniowych do Kroku 2
   const mode = String(lastV.settlement_mode || sd.settlement_mode || '').toUpperCase() === 'EKOEN' ? 'EKOEN' : 'EEP'
+  if (lastV.region) settlement.value.region = Number(lastV.region) || 2
+  if (lastV.client) settlement.value.client = lastV.client
   settlement.value.mode = mode
   if (lastV.travel_type === 'km') {
     settlement.value.travelType = 'KM'
@@ -2873,17 +2981,22 @@ const initFromTicketProp = async () => {
   const clientResolved = t?.client || stMem?.clientName || (props.module === 'ekoen' ? 'EKOEN' : '')
   const modelResolved = t?.product || (stMem?.model && stMem.model !== '-' ? stMem.model : '')
 
+  const autoRegion = detectRegionByCountry(stMem?.raw?.country || t?.country || 'Polska')
+  const autoRates = getRatesForRegion(autoRegion)
+
   settlement.value = {
     mode: isOwnEkoen ? 'EKOEN' : 'EEP',
+    client: clientResolved,
+    region: autoRegion,
     markAsFinalSettled: false,
     travelType: 'FIXED_EEP',
     manualTravelEur: 0,
     travelKm: 0,
-    travelRate: 0.60,
+    travelRate: autoRates.travel_rate,
     rbhHours: 0,
-    rbhRate: 60,
+    rbhRate: autoRates.rbg_rate,
     orderCostEur: 0,
-    stationStatus: 'TAK',
+    stationStatus: initialDocType === 'PRZEGLAD' ? 'PRZEGLĄD' : 'TAK',
     statusRevisit: false,
     offerNumber: codeStr,
     totalPln: 0,
@@ -3243,19 +3356,54 @@ const buildSettlementPayload = (committedPdfUrl = '') => {
     ? (s.offerNumber.trim() || form.value.manualOrderId.trim() || form.value.ekoId || form.value.orderId.trim())
     : (form.value.orderId.trim() || form.value.ekoId)
 
+  const regNum = Number(s.region) || 2
+  const regRates = getRatesForRegion(regNum)
+
+  const preparedServices = form.value.actionRows
+    .filter(a => a.listKey && a.listKey !== 'MANUAL' && a.itemNum)
+    .map((a, idx) => {
+      const qty = Math.max(1, Number(a.qty) || 1)
+      const unitPrice = Number(a.itemPrice) || 0
+      const cleanPl = String(a.listKey).replace(/^cennik\s+/i, '').trim()
+      const plItems = unifiedPriceLists.value[cleanPl] || []
+      const itemHit = plItems.find(it => String(it.num) === String(a.itemNum))
+      const origIdx = a.origIdx !== undefined ? a.origIdx : (itemHit ? itemHit.origIdx : -1)
+
+      if (qty === 1 && origIdx >= 0) {
+        return {
+          plname: cleanPl,
+          chkId: `mas_chk_${cleanPl.replace(/[^a-zA-Z0-9]/g, '_')}_${origIdx}`,
+          lp: String(a.itemNum),
+          name: `[${a.itemNum}] ${a.cleanText || a.displayText}`,
+          price: unitPrice
+        }
+      }
+
+      const shortPl = cleanPl.replace('Axon Easy', 'AXE').replace('Axon Side', 'AXS')
+      return {
+        plname: 'Dodatkowe',
+        chkId: `mas_chk_CUSTOM_REP_${Date.now()}_${idx}`,
+        lp: String(a.itemNum),
+        name: `[${shortPl} #${a.itemNum}] ${a.cleanText || a.displayText}${qty > 1 ? ` (x${qty})` : ''}`,
+        price: unitPrice * qty
+      }
+    })
+
   return {
     settlementMode: s.mode,
+    region: regNum,
     markAsFinalSettled: Boolean(s.markAsFinalSettled && canApproveBillingDirectly.value),
     internalTicketId: form.value.internalTicketId,
     ekoId: form.value.ekoId,
     orderId: effectiveOrderId,
     offerNumber: s.offerNumber.trim() || form.value.manualOrderId.trim(),
-    client: form.value.client.trim() || 'EKOEN',
+    client: (s.client || form.value.client || '').trim() || 'EKOEN',
     qpNumber: form.value.qpNumber.trim(),
     stationModel: form.value.stationModel.trim(),
     date: form.value.date,
     technician: form.value.technician,
     visitType: form.value.visitType,
+    preparedServices,
     selectedActions: form.value.actionRows
       .filter(a => a.listKey !== 'MANUAL' && a.itemNum)
       .map(a => ({
@@ -3266,13 +3414,14 @@ const buildSettlementPayload = (committedPdfUrl = '') => {
         cleanText: a.cleanText || a.displayText
       })),
     travelType: s.travelType,
+    travelFlat: s.travelType === 'FIXED_EEP' ? regRates.travel_flat : (s.travelType === 'MANUAL' ? (Number(s.manualTravelEur) || 0) : 0),
     manualTravelEur: Number(s.manualTravelEur) || 0,
     travelKm: Number(s.travelKm) || 0,
-    travelRate: Number(s.travelRate) || 0.60,
+    travelRate: Number(s.travelRate) || regRates.travel_rate,
     rbhHours: Number(s.rbhHours) || 0,
-    rbhRate: Number(s.rbhRate) || 60,
+    rbhRate: Number(s.rbhRate) || regRates.rbg_rate,
     orderCostEur: Number(s.orderCostEur) || 0,
-    stationStatus: s.stationStatus || (form.value.restored === 'NIE' ? 'NIE' : 'TAK'),
+    stationStatus: s.stationStatus || (form.value.docType === 'PRZEGLAD' ? 'PRZEGLĄD' : (form.value.restored === 'NIE' ? 'NIE' : 'TAK')),
     statusRevisit: Boolean(s.statusRevisit),
     totalPln: Number(s.totalPln) || 0,
     internalCostPln: Number(s.internalCostPln) || 0,

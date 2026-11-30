@@ -12,50 +12,110 @@
         @click="closePopovers"
       >
         <!-- ============================================================ -->
-        <!-- NAGŁÓWEK W STANDARDZIE EKOEN                                 -->
+        <!-- NAGŁÓWEK MODALA + PASEK PRZEŁĄCZANIA WERSJI OFERTY           -->
         <!-- ============================================================ -->
         <div
-          class="px-6 py-4 border-b flex items-center justify-between gap-4 shrink-0"
+          class="px-4 sm:px-6 py-3.5 border-b flex flex-col gap-2.5 shrink-0"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
         >
-          <div class="flex items-center gap-3.5 min-w-0">
-            <div
-              class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border"
-              :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
-            >
-              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-            </div>
-            <div class="min-w-0">
-              <div class="flex items-center gap-2.5 flex-wrap">
-                <h3 class="text-sm font-black uppercase tracking-widest truncate" :class="isDark ? 'text-white' : 'text-slate-800'">
-                  {{ modalHeading }}
-                </h3>
-                <span
-                  class="px-2.5 py-0.5 rounded-lg text-[10.5px] font-mono font-black border"
-                  :style="{ backgroundColor: `${activeAccentHex}14`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
-                >
-                  {{ form.offerNumber || '-' }}
-                </span>
-                <span
-                  v-if="form.ticketIds"
-                  class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold border"
-                  :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'"
-                >
-                  Zgł.: #{{ form.ticketIds }}
-                </span>
+          <div class="flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3.5 min-w-0">
+              <div
+                class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border"
+                :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
+              >
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
               </div>
-              <p class="text-[11px] text-slate-400 font-semibold truncate mt-0.5">
-                Automatyczne powiązanie z bazą stacji Ekoenergetyka, cennikiem CPQ i Teczką Sprawy
-              </p>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h3 class="text-sm font-black uppercase tracking-widest truncate" :class="isDark ? 'text-white' : 'text-slate-800'">
+                    {{ modalHeading }}
+                  </h3>
+                  <span
+                    class="px-2.5 py-0.5 rounded-lg text-[10.5px] font-mono font-black border"
+                    :style="{ backgroundColor: `${activeAccentHex}14`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
+                  >
+                    {{ form.offerNumber || '-' }}
+                  </span>
+                  <span
+                    v-if="versionChain.length > 1"
+                    class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-black border"
+                    :class="isViewingHistorical
+                      ? (isDark ? 'bg-amber-500/20 border-amber-500/40 text-amber-300' : 'bg-amber-50 border-amber-300 text-amber-800')
+                      : (isDark ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' : 'bg-emerald-50 border-emerald-300 text-emerald-800')"
+                  >
+                    {{ isViewingHistorical ? `Podgląd v${viewingVersionNo}` : `Aktualna v${viewingVersionNo}` }}
+                  </span>
+                  <span
+                    v-if="form.ticketIds"
+                    class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold border"
+                    :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'"
+                  >
+                    Zgł.: #{{ form.ticketIds }}
+                  </span>
+                </div>
+                <p class="text-[11px] text-slate-400 font-semibold truncate mt-0.5">
+                  <template v-if="baselinePrevForm && changedFieldsCount > 0">
+                    <span class="text-emerald-500 font-extrabold">● Zielone pola ({{ changedFieldsCount }})</span> oznaczają zmiany względem wersji <strong>v{{ prevVersionNo }}</strong> — najedź kursorem na pole, aby zobaczyć poprzednią treść.
+                  </template>
+                  <template v-else>
+                    Automatyczne powiązanie z bazą stacji Ekoenergetyka, cennikiem CPQ i Teczką Sprawy
+                  </template>
+                </p>
+              </div>
             </div>
+
+            <button
+              type="button"
+              @click="emit('close')"
+              class="w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0 hover:text-rose-500"
+              :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-400 hover:bg-slate-100'"
+            >✕</button>
           </div>
 
-          <button
-            type="button"
-            @click="emit('close')"
-            class="w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0"
-            :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-100'"
-          >✕</button>
+          <!-- Pasek osi wersji oferty (widoczny gdy oferta posiada historię edycji) -->
+          <div
+            v-if="versionChain.length > 1"
+            class="flex items-center justify-between gap-2 flex-wrap pt-2 border-t"
+            :class="isDark ? 'border-slate-800' : 'border-slate-100'"
+          >
+            <div class="flex items-center gap-1.5 overflow-x-auto creator-scrollbar py-0.5">
+              <span class="text-[10px] font-black uppercase tracking-widest text-slate-400 mr-1 shrink-0">Wersje:</span>
+              <button
+                v-for="node in versionChain"
+                :key="node.version_id"
+                type="button"
+                @click="switchInspectedVersion(node)"
+                class="px-3 py-1 rounded-xl border text-[10.5px] font-black transition-all cursor-pointer flex items-center gap-1.5 shrink-0"
+                :class="selectedVersionId === node.version_id
+                  ? 'bg-emerald-600 text-white border-emerald-500 shadow-xs'
+                  : (isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300 hover:border-emerald-500/50' : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-emerald-400')"
+              >
+                <span class="font-mono">{{ node.is_current ? `Aktualna (v${node.version_no})` : `v${node.version_no}` }}</span>
+                <span class="text-[9.5px] font-mono opacity-80">• {{ formatMoney(node.total_netto) }}</span>
+              </button>
+            </div>
+
+            <div v-if="isViewingHistorical" class="flex items-center gap-2 ml-auto">
+              <a
+                v-if="activeInspectedNode?.pdf_url"
+                :href="activeInspectedNode.pdf_url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="px-3 py-1 rounded-xl border text-[10px] font-black uppercase tracking-wider"
+                :class="isDark ? 'bg-rose-500/15 border-rose-500/35 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-700'"
+              >
+                PDF v{{ viewingVersionNo }} ↗
+              </a>
+              <button
+                type="button"
+                @click="restoreHistoricalVersionToEdit"
+                class="px-3.5 py-1 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-black uppercase tracking-wider cursor-pointer shadow-xs transition-colors"
+              >
+                Przywróć v{{ viewingVersionNo }} do edycji
+              </button>
+            </div>
+          </div>
         </div>
 
         <!-- ============================================================ -->
@@ -66,18 +126,42 @@
           <!-- LEWA KOLUMNA: FORMULARZ KREATORA -->
           <div class="lg:col-span-7 overflow-y-auto creator-scrollbar space-y-4 pr-1">
 
-            <!-- BANER TRYBU EDYCJI -->
+            <!-- BANER TRYBU HISTORYCZNEGO LUB EDYCJI -->
             <div
-              v-if="isEditingExisting"
+              v-if="isViewingHistorical"
+              class="px-4 py-2.5 rounded-2xl border flex items-center justify-between flex-wrap gap-2"
+              :class="isDark ? 'bg-amber-500/10 border-amber-500/35 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-900'"
+            >
+              <div class="text-xs font-bold">
+                Przeglądasz archiwalną wersję <span class="font-mono font-black">v{{ viewingVersionNo }}</span>
+                <span v-if="activeInspectedNode?.saved_at" class="opacity-80"> z dnia {{ formatShortDateTime(activeInspectedNode.saved_at) }}</span>.
+                <span v-if="prevVersionNo" class="text-emerald-600 dark:text-emerald-400 font-extrabold ml-1">
+                  Najedź na zielone pola, aby podejrzeć wartości z v{{ prevVersionNo }}.
+                </span>
+              </div>
+              <button
+                type="button"
+                @click="switchInspectedVersion(versionChain[0])"
+                class="px-3 py-1 rounded-lg bg-slate-900 text-white text-[10px] font-black uppercase tracking-wider cursor-pointer"
+              >
+                Wróć do aktualnej →
+              </button>
+            </div>
+
+            <div
+              v-else-if="isEditingExisting"
               class="px-4 py-2.5 rounded-2xl border flex items-center justify-between flex-wrap gap-2"
               :style="{ backgroundColor: `${activeAccentHex}12`, borderColor: `${activeAccentHex}35` }"
             >
               <div class="text-xs font-bold" :class="isDark ? 'text-slate-200' : 'text-slate-800'">
-                Edycja oferty <span class="font-mono font-black" :style="{ color: activeAccentHex }">{{ initialOffer?.offer_number || initialOffer?.id }}</span>.
-                <span v-if="isRevisionMode" class="text-slate-500">Zaproponowano kolejną rewizję numeru.</span>
+                Edycja oferty <span class="font-mono font-black" :style="{ color: activeAccentHex }">{{ parentOfferRef?.offer_number || parentOfferRef?.id }}</span>.
+                <label v-if="existingHasAssignedNumber" class="inline-flex items-center gap-1.5 ml-2 text-[11px] font-semibold text-slate-400 cursor-pointer select-none">
+                  <input type="checkbox" v-model="autoBumpRevisionOnSave" class="rounded" :style="{ accentColor: activeAccentHex }" />
+                  <span>Podbij sufiks rewizji (<strong class="font-mono">{{ nextRevisionPreview }}</strong>) przy zapisie</span>
+                </label>
               </div>
               <button
-                v-if="isRevisionMode"
+                v-if="existingHasAssignedNumber"
                 type="button"
                 @click="assignFreshNumber"
                 class="px-3 py-1 rounded-lg text-white text-[10px] font-black uppercase tracking-wider cursor-pointer transition-all hover:brightness-95"
@@ -87,7 +171,9 @@
               </button>
             </div>
 
-            <!-- SEKCJA 1: DOKUMENT I NABYWCA -->
+            <!-- ======================================================== -->
+            <!-- SEKCJA 1: DOKUMENT I NABYWCA                             -->
+            <!-- ======================================================== -->
             <div
               class="rounded-2xl border p-4 shadow-2xs space-y-3"
               :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
@@ -108,33 +194,83 @@
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div class="col-span-2 sm:col-span-2">
                   <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Numer oferty</label>
-                  <input
-                    v-model="form.offerNumber"
-                    @input="manualNumberEdited = true"
-                    type="text"
-                    class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-black font-mono focus:outline-none transition-colors"
-                    :class="isDark ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 focus:bg-white border-slate-200'"
-                    :style="{ color: activeAccentHex }"
-                  />
+                  <div
+                    class="relative"
+                    @mouseenter="setHover('offerNumber')"
+                    @mouseleave="clearHover('offerNumber')"
+                    @focusin="focusedKey = 'offerNumber'"
+                    @focusout="focusedKey = ''"
+                  >
+                    <input
+                      v-model="form.offerNumber"
+                      :readonly="isViewingHistorical"
+                      @input="manualNumberEdited = true; autoBumpRevisionOnSave = false"
+                      type="text"
+                      class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-black font-mono focus:outline-none transition-colors"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 focus:bg-white border-slate-200',
+                        getDiffClass('offerNumber')
+                      ]"
+                      :style="!hasDiff('offerNumber') ? { color: activeAccentHex } : {}"
+                    />
+                    <div v-if="isSwapped('offerNumber')" class="ocm-swap-box font-mono font-black" :class="swapThemeClass">
+                      <span class="truncate">{{ getPrevText('offerNumber') }}</span>
+                      <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
+                    </div>
+                  </div>
                 </div>
+
                 <div>
                   <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Data wystawienia</label>
-                  <input
-                    v-model="form.offerDate"
-                    type="date"
-                    class="ocm-input w-full h-9 px-2.5 rounded-xl border text-xs font-bold focus:outline-none transition-colors"
-                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
-                  />
+                  <div
+                    class="relative"
+                    @mouseenter="setHover('offerDate')"
+                    @mouseleave="clearHover('offerDate')"
+                    @focusin="focusedKey = 'offerDate'"
+                    @focusout="focusedKey = ''"
+                  >
+                    <input
+                      v-model="form.offerDate"
+                      :readonly="isViewingHistorical"
+                      type="date"
+                      class="ocm-input w-full h-9 px-2.5 rounded-xl border text-xs font-bold focus:outline-none transition-colors"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800',
+                        getDiffClass('offerDate')
+                      ]"
+                    />
+                    <div v-if="isSwapped('offerDate')" class="ocm-swap-box font-mono font-bold" :class="swapThemeClass">
+                      <span class="truncate">{{ getPrevText('offerDate') }}</span>
+                      <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
+                    </div>
+                  </div>
                 </div>
+
                 <div>
                   <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Ważność</label>
-                  <input
-                    v-model="form.validUntil"
-                    type="text"
-                    placeholder="14 dni"
-                    class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-bold focus:outline-none transition-colors"
-                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
-                  />
+                  <div
+                    class="relative"
+                    @mouseenter="setHover('validUntil')"
+                    @mouseleave="clearHover('validUntil')"
+                    @focusin="focusedKey = 'validUntil'"
+                    @focusout="focusedKey = ''"
+                  >
+                    <input
+                      v-model="form.validUntil"
+                      :readonly="isViewingHistorical"
+                      type="text"
+                      placeholder="14 dni"
+                      class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-bold focus:outline-none transition-colors"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800',
+                        getDiffClass('validUntil')
+                      ]"
+                    />
+                    <div v-if="isSwapped('validUntil')" class="ocm-swap-box font-bold" :class="swapThemeClass">
+                      <span class="truncate">{{ getPrevText('validUntil') }}</span>
+                      <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -142,17 +278,34 @@
                 <!-- Klient z listą podpowiedzi -->
                 <div class="sm:col-span-5 relative" @click.stop>
                   <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Nazwa klienta *</label>
-                  <input
-                    v-model="form.clientName"
-                    @focus="showClientDropdown = true"
-                    @input="onClientNameInput"
-                    required
-                    placeholder="Wybierz z bazy lub wpisz nazwę..."
-                    class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-extrabold focus:outline-none transition-colors"
-                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
-                  />
                   <div
-                    v-if="showClientDropdown && filteredClientsDropdown.length > 0"
+                    class="relative"
+                    @mouseenter="setHover('clientName')"
+                    @mouseleave="clearHover('clientName')"
+                    @focusin="focusedKey = 'clientName'"
+                    @focusout="focusedKey = ''"
+                  >
+                    <input
+                      v-model="form.clientName"
+                      :readonly="isViewingHistorical"
+                      @focus="!isViewingHistorical && (showClientDropdown = true)"
+                      @input="onClientNameInput"
+                      required
+                      placeholder="Wybierz z bazy lub wpisz nazwę..."
+                      class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-extrabold focus:outline-none transition-colors"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800',
+                        getDiffClass('clientName')
+                      ]"
+                    />
+                    <div v-if="isSwapped('clientName')" class="ocm-swap-box font-extrabold" :class="swapThemeClass">
+                      <span class="truncate">{{ getPrevText('clientName') }}</span>
+                      <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
+                    </div>
+                  </div>
+
+                  <div
+                    v-if="showClientDropdown && !isViewingHistorical && filteredClientsDropdown.length > 0"
                     class="absolute left-0 right-0 top-full mt-1 rounded-2xl border shadow-2xl z-40 max-h-52 overflow-y-auto creator-scrollbar divide-y"
                     :class="isDark ? 'bg-slate-900 border-slate-700 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'"
                   >
@@ -179,50 +332,118 @@
 
                 <div class="sm:col-span-3">
                   <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">NIP</label>
-                  <input
-                    v-model="form.clientNip"
-                    type="text"
-                    placeholder="NIP"
-                    class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-bold font-mono focus:outline-none transition-colors"
-                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
-                  />
+                  <div
+                    class="relative"
+                    @mouseenter="setHover('clientNip')"
+                    @mouseleave="clearHover('clientNip')"
+                    @focusin="focusedKey = 'clientNip'"
+                    @focusout="focusedKey = ''"
+                  >
+                    <input
+                      v-model="form.clientNip"
+                      :readonly="isViewingHistorical"
+                      type="text"
+                      placeholder="NIP"
+                      class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-bold font-mono focus:outline-none transition-colors"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700',
+                        getDiffClass('clientNip')
+                      ]"
+                    />
+                    <div v-if="isSwapped('clientNip')" class="ocm-swap-box font-mono font-bold" :class="swapThemeClass">
+                      <span class="truncate">{{ getPrevText('clientNip') }}</span>
+                      <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
+                    </div>
+                  </div>
                 </div>
+
                 <div class="sm:col-span-4">
                   <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Sporządził</label>
-                  <input
-                    v-model="form.author"
-                    type="text"
-                    class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-bold focus:outline-none transition-colors"
-                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
-                  />
+                  <div
+                    class="relative"
+                    @mouseenter="setHover('author')"
+                    @mouseleave="clearHover('author')"
+                    @focusin="focusedKey = 'author'"
+                    @focusout="focusedKey = ''"
+                  >
+                    <input
+                      v-model="form.author"
+                      :readonly="isViewingHistorical"
+                      type="text"
+                      class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-bold focus:outline-none transition-colors"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700',
+                        getDiffClass('author')
+                      ]"
+                    />
+                    <div v-if="isSwapped('author')" class="ocm-swap-box font-bold" :class="swapThemeClass">
+                      <span class="truncate">{{ getPrevText('author') }}</span>
+                      <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
+                    </div>
+                  </div>
                 </div>
               </div>
 
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Adres nabywcy</label>
-                  <input
-                    v-model="form.clientAddress"
-                    type="text"
-                    placeholder="Ulica, kod pocztowy, miasto"
-                    class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-semibold focus:outline-none transition-colors"
-                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
-                  />
+                  <div
+                    class="relative"
+                    @mouseenter="setHover('clientAddress')"
+                    @mouseleave="clearHover('clientAddress')"
+                    @focusin="focusedKey = 'clientAddress'"
+                    @focusout="focusedKey = ''"
+                  >
+                    <input
+                      v-model="form.clientAddress"
+                      :readonly="isViewingHistorical"
+                      type="text"
+                      placeholder="Ulica, kod pocztowy, miasto"
+                      class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-semibold focus:outline-none transition-colors"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700',
+                        getDiffClass('clientAddress')
+                      ]"
+                    />
+                    <div v-if="isSwapped('clientAddress')" class="ocm-swap-box font-semibold" :class="swapThemeClass">
+                      <span class="truncate">{{ getPrevText('clientAddress') }}</span>
+                      <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
+                    </div>
+                  </div>
                 </div>
+
                 <div>
                   <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Kontakt (Osoba / Email / Tel)</label>
-                  <input
-                    v-model="form.clientContact"
-                    type="text"
-                    placeholder="serwis@firma.pl, +48..."
-                    class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-semibold focus:outline-none transition-colors"
-                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
-                  />
+                  <div
+                    class="relative"
+                    @mouseenter="setHover('clientContact')"
+                    @mouseleave="clearHover('clientContact')"
+                    @focusin="focusedKey = 'clientContact'"
+                    @focusout="focusedKey = ''"
+                  >
+                    <input
+                      v-model="form.clientContact"
+                      :readonly="isViewingHistorical"
+                      type="text"
+                      placeholder="serwis@firma.pl, +48..."
+                      class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-semibold focus:outline-none transition-colors"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700',
+                        getDiffClass('clientContact')
+                      ]"
+                    />
+                    <div v-if="isSwapped('clientContact')" class="ocm-swap-box font-semibold" :class="swapThemeClass">
+                      <span class="truncate">{{ getPrevText('clientContact') }}</span>
+                      <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <!-- SEKCJA 2: STACJE QP I ZAKRES PRAC -->
+            <!-- ======================================================== -->
+            <!-- SEKCJA 2: STACJE QP I ZAKRES PRAC                        -->
+            <!-- ======================================================== -->
             <div
               class="rounded-2xl border p-4 shadow-2xs space-y-3"
               :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
@@ -231,7 +452,7 @@
                 <span class="text-[11px] font-black uppercase tracking-widest" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
                   2. Obiekty / Stacje QP i Zakres prac
                 </span>
-                <div class="flex items-center gap-1.5">
+                <div v-if="!isViewingHistorical" class="flex items-center gap-1.5">
                   <button
                     type="button"
                     @click="showPasteStations = !showPasteStations"
@@ -253,7 +474,7 @@
 
               <!-- Box wklejania stacji z Excela -->
               <div
-                v-if="showPasteStations"
+                v-if="showPasteStations && !isViewingHistorical"
                 class="p-3 rounded-xl border space-y-2"
                 :class="isDark ? 'bg-slate-950 border-slate-800' : 'bg-slate-50 border-slate-200'"
               >
@@ -273,31 +494,45 @@
                 </div>
               </div>
 
-              <!-- Datalist modeli ładowarek Ekoenergetyka -->
               <datalist id="ekoChargerModelsList">
                 <option v-for="mName in chargerModelSuggestions" :key="mName" :value="mName" />
               </datalist>
 
-              <!-- Wiersze stacji z autouzupełnianiem po QP -->
+              <!-- Wiersze stacji z zielonym diffem i podmianą na hoverze -->
               <div class="space-y-1.5">
                 <div
                   v-for="(st, idx) in form.stations"
                   :key="st.uid"
                   class="grid grid-cols-12 gap-2 items-center relative"
                 >
-                  <div class="col-span-3 relative" @click.stop>
+                  <div
+                    class="col-span-3 relative"
+                    @click.stop
+                    @mouseenter="setHover(`st_${idx}_qp`)"
+                    @mouseleave="clearHover(`st_${idx}_qp`)"
+                    @focusin="focusedKey = `st_${idx}_qp`"
+                    @focusout="focusedKey = ''"
+                  >
                     <input
                       v-model="st.qp"
-                      @focus="activeStationUid = st.uid"
+                      :readonly="isViewingHistorical"
+                      @focus="!isViewingHistorical && (activeStationUid = st.uid)"
                       @input="onStationRowQpInput(st)"
                       type="text"
                       placeholder="np. QP-20536"
                       class="ocm-input w-full h-8 px-2.5 rounded-lg border text-xs font-black font-mono focus:outline-none transition-colors"
-                      :class="isDark ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 focus:bg-white border-slate-200'"
-                      :style="{ color: activeAccentHex }"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 focus:bg-white border-slate-200',
+                        getStationDiffClass(idx, 'qp')
+                      ]"
+                      :style="!hasStationDiff(idx, 'qp') ? { color: activeAccentHex } : {}"
                     />
+                    <div v-if="isStationSwapped(idx, 'qp')" class="ocm-swap-box h-8 px-2.5 rounded-lg font-mono font-black" :class="swapThemeClass">
+                      <span class="truncate">{{ getStationPrevText(idx, 'qp') }}</span>
+                    </div>
+
                     <div
-                      v-if="activeStationUid === st.uid && getStationRowSuggestions(st.qp).length > 0"
+                      v-if="activeStationUid === st.uid && !isViewingHistorical && getStationRowSuggestions(st.qp).length > 0"
                       class="absolute left-0 top-full mt-1 w-80 rounded-2xl border shadow-2xl z-40 max-h-52 overflow-y-auto creator-scrollbar divide-y"
                       :class="isDark ? 'bg-slate-900 border-slate-700 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'"
                     >
@@ -320,25 +555,57 @@
                     </div>
                   </div>
 
-                  <input
-                    v-model="st.location"
-                    type="text"
-                    placeholder="Lokalizacja stacji (Miasto, ulica)"
-                    class="ocm-input col-span-5 h-8 px-2.5 rounded-lg border text-xs font-semibold focus:outline-none transition-colors"
-                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
-                  />
+                  <div
+                    class="col-span-5 relative"
+                    @mouseenter="setHover(`st_${idx}_location`)"
+                    @mouseleave="clearHover(`st_${idx}_location`)"
+                    @focusin="focusedKey = `st_${idx}_location`"
+                    @focusout="focusedKey = ''"
+                  >
+                    <input
+                      v-model="st.location"
+                      :readonly="isViewingHistorical"
+                      type="text"
+                      placeholder="Lokalizacja stacji (Miasto, ulica)"
+                      class="ocm-input w-full h-8 px-2.5 rounded-lg border text-xs font-semibold focus:outline-none transition-colors"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700',
+                        getStationDiffClass(idx, 'location')
+                      ]"
+                    />
+                    <div v-if="isStationSwapped(idx, 'location')" class="ocm-swap-box h-8 px-2.5 rounded-lg font-semibold" :class="swapThemeClass">
+                      <span class="truncate">{{ getStationPrevText(idx, 'location') }}</span>
+                      <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
+                    </div>
+                  </div>
 
-                  <input
-                    v-model="st.model"
-                    list="ekoChargerModelsList"
-                    type="text"
-                    placeholder="np. Axon Easy 180"
-                    class="ocm-input col-span-3 h-8 px-2.5 rounded-lg border text-xs font-semibold focus:outline-none transition-colors"
-                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
-                  />
+                  <div
+                    class="col-span-3 relative"
+                    @mouseenter="setHover(`st_${idx}_model`)"
+                    @mouseleave="clearHover(`st_${idx}_model`)"
+                    @focusin="focusedKey = `st_${idx}_model`"
+                    @focusout="focusedKey = ''"
+                  >
+                    <input
+                      v-model="st.model"
+                      :readonly="isViewingHistorical"
+                      list="ekoChargerModelsList"
+                      type="text"
+                      placeholder="np. Axon Easy 180"
+                      class="ocm-input w-full h-8 px-2.5 rounded-lg border text-xs font-semibold focus:outline-none transition-colors"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600',
+                        getStationDiffClass(idx, 'model')
+                      ]"
+                    />
+                    <div v-if="isStationSwapped(idx, 'model')" class="ocm-swap-box h-8 px-2.5 rounded-lg font-semibold" :class="swapThemeClass">
+                      <span class="truncate">{{ getStationPrevText(idx, 'model') }}</span>
+                    </div>
+                  </div>
 
                   <div class="col-span-1 text-right">
                     <button
+                      v-if="!isViewingHistorical"
                       type="button"
                       @click="removeStationRow(idx)"
                       class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 font-black text-xs cursor-pointer"
@@ -346,44 +613,106 @@
                     >✕</button>
                   </div>
                 </div>
+
+                <!-- Informacja o usuniętych stacjach względem poprzedniej wersji -->
+                <div
+                  v-if="stationComparison.removed.length > 0"
+                  class="px-3 py-1.5 rounded-xl border border-dashed text-[10.5px] font-bold flex items-center gap-2 flex-wrap"
+                  :class="isDark ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300' : 'border-emerald-300 bg-emerald-50/70 text-emerald-800'"
+                >
+                  <span class="uppercase text-[9px] font-black">Usunięto względem v{{ prevVersionNo }}:</span>
+                  <span v-for="(remSt, rIdx) in stationComparison.removed" :key="rIdx" class="font-mono line-through opacity-80">
+                    {{ remSt.qp }} ({{ remSt.location }})
+                  </span>
+                </div>
               </div>
 
-              <!-- Tytuł oferty, Zamówienie EEP oraz ID Zgłoszenia z podpowiedziami -->
+              <!-- Tytuł oferty, Zamówienie EEP oraz ID Zgłoszenia -->
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1">
                 <div class="sm:col-span-6">
                   <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Tytuł oferty / Projekt (nagłówek PDF)</label>
-                  <input
-                    v-model="form.projectName"
-                    type="text"
-                    placeholder="np. Wymiana przewodu ładowania CCS2 — Axon Easy"
-                    class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-extrabold focus:outline-none transition-colors"
-                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
-                  />
+                  <div
+                    class="relative"
+                    @mouseenter="setHover('projectName')"
+                    @mouseleave="clearHover('projectName')"
+                    @focusin="focusedKey = 'projectName'"
+                    @focusout="focusedKey = ''"
+                  >
+                    <input
+                      v-model="form.projectName"
+                      :readonly="isViewingHistorical"
+                      type="text"
+                      placeholder="np. Wymiana przewodu ładowania CCS2 — Axon Easy"
+                      class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-extrabold focus:outline-none transition-colors"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800',
+                        getDiffClass('projectName')
+                      ]"
+                    />
+                    <div v-if="isSwapped('projectName')" class="ocm-swap-box font-extrabold" :class="swapThemeClass">
+                      <span class="truncate">{{ getPrevText('projectName') }}</span>
+                      <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
+                    </div>
+                  </div>
                 </div>
+
                 <div class="sm:col-span-3">
                   <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Zamówienie EEP / AC</label>
-                  <input
-                    v-model="form.eepOrder"
-                    type="text"
-                    placeholder="np. 83340"
-                    class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-bold font-mono focus:outline-none transition-colors"
-                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
-                  />
+                  <div
+                    class="relative"
+                    @mouseenter="setHover('eepOrder')"
+                    @mouseleave="clearHover('eepOrder')"
+                    @focusin="focusedKey = 'eepOrder'"
+                    @focusout="focusedKey = ''"
+                  >
+                    <input
+                      v-model="form.eepOrder"
+                      :readonly="isViewingHistorical"
+                      type="text"
+                      placeholder="np. 83340"
+                      class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-bold font-mono focus:outline-none transition-colors"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700',
+                        getDiffClass('eepOrder')
+                      ]"
+                    />
+                    <div v-if="isSwapped('eepOrder')" class="ocm-swap-box font-mono font-bold" :class="swapThemeClass">
+                      <span class="truncate">{{ getPrevText('eepOrder') }}</span>
+                      <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
+                    </div>
+                  </div>
                 </div>
 
                 <div class="sm:col-span-3 relative" @click.stop>
                   <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">ID Zgłoszeń</label>
-                  <input
-                    v-model="form.ticketIds"
-                    @focus="showTicketDropdown = true"
-                    @input="onTicketIdsInput"
-                    type="text"
-                    placeholder="np. 83340, EE_014"
-                    class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-bold font-mono focus:outline-none transition-colors"
-                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
-                  />
                   <div
-                    v-if="showTicketDropdown && ticketSuggestionsList.length > 0"
+                    class="relative"
+                    @mouseenter="setHover('ticketIds')"
+                    @mouseleave="clearHover('ticketIds')"
+                    @focusin="focusedKey = 'ticketIds'"
+                    @focusout="focusedKey = ''"
+                  >
+                    <input
+                      v-model="form.ticketIds"
+                      :readonly="isViewingHistorical"
+                      @focus="!isViewingHistorical && (showTicketDropdown = true)"
+                      @input="onTicketIdsInput"
+                      type="text"
+                      placeholder="np. 83340, EE_014"
+                      class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-bold font-mono focus:outline-none transition-colors"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700',
+                        getDiffClass('ticketIds')
+                      ]"
+                    />
+                    <div v-if="isSwapped('ticketIds')" class="ocm-swap-box font-mono font-bold" :class="swapThemeClass">
+                      <span class="truncate">{{ getPrevText('ticketIds') }}</span>
+                      <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
+                    </div>
+                  </div>
+
+                  <div
+                    v-if="showTicketDropdown && !isViewingHistorical && ticketSuggestionsList.length > 0"
                     class="absolute right-0 top-full mt-1 w-80 rounded-2xl border shadow-2xl z-40 max-h-52 overflow-y-auto creator-scrollbar divide-y"
                     :class="isDark ? 'bg-slate-900 border-slate-700 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'"
                   >
@@ -410,28 +739,63 @@
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div class="sm:col-span-7">
                   <label class="block text-[10px] font-black uppercase tracking-wider mb-1" :style="{ color: activeAccentHex }">Opis dla klienta (widoczny na PDF)</label>
-                  <textarea
-                    v-model="form.offerDescription"
-                    rows="2"
-                    placeholder="Opis zakresu prac dla klienta..."
-                    class="ocm-input w-full p-2.5 rounded-xl border text-xs font-medium focus:outline-none resize-none transition-colors"
-                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
-                  ></textarea>
+                  <div
+                    class="relative"
+                    @mouseenter="setHover('offerDescription')"
+                    @mouseleave="clearHover('offerDescription')"
+                    @focusin="focusedKey = 'offerDescription'"
+                    @focusout="focusedKey = ''"
+                  >
+                    <textarea
+                      v-model="form.offerDescription"
+                      :readonly="isViewingHistorical"
+                      rows="2"
+                      placeholder="Opis zakresu prac dla klienta..."
+                      class="ocm-input w-full p-2.5 rounded-xl border text-xs font-medium focus:outline-none resize-none transition-colors block"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700',
+                        getDiffClass('offerDescription')
+                      ]"
+                    ></textarea>
+                    <div v-if="isSwapped('offerDescription')" class="ocm-swap-textarea font-medium" :class="swapThemeClass">
+                      <span class="line-clamp-2 whitespace-pre-line flex-1">{{ getPrevText('offerDescription') }}</span>
+                      <span class="ocm-ver-pill shrink-0">v{{ prevVersionNo }}</span>
+                    </div>
+                  </div>
                 </div>
+
                 <div class="sm:col-span-5">
                   <label class="block text-[10px] font-black uppercase tracking-wider text-rose-500 mb-1">Notatka wewnętrzna (tylko rejestr)</label>
-                  <textarea
-                    v-model="form.internalNotes"
-                    rows="2"
-                    placeholder="Uwagi robocze niewidoczne na PDF..."
-                    class="ocm-input w-full p-2.5 rounded-xl border text-xs font-medium focus:outline-none resize-none transition-colors"
-                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
-                  ></textarea>
+                  <div
+                    class="relative"
+                    @mouseenter="setHover('internalNotes')"
+                    @mouseleave="clearHover('internalNotes')"
+                    @focusin="focusedKey = 'internalNotes'"
+                    @focusout="focusedKey = ''"
+                  >
+                    <textarea
+                      v-model="form.internalNotes"
+                      :readonly="isViewingHistorical"
+                      rows="2"
+                      placeholder="Uwagi robocze niewidoczne na PDF..."
+                      class="ocm-input w-full p-2.5 rounded-xl border text-xs font-medium focus:outline-none resize-none transition-colors block"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700',
+                        getDiffClass('internalNotes')
+                      ]"
+                    ></textarea>
+                    <div v-if="isSwapped('internalNotes')" class="ocm-swap-textarea font-medium" :class="swapThemeClass">
+                      <span class="line-clamp-2 whitespace-pre-line flex-1">{{ getPrevText('internalNotes') }}</span>
+                      <span class="ocm-ver-pill shrink-0">v{{ prevVersionNo }}</span>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <!-- SEKCJA 3: KOSZTORYS -->
+            <!-- ======================================================== -->
+            <!-- SEKCJA 3: KOSZTORYS (ZEBRA + ZIELONY DIFF + HOVER SWAP)  -->
+            <!-- ======================================================== -->
             <div
               class="rounded-2xl border p-4 shadow-2xs space-y-3"
               :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
@@ -440,8 +804,7 @@
                 <span class="text-[11px] font-black uppercase tracking-widest" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
                   3. Pozycje kosztorysowe (Netto)
                 </span>
-                <div class="flex items-center gap-1.5 flex-wrap">
-                  <!-- Przycisk 1-klikowego importu części z Diagnozy powiązanego zgłoszenia -->
+                <div v-if="!isViewingHistorical" class="flex items-center gap-1.5 flex-wrap">
                   <button
                     v-if="linkedTicketParts.length > 0"
                     type="button"
@@ -491,16 +854,27 @@
                 <div
                   v-for="(item, idx) in form.items"
                   :key="item.uid"
-                  class="p-2 rounded-xl border grid grid-cols-12 gap-2 items-center relative"
-                  :class="isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200/90'"
+                  class="p-2 rounded-xl border grid grid-cols-12 gap-2 items-center relative transition-colors"
+                  :class="getItemRowContainerClass(idx)"
                 >
-                  <div class="col-span-5 relative">
+                  <!-- Nazwa pozycji -->
+                  <div
+                    class="col-span-5 relative"
+                    @mouseenter="setHover(`it_${idx}_name`)"
+                    @mouseleave="clearHover(`it_${idx}_name`)"
+                    @focusin="focusedKey = `it_${idx}_name`"
+                    @focusout="focusedKey = ''"
+                    @mousedown="focusedKey = `it_${idx}_name`"
+                  >
                     <select
-                      v-if="item.mode === 'service'"
+                      v-if="item.mode === 'service' && !isViewingHistorical"
                       :value="item.name"
                       @change="onPickServiceItem(item, $event.target.value)"
                       class="ocm-input w-full h-8 px-2 rounded-lg border text-xs font-bold focus:outline-none"
-                      :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                      :class="[
+                        isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800',
+                        getItemDiffClass(idx, 'name')
+                      ]"
                     >
                       <option value="">-- Wybierz z cennika --</option>
                       <option v-for="srv in serviceCatalog" :key="srv.id" :value="srv.name">
@@ -511,7 +885,7 @@
                       </option>
                     </select>
 
-                    <div v-else-if="item.mode === 'catalog_search'" class="relative" @click.stop>
+                    <div v-else-if="item.mode === 'catalog_search' && !isViewingHistorical" class="relative" @click.stop>
                       <input
                         v-model="item.name"
                         @focus="activeAutocompleteUid = item.uid"
@@ -520,7 +894,10 @@
                         type="text"
                         placeholder="Wpisz SKU z magazynu lub nazwę części..."
                         class="ocm-input w-full h-8 px-2.5 rounded-lg border text-xs font-bold focus:outline-none"
-                        :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                        :class="[
+                          isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800',
+                          getItemDiffClass(idx, 'name')
+                        ]"
                       />
                       <div
                         v-if="activeAutocompleteUid === item.uid && getCatalogSuggestions(item.name).length > 0"
@@ -554,41 +931,96 @@
                     <input
                       v-else
                       v-model="item.name"
+                      :readonly="isViewingHistorical"
                       type="text"
                       placeholder="Nazwa pozycji..."
                       class="ocm-input w-full h-8 px-2.5 rounded-lg border text-xs font-bold focus:outline-none"
-                      :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                      :class="[
+                        isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800',
+                        getItemDiffClass(idx, 'name')
+                      ]"
                     />
+
+                    <div v-if="isItemSwapped(idx, 'name')" class="ocm-swap-box h-8 px-2.5 rounded-lg font-bold" :class="swapThemeClass">
+                      <span class="truncate">{{ getItemPrevText(idx, 'name') }}</span>
+                      <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
+                    </div>
                   </div>
 
-                  <div class="col-span-2">
+                  <!-- Ilość -->
+                  <div
+                    class="col-span-2 relative"
+                    @mouseenter="setHover(`it_${idx}_qty`)"
+                    @mouseleave="clearHover(`it_${idx}_qty`)"
+                    @focusin="focusedKey = `it_${idx}_qty`"
+                    @focusout="focusedKey = ''"
+                  >
                     <input
                       v-model.number="item.qty"
+                      :readonly="isViewingHistorical"
                       type="number"
                       min="0.01"
                       step="any"
                       class="ocm-input w-full h-8 px-2 rounded-lg border text-xs font-black text-center focus:outline-none"
-                      :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                      :class="[
+                        isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800',
+                        getItemDiffClass(idx, 'qty')
+                      ]"
                     />
+                    <div v-if="isItemSwapped(idx, 'qty')" class="ocm-swap-box h-8 px-2 rounded-lg font-black justify-center text-center" :class="swapThemeClass">
+                      <span>{{ getItemPrevText(idx, 'qty') }}</span>
+                    </div>
                   </div>
 
-                  <div class="col-span-2">
+                  <!-- Cena jedn. netto -->
+                  <div
+                    class="col-span-2 relative"
+                    @mouseenter="setHover(`it_${idx}_unitPln`)"
+                    @mouseleave="clearHover(`it_${idx}_unitPln`)"
+                    @focusin="focusedKey = `it_${idx}_unitPln`"
+                    @focusout="focusedKey = ''"
+                  >
                     <input
                       v-model.number="item.unitPln"
+                      :readonly="isViewingHistorical"
                       type="number"
                       step="0.01"
                       placeholder="0.00"
                       class="ocm-input w-full h-8 px-2 rounded-lg border text-xs font-black text-right font-mono focus:outline-none"
-                      :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                      :class="[
+                        isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800',
+                        getItemDiffClass(idx, 'unitPln')
+                      ]"
                     />
+                    <div v-if="isItemSwapped(idx, 'unitPln')" class="ocm-swap-box h-8 px-2 rounded-lg font-mono font-black justify-end text-right" :class="swapThemeClass">
+                      <span class="truncate">{{ getItemPrevText(idx, 'unitPln') }}</span>
+                    </div>
                   </div>
 
-                  <div class="col-span-2 text-right font-mono font-black text-xs whitespace-nowrap" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
-                    {{ formatMoney((Number(item.qty) || 0) * (Number(item.unitPln) || 0)) }}
+                  <!-- Łącznie wiersz (podmienia kwotę w miejscu na hoverze) -->
+                  <div
+                    class="col-span-2 text-right font-mono font-black text-xs whitespace-nowrap"
+                    @mouseenter="setHover(`it_${idx}_totalPln`)"
+                    @mouseleave="clearHover(`it_${idx}_totalPln`)"
+                  >
+                    <span
+                      class="inline-grid items-center justify-items-end px-1.5 py-1 rounded-lg transition-colors"
+                      :class="hasItemDiff(idx, 'totalPln')
+                        ? (isDark ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/45 cursor-pointer' : 'bg-emerald-100/90 text-emerald-900 border border-emerald-300 cursor-pointer')
+                        : (isDark ? 'text-slate-100' : 'text-slate-800')"
+                    >
+                      <span class="col-start-1 row-start-1 transition-opacity duration-150" :class="isItemSwapped(idx, 'totalPln') ? 'opacity-0' : 'opacity-100'">
+                        {{ formatMoney((Number(item.qty) || 0) * (Number(item.unitPln) || 0)) }}
+                      </span>
+                      <span v-if="hasItemDiff(idx, 'totalPln')" class="col-start-1 row-start-1 transition-opacity duration-150" :class="isItemSwapped(idx, 'totalPln') ? 'opacity-100' : 'opacity-0'">
+                        {{ getItemPrevText(idx, 'totalPln') }}
+                      </span>
+                    </span>
                   </div>
 
                   <div class="col-span-1 text-right">
                     <button
+                      v-if="!isViewingHistorical"
                       type="button"
                       @click="removeItemRow(idx)"
                       class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 font-black text-xs cursor-pointer"
@@ -596,30 +1028,75 @@
                     >✕</button>
                   </div>
                 </div>
+
+                <!-- Informacja o pozycjach usuniętych względem poprzedniej wersji -->
+                <div
+                  v-if="itemComparison.removed.length > 0"
+                  class="px-3 py-2 rounded-xl border border-dashed text-[10.5px] font-bold flex items-center gap-2 flex-wrap"
+                  :class="isDark ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300' : 'border-emerald-300 bg-emerald-50/70 text-emerald-800'"
+                >
+                  <span class="uppercase text-[9px] font-black">Usunięte pozycje z v{{ prevVersionNo }}:</span>
+                  <span v-for="(remIt, rIdx) in itemComparison.removed" :key="rIdx" class="font-mono line-through opacity-85">
+                    {{ remIt.name }} ({{ remIt.qty }} × {{ formatMoney(remIt.unitPln) }})
+                  </span>
+                </div>
               </div>
 
-              <!-- Pasek podsumowania w stylu Ekoen -->
+              <!-- Pasek podsumowania (z podmianą kwoty Netto / Brutto w miejscu na hoverze) -->
               <div
                 class="p-3.5 rounded-xl border flex items-center justify-between flex-wrap gap-3"
                 :style="{ backgroundColor: `${activeAccentHex}10`, borderColor: `${activeAccentHex}35` }"
               >
-                <label class="flex items-center gap-2 text-xs font-extrabold cursor-pointer select-none" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
-                  <input type="checkbox" v-model="form.isCollectiveInvoice" class="rounded" :style="{ accentColor: activeAccentHex }" />
-                  <span>Rozliczenie w FAKTURZE ZBIORCZEJ</span>
-                </label>
+                <div
+                  class="px-2 py-1 -mx-2 rounded-lg transition-colors"
+                  :class="hasDiff('isCollectiveInvoice') ? (isDark ? 'bg-emerald-500/20 border border-emerald-500/45' : 'bg-emerald-100/80 border border-emerald-300') : ''"
+                  @mouseenter="setHover('isCollectiveInvoice')"
+                  @mouseleave="clearHover('isCollectiveInvoice')"
+                >
+                  <label class="flex items-center gap-2 text-xs font-extrabold cursor-pointer select-none" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                    <input type="checkbox" :disabled="isViewingHistorical" v-model="form.isCollectiveInvoice" class="rounded" :style="{ accentColor: activeAccentHex }" />
+                    <span>
+                      {{ isSwapped('isCollectiveInvoice') ? `W v${prevVersionNo}: ${baselinePrevForm.isCollectiveInvoice ? 'TAK (Zbiorcza)' : 'NIE (Pojedyncza)'}` : 'Rozliczenie w FAKTURZE ZBIORCZEJ' }}
+                    </span>
+                  </label>
+                </div>
 
-                <div class="flex items-center gap-4">
+                <div
+                  class="flex items-center gap-4 px-2.5 py-1 rounded-xl transition-colors"
+                  :class="hasTotalDiff ? (isDark ? 'bg-emerald-500/20 border border-emerald-500/50 cursor-pointer' : 'bg-emerald-100/90 border border-emerald-400 cursor-pointer') : ''"
+                  @mouseenter="setHover('totalSummary')"
+                  @mouseleave="clearHover('totalSummary')"
+                >
                   <div class="text-xs text-slate-500 font-bold">
-                    Brutto (23%): <span class="font-mono" :class="isDark ? 'text-slate-200' : 'text-slate-700'">{{ formatMoney(totalBrutto) }}</span>
+                    Brutto (23%):
+                    <span class="inline-grid justify-items-end font-mono" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                      <span class="col-start-1 row-start-1" :class="hoveredKey === 'totalSummary' && hasTotalDiff ? 'opacity-0' : 'opacity-100'">
+                        {{ formatMoney(totalBrutto) }}
+                      </span>
+                      <span v-if="hasTotalDiff" class="col-start-1 row-start-1 text-emerald-600 dark:text-emerald-300" :class="hoveredKey === 'totalSummary' ? 'opacity-100' : 'opacity-0'">
+                        {{ formatMoney(prevTotalNetto * 1.23) }}
+                      </span>
+                    </span>
                   </div>
+
                   <div class="text-sm font-black" :class="isDark ? 'text-white' : 'text-slate-900'">
-                    RAZEM NETTO: <span class="font-mono" :style="{ color: activeAccentHex }">{{ formatMoney(totalNetto) }}</span>
+                    {{ hoveredKey === 'totalSummary' && hasTotalDiff ? `BYŁO (v${prevVersionNo}):` : 'RAZEM NETTO:' }}
+                    <span class="inline-grid justify-items-end font-mono ml-1" :style="{ color: hasTotalDiff ? '#10b981' : activeAccentHex }">
+                      <span class="col-start-1 row-start-1" :class="hoveredKey === 'totalSummary' && hasTotalDiff ? 'opacity-0' : 'opacity-100'">
+                        {{ formatMoney(totalNetto) }}
+                      </span>
+                      <span v-if="hasTotalDiff" class="col-start-1 row-start-1" :class="hoveredKey === 'totalSummary' ? 'opacity-100' : 'opacity-0'">
+                        {{ formatMoney(prevTotalNetto) }}
+                      </span>
+                    </span>
                   </div>
                 </div>
               </div>
             </div>
 
-            <!-- SEKCJA 4: WARUNKI HANDLOWE -->
+            <!-- ======================================================== -->
+            <!-- SEKCJA 4: WARUNKI HANDLOWE                               -->
+            <!-- ======================================================== -->
             <div
               class="rounded-2xl border p-4 shadow-2xs space-y-3"
               :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
@@ -631,69 +1108,181 @@
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div class="sm:col-span-3">
                   <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Termin realizacji</label>
-                  <input
-                    v-model="form.executionTerm"
-                    type="text"
-                    class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-bold focus:outline-none"
-                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
-                  />
+                  <div
+                    class="relative"
+                    @mouseenter="setHover('executionTerm')"
+                    @mouseleave="clearHover('executionTerm')"
+                    @focusin="focusedKey = 'executionTerm'"
+                    @focusout="focusedKey = ''"
+                  >
+                    <input
+                      v-model="form.executionTerm"
+                      :readonly="isViewingHistorical"
+                      type="text"
+                      class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-bold focus:outline-none"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800',
+                        getDiffClass('executionTerm')
+                      ]"
+                    />
+                    <div v-if="isSwapped('executionTerm')" class="ocm-swap-box font-bold" :class="swapThemeClass">
+                      <span class="truncate">{{ getPrevText('executionTerm') }}</span>
+                      <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
+                    </div>
+                  </div>
                 </div>
+
                 <div class="sm:col-span-4">
                   <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Status oferty</label>
-                  <select
-                    v-model="form.statusOffer"
-                    class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-black focus:outline-none"
-                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                  <div
+                    class="relative"
+                    @mouseenter="setHover('statusOffer')"
+                    @mouseleave="clearHover('statusOffer')"
+                    @focusin="focusedKey = 'statusOffer'"
+                    @focusout="focusedKey = ''"
+                    @mousedown="focusedKey = 'statusOffer'"
                   >
-                    <option value="OCZEKUJE NA AKCEPTACJE">WYSŁANA / OCZEKUJE</option>
-                    <option value="ZAAKCEPTOWANA">ZAAKCEPTOWANA</option>
-                    <option value="PRZYGOTOWANIE">PRZYGOTOWANIE</option>
-                  </select>
+                    <select
+                      v-model="form.statusOffer"
+                      :disabled="isViewingHistorical"
+                      class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-black focus:outline-none"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800',
+                        getDiffClass('statusOffer')
+                      ]"
+                    >
+                      <option value="OCZEKUJE NA AKCEPTACJE">WYSŁANA / OCZEKUJE</option>
+                      <option value="ZAAKCEPTOWANA">ZAAKCEPTOWANA</option>
+                      <option value="PRZYGOTOWANIE">PRZYGOTOWANIE</option>
+                    </select>
+                    <div v-if="isSwapped('statusOffer')" class="ocm-swap-box font-black" :class="swapThemeClass">
+                      <span class="truncate">{{ getPrevText('statusOffer') }}</span>
+                      <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
+                    </div>
+                  </div>
                 </div>
+
                 <div class="sm:col-span-5">
                   <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Warunki płatności</label>
-                  <select
-                    v-model="form.paymentPreset"
-                    class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-bold focus:outline-none"
-                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                  <div
+                    class="relative"
+                    @mouseenter="setHover('paymentTerms')"
+                    @mouseleave="clearHover('paymentTerms')"
+                    @focusin="focusedKey = 'paymentTerms'"
+                    @focusout="focusedKey = ''"
+                    @mousedown="focusedKey = 'paymentTerms'"
                   >
-                    <option v-for="opt in PAYMENT_PRESETS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-                    <option value="CUSTOM">Własny wpis...</option>
-                  </select>
+                    <select
+                      v-model="form.paymentPreset"
+                      :disabled="isViewingHistorical"
+                      class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-bold focus:outline-none"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800',
+                        hasPaymentDiff ? diffActiveClass : ''
+                      ]"
+                    >
+                      <option v-for="opt in PAYMENT_PRESETS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+                      <option value="CUSTOM">Własny wpis...</option>
+                    </select>
+                    <div v-if="hasPaymentDiff && hoveredKey === 'paymentTerms' && focusedKey !== 'paymentTerms'" class="ocm-swap-box font-bold" :class="swapThemeClass">
+                      <span class="truncate">{{ prevPaymentTermsText }}</span>
+                      <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <input
+              <div
                 v-if="form.paymentPreset === 'CUSTOM'"
-                v-model="form.paymentCustom"
-                type="text"
-                placeholder="Wpisz własne warunki płatności..."
-                class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-semibold focus:outline-none"
-                :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
-              />
+                class="relative"
+                @mouseenter="setHover('paymentCustom')"
+                @mouseleave="clearHover('paymentCustom')"
+                @focusin="focusedKey = 'paymentCustom'"
+                @focusout="focusedKey = ''"
+              >
+                <input
+                  v-model="form.paymentCustom"
+                  :readonly="isViewingHistorical"
+                  type="text"
+                  placeholder="Wpisz własne warunki płatności..."
+                  class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-semibold focus:outline-none"
+                  :class="[
+                    isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800',
+                    hasPaymentDiff ? diffActiveClass : ''
+                  ]"
+                />
+                <div v-if="hasPaymentDiff && hoveredKey === 'paymentCustom' && focusedKey !== 'paymentCustom'" class="ocm-swap-box font-semibold" :class="swapThemeClass">
+                  <span class="truncate">{{ prevPaymentTermsText }}</span>
+                  <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
+                </div>
+              </div>
 
               <div class="space-y-1.5">
-                <label class="flex items-center gap-2 text-xs font-extrabold cursor-pointer select-none" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
-                  <input type="checkbox" v-model="form.includeFlatRate" class="rounded" :style="{ accentColor: activeAccentHex }" />
-                  <span>Dołącz klauzulę ryczałtu (900 zł do 1h, +300 zł za każdą kolejną RBH)</span>
-                </label>
-                <textarea
+                <div
+                  class="px-2 py-1 -mx-2 rounded-lg w-fit transition-colors"
+                  :class="hasFlatRateDiff && !form.includeFlatRate ? diffActiveClass : ''"
+                  @mouseenter="setHover('flatRateCheck')"
+                  @mouseleave="clearHover('flatRateCheck')"
+                >
+                  <label class="flex items-center gap-2 text-xs font-extrabold cursor-pointer select-none" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                    <input type="checkbox" :disabled="isViewingHistorical" v-model="form.includeFlatRate" class="rounded" :style="{ accentColor: activeAccentHex }" />
+                    <span>
+                      {{ hasFlatRateDiff && !form.includeFlatRate && hoveredKey === 'flatRateCheck'
+                        ? `W v${prevVersionNo}: Klauzula ryczałtu była włączona`
+                        : 'Dołącz klauzulę ryczałtu (900 zł do 1h, +300 zł za każdą kolejną RBH)' }}
+                    </span>
+                  </label>
+                </div>
+
+                <div
                   v-if="form.includeFlatRate"
-                  v-model="form.flatRateTerms"
-                  rows="2"
-                  class="w-full p-2.5 rounded-xl border text-[11px] font-medium focus:outline-none resize-none"
-                  :class="isDark ? 'bg-amber-500/10 border-amber-500/30 text-slate-200' : 'bg-amber-50/40 border-amber-200 text-slate-700'"
-                ></textarea>
+                  class="relative"
+                  @mouseenter="setHover('flatRateTerms')"
+                  @mouseleave="clearHover('flatRateTerms')"
+                  @focusin="focusedKey = 'flatRateTerms'"
+                  @focusout="focusedKey = ''"
+                >
+                  <textarea
+                    v-model="form.flatRateTerms"
+                    :readonly="isViewingHistorical"
+                    rows="2"
+                    class="w-full p-2.5 rounded-xl border text-[11px] font-medium focus:outline-none resize-none block"
+                    :class="[
+                      isDark ? 'bg-amber-500/10 border-amber-500/30 text-slate-200' : 'bg-amber-50/40 border-amber-200 text-slate-700',
+                      hasFlatRateDiff ? diffActiveClass : ''
+                    ]"
+                  ></textarea>
+                  <div v-if="hasFlatRateDiff && hoveredKey === 'flatRateTerms' && focusedKey !== 'flatRateTerms'" class="ocm-swap-textarea font-medium" :class="swapThemeClass">
+                    <span class="line-clamp-2 whitespace-pre-line flex-1">{{ prevFlatRateText }}</span>
+                    <span class="ocm-ver-pill shrink-0">v{{ prevVersionNo }}</span>
+                  </div>
+                </div>
               </div>
 
               <div>
                 <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Uwagi dodatkowe na dokumencie PDF</label>
-                <input
-                  v-model="form.extraNotes"
-                  type="text"
-                  class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-semibold focus:outline-none"
-                  :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
-                />
+                <div
+                  class="relative"
+                  @mouseenter="setHover('extraNotes')"
+                  @mouseleave="clearHover('extraNotes')"
+                  @focusin="focusedKey = 'extraNotes'"
+                  @focusout="focusedKey = ''"
+                >
+                  <input
+                    v-model="form.extraNotes"
+                    :readonly="isViewingHistorical"
+                    type="text"
+                    class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-semibold focus:outline-none"
+                    :class="[
+                      isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700',
+                      getDiffClass('extraNotes')
+                    ]"
+                  />
+                  <div v-if="isSwapped('extraNotes')" class="ocm-swap-box font-semibold" :class="swapThemeClass">
+                    <span class="truncate">{{ getPrevText('extraNotes') }}</span>
+                    <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -708,7 +1297,7 @@
               :class="isDark ? 'border-slate-800 bg-slate-950/40' : 'border-slate-100 bg-slate-50/70'"
             >
               <span class="text-[11px] font-black uppercase tracking-widest" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
-                Weryfikacja dokumentu PDF
+                Weryfikacja dokumentu PDF {{ isViewingHistorical ? `(v${viewingVersionNo})` : '' }}
               </span>
 
               <button
@@ -760,44 +1349,70 @@
         <!-- STOPKA                                                       -->
         <!-- ============================================================ -->
         <div
-          class="px-6 py-4 border-t flex items-center justify-between flex-wrap gap-3 shrink-0"
+          class="px-4 sm:px-6 py-4 border-t flex items-center justify-between flex-wrap gap-3 shrink-0"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
         >
           <div class="text-xs font-bold text-slate-400">
-            Po wygenerowaniu plik PDF trafi do folderu <span class="font-mono" :class="isDark ? 'text-slate-300' : 'text-slate-600'">Stacje / QP / Oferty</span> na Dysku Google.
+            <template v-if="isViewingHistorical">
+              Tryb podglądu wersji <strong>v{{ viewingVersionNo }}</strong> — kliknij „Przywróć do edycji”, aby zapisać na jej bazie nową wersję.
+            </template>
+            <template v-else>
+              Po wygenerowaniu plik PDF trafi do folderu <span class="font-mono" :class="isDark ? 'text-slate-300' : 'text-slate-600'">Stacje / QP / Oferty</span> na Dysku Google.
+            </template>
           </div>
 
-          <div class="flex items-center gap-2.5">
+          <div class="flex items-center gap-2.5 ml-auto">
             <button
               type="button"
               @click="emit('close')"
               class="px-5 py-2.5 rounded-xl border text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
               :class="isDark ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-300' : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'"
             >
-              Anuluj
+              {{ isViewingHistorical ? 'Zamknij podgląd' : 'Anuluj' }}
             </button>
 
-            <button
-              type="button"
-              :disabled="isSubmitting"
-              @click="handleSave(false)"
-              class="px-4 py-2.5 rounded-xl border text-xs font-black uppercase tracking-wider cursor-pointer disabled:opacity-50 transition-colors"
-              :class="isDark ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200' : 'border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700'"
-            >
-              Zapisz bez PDF
-            </button>
+            <template v-if="isViewingHistorical">
+              <button
+                type="button"
+                @click="restoreHistoricalVersionToEdit"
+                class="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer transition-all"
+              >
+                Przywróć v{{ viewingVersionNo }} do edycji
+              </button>
+            </template>
 
-            <button
-              type="button"
-              :disabled="isSubmitting"
-              @click="handleSave(true)"
-              class="px-6 py-2.5 rounded-xl text-white text-xs font-black uppercase tracking-wider shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50 hover:brightness-95 transition-all"
-              :style="{ backgroundColor: activeAccentHex }"
-            >
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6 9 17l-5-5"/></svg>
-              <span>{{ isSubmitting ? 'Generowanie PDF...' : 'Zapisz ofertę i wygeneruj PDF' }}</span>
-            </button>
+            <template v-else>
+              <button
+                type="button"
+                :disabled="isSubmitting"
+                @click="handleSave(false)"
+                class="px-4 py-2.5 rounded-xl border text-xs font-black uppercase tracking-wider cursor-pointer disabled:opacity-50 transition-colors"
+                :class="isDark ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200' : 'border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700'"
+              >
+                Zapisz bez PDF
+              </button>
+
+              <button
+                type="button"
+                :disabled="isSubmitting"
+                @click="handleSave(true)"
+                class="px-6 py-2.5 rounded-xl text-white text-xs font-black uppercase tracking-wider shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50 hover:brightness-95 transition-all"
+                :style="{ backgroundColor: activeAccentHex }"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6 9 17l-5-5"/></svg>
+                <span>{{ isSubmitting ? 'Generowanie PDF...' : 'Zapisz ofertę i wygeneruj PDF' }}</span>
+              </button>
+            </template>
           </div>
+        </div>
+
+        <!-- WEWNĘTRZNY TOAST MODALA -->
+        <div
+          v-show="localToast.show"
+          class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[2600] max-w-[92vw] text-white px-6 py-3 rounded-full shadow-xl flex items-center gap-2.5 border border-white/15 pointer-events-none"
+          :style="{ backgroundColor: activeAccentHex }"
+        >
+          <span class="text-xs font-black uppercase tracking-widest">{{ localToast.msg }}</span>
         </div>
 
       </div>
@@ -812,6 +1427,7 @@ import { useAuthStore } from '../stores/useAuthStore'
 import { useSettingsStore } from '../stores/useSettingsStore'
 import { useTheme } from '../composables/useTheme'
 import { useModalIntelligence } from '../composables/useModalIntelligence'
+import { parseOfferSnapshotSafe, isAlreadyInitializedOffer } from '../composables/offerVersioning'
 
 const DEFAULT_FLAT_RATE = 'Oferta obejmuje ryczałt za wykonanie usługi w kwocie 900 zł (przy czasie pracy do 1 godz.). W przypadku przekroczenia tego czasu, za każdą kolejną rozpoczętą roboczogodzinę (RBH) doliczana jest opłata 300 zł. Wycena dotyczy wyłącznie wskazanego zakresu prac – prace dodatkowe wymagają odrębnych ustaleń.'
 
@@ -850,6 +1466,12 @@ const {
   findTicketByCode,
   broadcastClientUpdate
 } = useModalIntelligence()
+
+const localToast = ref({ show: false, msg: '' })
+const notifyLocal = (msg, ms = 2500) => {
+  localToast.value = { show: true, msg }
+  setTimeout(() => { localToast.value.show = false }, ms)
+}
 
 const activeAccentHex = computed(() => {
   if (!auth.isDev) return '#58b347'
@@ -892,8 +1514,376 @@ const form = ref({
   extraNotes: 'Brak.'
 })
 
+// ============================================================================
+// STANY OSI WERSJI ORAZ PODMIANY ZAWARTOŚCI PÓL NA HOVERZE (BEZ DYMKÓW)
+// ============================================================================
+const parentOfferRef = ref(null)
+const versionChain = ref([])
+const selectedVersionId = ref('')
+const isViewingHistorical = ref(false)
+const viewingVersionNo = ref(1)
+const prevVersionNo = ref(null)
+const baselinePrevForm = ref(null)
+
+const hoveredKey = ref('')
+const focusedKey = ref('')
+
+const setHover = (key) => { hoveredKey.value = key }
+const clearHover = (key) => { if (hoveredKey.value === key) hoveredKey.value = '' }
+
+const activeInspectedNode = computed(() =>
+  versionChain.value.find(n => n.version_id === selectedVersionId.value) || null
+)
+
+const diffActiveClass = computed(() =>
+  isDark.value
+    ? '!border-emerald-500/75 !bg-emerald-500/12 !text-emerald-200 ring-1 ring-emerald-500/25'
+    : '!border-emerald-400 !bg-emerald-50/90 !text-emerald-950 ring-1 ring-emerald-400/30'
+)
+
+const swapThemeClass = computed(() =>
+  isDark.value
+    ? 'bg-[#072a20] border-emerald-400 text-emerald-200'
+    : 'bg-[#ecfdf5] border-emerald-500 text-emerald-950'
+)
+
+const normStr = (v) => String(v === null || v === undefined ? '' : v).replace(/\r\n/g, '\n').trim()
+
+const formatShortDateTime = (raw) => {
+  const d = new Date(raw)
+  if (isNaN(d.getTime())) return String(raw || '').slice(0, 16)
+  return d.toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+// Normalizuje dowolny rekord oferty lub węzeł historyczny do struktury formularza
+const normalizeRecordToFormModel = (rec, pre = null, allowLookupFill = false) => {
+  const snap = parseOfferSnapshotSafe(rec?.snapshot || rec?.snapshot_json)
+  const defaultAuthor = auth.user?.username || 'Biuro EKOEN'
+
+  let clientName = snap?.clientName || rec?.client_name || pre?.client_name || ''
+  const stationsList = []
+
+  if (snap?.stations && snap.stations.length > 0) {
+    snap.stations.forEach(s => {
+      const dbSt = allowLookupFill ? findStationByQp(s.qp) : null
+      stationsList.push({
+        uid: nextUid(),
+        qp: s.qp || '',
+        location: s.location || dbSt?.location || '',
+        model: (s.model && s.model !== '-') ? s.model : (dbSt?.model || '-')
+      })
+    })
+  } else {
+    const qpLines = String(rec?.station_qp || pre?.station_qp || '').replace(/\r/g, '').split('\n').map(s => s.trim())
+    const locLines = String(rec?.station_location || pre?.station_location || '').replace(/\r/g, '').split('\n').map(s => s.trim())
+    const maxLen = Math.max(qpLines.length, locLines.length)
+    for (let i = 0; i < maxLen; i++) {
+      if (qpLines[i] || locLines[i]) {
+        const dbSt = allowLookupFill ? findStationByQp(qpLines[i]) : null
+        if (!clientName && dbSt?.clientName) clientName = dbSt.clientName
+        stationsList.push({
+          uid: nextUid(),
+          qp: qpLines[i] || '',
+          location: locLines[i] || dbSt?.location || '',
+          model: dbSt?.model || '-'
+        })
+      }
+    }
+  }
+  if (stationsList.length === 0) stationsList.push({ uid: nextUid(), qp: '', location: '', model: '-' })
+
+  const itemsList = []
+  if (snap?.items && snap.items.length > 0) {
+    snap.items.forEach(it => {
+      const q = Number(it.qty) || 1
+      const u = it.unitPln != null ? Number(it.unitPln) : ((Number(it.totalPln) || 0) / q)
+      itemsList.push({ uid: nextUid(), mode: 'manual', name: it.name || '', qty: q, unitPln: u })
+    })
+  } else if (rec && (Number(rec.total_netto) || 0) > 0) {
+    itemsList.push({
+      uid: nextUid(),
+      mode: 'manual',
+      name: rec.project_name || rec.description || 'Usługa serwisowa',
+      qty: 1,
+      unitPln: Number(rec.total_netto) || 0
+    })
+  } else {
+    itemsList.push({ uid: nextUid(), mode: 'service', name: '', qty: 1, unitPln: 0 })
+  }
+
+  let paymentPreset = PAYMENT_PRESETS[0].value
+  let paymentCustom = ''
+  const savedPay = snap?.paymentTerms || ''
+  if (savedPay) {
+    if (PAYMENT_PRESETS.some(p => p.value === savedPay)) paymentPreset = savedPay
+    else { paymentPreset = 'CUSTOM'; paymentCustom = savedPay }
+  }
+
+  const hasSavedFlatRate = snap ? Boolean(snap.flatRateTerms) : true
+
+  return {
+    id: rec?.id || '',
+    seqNum: Number(rec?.seq_num) || 0,
+    offerNumber: snap?.offerNumber || (rec?.offer_number && rec.offer_number !== '-' ? rec.offer_number : ''),
+    offerDate: snap?.offerDate || rec?.offer_date || (store.today || new Date().toISOString().split('T')[0]),
+    validUntil: snap?.validUntil || rec?.valid_until || '14 dni',
+    author: snap?.author || rec?.author || defaultAuthor,
+    clientId: rec?.client_id || '',
+    clientName,
+    clientNip: snap?.clientNip || rec?.client_nip || pre?.clientNip || '',
+    clientAddress: snap?.clientAddress || rec?.client_address || pre?.clientAddress || '',
+    clientContact: snap?.clientContact || rec?.client_contact || pre?.clientContact || '',
+    stations: stationsList,
+    projectName: snap?.projectName || rec?.project_name || pre?.project_name || '',
+    eepOrder: snap?.eepOrder || rec?.eep_order || pre?.eep_order || '',
+    ticketIds: rec?.ticket_ids || pre?.ticket_ids || '',
+    ticketModule: rec?.ticket_module || pre?.ticket_module || '',
+    offerDescription: snap?.offerDescription || rec?.description || pre?.description || '',
+    internalNotes: snap?.internalNotes || rec?.internal_notes || pre?.internal_notes || '',
+    items: itemsList,
+    isCollectiveInvoice: Boolean(snap?.isCollectiveInvoice ?? rec?.is_collective),
+    executionTerm: snap?.executionTerm || '14 dni',
+    statusOffer: (rec?.status_offer && rec.status_offer !== 'PRZYGOTOWANIE')
+      ? rec.status_offer
+      : 'OCZEKUJE NA AKCEPTACJE',
+    paymentPreset,
+    paymentCustom,
+    includeFlatRate: hasSavedFlatRate,
+    flatRateTerms: snap?.flatRateTerms || DEFAULT_FLAT_RATE,
+    extraNotes: snap?.extraNotes || 'Brak.'
+  }
+}
+
+// --- PORÓWNYWANIE PÓL SKALARNYCH, STACJI ORAZ POZYCJI KOSZTORYSU ---
+const hasDiff = (fieldKey) => {
+  if (!baselinePrevForm.value) return false
+  if (fieldKey === 'isCollectiveInvoice') {
+    return Boolean(form.value.isCollectiveInvoice) !== Boolean(baselinePrevForm.value.isCollectiveInvoice)
+  }
+  return normStr(form.value[fieldKey]) !== normStr(baselinePrevForm.value[fieldKey])
+}
+
+const getDiffClass = (fieldKey) => (hasDiff(fieldKey) ? diffActiveClass.value : '')
+
+const isSwapped = (fieldKey) =>
+  hasDiff(fieldKey) && hoveredKey.value === fieldKey && focusedKey.value !== fieldKey
+
+const getPrevText = (fieldKey) => {
+  if (!baselinePrevForm.value) return ''
+  const raw = normStr(baselinePrevForm.value[fieldKey])
+  return raw !== '' && raw !== '-' ? raw : '— puste —'
+}
+
+const resolvePaymentText = (f) =>
+  f.paymentPreset === 'CUSTOM' ? normStr(f.paymentCustom) : normStr(f.paymentPreset)
+
+const hasPaymentDiff = computed(() =>
+  Boolean(baselinePrevForm.value && resolvePaymentText(form.value) !== resolvePaymentText(baselinePrevForm.value))
+)
+
+const prevPaymentTermsText = computed(() => {
+  if (!baselinePrevForm.value) return ''
+  const raw = resolvePaymentText(baselinePrevForm.value)
+  const hit = PAYMENT_PRESETS.find(p => p.value === raw)
+  return hit ? hit.label : (raw || '— puste —')
+})
+
+const resolveFlatRateText = (f) => (f.includeFlatRate ? normStr(f.flatRateTerms) : '')
+
+const hasFlatRateDiff = computed(() =>
+  Boolean(baselinePrevForm.value && resolveFlatRateText(form.value) !== resolveFlatRateText(baselinePrevForm.value))
+)
+
+const prevFlatRateText = computed(() => {
+  if (!baselinePrevForm.value) return ''
+  const raw = resolveFlatRateText(baselinePrevForm.value)
+  return raw || '— klauzula wyłączona —'
+})
+
+// Dopasowanie i porównanie wierszy stacji QP
+const stationComparison = computed(() => {
+  if (!baselinePrevForm.value) return { byIdx: {}, removed: [] }
+  const curList = (form.value.stations || []).filter(s => normStr(s.qp) || normStr(s.location))
+  const prevList = (baselinePrevForm.value.stations || []).filter(s => normStr(s.qp) || normStr(s.location))
+
+  const byIdx = {}
+  const usedPrev = new Set()
+
+  ;(form.value.stations || []).forEach((st, idx) => {
+    if (!normStr(st.qp) && !normStr(st.location) && prevList.length === 0) return
+    const curQp = normStr(st.qp).toUpperCase()
+    let pIdx = prevList.findIndex((ps, i) => !usedPrev.has(i) && curQp && normStr(ps.qp).toUpperCase() === curQp)
+    if (pIdx === -1 && idx < prevList.length && !usedPrev.has(idx)) pIdx = idx
+
+    if (pIdx === -1) {
+      const addedTxt = `Brak w v${prevVersionNo.value || 1}`
+      byIdx[idx] = {
+        isAdded: true,
+        qp: { changed: true, prev: addedTxt },
+        location: { changed: true, prev: addedTxt },
+        model: { changed: true, prev: addedTxt }
+      }
+      return
+    }
+
+    usedPrev.add(pIdx)
+    const pst = prevList[pIdx]
+    byIdx[idx] = {
+      isAdded: false,
+      qp: { changed: normStr(st.qp) !== normStr(pst.qp), prev: normStr(pst.qp) || '— puste —' },
+      location: { changed: normStr(st.location) !== normStr(pst.location), prev: normStr(pst.location) || '— puste —' },
+      model: { changed: normStr(st.model) !== normStr(pst.model), prev: normStr(pst.model) || '-' }
+    }
+  })
+
+  const removed = prevList.filter((_, i) => !usedPrev.has(i))
+  return { byIdx, removed }
+})
+
+const hasStationDiff = (idx, field) => Boolean(stationComparison.value.byIdx[idx]?.[field]?.changed)
+const getStationDiffClass = (idx, field) => (hasStationDiff(idx, field) ? diffActiveClass.value : '')
+const isStationSwapped = (idx, field) => {
+  const k = `st_${idx}_${field}`
+  return hasStationDiff(idx, field) && hoveredKey.value === k && focusedKey.value !== k
+}
+const getStationPrevText = (idx, field) => stationComparison.value.byIdx[idx]?.[field]?.prev || '—'
+
+// Dopasowanie i porównanie pozycji kosztorysowych (3-etapowe: nazwa -> indeks -> nowa pozycja)
+const itemComparison = computed(() => {
+  if (!baselinePrevForm.value) return { byIdx: {}, removed: [] }
+  const curItems = form.value.items || []
+  const prevItems = (baselinePrevForm.value.items || []).filter(it => normStr(it.name) || (Number(it.unitPln) || 0) > 0)
+
+  const byIdx = {}
+  const usedPrev = new Set()
+  const matchedPrevForCur = new Array(curItems.length).fill(-1)
+
+  // Krok 1: Dopasowanie po identycznej nazwie pozycji
+  curItems.forEach((cit, cIdx) => {
+    const cName = normStr(cit.name).toLowerCase()
+    if (!cName) return
+    const exactIdx = prevItems.findIndex((pit, pIdx) => !usedPrev.has(pIdx) && normStr(pit.name).toLowerCase() === cName)
+    if (exactIdx !== -1) {
+      usedPrev.add(exactIdx)
+      matchedPrevForCur[cIdx] = exactIdx
+    }
+  })
+
+  // Krok 2: Dopasowanie po pozycji wiersza (gdy zmieniono nazwę usługi/części w istniejącym wierszu)
+  curItems.forEach((cit, cIdx) => {
+    if (matchedPrevForCur[cIdx] !== -1) return
+    if (!normStr(cit.name) && !(Number(cit.unitPln) || 0)) return
+    if (cIdx < prevItems.length && !usedPrev.has(cIdx)) {
+      usedPrev.add(cIdx)
+      matchedPrevForCur[cIdx] = cIdx
+    }
+  })
+
+  // Krok 3: Wyliczenie różnic dla każdego pola wiersza
+  curItems.forEach((cit, cIdx) => {
+    const hasContent = Boolean(normStr(cit.name) || (Number(cit.unitPln) || 0) > 0)
+    if (!hasContent && prevItems.length === 0) return
+
+    const pIdx = matchedPrevForCur[cIdx]
+    if (pIdx === -1) {
+      if (!hasContent) return
+      byIdx[cIdx] = {
+        isAdded: true,
+        anyChanged: true,
+        name: { changed: true, prev: `Nowa pozycja (brak w v${prevVersionNo.value || 1})` },
+        qty: { changed: true, prev: '0' },
+        unitPln: { changed: true, prev: '0,00 zł' },
+        totalPln: { changed: true, prev: '0,00 zł' }
+      }
+      return
+    }
+
+    const pit = prevItems[pIdx]
+    const cQty = Number(cit.qty) || 0
+    const pQty = Number(pit.qty) || 0
+    const cUnit = Math.round((Number(cit.unitPln) || 0) * 100) / 100
+    const pUnit = Math.round((Number(pit.unitPln) || 0) * 100) / 100
+    const cTot = Math.round(cQty * cUnit * 100) / 100
+    const pTot = Math.round(pQty * pUnit * 100) / 100
+    const nameChanged = normStr(cit.name) !== normStr(pit.name)
+
+    byIdx[cIdx] = {
+      isAdded: false,
+      anyChanged: nameChanged || cQty !== pQty || cUnit !== pUnit || cTot !== pTot,
+      name: { changed: nameChanged, prev: normStr(pit.name) || '— puste —' },
+      qty: { changed: cQty !== pQty, prev: String(pQty) },
+      unitPln: { changed: cUnit !== pUnit, prev: formatMoney(pUnit) },
+      totalPln: { changed: cTot !== pTot, prev: formatMoney(pTot) }
+    }
+  })
+
+  const removed = prevItems.filter((_, i) => !usedPrev.has(i))
+  return { byIdx, removed }
+})
+
+const hasItemDiff = (idx, field) => Boolean(itemComparison.value.byIdx[idx]?.[field]?.changed)
+const getItemDiffClass = (idx, field) => (hasItemDiff(idx, field) ? diffActiveClass.value : '')
+const isItemSwapped = (idx, field) => {
+  const k = `it_${idx}_${field}`
+  return hasItemDiff(idx, field) && hoveredKey.value === k && focusedKey.value !== k
+}
+const getItemPrevText = (idx, field) => itemComparison.value.byIdx[idx]?.[field]?.prev || '—'
+
+const getItemRowContainerClass = (idx) => {
+  if (itemComparison.value.byIdx[idx]?.isAdded) {
+    return isDark.value
+      ? 'bg-emerald-950/35 border-emerald-500/45'
+      : 'bg-emerald-50/70 border-emerald-300'
+  }
+  if (isDark.value) {
+    return idx % 2 === 0 ? 'bg-slate-950/65 border-slate-800' : 'bg-slate-800/75 border-slate-700'
+  }
+  return idx % 2 === 0 ? 'bg-slate-50/70 border-slate-200/90' : 'bg-slate-200/55 border-slate-300/80'
+}
+
+const totalNetto = computed(() =>
+  (form.value.items || []).reduce((sum, it) => sum + ((Number(it.qty) || 0) * (Number(it.unitPln) || 0)), 0)
+)
+
+const totalBrutto = computed(() => totalNetto.value * 1.23)
+
+const prevTotalNetto = computed(() => {
+  if (!baselinePrevForm.value) return 0
+  return (baselinePrevForm.value.items || []).reduce((sum, it) => sum + ((Number(it.qty) || 0) * (Number(it.unitPln) || 0)), 0)
+})
+
+const hasTotalDiff = computed(() =>
+  Boolean(baselinePrevForm.value && Math.round(totalNetto.value * 100) !== Math.round(prevTotalNetto.value * 100))
+)
+
+const changedFieldsCount = computed(() => {
+  if (!baselinePrevForm.value) return 0
+  const scalarKeys = [
+    'offerNumber', 'offerDate', 'validUntil', 'clientName', 'clientNip',
+    'author', 'clientAddress', 'clientContact', 'projectName', 'eepOrder',
+    'ticketIds', 'offerDescription', 'internalNotes', 'isCollectiveInvoice',
+    'executionTerm', 'statusOffer', 'extraNotes'
+  ]
+  let cnt = scalarKeys.filter(k => hasDiff(k)).length
+  if (hasPaymentDiff.value) cnt++
+  if (hasFlatRateDiff.value) cnt++
+  Object.values(stationComparison.value.byIdx).forEach(st => {
+    if (st.qp.changed || st.location.changed || st.model.changed) cnt++
+  })
+  cnt += stationComparison.value.removed.length
+  Object.values(itemComparison.value.byIdx).forEach(it => {
+    if (it.anyChanged) cnt++
+  })
+  cnt += itemComparison.value.removed.length
+  return cnt
+})
+
+// ============================================================================
+// POZOSTAŁA LOGIKA KREATORA OFERT + PRZEŁĄCZANIE I PRZYWRACANIE WERSJI
+// ============================================================================
 const isEditingExisting = ref(false)
-const isRevisionMode = ref(false)
+const existingHasAssignedNumber = ref(false)
+const autoBumpRevisionOnSave = ref(false)
 const manualNumberEdited = ref(false)
 const assignNewNumberFlag = ref(true)
 const clientAutoFilled = ref(false)
@@ -921,6 +1911,7 @@ const closePopovers = () => {
 
 const modalHeading = computed(() => {
   if (props.isCopy && props.initialOffer) return 'Nowa Oferta na bazie poprzedniej'
+  if (isViewingHistorical.value) return `Wersja historyczna v${viewingVersionNo.value}`
   if (isEditingExisting.value) return 'Edycja Oferty Handlowej'
   return 'Kreator Oferty Handlowej EKOEN'
 })
@@ -928,12 +1919,6 @@ const modalHeading = computed(() => {
 const serviceCatalog = computed(() =>
   (store.catalog || []).filter(c => c.item_type !== 'PART')
 )
-
-const totalNetto = computed(() =>
-  (form.value.items || []).reduce((sum, it) => sum + ((Number(it.qty) || 0) * (Number(it.unitPln) || 0)), 0)
-)
-
-const totalBrutto = computed(() => totalNetto.value * 1.23)
 
 const formatMoney = (val) =>
   (Number(val) || 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' zł'
@@ -955,6 +1940,69 @@ const incrementRevisionString = (existingNum) => {
   return `${clean}_v2`
 }
 
+const nextRevisionPreview = computed(() =>
+  incrementRevisionString(form.value.offerNumber)
+)
+
+// Przełączanie wersji na górnym pasku w modalu (0 ms)
+const switchInspectedVersion = (node) => {
+  if (!node) return
+  hoveredKey.value = ''
+  focusedKey.value = ''
+  previewMode.value = ''
+  previewPdfSrc.value = ''
+  previewHtmlDoc.value = ''
+
+  selectedVersionId.value = node.version_id
+  viewingVersionNo.value = node.version_no || 1
+  isViewingHistorical.value = !node.is_current
+
+  const chainIdx = versionChain.value.findIndex(n => n.version_id === node.version_id)
+  const olderNode = (chainIdx !== -1 && chainIdx + 1 < versionChain.value.length)
+    ? versionChain.value[chainIdx + 1]
+    : null
+
+  if (olderNode && olderNode.data) {
+    prevVersionNo.value = olderNode.version_no
+    baselinePrevForm.value = normalizeRecordToFormModel(olderNode.data, null, false)
+  } else if (node.is_current && parentOfferRef.value && isAlreadyInitializedOffer(parentOfferRef.value) && versionChain.value.length === 1) {
+    prevVersionNo.value = 1
+    baselinePrevForm.value = normalizeRecordToFormModel(parentOfferRef.value, null, false)
+  } else {
+    prevVersionNo.value = null
+    baselinePrevForm.value = null
+  }
+
+  const sourceRec = node.is_current ? parentOfferRef.value : { ...parentOfferRef.value, ...(node.data || {}) }
+  const hydrated = normalizeRecordToFormModel(sourceRec, null, node.is_current)
+  hydrated.id = parentOfferRef.value?.id || hydrated.id
+  if (!hydrated.offerNumber && !node.is_current) {
+    hydrated.offerNumber = node.offer_number || '-'
+  }
+  form.value = hydrated
+}
+
+// Przywrócenie wybranej historycznej wersji jako aktywnej do dalszej edycji i zapisu
+const restoreHistoricalVersionToEdit = () => {
+  if (!parentOfferRef.value) return
+  const restoredNum = parentOfferRef.value.offer_number && parentOfferRef.value.offer_number !== '-'
+    ? parentOfferRef.value.offer_number
+    : form.value.offerNumber
+
+  isViewingHistorical.value = false
+  const currentHeadNode = versionChain.value[0]
+  if (currentHeadNode) {
+    selectedVersionId.value = currentHeadNode.version_id
+    viewingVersionNo.value = currentHeadNode.version_no
+    prevVersionNo.value = currentHeadNode.version_no
+    baselinePrevForm.value = normalizeRecordToFormModel(parentOfferRef.value, null, false)
+  }
+  form.value.id = parentOfferRef.value.id
+  form.value.offerNumber = restoredNum
+  autoBumpRevisionOnSave.value = Boolean(existingHasAssignedNumber.value)
+  notifyLocal('Przywrócono dane wybranej wersji do edycji!')
+}
+
 // --- PODPOWIEDZI KLIENTA ---
 const filteredClientsDropdown = computed(() => suggestClients(form.value.clientName, 10))
 
@@ -973,7 +2021,7 @@ const fillClientDetailsIfMatched = (nameStr) => {
 
 const onClientNameInput = () => {
   showClientDropdown.value = true
-  if (!isRevisionMode.value && !manualNumberEdited.value) {
+  if (!existingHasAssignedNumber.value && !manualNumberEdited.value) {
     form.value.offerNumber = buildDynamicOfferNumber(form.value.clientName)
   }
   fillClientDetailsIfMatched(form.value.clientName)
@@ -982,20 +2030,21 @@ const onClientNameInput = () => {
 const applyClientSuggestion = (cand) => {
   form.value.clientName = cand.name
   showClientDropdown.value = false
-  if (!isRevisionMode.value && !manualNumberEdited.value) {
+  if (!existingHasAssignedNumber.value && !manualNumberEdited.value) {
     form.value.offerNumber = buildDynamicOfferNumber(cand.name)
   }
   fillClientDetailsIfMatched(cand.name)
 }
 
 const assignFreshNumber = () => {
-  isRevisionMode.value = false
+  existingHasAssignedNumber.value = false
+  autoBumpRevisionOnSave.value = false
   manualNumberEdited.value = false
   assignNewNumberFlag.value = true
   form.value.offerNumber = buildDynamicOfferNumber(form.value.clientName)
 }
 
-// --- PODPOWIEDZI STACJI QP ORAZ AUTO-UZUPEŁNIANIE MODELU EKOENERGETYKA ---
+// --- STACJE QP ---
 const addStationRow = (qp = '', location = '', model = '-') => {
   form.value.stations.push({ uid: nextUid(), qp, location, model })
 }
@@ -1058,7 +2107,7 @@ const parsePastedStations = () => {
   showPasteStations.value = false
 }
 
-// --- PODPOWIEDZI ZGŁOSZEŃ + IMPORT CZĘŚCI Z DIAGNOZY ---
+// --- ZGŁOSZENIA + IMPORT CZĘŚCI Z DIAGNOZY ---
 const primaryFirstQp = computed(() => form.value.stations[0]?.qp || '')
 const ticketSuggestionsList = computed(() => suggestTickets(form.value.ticketIds, primaryFirstQp.value, 8))
 
@@ -1092,7 +2141,6 @@ const onTicketIdsInput = () => {
   }
 }
 
-// Wykrywanie części zapisanych w diagnozie powiązanego zgłoszenia
 const allSearchableItems = computed(() => {
   const catItems = store.catalog || []
   const seenCodes = new Set(catItems.map(c => String(c.code || '').trim().toLowerCase()).filter(Boolean))
@@ -1195,6 +2243,8 @@ const applyCatalogSuggestion = (item, cand) => {
 // --- INICJALIZACJA PRZY OTWARCIU ---
 const initForm = () => {
   ensureReferenceData()
+  hoveredKey.value = ''
+  focusedKey.value = ''
   previewMode.value = ''
   previewPdfSrc.value = ''
   previewHtmlDoc.value = ''
@@ -1205,111 +2255,52 @@ const initForm = () => {
   clientAutoFilled.value = false
   manualNumberEdited.value = false
 
-  const o = props.initialOffer
+  const inspection = store.activeVersionInspection
+  const o = inspection?.parentOffer || props.initialOffer
   const pre = props.prefillTicket
-  const snap = o?.snapshot || null
-  const defaultAuthor = auth.user?.username || 'Biuro EKOEN'
 
+  parentOfferRef.value = (o && !props.isCopy) ? o : null
   isEditingExisting.value = Boolean(o && !props.isCopy)
 
-  let clientName = snap?.clientName || o?.client_name || pre?.client_name || ''
-  const stationsList = []
+  const hasNum = Boolean(o && !props.isCopy && o.offer_number && o.offer_number !== '-')
+  existingHasAssignedNumber.value = hasNum
+  autoBumpRevisionOnSave.value = hasNum
+  assignNewNumberFlag.value = !hasNum
 
-  if (snap?.stations && snap.stations.length > 0) {
-    snap.stations.forEach(s => {
-      const dbSt = findStationByQp(s.qp)
-      stationsList.push({
-        uid: nextUid(),
-        qp: s.qp || '',
-        location: s.location || dbSt?.location || '',
-        model: (s.model && s.model !== '-') ? s.model : (dbSt?.model || '-')
-      })
-    })
+  // Jeśli edytujemy/przeglądamy ofertę z historią wersji
+  if (o && !props.isCopy && Array.isArray(o.versions) && o.versions.length > 0) {
+    const chain = inspection?.chain?.length ? inspection.chain : store.getOfferVersionChain(o)
+    versionChain.value = chain
+    const targetNode = (inspection?.selectedVersionId && chain.find(n => n.version_id === inspection.selectedVersionId)) || chain[0]
+    switchInspectedVersion(targetNode)
+    return
+  }
+
+  versionChain.value = []
+  selectedVersionId.value = ''
+  isViewingHistorical.value = false
+  viewingVersionNo.value = 1
+
+  const hydrated = normalizeRecordToFormModel(props.isCopy ? { ...o, id: '', offer_number: '' } : o, pre, true)
+  if (props.isCopy || !hasNum) {
+    hydrated.id = props.isCopy ? '' : (o?.id || '')
+    hydrated.seqNum = 0
+    hydrated.offerNumber = buildDynamicOfferNumber(hydrated.clientName)
+  }
+
+  form.value = hydrated
+
+  // Dla istniejącej wyceny v1 (jeszcze bez archiwalnych wersji) ustawiamy stan bazowy, by żywe zmiany też świeciły na zielono
+  if (o && !props.isCopy && isAlreadyInitializedOffer(o)) {
+    prevVersionNo.value = 1
+    baselinePrevForm.value = JSON.parse(JSON.stringify(hydrated))
   } else {
-    const qpLines = String(o?.station_qp || pre?.station_qp || '').replace(/\r/g, '').split('\n').map(s => s.trim())
-    const locLines = String(o?.station_location || pre?.station_location || '').replace(/\r/g, '').split('\n').map(s => s.trim())
-    const maxLen = Math.max(qpLines.length, locLines.length)
-    for (let i = 0; i < maxLen; i++) {
-      if (qpLines[i] || locLines[i]) {
-        const dbSt = findStationByQp(qpLines[i])
-        if (!clientName && dbSt?.clientName) clientName = dbSt.clientName
-        stationsList.push({
-          uid: nextUid(),
-          qp: qpLines[i] || '',
-          location: locLines[i] || dbSt?.location || '',
-          model: dbSt?.model || '-'
-        })
-      }
-    }
-  }
-  if (stationsList.length === 0) stationsList.push({ uid: nextUid(), qp: '', location: '', model: '-' })
-
-  const itemsList = []
-  if (snap?.items && snap.items.length > 0) {
-    snap.items.forEach(it => {
-      const q = Number(it.qty) || 1
-      const u = it.unitPln != null ? Number(it.unitPln) : ((Number(it.totalPln) || 0) / q)
-      itemsList.push({ uid: nextUid(), mode: 'manual', name: it.name || '', qty: q, unitPln: u })
-    })
-  } else {
-    itemsList.push({ uid: nextUid(), mode: 'service', name: '', qty: 1, unitPln: 0 })
+    prevVersionNo.value = null
+    baselinePrevForm.value = null
   }
 
-  let paymentPreset = PAYMENT_PRESETS[0].value
-  let paymentCustom = ''
-  const savedPay = snap?.paymentTerms || ''
-  if (savedPay) {
-    if (PAYMENT_PRESETS.some(p => p.value === savedPay)) paymentPreset = savedPay
-    else { paymentPreset = 'CUSTOM'; paymentCustom = savedPay }
-  }
-
-  const hasSavedFlatRate = snap ? Boolean(snap.flatRateTerms) : true
-  const existingHasNumber = Boolean(o && !props.isCopy && o.offer_number && o.offer_number !== '-')
-
-  if (existingHasNumber) {
-    isRevisionMode.value = true
-    assignNewNumberFlag.value = false
-  } else {
-    isRevisionMode.value = false
-    assignNewNumberFlag.value = true
-  }
-
-  form.value = {
-    id: (o && !props.isCopy) ? o.id : '',
-    seqNum: (o && !props.isCopy) ? (Number(o.seq_num) || 0) : 0,
-    offerNumber: existingHasNumber
-      ? incrementRevisionString(o.offer_number)
-      : buildDynamicOfferNumber(clientName),
-    offerDate: (o && !props.isCopy && o.offer_date) ? o.offer_date : (store.today || new Date().toISOString().split('T')[0]),
-    validUntil: snap?.validUntil || o?.valid_until || '14 dni',
-    author: snap?.author || o?.author || defaultAuthor,
-    clientId: o?.client_id || '',
-    clientName,
-    clientNip: snap?.clientNip || o?.client_nip || '',
-    clientAddress: snap?.clientAddress || o?.client_address || '',
-    clientContact: snap?.clientContact || o?.client_contact || '',
-    stations: stationsList,
-    projectName: snap?.projectName || o?.project_name || pre?.project_name || '',
-    eepOrder: snap?.eepOrder || o?.eep_order || pre?.eep_order || '',
-    ticketIds: (o && !props.isCopy) ? (o.ticket_ids || '') : (pre?.ticket_ids || ''),
-    ticketModule: (o && !props.isCopy) ? (o.ticket_module || '') : (pre?.ticket_module || ''),
-    offerDescription: snap?.offerDescription || o?.description || pre?.description || '',
-    internalNotes: snap?.internalNotes || o?.internal_notes || pre?.internal_notes || '',
-    items: itemsList,
-    isCollectiveInvoice: Boolean(snap?.isCollectiveInvoice || o?.is_collective),
-    executionTerm: snap?.executionTerm || '14 dni',
-    statusOffer: (o && !props.isCopy && o.status_offer && o.status_offer !== 'PRZYGOTOWANIE')
-      ? o.status_offer
-      : 'OCZEKUJE NA AKCEPTACJE',
-    paymentPreset,
-    paymentCustom,
-    includeFlatRate: hasSavedFlatRate,
-    flatRateTerms: snap?.flatRateTerms || DEFAULT_FLAT_RATE,
-    extraNotes: snap?.extraNotes || 'Brak.'
-  }
-
-  if (clientName && (!form.value.clientNip || !form.value.clientAddress || !form.value.clientContact)) {
-    fillClientDetailsIfMatched(clientName)
+  if (hydrated.clientName && (!hydrated.clientNip || !hydrated.clientAddress || !hydrated.clientContact)) {
+    fillClientDetailsIfMatched(hydrated.clientName)
   }
 }
 
@@ -1324,7 +2315,7 @@ const handleKeydown = (e) => {
 onMounted(() => window.addEventListener('keydown', handleKeydown))
 onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
 
-const buildPayload = (saveAsDraft = false) => {
+const buildPayload = (saveAsDraft = false, applyRevisionBump = false) => {
   const cleanStations = form.value.stations
     .filter(s => (s.qp || '').trim() || (s.location || '').trim())
     .map(s => ({
@@ -1354,8 +2345,12 @@ const buildPayload = (saveAsDraft = false) => {
   const stationModStr = cleanStations.map(s => s.model).join('\n')
   const sumNetto = totalNetto.value
 
+  const finalOfferNum = (applyRevisionBump && autoBumpRevisionOnSave.value && existingHasAssignedNumber.value && !manualNumberEdited.value && !saveAsDraft)
+    ? incrementRevisionString(form.value.offerNumber)
+    : form.value.offerNumber.trim()
+
   const snapshotObj = {
-    offerNumber: form.value.offerNumber.trim(),
+    offerNumber: finalOfferNum,
     offerDate: form.value.offerDate,
     validUntil: form.value.validUntil.trim() || '14 dni',
     author: form.value.author.trim(),
@@ -1380,7 +2375,7 @@ const buildPayload = (saveAsDraft = false) => {
   return {
     id: form.value.id || '',
     seq_num: assignNewNumberFlag.value ? 0 : form.value.seqNum,
-    offer_number: form.value.offerNumber.trim(),
+    offer_number: finalOfferNum,
     offer_date: form.value.offerDate,
     valid_until: snapshotObj.validUntil,
     status_offer: saveAsDraft ? 'PRZYGOTOWANIE' : form.value.statusOffer,
@@ -1470,13 +2465,13 @@ const buildLocalPreviewHtml = (p) => {
 
 const handleGeneratePreview = async () => {
   if (!form.value.clientName.trim()) {
-    alert('Wpisz nazwę klienta, aby wygenerować podgląd.')
+    notifyLocal('Wpisz nazwę klienta, aby wygenerować podgląd.')
     return
   }
 
   isGeneratingPreview.value = true
   previewError.value = ''
-  const payload = buildPayload(false)
+  const payload = buildPayload(false, !isViewingHistorical.value && changedFieldsCount.value > 0)
 
   try {
     if (typeof google !== 'undefined' && google.script && google.script.run) {
@@ -1499,12 +2494,12 @@ const handleGeneratePreview = async () => {
 }
 
 const handleSave = async (withPdf) => {
+  if (isViewingHistorical.value) return
   if (!form.value.clientName.trim()) {
-    alert('Podaj nazwę klienta!')
+    notifyLocal('Podaj nazwę klienta!')
     return
   }
 
-  // Rozpropagowanie danych nabywcy do wspólnego słownika w pamięci (0 ms)
   broadcastClientUpdate({
     id: form.value.clientId,
     name: form.value.clientName.trim(),
@@ -1514,27 +2509,27 @@ const handleSave = async (withPdf) => {
   })
 
   if (!withPdf) {
-    const payload = buildPayload(!form.value.offerNumber.trim())
+    const payload = buildPayload(!form.value.offerNumber.trim(), true)
     const res = await store.saveOffer(payload)
     if (res && res.success) {
       emit('saved', res)
       emit('close')
     } else {
-      alert(res?.error || 'Nie udało się zapisać oferty.')
+      notifyLocal(res?.error || 'Nie udało się zapisać oferty.', 3400)
     }
     return
   }
 
   isSubmitting.value = true
   try {
-    const payload = buildPayload(false)
+    const payload = buildPayload(false, true)
     const res = await store.generatePdf(payload)
     if (res && res.success) {
       if (res.pdfUrl) window.open(res.pdfUrl, '_blank')
       emit('saved', res)
       emit('close')
     } else {
-      alert(res?.error || 'Nie udało się wygenerować oferty PDF.')
+      notifyLocal(res?.error || 'Nie udało się wygenerować oferty PDF.', 3400)
     }
   } finally {
     isSubmitting.value = false
@@ -1550,4 +2545,58 @@ const handleSave = async (withPdf) => {
 .creator-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .creator-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 10px; }
 .creator-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--ocm-accent); }
+
+/* Płynna podmiana zawartości wewnątrz pola na hoverze (zero dymków i 0px skoku układu) */
+.ocm-swap-box {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 10px;
+  border-width: 1px;
+  border-style: dashed;
+  border-radius: 0.75rem;
+  font-size: 12px;
+  z-index: 15;
+  animation: swapFadeIn 0.14s ease-out;
+}
+
+.ocm-swap-textarea {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px;
+  border-width: 1px;
+  border-style: dashed;
+  border-radius: 0.75rem;
+  font-size: 11.5px;
+  line-height: 1.4;
+  z-index: 15;
+  overflow: hidden;
+  animation: swapFadeIn 0.14s ease-out;
+}
+
+.ocm-ver-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9px;
+  font-weight: 900;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(16, 185, 129, 0.22);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  flex-shrink: 0;
+}
+
+@keyframes swapFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 </style>

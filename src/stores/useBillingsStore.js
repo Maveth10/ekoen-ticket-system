@@ -1,38 +1,72 @@
 import { defineStore } from 'pinia'
+import { useAuthStore } from './useAuthStore'
 import { useSettingsStore } from './useSettingsStore'
 import { useTicketsStore } from './useTicketsStore'
 import { useOffersStore } from './useOffersStore'
-import { enqueueSyncTask } from '../composables/useModalIntelligence'
+import { enqueueSyncTask, isChannelBusy } from '../composables/useModalIntelligence'
 
 const ICON_TICKETS = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iMyIgeT0iNCIgd2lkdGg9IjE4IiBoZWlnaHQ9IjE4IiByeD0iMiIgcnk9IjIiLz48bGluZSB4MT0iMTYiIHkxPSIyIiB4Mj0iMTYiIHkyPSI2Ii8+PGxpbmUgeDE9IjgiIHkxPSIyIiB4Mj0iOCIgeTE9IjYiLz48bGluZSB4MT0iMyIgeTE9IjEwIiB4Mj0iMjEiIHkyPSIxMCIvPjwvc3ZnPg=="
 const ICON_USER = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTE5IDIxdi0yYTQgNCAwIDAgMC00LTRIOWE0IDQgMCAwIDAtNCA0djIiLz48Y2lyY2xlIGN4PSIxMiIgY3k9IjciIHI9IjQiLz48L3N2Zz4="
 
 const DATA_CACHE_KEY = 'CACHE_BILLINGS_DATA_V1'
-const UI_STORAGE_KEY = 'EKOEN_BILLINGS_UI'
+export const BILLINGS_UI_KEY = 'EKOEN_BILLINGS_UI'
 
 const isGasAvailable = () => typeof google !== 'undefined' && Boolean(google.script?.run)
 
 const runGasCall = (fnName, ...args) =>
   new Promise((resolve, reject) => {
-    google.script.run
-      .withSuccessHandler(res => resolve(typeof res === 'string' ? JSON.parse(res) : res))
+    if (!isGasAvailable()) {
+      resolve({ success: true, __mockSkipped: true })
+      return
+    }
+    const runner = google.script.run
+      .withSuccessHandler(res => {
+        const parsed = typeof res === 'string'
+          ? (() => { try { return JSON.parse(res) } catch (_) { return res } })()
+          : res
+        if (parsed && parsed.success === false) {
+          reject(new Error(parsed.error || parsed.message || `Błąd GAS (${fnName})`))
+          return
+        }
+        resolve(parsed)
+      })
       .withFailureHandler(err => reject(err))
-      [fnName](...args)
+
+    const fnRef = runner[fnName]
+    if (typeof fnRef !== 'function') {
+      resolve({ success: true, __mockSkipped: true })
+      return
+    }
+    fnRef(...args)
   })
+
+const getStoreAccentColor = () => {
+  try {
+    const authStore = useAuthStore()
+    if (!authStore?.isDev) return '#58b347'
+    const settingsStore = useSettingsStore()
+    const candidate = String(settingsStore?.mainColor || '#58b347').trim()
+    return /^#[0-9A-Fa-f]{6}$/.test(candidate) ? candidate : '#58b347'
+  } catch (_) {
+    return '#58b347'
+  }
+}
 
 let inflightFetch = null
 let activeWrites = 0
+let writeVersion = 0
 
 // Ujednolicenie pól pojedynczego wiersza bilingowego (obsługa EEP EUR + EKOEN PLN z saved_data)
-const normalizeBillingItem = (b) => {
+export const normalizeBillingItem = (b) => {
   if (!b) return null
   let sd = b.saved_data
   if (typeof sd === 'string') {
     try { sd = JSON.parse(sd) } catch (_) { sd = null }
   }
 
-  const codeUp = String(b.ticket_id || b.id || '').toUpperCase()
-  const mode = sd?.settlement_mode || ((codeUp.startsWith('EE_') || codeUp.startsWith('OES/')) ? 'EKOEN' : 'EEP')
+  const codeUp = String(b.ticket_id || b.id || '').toUpperCase().trim()
+  const isEkoCode = /^(EE_|EKO-|OES\/)/.test(codeUp)
+  const mode = sd?.settlement_mode || (isEkoCode ? 'EKOEN' : 'EEP')
 
   return {
     ...b,
@@ -73,8 +107,9 @@ export const useBillingsStore = defineStore('billings', {
 
   actions: {
     getDefaultTabs() {
+      const accent = getStoreAccentColor()
       return [
-        { id: 'ALL', name: 'DO ROZLICZENIA', filter: 'ALL', color: '#58b347', icon: ICON_TICKETS, customQueries: [] },
+        { id: 'ALL', name: 'DO ROZLICZENIA', filter: 'ALL', color: accent, icon: ICON_TICKETS, customQueries: [] },
         { id: 'GROUP_TECHS', name: 'TECHNICY', filter: 'GROUP', color: '#0ea5e9', icon: '', customQueries: [] },
         {
           id: 'SETTLED_ONLY',
@@ -90,9 +125,16 @@ export const useBillingsStore = defineStore('billings', {
       ]
     },
 
+    syncAccentColorOnTabs() {
+      const allTab = (this.kpiTabs || []).find(t => t.id === 'ALL')
+      if (allTab) {
+        allTab.color = getStoreAccentColor()
+      }
+    },
+
     loadTabsConfiguration() {
       try {
-        const localStore = JSON.parse(localStorage.getItem(UI_STORAGE_KEY)) || {}
+        const localStore = JSON.parse(localStorage.getItem(BILLINGS_UI_KEY) || '{}') || {}
         if (Array.isArray(localStore.techList) && localStore.techList.length > 0) {
           this.techList = localStore.techList
         }
@@ -102,15 +144,23 @@ export const useBillingsStore = defineStore('billings', {
         if (localStore.nbpRate && Number(localStore.nbpRate) > 0) {
           this.nbpRate = Number(localStore.nbpRate)
         }
+        if (localStore.group_currency && typeof localStore.group_currency === 'object') {
+          this.groupCurrency = { ...this.groupCurrency, ...localStore.group_currency }
+        }
+        if (Array.isArray(localStore.active_tabs) && localStore.active_tabs.length > 0) {
+          this.activeTabs = localStore.active_tabs
+        }
 
         let savedTabs = localStore.billings_tabs || []
+        const defaults = this.getDefaultTabs()
+
         if (savedTabs.length > 0) {
-          const defaults = this.getDefaultTabs()
           savedTabs = savedTabs.map(tab => {
             const defaultEquivalent = defaults.find(d => d.id === tab.id)
             if (defaultEquivalent && ['SYSTEM', 'ALL', 'GROUP'].includes(defaultEquivalent.filter)) {
               tab.filter = defaultEquivalent.filter
               tab.customQueries = defaultEquivalent.customQueries
+              if (tab.id === 'ALL') tab.color = defaultEquivalent.color
             }
             return tab
           })
@@ -122,24 +172,30 @@ export const useBillingsStore = defineStore('billings', {
           })
           this.kpiTabs = savedTabs
         } else {
-          this.kpiTabs = this.getDefaultTabs()
+          this.kpiTabs = defaults
         }
       } catch (_) {
         this.kpiTabs = this.getDefaultTabs()
       }
     },
 
-    saveTabsConfiguration() {
+    saveTabsConfiguration(extraUiPatch = {}) {
       try {
-        const localStore = JSON.parse(localStorage.getItem(UI_STORAGE_KEY)) || {}
-        localStore.billings_tabs = this.kpiTabs
-        localStore.techList = this.techList
-        localStore.techMap = this.techMap
-        localStore.nbpRate = this.nbpRate
-        localStorage.setItem(UI_STORAGE_KEY, JSON.stringify(localStore))
+        const localStore = JSON.parse(localStorage.getItem(BILLINGS_UI_KEY) || '{}') || {}
+        const updated = {
+          ...localStore,
+          ...extraUiPatch,
+          active_tabs: this.activeTabs || ['ALL'],
+          group_currency: this.groupCurrency || {},
+          billings_tabs: this.kpiTabs,
+          techList: this.techList,
+          techMap: this.techMap,
+          nbpRate: this.nbpRate
+        }
+        localStorage.setItem(BILLINGS_UI_KEY, JSON.stringify(updated))
 
         const settingsStore = useSettingsStore()
-        settingsStore.syncModuleState('billingsUi', localStore, UI_STORAGE_KEY)
+        settingsStore.syncModuleState('billingsUi', updated, BILLINGS_UI_KEY)
       } catch (_) {}
     },
 
@@ -231,30 +287,30 @@ export const useBillingsStore = defineStore('billings', {
     },
 
     async fetchBillingsData(silent = false) {
-      this.loadTabsConfiguration()
+      if (!silent) this.loadTabsConfiguration()
       const hadCache = this.hydrateFromQuickCache()
       this.setupTechTabs()
       this.refreshNbpRateInBackground()
 
-      // Nigdy nie zerujemy this.billings przed nadejściem nowych danych (brak migotania tabeli!)
-      if (!hadCache && this.billings.length === 0 && !silent) {
-        this.isLoading = true
-      } else {
-        this.isLoading = false
-      }
+      this.isLoading = !hadCache && this.billings.length === 0 && !silent
 
       if (!isGasAvailable()) {
         this.isLoading = false
         return
       }
 
-      if (silent && activeWrites > 0) return
+      if (activeWrites > 0 || isChannelBusy('billings')) {
+        this.isLoading = false
+        return
+      }
       if (inflightFetch) return inflightFetch
+
+      const fetchStartVer = writeVersion
 
       inflightFetch = (async () => {
         try {
           const res = await runGasCall('getBillingsDataForFrontend')
-          if (res && res.success) {
+          if (res && !res.__mockSkipped && res.success !== false) {
             if (res.pricelists) this.pricelists = res.pricelists
 
             if (Array.isArray(res.techs) && res.techs.length > 0) {
@@ -268,7 +324,8 @@ export const useBillingsStore = defineStore('billings', {
               this.techMap = nextMap
             }
 
-            if (activeWrites === 0) {
+            // Ochrona przed nadpisaniem lokalnego rozliczenia wykonanego w trakcie lotu zapytania
+            if (activeWrites === 0 && writeVersion === fetchStartVer) {
               this.billings = (res.tickets || []).map(normalizeBillingItem).filter(Boolean)
             }
 
@@ -292,58 +349,89 @@ export const useBillingsStore = defineStore('billings', {
       const plain = JSON.parse(JSON.stringify(payload))
       const keyLow = String(plain.ticket_id || plain.raw_id || '').replace(/^#/, '').trim().toLowerCase()
       const prevBillings = [...this.billings]
+      writeVersion++
+
+      const nextList = [...this.billings]
+      const idx = nextList.findIndex(b =>
+        [b.id, b.ticket_id, b.ticket_code]
+          .filter(Boolean)
+          .some(k => String(k).replace(/^#/, '').trim().toLowerCase() === keyLow)
+      )
 
       if (plain.is_deleted) {
-        const idx = this.billings.findIndex(b =>
-          [b.id, b.ticket_id, b.ticket_code].filter(Boolean).some(k => String(k).replace(/^#/, '').toLowerCase() === keyLow)
-        )
         if (idx > -1) {
-          this.billings[idx] = {
-            ...this.billings[idx],
-            billing_state: '',
-            status: 'Zamknięte',
-            ticket_status: 'Wykonano',
-            total_eur: '0.00',
-            total_pln: 0,
-            items_str: '',
-            saved_data: null
+          // Jeśli usuwamy rekord z listy bilingowej (billing_state === 'NEW' lub remove_from_list), zdejmujemy go od razu z widoku
+          if (plain.remove_from_list || plain.billing_state === 'NEW') {
+            nextList.splice(idx, 1)
+          } else {
+            nextList[idx] = {
+              ...nextList[idx],
+              billing_state: 'UNSETTLED',
+              status: 'Do rozliczenia',
+              ticket_status: 'Wykonano',
+              total_eur: '0.00',
+              total_pln: 0,
+              items_str: '',
+              saved_data: null
+            }
           }
         }
       } else {
+        const fallbackDate = plain.date || (idx > -1 ? nextList[idx].closed_date : '') || new Date().toISOString().slice(0, 10)
         const normalizedRecord = normalizeBillingItem({
           id: plain.raw_id || plain.ticket_id,
           ticket_id: plain.ticket_id,
           qp: plain.qp,
           client: plain.client,
           technician: plain.tech,
-          closed_date: plain.date,
-          status: plain.status_rozliczenia,
+          closed_date: fallbackDate,
+          date: fallbackDate,
+          status: plain.status_rozliczenia || plain.ticket_status,
           ticket_status: plain.ticket_status,
           billing_state: plain.billing_state,
           total_eur: plain.total_eur,
+          total_pln: plain.total_pln,
+          settlement_mode: plain.settlement_mode,
+          report_url: plain.report_url || '',
           items_str: plain.items_str,
           saved_data: plain
         })
 
-        const idx = this.billings.findIndex(b =>
-          [b.id, b.ticket_id, b.ticket_code].filter(Boolean).some(k => String(k).replace(/^#/, '').toLowerCase() === keyLow)
-        )
         if (idx > -1) {
-          this.billings[idx] = { ...this.billings[idx], ...normalizedRecord }
+          nextList[idx] = { ...nextList[idx], ...normalizedRecord }
         } else {
-          this.billings.unshift(normalizedRecord)
+          nextList.unshift(normalizedRecord)
         }
       }
 
+      this.billings = nextList
       this.persistQuickCache()
 
-      // Rozgłoszenie do Zgłoszeń oraz Ofert CPQ w 0 ms
+      // Rozgłoszenie do Zgłoszeń oraz Ofert CPQ w 0 ms (bez czekania na Axon Connect)
       try {
         const ticketsStore = useTicketsStore()
-        const tIdx = ticketsStore.findTicketIndexByKey?.(ticketsStore.tickets, keyLow) ?? -1
-        if (tIdx > -1) {
-          ticketsStore.tickets[tIdx].ticket_status = plain.is_deleted ? 'Wykonano' : plain.ticket_status
-          ticketsStore.tickets[tIdx].saved_data = plain.is_deleted ? null : plain
+        if (Array.isArray(ticketsStore.tickets)) {
+          const tIdx = ticketsStore.tickets.findIndex(tk =>
+            [tk.id, tk.ticket_code, tk.ticket_number, tk.ekoen_code]
+              .filter(Boolean)
+              .some(k => String(k).replace(/^#/, '').trim().toLowerCase() === keyLow)
+          )
+          if (tIdx > -1) {
+            if (plain.is_deleted) {
+              ticketsStore.tickets[tIdx].ticket_status = 'Wykonano'
+              ticketsStore.tickets[tIdx].settlement_status = ''
+              ticketsStore.tickets[tIdx].saved_data = null
+            } else {
+              ticketsStore.tickets[tIdx].ticket_status = plain.ticket_status
+              ticketsStore.tickets[tIdx].saved_data = plain
+              const amtStr = plain.settlement_mode === 'EKOEN'
+                ? `${Number(plain.total_pln || 0).toFixed(2)} PLN`
+                : `${Number(plain.total_eur || 0).toFixed(2)} €`
+              ticketsStore.tickets[tIdx].settlement_status = plain.billing_state === 'PRE_SETTLED'
+                ? 'Wstępnie rozliczone'
+                : `Rozliczone (${amtStr})`
+            }
+          }
         }
 
         const offersStore = useOffersStore()
@@ -352,9 +440,11 @@ export const useBillingsStore = defineStore('billings', {
             ? `${Number(plain.total_pln || 0).toFixed(2)} PLN`
             : `${Number(plain.total_eur || 0).toFixed(2)} €`
           offersStore.offers.forEach(o => {
-            const toks = String(o.ticket_ids || '').toLowerCase().split(/[,;\s]+/)
+            const toks = String(o.ticket_ids || '').toLowerCase().split(/[,;\s]+/).map(x => x.replace(/^#/, '').trim())
             if (toks.includes(keyLow)) {
-              o.settlementText = plain.is_deleted ? '' : `W rozliczeniach (${plain.status_rozliczenia}) • ${amtText}`
+              o.settlementText = plain.is_deleted
+                ? ''
+                : `W rozliczeniach (${plain.status_rozliczenia || plain.ticket_status}) • ${amtText}`
             }
           })
         }
@@ -366,6 +456,7 @@ export const useBillingsStore = defineStore('billings', {
       activeWrites++
       enqueueSyncTask('billings', () => runGasCall('saveUnifiedSettlement', plain), {
         onRollback: (err) => {
+          writeVersion++
           this.billings = prevBillings
           this.persistQuickCache()
           if (onFailure) onFailure(err)
@@ -375,20 +466,25 @@ export const useBillingsStore = defineStore('billings', {
       })
     },
 
-    deleteBilling(id) {
+    deleteBilling(id, onRollbackNotify) {
       const target = this.billings.find(b => String(b.id) === String(id) || String(b.ticket_id) === String(id))
       if (!target) return
 
-      this.saveSettlementToCloud({
-        ticket_id: target.ticket_id || target.id,
-        raw_id: target.id,
-        client: target.client || '',
-        qp: target.qp || '',
-        status_rozliczenia: 'Wykonano',
-        ticket_status: 'Wykonano',
-        billing_state: 'NEW',
-        is_deleted: true
-      })
+      this.saveSettlementToCloud(
+        {
+          ticket_id: target.ticket_id || target.id,
+          raw_id: target.id,
+          client: target.client || '',
+          qp: target.qp || '',
+          status_rozliczenia: 'Wykonano',
+          ticket_status: 'Wykonano',
+          billing_state: 'NEW',
+          is_deleted: true,
+          remove_from_list: true
+        },
+        null,
+        onRollbackNotify
+      )
     }
   }
 })

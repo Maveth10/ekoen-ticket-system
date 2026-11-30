@@ -1,11 +1,12 @@
 import { defineStore } from 'pinia'
-import { shallowRef, ref } from 'vue'
+import { shallowRef, ref, watch } from 'vue'
+import { useAuthStore } from './useAuthStore'
 import { useSettingsStore } from './useSettingsStore'
 import { useMapStore } from './useMapStore'
 import { useStationsStore } from './useStationsStore'
 import { useOffersStore } from './useOffersStore'
 import { useTicketsStore } from './useTicketsStore'
-import { enqueueSyncTask } from '../composables/useModalIntelligence'
+import { enqueueSyncTask, isChannelBusy } from '../composables/useModalIntelligence'
 
 const ICONS = {
   users: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>',
@@ -16,32 +17,35 @@ const ICONS = {
   activeTickets: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
 }
 
-const getDefaultTabs = () => [
-  { id: 'ALL', name: 'WSZYSCY', filter: 'ALL', color: '#58b347', icon: ICONS.users, customQueries: [] },
-  { id: 'ACTIVE_TICKETS', name: 'AKTYWNE ZGŁOSZENIA', filter: 'ACTIVE_TICKETS', color: '#ef4444', icon: ICONS.activeTickets, customQueries: [] },
-  { id: 'VIP', name: 'KLIENCI VIP (SLA < 48H)', filter: 'VIP', color: '#8b5cf6', icon: ICONS.vip, customQueries: [] },
-  { id: 'MISSING_CONTACT', name: 'BRAK KONTAKTU', filter: 'MISSING_CONTACT', color: '#f59e0b', icon: ICONS.noContact, customQueries: [] },
-  { id: 'HAS_STATIONS', name: 'POSIADAJĄ STACJE', filter: 'HAS_STATIONS', color: '#3b82f6', icon: ICONS.hasStation, customQueries: [] },
-  { id: 'NO_STATIONS', name: 'BRAK STACJI', filter: 'NO_STATIONS', color: '#64748b', icon: ICONS.noStation, customQueries: [] }
-]
-
 const CACHE_KEY = 'CACHE_CLIENTS_DATA'
-const TABS_STORAGE_KEY = 'ekoen_clients_tabs'
+export const CLIENTS_UI_KEY = 'EKOEN_CLIENTS_UI'
+const LEGACY_TABS_KEY = 'ekoen_clients_tabs'
 
 const isGasAvailable = () => typeof google !== 'undefined' && Boolean(google.script?.run)
 
 const runGasCall = (fnName, ...args) =>
   new Promise((resolve, reject) => {
-    google.script.run
+    if (!isGasAvailable()) {
+      resolve({ __mockSkipped: true })
+      return
+    }
+    const runner = google.script.run
       .withSuccessHandler(res => {
-        if (typeof res === 'string') {
-          try { resolve(JSON.parse(res)) } catch (_) { resolve(res) }
-        } else {
-          resolve(res)
+        const parsed = typeof res === 'string' ? (() => { try { return JSON.parse(res) } catch (_) { return res } })() : res
+        if (parsed && parsed.success === false) {
+          reject(new Error(parsed.error || parsed.message || `Błąd GAS (${fnName})`))
+          return
         }
+        resolve(parsed)
       })
       .withFailureHandler(err => reject(err))
-      [fnName](...args)
+
+    const fnRef = runner[fnName]
+    if (typeof fnRef !== 'function') {
+      resolve({ __mockSkipped: true })
+      return
+    }
+    fnRef(...args)
   })
 
 const generateUUID = () =>
@@ -52,33 +56,82 @@ const generateUUID = () =>
   })
 
 export const useClientsStore = defineStore('clients', () => {
+  const authStore = useAuthStore()
+  const settingsStore = useSettingsStore()
+
+  const readInitialUi = () => {
+    try {
+      return JSON.parse(localStorage.getItem(CLIENTS_UI_KEY) || '{}') || {}
+    } catch (_) {
+      return {}
+    }
+  }
+  const initialUi = readInitialUi()
+
+  const getStoreAccentHex = () => {
+    if (!authStore.isDev) return '#58b347'
+    const candidate = String(settingsStore.mainColor || '#58b347').trim()
+    return /^#[0-9A-Fa-f]{6}$/.test(candidate) ? candidate : '#58b347'
+  }
+
+  const getDefaultTabs = () => [
+    { id: 'ALL', name: 'WSZYSCY', filter: 'ALL', color: getStoreAccentHex(), icon: ICONS.users, customQueries: [] },
+    { id: 'ACTIVE_TICKETS', name: 'AKTYWNE ZGŁOSZENIA', filter: 'ACTIVE_TICKETS', color: '#ef4444', icon: ICONS.activeTickets, customQueries: [] },
+    { id: 'VIP', name: 'KLIENCI VIP (SLA < 48H)', filter: 'VIP', color: '#8b5cf6', icon: ICONS.vip, customQueries: [] },
+    { id: 'MISSING_CONTACT', name: 'BRAK KONTAKTU', filter: 'MISSING_CONTACT', color: '#f59e0b', icon: ICONS.noContact, customQueries: [] },
+    { id: 'HAS_STATIONS', name: 'POSIADAJĄ STACJE', filter: 'HAS_STATIONS', color: '#3b82f6', icon: ICONS.hasStation, customQueries: [] },
+    { id: 'NO_STATIONS', name: 'BRAK STACJI', filter: 'NO_STATIONS', color: '#64748b', icon: ICONS.noStation, customQueries: [] }
+  ]
+
   const clients = shallowRef([])
   const stations = shallowRef([])
   const isLoading = ref(false)
   const error = ref(null)
 
-  const activeTabs = ref(['ALL'])
+  const activeTabs = ref(
+    Array.isArray(initialUi.active_tabs) && initialUi.active_tabs.length > 0
+      ? initialUi.active_tabs
+      : ['ALL']
+  )
   const kpiTabs = ref(getDefaultTabs())
-  const expandedIds = ref([])
+  const expandedIds = ref(Array.isArray(initialUi.expanded_ids) ? initialUi.expanded_ids : [])
   const searchQueriesMain = ref([{ id: 'm_' + Date.now(), logic: 'AND', text: '' }])
 
   let inflightFetch = null
   let activeWrites = 0
+  let writeVersion = 0
+
+  watch(
+    () => [authStore.isDev, settingsStore.mainColor],
+    () => {
+      const allTab = kpiTabs.value.find(t => t.id === 'ALL')
+      if (allTab) allTab.color = getStoreAccentHex()
+    }
+  )
 
   const loadTabsConfiguration = () => {
     try {
-      const savedRaw = localStorage.getItem(TABS_STORAGE_KEY)
-      if (!savedRaw) {
-        kpiTabs.value = getDefaultTabs()
-        return
+      const uiSaved = JSON.parse(localStorage.getItem(CLIENTS_UI_KEY) || '{}') || {}
+      let savedTabs = Array.isArray(uiSaved.clients_tabs) && uiSaved.clients_tabs.length > 0
+        ? uiSaved.clients_tabs
+        : null
+
+      if (!savedTabs) {
+        const legacyRaw = localStorage.getItem(LEGACY_TABS_KEY)
+        if (legacyRaw) savedTabs = JSON.parse(legacyRaw)
       }
-      const saved = JSON.parse(savedRaw)
-      if (Array.isArray(saved) && saved.length > 0) {
-        const defaults = getDefaultTabs()
-        const merged = saved.map(tab => {
+
+      const defaults = getDefaultTabs()
+      if (Array.isArray(savedTabs) && savedTabs.length > 0) {
+        const merged = savedTabs.map(tab => {
           const def = defaults.find(d => d.id === tab.id)
           if (def && def.filter !== 'CUSTOM') {
-            return { ...tab, filter: def.filter, icon: tab.icon || def.icon }
+            return {
+              ...tab,
+              filter: def.filter,
+              icon: tab.icon || def.icon,
+              color: tab.id === 'ALL' ? def.color : tab.color
+            }
           }
           return tab
         })
@@ -87,20 +140,29 @@ export const useClientsStore = defineStore('clients', () => {
         })
         kpiTabs.value = merged
       } else {
-        kpiTabs.value = getDefaultTabs()
+        kpiTabs.value = defaults
       }
     } catch (_) {
       kpiTabs.value = getDefaultTabs()
     }
   }
 
-  const saveTabsConfiguration = () => {
+  const saveTabsConfiguration = (extraState = {}) => {
     try {
-      const configToSave = JSON.parse(JSON.stringify(kpiTabs.value))
-      localStorage.setItem(TABS_STORAGE_KEY, JSON.stringify(configToSave))
+      const existing = JSON.parse(localStorage.getItem(CLIENTS_UI_KEY) || '{}') || {}
+      const cleanTabs = JSON.parse(JSON.stringify(kpiTabs.value || []))
+      const updated = {
+        ...existing,
+        ...extraState,
+        active_tabs: activeTabs.value || ['ALL'],
+        expanded_ids: expandedIds.value || [],
+        clients_tabs: cleanTabs
+      }
+      localStorage.setItem(CLIENTS_UI_KEY, JSON.stringify(updated))
+      localStorage.setItem(LEGACY_TABS_KEY, JSON.stringify(cleanTabs))
 
-      const settingsStore = useSettingsStore()
-      settingsStore.syncModuleState('clientsTabs', configToSave, TABS_STORAGE_KEY)
+      settingsStore.syncModuleState('clientsUi', updated, CLIENTS_UI_KEY)
+      settingsStore.syncModuleState('clientsTabs', cleanTabs, LEGACY_TABS_KEY)
     } catch (_) {}
   }
 
@@ -115,7 +177,7 @@ export const useClientsStore = defineStore('clients', () => {
     } catch (_) {}
   }
 
-  // Rozgłaszanie aktualnej listy klientów do sąsiednich modułów (0 ms)
+  // Rozgłaszanie aktualnej listy klientów do sąsiednich modułów w 0 ms
   const syncClientsToOtherStores = (nextClients) => {
     try {
       const mapStore = useMapStore()
@@ -153,33 +215,35 @@ export const useClientsStore = defineStore('clients', () => {
       } catch (_) {}
     }
 
-    if (clients.value.length === 0 && !silent) {
-      isLoading.value = true
-    } else {
-      isLoading.value = false
-    }
+    isLoading.value = clients.value.length === 0 && !silent
 
     if (!isGasAvailable()) {
       isLoading.value = false
       return
     }
 
-    if (silent && activeWrites > 0) return
+    if (activeWrites > 0 || isChannelBusy('clients')) {
+      isLoading.value = false
+      return
+    }
     if (inflightFetch) return inflightFetch
 
-    // 2. Pobranie świeżych danych w tle
+    const fetchStartVersion = writeVersion
+
+    // 2. Pobranie świeżych danych z ochroną przed nadpisaniem zmian 0 ms
     inflightFetch = (async () => {
       try {
         const res = await runGasCall('getClientsData')
-        if (res && res.success) {
-          if (activeWrites === 0) {
+        if (res && !res.__mockSkipped && res.success !== false) {
+          if (activeWrites === 0 && writeVersion === fetchStartVersion) {
             clients.value = (res.data?.clients || res.clients || []).filter(Boolean)
             syncClientsToOtherStores(clients.value)
           }
-          stations.value = (res.data?.stations || res.stations || []).filter(Boolean)
+          const srvStations = (res.data?.stations || res.stations || []).filter(Boolean)
+          if (srvStations.length > 0 && activeWrites === 0) {
+            stations.value = srvStations
+          }
           persistQuickCache()
-        } else if (!clients.value.length) {
-          error.value = res?.error || 'Odpowiedź serwera nie zawiera danych.'
         }
       } catch (err) {
         if (!clients.value.length) {
@@ -196,14 +260,14 @@ export const useClientsStore = defineStore('clients', () => {
   }
 
   // Optymistyczny zapis ze stałym UUID na frontendzie i w Google Sheets (0 ms + kolejka FIFO)
-  const saveClientToBase = (payload) => {
+  const saveClientToBase = (payload, onRollbackNotify) => {
     if (!payload?.name) return
 
     const rawId = String(payload.id || '').trim()
     const isTempId = !rawId || rawId.startsWith('CLI_TMP_') || rawId.startsWith('client_')
     const stableId = isTempId ? generateUUID() : rawId
     const cleanNameLow = String(payload.name || '').trim().toLowerCase()
-    const resolvedColor = payload.color_hex || payload.color || '#58b347'
+    const resolvedColor = payload.color_hex || payload.color || getStoreAccentHex()
 
     const clientRecord = {
       ...payload,
@@ -216,6 +280,7 @@ export const useClientsStore = defineStore('clients', () => {
 
     const prevClients = [...clients.value]
     const nextList = [...clients.value]
+    writeVersion++
 
     const existingIdx = nextList.findIndex(c =>
       (c.id && String(c.id) === stableId) ||
@@ -238,21 +303,25 @@ export const useClientsStore = defineStore('clients', () => {
     const plainPayload = JSON.parse(JSON.stringify(clientRecord))
     activeWrites++
     enqueueSyncTask('clients', () => runGasCall('saveClientToBase', plainPayload), {
-      onRollback: () => {
+      onRollback: (err) => {
+        writeVersion++
         clients.value = prevClients
         persistQuickCache()
         syncClientsToOtherStores(prevClients)
+        if (onRollbackNotify) onRollbackNotify(err)
       }
     }).finally(() => {
       activeWrites = Math.max(0, activeWrites - 1)
     })
   }
 
-  const deleteClientFromBase = (id) => {
+  const deleteClientFromBase = (id, onRollbackNotify) => {
     const targetId = String(id || '').trim()
     if (!targetId) return
 
     const prevClients = [...clients.value]
+    writeVersion++
+
     const nextList = clients.value.filter(c => String(c.id) !== targetId)
     clients.value = nextList
     expandedIds.value = expandedIds.value.filter(eid => String(eid) !== targetId)
@@ -264,10 +333,12 @@ export const useClientsStore = defineStore('clients', () => {
 
     activeWrites++
     enqueueSyncTask('clients', () => runGasCall('deleteClientFromBase', targetId), {
-      onRollback: () => {
+      onRollback: (err) => {
+        writeVersion++
         clients.value = prevClients
         persistQuickCache()
         syncClientsToOtherStores(prevClients)
+        if (onRollbackNotify) onRollbackNotify(err)
       }
     }).finally(() => {
       activeWrites = Math.max(0, activeWrites - 1)
@@ -275,7 +346,7 @@ export const useClientsStore = defineStore('clients', () => {
   }
 
   // Natychmiastowe (0 ms) scalenie duplikatów firmy we wszystkich modułach + kolejka FIFO w tle
-  const mergeClients = async (sourceClient, targetClient) => {
+  const mergeClients = async (sourceClient, targetClient, onRollbackNotify) => {
     if (!sourceClient || !targetClient) {
       return { success: false, error: 'Brak danych klienta źródłowego lub docelowego.' }
     }
@@ -290,6 +361,7 @@ export const useClientsStore = defineStore('clients', () => {
 
     const prevClients = [...clients.value]
     const prevStations = [...stations.value]
+    writeVersion++
 
     const matchesSource = (val) => {
       const vLow = String(val || '').trim().toLowerCase()
@@ -311,7 +383,6 @@ export const useClientsStore = defineStore('clients', () => {
     persistQuickCache()
     syncClientsToOtherStores(clients.value)
 
-    // Aktualizacja stacji, ofert i zgłoszeń w pozostałych otwartych store'ach
     try {
       const mapStore = useMapStore()
       if (Array.isArray(mapStore.stations)) {
@@ -327,18 +398,17 @@ export const useClientsStore = defineStore('clients', () => {
       }
       const offersStore = useOffersStore()
       if (Array.isArray(offersStore.offers)) {
-        offersStore.offers.forEach(o => {
-          if (matchesSource(o.client_name) || matchesSource(o.client_id)) {
-            o.client_name = tgtName
-            if (tgtId) o.client_id = tgtId
-          }
-        })
+        offersStore.offers = offersStore.offers.map(o =>
+          (matchesSource(o.client_name) || matchesSource(o.client_id))
+            ? { ...o, client_name: tgtName, client_id: tgtId || o.client_id }
+            : o
+        )
       }
       const ticketsStore = useTicketsStore()
       if (Array.isArray(ticketsStore.tickets)) {
-        ticketsStore.tickets.forEach(t => {
-          if (matchesSource(t.client)) t.client = tgtName
-        })
+        ticketsStore.tickets = ticketsStore.tickets.map(t =>
+          matchesSource(t.client) ? { ...t, client: tgtName } : t
+        )
       }
     } catch (_) {}
 
@@ -347,22 +417,23 @@ export const useClientsStore = defineStore('clients', () => {
       return { success: true, message: summaryMsg }
     }
 
-    // 2. Kolejkowany zapis w Arkuszu Google w tle
+    // 2. Kolejkowany zapis w Arkuszu Google w tle bez mrożenia interfejsu
     activeWrites++
     enqueueSyncTask(
       'clients',
       () => runGasCall('mergeClientsInBase', oldId, srcName, tgtId, tgtName),
       {
-        onRollback: () => {
+        onRollback: (err) => {
+          writeVersion++
           clients.value = prevClients
           stations.value = prevStations
           persistQuickCache()
           syncClientsToOtherStores(prevClients)
+          if (onRollbackNotify) onRollbackNotify(err)
         }
       }
     ).finally(() => {
       activeWrites = Math.max(0, activeWrites - 1)
-      if (activeWrites === 0) fetchClientsData(true)
     })
 
     return { success: true, message: summaryMsg }

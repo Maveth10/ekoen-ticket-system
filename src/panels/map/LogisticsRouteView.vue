@@ -1,46 +1,54 @@
 <template>
   <div
-    class="absolute inset-0 flex z-0 overflow-hidden animate-fadeIn font-sans"
-    :class="isDark ? 'ekoen-logistics-dark bg-slate-950' : 'bg-slate-50'"
+    :style="accentCssVars"
+    class="absolute inset-0 flex z-0 overflow-hidden animate-fadeIn font-sans transition-colors duration-300"
+    :class="[
+      isDark ? 'bg-[#0b1120] text-slate-100' : 'bg-slate-50 text-slate-800',
+      effectWrapperClass
+    ]"
   >
     <!-- ================================================================ -->
     <!-- LEWA STRONA: MAPA GOOGLE + WARSTWA BACKLOGU                      -->
     <!-- ================================================================ -->
-    <div class="flex-1 h-full relative bg-slate-200 min-w-0">
+    <div class="flex-1 h-full relative min-w-0" :class="isDark ? 'bg-[#0b1120]' : 'bg-slate-200'">
       <div ref="googleMapRef" class="absolute inset-0 w-full h-full"></div>
 
       <!-- Ekran ładowania mapy -->
-      <div v-if="isMapLoading" class="absolute inset-0 z-10 bg-slate-50 flex flex-col items-center justify-center">
-        <div class="animate-spin rounded-full h-11 w-11 border-b-4 border-[#58b347] mb-3.5"></div>
+      <div
+        v-if="isMapLoading"
+        class="absolute inset-0 z-10 flex flex-col items-center justify-center"
+        :class="isDark ? 'bg-[#0b1120]' : 'bg-slate-50'"
+      >
+        <div class="animate-spin rounded-full h-11 w-11 border-b-4 border-[var(--acc)] mb-3.5"></div>
         <p class="text-[11px] font-black text-slate-400 uppercase tracking-widest">Inicjalizacja silnika tras Google...</p>
       </div>
 
       <!-- PASEK BACKLOGU ZGŁOSZEŃ NA MAPIE (pod górnym paskiem wyboru) -->
       <div
         v-if="!isMapLoading"
-        class="absolute top-[78px] left-6 z-20 flex items-center gap-2 flex-wrap max-w-[calc(100%-3rem)] transition-transform duration-300 ease-out"
-        :class="isSidebarExpanded ? 'translate-x-[184px]' : 'translate-x-0'"
+        class="absolute top-[74px] sm:top-[78px] left-3 sm:left-6 z-20 flex items-center gap-2 flex-wrap max-w-[calc(100%-1.5rem)] sm:max-w-[calc(100%-3rem)] transition-transform duration-300 ease-out"
+        :class="isSidebarExpanded ? 'lg:translate-x-[184px]' : 'translate-x-0'"
       >
         <button
           type="button"
           @click="toggleBacklogLayer"
-          class="h-9 px-3.5 rounded-xl border shadow-md backdrop-blur-md text-[11px] font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer"
+          class="route-card h-9 px-3.5 rounded-xl border shadow-md backdrop-blur-md text-[11px] font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer"
           :class="showBacklogPins
-            ? 'bg-slate-900/95 text-white border-slate-800'
-            : 'bg-white/95 text-slate-600 border-slate-200 hover:bg-white'"
+            ? 'bg-slate-900/95 text-white border-slate-700'
+            : (isDark ? 'bg-slate-900/85 text-slate-300 border-slate-700 hover:bg-slate-800' : 'bg-white/95 text-slate-600 border-slate-200 hover:bg-white')"
         >
-          <span class="w-2.5 h-2.5 rounded-full" :class="showBacklogPins ? 'bg-red-500 animate-pulse' : 'bg-slate-300'"></span>
+          <span class="w-2.5 h-2.5 rounded-full" :class="showBacklogPins ? 'bg-red-500 animate-pulse' : 'bg-slate-400'"></span>
           <span>Backlog na mapie ({{ filteredBacklogItems.length }})</span>
         </button>
 
         <button
-          v-if="showBacklogPins && selectedTechId"
+          v-if="showBacklogPins && effectiveSelectedTechId"
           type="button"
           @click="backlogOnlySelectedTech = !backlogOnlySelectedTech"
-          class="h-9 px-3 rounded-xl border shadow-md backdrop-blur-md text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
+          class="route-card h-9 px-3 rounded-xl border shadow-md backdrop-blur-md text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
           :class="backlogOnlySelectedTech
-            ? 'bg-[#58b347] text-white border-[#58b347]'
-            : 'bg-white/95 text-slate-600 border-slate-200 hover:bg-white'"
+            ? 'bg-[var(--acc)] text-white border-[var(--acc)]'
+            : (isDark ? 'bg-slate-900/90 text-slate-300 border-slate-700 hover:bg-slate-800' : 'bg-white/95 text-slate-600 border-slate-200 hover:bg-white')"
           title="Pokaż tylko zgłoszenia przypisane do wybranego technika"
         >
           {{ backlogOnlySelectedTech ? 'Tylko wybrany technik' : 'Wszyscy technicy' }}
@@ -54,37 +62,45 @@
             @input="showBacklogDropdown = true"
             type="text"
             placeholder="Szukaj w backlogu (QP, miasto, adres)..."
-            class="h-9 w-64 px-3.5 rounded-xl border border-slate-200 bg-white/95 backdrop-blur-md shadow-md text-xs font-bold text-slate-700 focus:outline-none focus:border-[#58b347] focus:bg-white"
+            class="h-9 w-56 sm:w-64 px-3.5 pr-7 rounded-xl border backdrop-blur-md shadow-md text-xs font-bold focus:outline-none focus:border-[var(--acc)] transition-colors"
+            :class="isDark
+              ? 'border-slate-700 bg-slate-900/95 text-slate-100 focus:bg-slate-900'
+              : 'border-slate-200 bg-white/95 text-slate-700 focus:bg-white'"
           />
           <button
             v-if="backlogSearchQuery"
             type="button"
             @click="backlogSearchQuery = ''"
-            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-black cursor-pointer"
+            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500 text-xs font-black cursor-pointer"
           >✕</button>
 
           <div
             v-if="showBacklogDropdown && searchedBacklogDropdown.length > 0"
-            class="absolute left-0 top-full mt-1.5 w-80 max-h-64 overflow-y-auto route-custom-scrollbar bg-white border border-slate-200 rounded-2xl shadow-2xl z-30 divide-y divide-slate-100"
+            class="absolute left-0 top-full mt-1.5 w-72 sm:w-80 max-h-64 overflow-y-auto route-custom-scrollbar border rounded-2xl shadow-2xl z-30 divide-y"
+            :class="isDark ? 'bg-slate-900 border-slate-700 divide-slate-800' : 'bg-white border-slate-200 divide-slate-200'"
           >
             <div
-              v-for="bItem in searchedBacklogDropdown"
+              v-for="(bItem, bIdx) in searchedBacklogDropdown"
               :key="bItem.stopKey"
               @click="selectBacklogFromSearch(bItem)"
-              class="p-2.5 hover:bg-[#f0f7f1] cursor-pointer flex items-start justify-between gap-2 transition-colors"
+              class="p-2.5 hover:bg-[var(--acc-soft)] cursor-pointer flex items-start justify-between gap-2 transition-colors"
+              :class="isDark ? (bIdx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800') : (bIdx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65')"
             >
               <div class="min-w-0">
                 <div class="flex items-center gap-1.5 flex-wrap">
-                  <span class="text-[11px] font-black font-mono text-slate-800">{{ bItem.qpLabel }}</span>
+                  <span class="text-[11px] font-black font-mono text-[var(--acc)]">{{ bItem.qpLabel }}</span>
                   <span v-if="bItem.ticketCodeLabel" class="text-[10px] font-mono font-bold text-slate-400">#{{ bItem.ticketCodeLabel }}</span>
                   <span
                     v-if="bItem.lat === null"
-                    class="text-[8.5px] font-black uppercase px-1.5 py-0.2 rounded bg-violet-50 text-slate-700 border border-violet-200"
+                    class="text-[8.5px] font-black uppercase px-1.5 py-0.2 rounded border"
+                    :class="isDark ? 'bg-violet-500/20 text-violet-300 border-violet-500/35' : 'bg-violet-50 text-violet-700 border-violet-200'"
                   >
                     Adres zlecenia
                   </span>
                 </div>
-                <div class="text-[10.5px] font-semibold text-slate-500 truncate mt-0.5">{{ bItem.displayAddress }}</div>
+                <div class="text-[10.5px] font-semibold truncate mt-0.5" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                  {{ bItem.displayAddress }}
+                </div>
               </div>
               <span class="w-2.5 h-2.5 rounded-full shrink-0 mt-1" :style="{ backgroundColor: bItem.pinColor }"></span>
             </div>
@@ -92,20 +108,23 @@
         </div>
       </div>
 
-      <!-- KARTA WYBRANEGO ZGŁOSZENIA Z BACKLOGU (poprawiona szerokość w-[360px]) -->
+      <!-- KARTA WYBRANEGO ZGŁOSZENIA Z BACKLOGU -->
       <div
         v-if="selectedBacklogItem"
-        class="absolute top-[126px] left-6 z-30 w-[360px] bg-white/98 backdrop-blur-xl rounded-2xl border border-slate-200 shadow-2xl p-4 space-y-3 animate-fadeIn transition-transform duration-300 ease-out"
-        :class="isSidebarExpanded ? 'translate-x-[184px]' : 'translate-x-0'"
+        class="route-card absolute top-[122px] sm:top-[126px] left-3 sm:left-6 z-30 w-[calc(100vw-1.5rem)] sm:w-[360px] backdrop-blur-xl rounded-2xl border shadow-2xl p-4 space-y-3 animate-fadeIn transition-transform duration-300 ease-out"
+        :class="[
+          isDark ? 'bg-slate-900/95 border-slate-700 text-slate-100' : 'bg-white/98 border-slate-200 text-slate-800',
+          isSidebarExpanded ? 'lg:translate-x-[184px]' : 'translate-x-0'
+        ]"
         @click.stop
       >
-        <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
+        <div class="flex items-start justify-between gap-2 border-b pb-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
           <div class="min-w-0">
             <div class="flex items-center gap-1.5 flex-wrap">
-              <span class="text-xs font-black font-mono text-[#58b347] bg-[#f0f7f1] px-2 py-0.5 rounded-md border border-[#58b347]/30">
+              <span class="text-xs font-black font-mono text-[var(--acc)] bg-[var(--acc-soft)] px-2 py-0.5 rounded-md border border-[var(--acc-border)]">
                 {{ selectedBacklogItem.qpLabel }}
               </span>
-              <span v-if="selectedBacklogItem.ticketCodeLabel" class="text-[11px] font-mono font-bold text-slate-500">
+              <span v-if="selectedBacklogItem.ticketCodeLabel" class="text-[11px] font-mono font-bold text-slate-400">
                 #{{ selectedBacklogItem.ticketCodeLabel }}
               </span>
               <span
@@ -115,27 +134,31 @@
                 {{ selectedBacklogItem.statusBadge }}
               </span>
             </div>
-            <div class="text-[11.5px] font-bold text-slate-700 mt-1.5 leading-snug">
+            <div class="text-[11.5px] font-bold mt-1.5 leading-snug" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
               {{ selectedBacklogItem.displayAddress }}
             </div>
           </div>
           <button
             type="button"
             @click="selectedBacklogItem = null"
-            class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+            class="p-1.5 rounded-lg text-slate-400 hover:text-red-500 cursor-pointer shrink-0 transition-colors"
           >✕</button>
         </div>
 
-        <div class="text-[11px] text-slate-600 bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 max-h-24 overflow-y-auto route-custom-scrollbar leading-relaxed">
+        <div
+          class="text-[11px] border rounded-xl p-2.5 max-h-24 overflow-y-auto route-custom-scrollbar leading-relaxed"
+          :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200/80 text-slate-600'"
+        >
           {{ selectedBacklogItem.issueDescription }}
         </div>
 
-        <div class="flex items-center justify-between gap-2 text-[10.5px] font-bold text-slate-500">
+        <div class="flex items-center justify-between gap-2 text-[10.5px] font-bold text-slate-400">
           <span>Dzień w trasie:</span>
           <input
             type="date"
             v-model="adHocTargetDate"
-            class="h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 focus:outline-none focus:border-[#58b347]"
+            class="h-8 px-2.5 rounded-lg border text-xs font-bold focus:outline-none focus:border-[var(--acc)]"
+            :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-slate-50 text-slate-800'"
           />
         </div>
 
@@ -143,15 +166,16 @@
           <button
             type="button"
             @click="addBacklogItemToRoute(selectedBacklogItem, false)"
-            class="flex-1 py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer shadow-xs"
+            class="flex-1 py-2 px-3 rounded-xl text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer shadow-xs"
+            :class="isDark ? 'bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700' : 'bg-slate-900 hover:bg-slate-800 text-white'"
           >
             + Symuluj w trasie
           </button>
           <button
-            v-if="selectedTechId"
+            v-if="effectiveSelectedTechId"
             type="button"
             @click="addBacklogItemToRoute(selectedBacklogItem, true)"
-            class="py-2 px-3 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer shadow-xs"
+            class="py-2 px-3 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer shadow-xs"
             title="Dodaj do trasy i od razu zapisz wizytę w Harmonogramie"
           >
             + Do grafiku
@@ -162,15 +186,20 @@
       <!-- DOLNY PRZEŁĄCZNIK WIDOKU DNI NA MAPIE -->
       <div
         v-if="plannerMode === 'WEEK' && weekSchedule.length > 0"
-        class="absolute bottom-6 left-6 z-10 bg-white/95 backdrop-blur-md p-2 rounded-2xl border border-slate-200 shadow-xl flex items-center gap-1.5 flex-wrap max-w-xl transition-transform duration-300 ease-out"
-        :class="isSidebarExpanded ? 'translate-x-[184px]' : 'translate-x-0'"
+        class="route-card absolute bottom-4 sm:bottom-6 left-3 sm:left-6 z-10 backdrop-blur-md p-2 rounded-2xl border shadow-xl flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-[calc(100%-4.5rem)] sm:max-w-xl transition-transform duration-300 ease-out"
+        :class="[
+          isDark ? 'bg-slate-900/95 border-slate-700' : 'bg-white/95 border-slate-200',
+          isSidebarExpanded ? 'lg:translate-x-[184px]' : 'translate-x-0'
+        ]"
       >
-        <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">Widok trasy:</span>
+        <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2 shrink-0 hidden sm:inline">Widok trasy:</span>
 
         <button
           @click="setActiveDayTab('ALL')"
-          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all border cursor-pointer"
-          :class="activeDayTab === 'ALL' ? 'bg-[#58b347] text-white border-[#58b347] shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all border cursor-pointer shrink-0"
+          :class="activeDayTab === 'ALL'
+            ? 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-sm'
+            : (isDark ? 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50')"
         >
           Wszystkie dni
         </button>
@@ -179,61 +208,86 @@
           v-for="(day, dIdx) in weekSchedule"
           :key="dIdx"
           @click="setActiveDayTab(dIdx)"
-          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all border cursor-pointer"
-          :class="activeDayTab === dIdx ? 'bg-slate-900 text-white border-slate-900 shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all border cursor-pointer shrink-0"
+          :class="activeDayTab === dIdx
+            ? (isDark ? 'bg-white text-slate-900 border-white shadow-sm' : 'bg-slate-900 text-white border-slate-900 shadow-sm')
+            : (isDark ? 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50')"
         >
           <span class="w-2.5 h-2.5 rounded-full shadow-2xs" :style="{ backgroundColor: day.color }"></span>
           <span>{{ day.dateName }}</span>
           <span
             class="text-[10px] px-1.5 py-0.2 rounded-full font-black"
-            :class="activeDayTab === dIdx ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'"
+            :class="activeDayTab === dIdx
+              ? (isDark ? 'bg-slate-900/15 text-slate-900' : 'bg-white/20 text-white')
+              : (isDark ? 'bg-slate-900 text-slate-300' : 'bg-slate-100 text-slate-600')"
           >
             {{ day.taskCount }}
           </span>
         </button>
       </div>
 
-      <!-- Przycisk przywrócenia prawego panelu (gdy zwinięty) -->
+      <!-- Przycisk przywrócenia prawego panelu (gdy zwinięty lub na mobile) -->
       <button
         v-if="isPanelCollapsed"
         type="button"
         @click="isPanelCollapsed = false"
-        class="absolute top-6 right-6 z-30 h-[42px] px-4 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200 shadow-xl text-xs font-black uppercase tracking-wider text-slate-800 hover:border-[#58b347] hover:text-[#58b347] flex items-center gap-2 cursor-pointer transition-all"
+        class="route-card absolute top-[74px] sm:top-6 right-3 sm:right-6 z-30 h-[40px] sm:h-[42px] px-3.5 sm:px-4 rounded-xl backdrop-blur-xl border shadow-xl text-[11px] sm:text-xs font-black uppercase tracking-wider hover:border-[var(--acc)] hover:text-[var(--acc)] flex items-center gap-2 cursor-pointer transition-all"
+        :class="isDark ? 'bg-slate-900/95 border-slate-700 text-slate-100' : 'bg-white/95 border-slate-200 text-slate-800'"
       >
-        <svg class="w-4 h-4 text-[#58b347]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+        <svg class="w-4 h-4 text-[var(--acc)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
         <span>Planer trasy ({{ totalActiveStopsCount }})</span>
       </button>
     </div>
+
+    <!-- TŁO PRZYCIEMNIAJĄCE SZUFLADĘ NA EKRANACH < 1024px -->
+    <div
+      v-if="!isPanelCollapsed"
+      @click="isPanelCollapsed = true"
+      class="lg:hidden fixed inset-0 bg-slate-950/55 backdrop-blur-xs z-20"
+    ></div>
 
     <!-- ================================================================ -->
     <!-- PRAWA STRONA: INTELIGENTNY PANEL PLANERA TRAS EKOEN              -->
     <!-- ================================================================ -->
     <div
       v-show="!isPanelCollapsed"
-      class="w-[440px] h-full bg-white shadow-[-10px_0_30px_rgba(0,0,0,0.06)] border-l border-slate-200 flex flex-col z-20 shrink-0"
+      class="fixed lg:static inset-y-0 right-0 w-full sm:w-[410px] lg:w-[420px] xl:w-[440px] h-full border-l flex flex-col z-30 shrink-0 transition-colors"
+      :class="isDark
+        ? 'bg-slate-900 border-slate-800 text-slate-100 shadow-[-10px_0_30px_rgba(0,0,0,0.45)]'
+        : 'bg-white border-slate-200 text-slate-800 shadow-[-10px_0_30px_rgba(0,0,0,0.06)]'"
     >
       <!-- Nagłówek Panelu + Tryby -->
-      <div class="p-4 border-b border-slate-100 bg-slate-50/70 shrink-0">
+      <div
+        class="p-4 border-b shrink-0"
+        :class="isDark ? 'border-slate-800 bg-[#0b1120]/70' : 'border-slate-100 bg-slate-50/70'"
+      >
         <div class="flex items-center justify-between gap-2 mb-3">
           <div class="flex items-center gap-3 min-w-0">
-            <div class="w-10 h-10 rounded-xl bg-[#58b347]/10 text-[#58b347] border border-[#58b347]/20 flex items-center justify-center shadow-2xs shrink-0">
+            <div class="w-10 h-10 rounded-xl bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)] flex items-center justify-center shadow-2xs shrink-0">
               <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/><circle cx="6" cy="19" r="3"/></svg>
             </div>
             <div class="min-w-0">
-              <h2 class="text-sm font-black text-slate-800 uppercase tracking-tight truncate">Planer Tras</h2>
+              <h2 class="text-sm font-black uppercase tracking-tight truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                Planer Tras
+              </h2>
               <p class="text-[10px] font-bold text-slate-400 truncate">Optymalizacja Google Routes</p>
             </div>
           </div>
 
           <div class="flex items-center gap-1.5 shrink-0">
-            <span v-if="periodLabel" class="px-2.5 py-1 rounded-lg bg-[#f0f7f1] border border-[#58b347]/30 text-[#58b347] text-[10px] font-black uppercase tracking-wider max-w-[195px] truncate" :title="periodLabel">
-              {{ periodLabel.split('—')[1]?.trim() || periodLabel }}
+            <span
+              v-if="effectivePeriodLabel"
+              class="px-2.5 py-1 rounded-lg bg-[var(--acc-soft)] border border-[var(--acc-border)] text-[var(--acc)] text-[10px] font-black uppercase tracking-wider max-w-[185px] truncate"
+              :title="effectivePeriodLabel"
+            >
+              {{ effectivePeriodLabel.split('—')[1]?.trim() || effectivePeriodLabel }}
             </span>
 
             <button
               type="button"
               @click="isPanelCollapsed = true"
-              class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center cursor-pointer"
+              class="w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer transition-colors hover:border-[var(--acc)] hover:text-[var(--acc)]"
+              :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-400' : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100'"
               title="Zwiń boczny panel planera"
             >
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
@@ -242,16 +296,20 @@
         </div>
 
         <!-- Opcje trasy: Silnik AI, Czas pracy, Noclegi oraz Powrót do bazy -->
-        <div class="pt-2.5 border-t border-slate-200/70 flex flex-col gap-2">
-          <!-- Przełącznik trybu inteligencji planera -->
-          <div class="flex items-center justify-between">
-            <span class="text-[10px] font-black text-slate-500 uppercase tracking-wider">Tryb planowania:</span>
-            <div class="flex bg-slate-200/80 p-0.5 rounded-lg border border-slate-200">
+        <div class="pt-2.5 border-t flex flex-col gap-2" :class="isDark ? 'border-slate-800' : 'border-slate-200/70'">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10px] font-black text-slate-400 uppercase tracking-wider">Tryb planowania:</span>
+            <div
+              class="flex p-0.5 rounded-lg border"
+              :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-200/80 border-slate-200'"
+            >
               <button
                 type="button"
                 @click="setOptimizationMode('AI_TOUR')"
                 class="px-2.5 py-1 rounded-md text-[10px] font-black transition-all cursor-pointer flex items-center gap-1"
-                :class="optimizationMode === 'AI_TOUR' ? 'bg-[#58b347] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                :class="optimizationMode === 'AI_TOUR'
+                  ? 'bg-[var(--acc)] text-white shadow-2xs'
+                  : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')"
                 title="Zbiera wszystkie zlecenia z okresu, układa globalnie najkrótszą pętlę, dzieli na dni pracy i dobiera noclegi"
               >
                 <span>✦ AI Auto-Plan</span>
@@ -260,7 +318,9 @@
                 type="button"
                 @click="setOptimizationMode('BY_DAY')"
                 class="px-2.5 py-1 rounded-md text-[10px] font-black transition-all cursor-pointer"
-                :class="optimizationMode === 'BY_DAY' ? 'bg-slate-800 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                :class="optimizationMode === 'BY_DAY'
+                  ? (isDark ? 'bg-slate-700 text-white shadow-2xs' : 'bg-slate-800 text-white shadow-2xs')
+                  : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')"
                 title="Zachowuje sztywne przypisanie dni z kalendarza i optymalizuje kolejność tylko wewnątrz danego dnia"
               >
                 Wg dni z grafiku
@@ -269,13 +329,18 @@
           </div>
 
           <!-- Parametry budżetu czasu pracy w trybie AI Auto-Plan -->
-          <div v-if="optimizationMode === 'AI_TOUR'" class="grid grid-cols-2 gap-2 bg-white p-2 rounded-xl border border-slate-200/80">
+          <div
+            v-if="optimizationMode === 'AI_TOUR'"
+            class="grid grid-cols-2 gap-2 p-2 rounded-xl border"
+            :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-white border-slate-200/80'"
+          >
             <div class="flex items-center justify-between gap-1">
               <span class="text-[9.5px] font-black uppercase text-slate-400">Serwis/stacja:</span>
               <select
                 v-model.number="serviceHoursPerStop"
                 @change="onAiParamsChange"
-                class="h-6 px-1.5 rounded-md border border-slate-200 bg-slate-50 text-[10.5px] font-black text-slate-700 outline-none focus:border-[#58b347] cursor-pointer"
+                class="h-6 px-1.5 rounded-md border text-[10.5px] font-black outline-none focus:border-[var(--acc)] cursor-pointer"
+                :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-200' : 'border-slate-200 bg-slate-50 text-slate-700'"
               >
                 <option :value="1">1.0 h</option>
                 <option :value="1.5">1.5 h</option>
@@ -290,7 +355,8 @@
               <select
                 v-model.number="maxDailyHours"
                 @change="onAiParamsChange"
-                class="h-6 px-1.5 rounded-md border border-slate-200 bg-slate-50 text-[10.5px] font-black text-slate-700 outline-none focus:border-[#58b347] cursor-pointer"
+                class="h-6 px-1.5 rounded-md border text-[10.5px] font-black outline-none focus:border-[var(--acc)] cursor-pointer"
+                :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-200' : 'border-slate-200 bg-slate-50 text-slate-700'"
               >
                 <option :value="8">8 h</option>
                 <option :value="9">9 h</option>
@@ -301,14 +367,19 @@
             </div>
           </div>
 
-          <div v-if="plannerMode === 'WEEK'" class="flex items-center justify-between">
-            <span class="text-[10px] font-black text-slate-500 uppercase tracking-wider">Polityka noclegowa:</span>
-            <div class="flex bg-slate-200/80 p-0.5 rounded-lg border border-slate-200">
+          <div v-if="plannerMode === 'WEEK'" class="flex items-center justify-between gap-2">
+            <span class="text-[10px] font-black text-slate-400 uppercase tracking-wider">Polityka noclegowa:</span>
+            <div
+              class="flex p-0.5 rounded-lg border"
+              :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-200/80 border-slate-200'"
+            >
               <button
                 type="button"
                 @click="setAccommodationPolicy('SMART_HOTEL')"
                 class="px-2.5 py-1 rounded-md text-[10px] font-black transition-all cursor-pointer"
-                :class="accommodationPolicy === 'SMART_HOTEL' ? 'bg-amber-500 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                :class="accommodationPolicy === 'SMART_HOTEL'
+                  ? 'bg-amber-500 text-white shadow-2xs'
+                  : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')"
                 title="Rekomenduj nocleg, gdy powrót do bazy jest nieopłacalny"
               >
                 Smart Hotel
@@ -317,7 +388,9 @@
                 type="button"
                 @click="setAccommodationPolicy('HOME_ONLY')"
                 class="px-2.5 py-1 rounded-md text-[10px] font-black transition-all cursor-pointer"
-                :class="accommodationPolicy === 'HOME_ONLY' ? 'bg-slate-800 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                :class="accommodationPolicy === 'HOME_ONLY'
+                  ? (isDark ? 'bg-slate-700 text-white shadow-2xs' : 'bg-slate-800 text-white shadow-2xs')
+                  : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')"
                 title="Każdy dzień zaczyna się i kończy w bazie domowej"
               >
                 Baza domowa
@@ -325,14 +398,19 @@
             </div>
           </div>
 
-          <div class="flex items-center justify-between">
-            <span class="text-[10px] font-black text-slate-500 uppercase tracking-wider">Powrót do bazy:</span>
-            <div class="flex bg-slate-200/80 p-0.5 rounded-lg border border-slate-200">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10px] font-black text-slate-400 uppercase tracking-wider">Powrót do bazy:</span>
+            <div
+              class="flex p-0.5 rounded-lg border"
+              :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-200/80 border-slate-200'"
+            >
               <button
                 type="button"
                 @click="setReturnToBase(true)"
                 class="px-2.5 py-1 rounded-md text-[10px] font-black transition-all cursor-pointer"
-                :class="includeReturnToBase ? 'bg-[#58b347] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                :class="includeReturnToBase
+                  ? 'bg-[var(--acc)] text-white shadow-2xs'
+                  : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')"
               >
                 Wlicz powrót
               </button>
@@ -340,7 +418,9 @@
                 type="button"
                 @click="setReturnToBase(false)"
                 class="px-2.5 py-1 rounded-md text-[10px] font-black transition-all cursor-pointer"
-                :class="!includeReturnToBase ? 'bg-slate-800 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                :class="!includeReturnToBase
+                  ? (isDark ? 'bg-slate-700 text-white shadow-2xs' : 'bg-slate-800 text-white shadow-2xs')
+                  : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')"
               >
                 Tylko dojazd
               </button>
@@ -349,7 +429,11 @@
         </div>
 
         <!-- Komunikat informacyjny / błąd -->
-        <div v-if="errorMessage" class="mt-3 p-2.5 border border-rose-200 bg-rose-50 rounded-xl flex gap-2 items-start text-[11px] font-bold text-rose-700">
+        <div
+          v-if="errorMessage"
+          class="mt-3 p-2.5 border rounded-xl flex gap-2 items-start text-[11px] font-bold"
+          :class="isDark ? 'border-rose-500/35 bg-rose-500/15 text-rose-300' : 'border-rose-200 bg-rose-50 text-rose-700'"
+        >
           <svg class="w-4 h-4 text-rose-500 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
           <span>{{ errorMessage }}</span>
         </div>
@@ -357,13 +441,13 @@
         <!-- KARTA REKOMENDACJI AI + ZAPIS NOWEGO PODZIAŁU DNI W HARMONOGRAMIE -->
         <div
           v-if="optimizationMode === 'AI_TOUR' && weekSchedule.length > 0 && aiPlanMeta"
-          class="mt-2.5 p-3 bg-[#f0f7f1] border border-[#58b347]/35 rounded-xl space-y-2"
+          class="route-card mt-2.5 p-3 bg-[var(--acc-soft)] border border-[var(--acc-border)] rounded-xl space-y-2"
         >
           <div class="flex items-start justify-between gap-2">
-            <div class="text-[10.5px] font-bold text-slate-800 leading-snug">
-              <span class="font-black text-[#58b347] uppercase tracking-wider">✦ Plan AI: {{ weekSchedule.length }} {{ weekSchedule.length === 1 ? 'dzień' : 'dni' }}</span>
-              <span v-if="totalHotelsSuggested > 0" class="ml-1 text-amber-700 font-black">• {{ totalHotelsSuggested }} {{ totalHotelsSuggested === 1 ? 'nocleg' : 'noclegi' }}</span>
-              <div class="text-[10px] text-slate-500 font-semibold mt-0.5">
+            <div class="text-[10.5px] font-bold leading-snug" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+              <span class="font-black text-[var(--acc)] uppercase tracking-wider">✦ Plan AI: {{ weekSchedule.length }} {{ weekSchedule.length === 1 ? 'dzień' : 'dni' }}</span>
+              <span v-if="totalHotelsSuggested > 0" class="ml-1 text-amber-500 font-black">• {{ totalHotelsSuggested }} {{ totalHotelsSuggested === 1 ? 'nocleg' : 'noclegi' }}</span>
+              <div class="text-[10px] font-semibold mt-0.5" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
                 <template v-if="aiPlanMeta.kmSavedVsOriginal > 20">
                   Zaoszczędzono <strong>~{{ aiPlanMeta.kmSavedVsOriginal }} km</strong> względem pierwotnych dat z grafiku.
                 </template>
@@ -378,12 +462,12 @@
           </div>
 
           <button
-            v-if="selectedTechId && (aiPlanMeta.movedCount > 0 || unsavedAdHocCount > 0 || aiAppliedFlash)"
+            v-if="effectiveSelectedTechId && (aiPlanMeta.movedCount > 0 || unsavedAdHocCount > 0 || aiAppliedFlash)"
             type="button"
             :disabled="isApplyingAiPlan"
             @click="applyAiPlanToSchedule"
             class="w-full py-2 px-3 rounded-lg text-white text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer shadow-xs disabled:opacity-50"
-            :class="aiAppliedFlash ? 'bg-emerald-600' : 'bg-[#58b347] hover:bg-[#499b3a]'"
+            :class="aiAppliedFlash ? 'bg-emerald-600' : 'bg-[var(--acc)] hover:brightness-95'"
           >
             <template v-if="aiAppliedFlash">✓ Zapisano nowy podział dni i godzin w Harmonogramie!</template>
             <template v-else-if="isApplyingAiPlan">Zapisywanie planu w Harmonogramie...</template>
@@ -391,50 +475,60 @@
           </button>
         </div>
 
-        <!-- Informacja o oszczędności z noclegu (w trybie klasycznym Wg grafiku) -->
+        <!-- Informacja o oszczędności z noclegu -->
         <div
           v-else-if="plannerMode === 'WEEK' && accommodationPolicy === 'SMART_HOTEL' && totalHotelsSuggested > 0"
-          class="mt-2.5 p-2.5 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between"
+          class="mt-2.5 p-2.5 border rounded-xl flex items-center justify-between"
+          :class="isDark ? 'bg-amber-500/15 border-amber-500/35 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-900'"
         >
-          <div class="text-[10.5px] font-bold text-amber-900">
-            Rekomendowany <span class="font-black text-amber-700">{{ totalHotelsSuggested }} nocleg w trasie</span>
-            <span class="text-[9.5px] text-amber-700 font-semibold block">Oszczędność ~{{ estimatedKmSaved }} km pustych powrotów do bazy.</span>
+          <div class="text-[10.5px] font-bold">
+            Rekomendowany <span class="font-black text-amber-500">{{ totalHotelsSuggested }} nocleg w trasie</span>
+            <span class="text-[9.5px] opacity-85 font-semibold block">Oszczędność ~{{ estimatedKmSaved }} km pustych powrotów do bazy.</span>
           </div>
         </div>
       </div>
 
       <!-- Pasek KPI Trasy + Kopiowanie rozpiski dla technika -->
-      <div v-if="currentStats.distance" class="px-4 py-3 border-b border-slate-100 bg-white shrink-0 space-y-2">
+      <div
+        v-if="currentStats.distance"
+        class="px-4 py-3 border-b shrink-0 space-y-2"
+        :class="isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-100 bg-white'"
+      >
         <div class="grid grid-cols-3 gap-2">
-          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+          <div class="p-2.5 rounded-xl border" :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-200/80'">
             <div class="text-[9px] font-black text-slate-400 uppercase tracking-wider">Dystans</div>
-            <div class="text-sm font-black font-mono text-slate-800 mt-0.5">{{ currentStats.distance }}</div>
+            <div class="text-sm font-black font-mono mt-0.5" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ currentStats.distance }}</div>
           </div>
-          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+          <div class="p-2.5 rounded-xl border" :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-200/80'">
             <div class="text-[9px] font-black text-slate-400 uppercase tracking-wider">Czas jazdy</div>
-            <div class="text-sm font-black font-mono text-slate-800 mt-0.5">{{ currentStats.duration }}</div>
+            <div class="text-sm font-black font-mono mt-0.5" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ currentStats.duration }}</div>
           </div>
-          <div class="p-2.5 rounded-xl bg-[#f0f7f1] border border-[#58b347]/30">
-            <div class="text-[9px] font-black text-[#58b347] uppercase tracking-wider">Przystanki</div>
-            <div class="text-sm font-black font-mono text-[#58b347] mt-0.5">{{ currentStats.stopsCount }} stacji</div>
+          <div class="p-2.5 rounded-xl bg-[var(--acc-soft)] border border-[var(--acc-border)]">
+            <div class="text-[9px] font-black text-[var(--acc)] uppercase tracking-wider">Przystanki</div>
+            <div class="text-sm font-black font-mono text-[var(--acc)] mt-0.5">{{ currentStats.stopsCount }} stacji</div>
           </div>
         </div>
 
         <button
           type="button"
           @click="copyItineraryToClipboard"
-          class="w-full py-1.5 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white hover:border-[#58b347] text-[10.5px] font-extrabold text-slate-600 hover:text-[#58b347] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+          class="w-full py-1.5 px-3 rounded-xl border text-[10.5px] font-extrabold hover:border-[var(--acc)] hover:text-[var(--acc)] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+          :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-300' : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-600'"
         >
           <span>{{ copySuccessFlash ? '✓ Skopiowano rozpiskę trasy do schowka!' : 'Kopiuj rozpiskę trasy i linki dla serwisanta' }}</span>
         </button>
       </div>
 
       <!-- Zakładki Dni w Prawym Panelu -->
-      <div v-if="plannerMode === 'WEEK' && weekSchedule.length > 0" class="flex border-b border-slate-200 bg-white px-3 overflow-x-auto shrink-0 no-scrollbar">
+      <div
+        v-if="plannerMode === 'WEEK' && weekSchedule.length > 0"
+        class="flex border-b px-3 overflow-x-auto shrink-0 no-scrollbar"
+        :class="isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-white'"
+      >
         <button
           @click="setActiveDayTab('ALL')"
           class="px-3 py-2 text-xs font-extrabold border-b-2 whitespace-nowrap transition-colors cursor-pointer"
-          :class="activeDayTab === 'ALL' ? 'border-[#58b347] text-[#58b347]' : 'border-transparent text-slate-500 hover:text-slate-800'"
+          :class="activeDayTab === 'ALL' ? 'border-[var(--acc)] text-[var(--acc)]' : 'border-transparent text-slate-400 hover:text-slate-200'"
         >
           Wszystkie
         </button>
@@ -443,33 +537,41 @@
           :key="dIdx"
           @click="setActiveDayTab(dIdx)"
           class="px-3 py-2 text-xs font-bold border-b-2 whitespace-nowrap transition-colors flex items-center gap-1.5 cursor-pointer"
-          :class="activeDayTab === dIdx ? 'border-[#58b347] text-[#58b347]' : 'border-transparent text-slate-500 hover:text-slate-800'"
+          :class="activeDayTab === dIdx
+            ? 'border-[var(--acc)] text-[var(--acc)]'
+            : (isDark ? 'border-transparent text-slate-400 hover:text-slate-200' : 'border-transparent text-slate-500 hover:text-slate-800')"
         >
           <span class="w-2 h-2 rounded-full" :style="{ backgroundColor: day.color }"></span>
           <span>{{ day.dateName }}</span>
-          <span class="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded-full font-black">{{ day.taskCount }}</span>
+          <span
+            class="text-[10px] px-1.5 py-0.2 rounded-full font-black"
+            :class="isDark ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'"
+          >
+            {{ day.taskCount }}
+          </span>
         </button>
       </div>
 
       <!-- PASEK SYMULACJI / POMINIĘTYCH WIZYT -->
       <div
         v-if="excludedStopKeys.length > 0 || adHocStops.length > 0"
-        class="px-4 py-2 bg-slate-100 border-b border-slate-200 flex items-center justify-between gap-2 text-[10px] font-bold shrink-0 flex-wrap"
+        class="px-4 py-2 border-b flex items-center justify-between gap-2 text-[10px] font-bold shrink-0 flex-wrap"
+        :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'"
       >
-        <div class="text-slate-600 flex items-center gap-2">
-          <span v-if="adHocStops.length > 0" class="text-[#58b347] font-black">
+        <div class="flex items-center gap-2">
+          <span v-if="adHocStops.length > 0" class="text-[var(--acc)] font-black">
             +{{ adHocStops.length }} z Backlogu
           </span>
-          <span v-if="excludedStopKeys.length > 0" class="text-rose-600 font-black">
+          <span v-if="excludedStopKeys.length > 0" class="text-rose-500 font-black">
             Pominięto: {{ excludedStopKeys.length }}
           </span>
         </div>
         <div class="flex items-center gap-1.5">
           <button
-            v-if="unsavedAdHocCount > 0 && selectedTechId"
+            v-if="unsavedAdHocCount > 0 && effectiveSelectedTechId"
             type="button"
             @click="saveAllAdHocStopsToSchedule"
-            class="px-2 py-0.5 rounded bg-[#58b347] text-white font-black uppercase cursor-pointer"
+            class="px-2 py-0.5 rounded bg-[var(--acc)] text-white font-black uppercase cursor-pointer"
           >
             Zapisz wszystkie ({{ unsavedAdHocCount }})
           </button>
@@ -477,7 +579,8 @@
             v-if="excludedStopKeys.length > 0"
             type="button"
             @click="restoreExcludedStops"
-            class="px-2 py-0.5 rounded bg-white border border-slate-300 hover:border-[#58b347] text-slate-700 font-black uppercase cursor-pointer"
+            class="px-2 py-0.5 rounded border hover:border-[var(--acc)] font-black uppercase cursor-pointer"
+            :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-300 text-slate-700'"
           >
             Przywróć
           </button>
@@ -485,7 +588,8 @@
             v-if="adHocStops.length > 0"
             type="button"
             @click="clearAdHocStops"
-            class="px-2 py-0.5 rounded bg-white border border-slate-300 hover:border-rose-400 text-rose-600 font-black uppercase cursor-pointer"
+            class="px-2 py-0.5 rounded border hover:border-rose-400 text-rose-500 font-black uppercase cursor-pointer"
+            :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-300'"
           >
             Wyczyść
           </button>
@@ -493,15 +597,18 @@
       </div>
 
       <!-- Lista Kroków i Wskazówek -->
-      <div class="flex-1 overflow-y-auto route-custom-scrollbar p-4 bg-[#f4f6f8] relative">
+      <div
+        class="flex-1 overflow-y-auto route-custom-scrollbar p-4 relative"
+        :class="isDark ? 'bg-[#0b1120]' : 'bg-[#f4f6f8]'"
+      >
         <div v-if="weekSchedule.length === 0 && !isCalculating" class="absolute inset-0 flex flex-col items-center justify-center text-center p-8">
-          <svg class="w-12 h-12 text-slate-300 mb-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>
-          <p class="text-xs font-black text-slate-500 uppercase tracking-widest">
-            {{ selectedTechId ? 'Brak wizyt w wybranym tygodniu' : 'Wybierz technika lub przystanek' }}
+          <svg class="w-12 h-12 text-slate-400 opacity-50 mb-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>
+          <p class="text-xs font-black text-slate-400 uppercase tracking-widest">
+            {{ effectiveSelectedTechId ? 'Brak wizyt w wybranym tygodniu' : 'Wybierz technika lub przystanek' }}
           </p>
           <p class="text-[11px] font-semibold text-slate-400 mt-1 max-w-xs leading-relaxed">
-            <template v-if="selectedTechId">
-              W wybranym okresie (<strong class="text-slate-600">{{ periodLabel }}</strong>) serwisant nie ma jeszcze wpisanych wizyt w Harmonogramie.
+            <template v-if="effectiveSelectedTechId">
+              W wybranym okresie (<strong :class="isDark ? 'text-slate-200' : 'text-slate-600'">{{ effectivePeriodLabel }}</strong>) serwisant nie ma jeszcze wpisanych wizyt w Harmonogramie.
             </template>
             <template v-else>
               Wybierz serwisanta z górnego paska lub kliknij zgłoszenie z Backlogu na mapie, aby zasymulować trasę.
@@ -509,43 +616,50 @@
           </p>
 
           <button
-            v-if="selectedTechId && suggestedArchiveWeek"
+            v-if="effectiveSelectedTechId && suggestedArchiveWeek"
             type="button"
             @click="$emit('select-week', suggestedArchiveWeek)"
-            class="mt-4 px-4 py-2 rounded-xl bg-white border border-slate-200 hover:border-[#58b347] text-xs font-black text-[#58b347] shadow-2xs transition-all cursor-pointer"
+            class="mt-4 px-4 py-2 rounded-xl border hover:border-[var(--acc)] text-xs font-black text-[var(--acc)] shadow-2xs transition-all cursor-pointer"
+            :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
           >
             Otwórz {{ suggestedArchiveWeek.weekTitle }} ({{ suggestedArchiveWeek.visitCount }} wiz.) →
           </button>
         </div>
 
         <div v-else-if="isCalculating" class="absolute inset-0 flex flex-col items-center justify-center text-center p-8">
-          <div class="animate-spin rounded-full h-9 w-9 border-b-2 border-[#58b347] mb-2.5"></div>
-          <p class="text-xs font-black text-slate-500 uppercase tracking-widest">Optymalizacja kolejności trasy...</p>
+          <div class="animate-spin rounded-full h-9 w-9 border-b-2 border-[var(--acc)] mb-2.5"></div>
+          <p class="text-xs font-black text-slate-400 uppercase tracking-widest">Optymalizacja kolejności trasy...</p>
         </div>
 
-        <!-- LISTA ETAPÓW DNIA -->
+        <!-- LISTA ETAPÓW DNIA ZE WZMOCNIONĄ ZEBRĄ -->
         <div v-else class="flex flex-col gap-6">
           <div v-for="(daySection, sIdx) in displayedDaySections" :key="sIdx" class="flex flex-col gap-3 relative">
-            <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 flex-wrap">
+            <div
+              class="flex items-center justify-between gap-2 pb-1.5 border-b flex-wrap"
+              :class="isDark ? 'border-slate-800' : 'border-slate-200/80'"
+            >
               <div class="flex items-center gap-2">
                 <span class="w-3 h-3 rounded-full" :style="{ backgroundColor: daySection.color }"></span>
-                <span class="text-xs font-black text-slate-800 uppercase tracking-wider">{{ daySection.dateName }} ({{ daySection.date }})</span>
+                <span class="text-xs font-black uppercase tracking-wider" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                  {{ daySection.dateName }} ({{ daySection.date }})
+                </span>
                 <button
                   v-if="daySection.isManualOrder"
                   type="button"
                   @click="resetDayManualOrder(daySection.date)"
-                  class="px-2 py-0.5 rounded-md bg-amber-100 hover:bg-amber-200 text-amber-900 text-[9px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+                  class="px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider cursor-pointer transition-colors border"
+                  :class="isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/35 hover:bg-amber-500/30' : 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-200'"
                   title="Przywróć automatyczną optymalizację kolejności Google"
                 >
                   Ręczna • Auto ↻
                 </button>
               </div>
-              <span class="text-[10.5px] font-mono font-bold text-slate-500">{{ daySection.dayStatsText }}</span>
+              <span class="text-[10.5px] font-mono font-bold text-slate-400">{{ daySection.dayStatsText }}</span>
             </div>
 
             <!-- Oś czasu przystanków -->
             <div class="relative flex flex-col gap-3">
-              <div class="absolute left-3.5 top-5 bottom-5 w-0.5 bg-slate-200 z-0"></div>
+              <div class="absolute left-3.5 top-5 bottom-5 w-0.5 z-0" :class="isDark ? 'bg-slate-800' : 'bg-slate-200'"></div>
 
               <div v-for="(step, idx) in daySection.steps" :key="idx" class="relative z-10 flex gap-3 items-start group">
                 <!-- Marker zsynchronizowany kolorystycznie z pinezką na mapie -->
@@ -554,47 +668,55 @@
                   @click="focusStep(step)"
                   class="w-7 h-7 shrink-0 rounded-full flex items-center justify-center font-black text-[11px] shadow-xs border-2 transition-transform active:scale-90 cursor-pointer"
                   :class="step.isStartPoint
-                    ? (step.isHotelStart ? 'bg-amber-500 border-amber-600 text-white' : 'bg-[#58b347] border-[#58b347] text-white')
-                    : (step.isReturnPoint ? 'bg-slate-800 border-slate-900 text-white' : 'bg-white text-slate-800')"
+                    ? (step.isHotelStart ? 'bg-amber-500 border-amber-600 text-white' : 'bg-[var(--acc)] border-[var(--acc)] text-white')
+                    : (step.isReturnPoint
+                      ? (isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-slate-800 border-slate-900 text-white')
+                      : (isDark ? 'bg-slate-900' : 'bg-white'))"
                   :style="(!step.isStartPoint && !step.isReturnPoint) ? { borderColor: daySection.color, color: daySection.color } : {}"
                 >
                   {{ step.isStartPoint ? 'S' : (step.isReturnPoint ? 'B' : step.stopNumber) }}
                 </button>
 
-                <!-- Karta Kroku -->
+                <!-- Karta Kroku ze wzmocnioną zebrą -->
                 <div
-                  class="flex-1 bg-white border rounded-2xl p-3 shadow-2xs hover:border-[#58b347] transition-all cursor-pointer min-w-0"
-                  :class="step.isAdHoc ? 'border-emerald-300 ring-1 ring-emerald-100' : 'border-slate-200/90'"
+                  class="route-card flex-1 border rounded-2xl p-3 shadow-2xs hover:border-[var(--acc)] transition-all cursor-pointer min-w-0"
+                  :class="getStepCardZebraClass(step, idx)"
                   @click="focusStep(step)"
                 >
                   <!-- 1. Punkt Startowy -->
                   <template v-if="step.isStartPoint">
                     <div class="flex items-center justify-between mb-1">
                       <span
-                        class="text-[9.5px] font-black px-2 py-0.5 rounded-md border uppercase tracking-wider text-slate-700"
-                        :style="step.isHotelStart
-                          ? 'background-color: rgba(245, 158, 11, 0.20); border-color: rgba(245, 158, 11, 0.50);'
-                          : 'background-color: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.45);'"
+                        class="text-[9.5px] font-black px-2 py-0.5 rounded-md border uppercase tracking-wider"
+                        :class="step.isHotelStart
+                          ? (isDark ? 'bg-amber-500/20 border-amber-500/40 text-amber-300' : 'bg-amber-50 border-amber-300 text-amber-800')
+                          : 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'"
                       >
                         {{ step.isHotelStart ? 'Wyjazd po noclegu' : 'Start trasy' }}
                       </span>
                     </div>
-                    <div class="text-xs font-bold text-slate-800">{{ step.label }}</div>
+                    <div class="text-xs font-bold" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ step.label }}</div>
                   </template>
 
                   <!-- 2. Punkt Powrotu do Bazy -->
                   <template v-else-if="step.isReturnPoint">
                     <div class="flex items-center justify-between mb-1 gap-2">
-                      <span class="text-[9.5px] font-black px-2 py-0.5 rounded-md border uppercase tracking-wider bg-slate-100 text-slate-700 border-slate-200">
+                      <span
+                        class="text-[9.5px] font-black px-2 py-0.5 rounded-md border uppercase tracking-wider"
+                        :class="isDark ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'"
+                      >
                         Powrót do bazy
                       </span>
-                      <span class="text-[9.5px] font-mono font-black px-2 py-0.5 rounded-md border bg-slate-50 text-slate-600 border-slate-200">
+                      <span
+                        class="text-[9.5px] font-mono font-black px-2 py-0.5 rounded-md border"
+                        :class="isDark ? 'bg-[#0b1120] text-slate-300 border-slate-700' : 'bg-white text-slate-600 border-slate-200'"
+                      >
                         {{ step.legDistanceText }} • {{ step.legDuration }}
                       </span>
                     </div>
-                    <div class="text-xs font-bold text-slate-800">{{ step.label }}</div>
+                    <div class="text-xs font-bold" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ step.label }}</div>
                     <div v-if="step.googleMapsUrl" class="mt-1.5 flex justify-end" @click.stop>
-                      <a :href="step.googleMapsUrl" target="_blank" rel="noopener noreferrer" class="text-[10px] font-extrabold text-[#58b347] hover:underline">
+                      <a :href="step.googleMapsUrl" target="_blank" rel="noopener noreferrer" class="text-[10px] font-extrabold text-[var(--acc)] hover:underline">
                         Nawiguj powrót ↗
                       </a>
                     </div>
@@ -604,7 +726,7 @@
                   <template v-else>
                     <div class="flex justify-between items-start mb-1.5 gap-2">
                       <div class="flex items-center gap-1.5 flex-wrap min-w-0">
-                        <span class="text-[11px] font-black text-[#58b347] bg-[#f0f7f1] px-2 py-0.5 rounded-md border border-[#58b347]/30 font-mono">
+                        <span class="text-[11px] font-black text-[var(--acc)] bg-[var(--acc-soft)] px-2 py-0.5 rounded-md border border-[var(--acc-border)] font-mono">
                           {{ step.qpLabel }}
                         </span>
                         <span v-if="step.ticketCodeLabel" class="text-[10px] font-bold text-slate-400 font-mono">
@@ -612,33 +734,37 @@
                         </span>
                         <span
                           v-if="step.timeWindowLabel"
-                          class="text-[9px] font-mono font-black px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200"
+                          class="text-[9px] font-mono font-black px-1.5 py-0.5 rounded border"
+                          :class="isDark ? 'bg-[#0b1120] text-slate-200 border-slate-700' : 'bg-white text-slate-700 border-slate-200'"
                           title="Szacowane okno wizyty serwisowej (przyjazd – wyjazd)"
                         >
                           {{ step.timeWindowLabel }}
                         </span>
                         <span
                           v-if="step.movedFromLabel"
-                          class="text-[8.5px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-sky-50 text-slate-700 border border-sky-300"
+                          class="text-[8.5px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded border"
+                          :class="isDark ? 'bg-sky-500/20 text-sky-300 border-sky-500/35' : 'bg-sky-50 text-sky-800 border-sky-200'"
                           :title="`AI przeniosło tę wizytę z dnia ${step.originalDate} na ${step.dayDate}`"
                         >
                           z {{ step.movedFromLabel }}
                         </span>
                         <span
                           v-if="step.isAdHoc && !step.savedInHarm"
-                          class="text-[8.5px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-50 text-slate-700 border border-amber-300"
+                          class="text-[8.5px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded border"
+                          :class="isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/35' : 'bg-amber-50 text-amber-800 border-amber-300'"
                         >
                           Symulacja
                         </span>
                         <span
                           v-else-if="step.savedInHarm && step.isAdHoc"
-                          class="text-[8.5px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#58b347] text-white"
+                          class="text-[8.5px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--acc)] text-white"
                         >
                           ✓ Zapisano
                         </span>
                         <span
                           v-if="step.usedTicketAddress"
-                          class="text-[8.5px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-violet-50 text-slate-700 border border-violet-200"
+                          class="text-[8.5px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded border"
+                          :class="isDark ? 'bg-violet-500/20 text-violet-300 border-violet-500/35' : 'bg-violet-50 text-violet-700 border-violet-200'"
                           title="Lokalizacja pobrana priorytetowo ze zgłoszenia"
                         >
                           Adres zlecenia
@@ -652,7 +778,7 @@
                           type="button"
                           :disabled="step.stopNumber <= 1"
                           @click="moveStopOrder(daySection, step.stopNumber - 1, -1)"
-                          class="w-5 h-5 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-800 disabled:opacity-25 text-[11px] font-black flex items-center justify-center cursor-pointer disabled:cursor-default"
+                          class="w-5 h-5 rounded text-slate-400 hover:text-[var(--acc)] disabled:opacity-25 text-[11px] font-black flex items-center justify-center cursor-pointer disabled:cursor-default"
                           title="Przesuń przystanek wcześniej"
                         >↑</button>
                         <button
@@ -660,58 +786,80 @@
                           type="button"
                           :disabled="step.stopNumber >= step.totalDayStops"
                           @click="moveStopOrder(daySection, step.stopNumber - 1, 1)"
-                          class="w-5 h-5 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-800 disabled:opacity-25 text-[11px] font-black flex items-center justify-center cursor-pointer disabled:cursor-default"
+                          class="w-5 h-5 rounded text-slate-400 hover:text-[var(--acc)] disabled:opacity-25 text-[11px] font-black flex items-center justify-center cursor-pointer disabled:cursor-default"
                           title="Przesuń przystanek później"
                         >↓</button>
                         <button
                           type="button"
                           @click="excludeOrRemoveStop(step)"
-                          class="w-5 h-5 rounded hover:bg-rose-50 text-slate-400 hover:text-rose-600 text-[11px] font-black flex items-center justify-center cursor-pointer"
+                          class="w-5 h-5 rounded text-slate-400 hover:text-rose-500 text-[11px] font-black flex items-center justify-center cursor-pointer"
                           :title="step.isAdHoc ? 'Usuń z symulacji trasy' : 'Pomiń tymczasowo w kalkulacji trasy'"
                         >✕</button>
                       </div>
                     </div>
 
                     <div class="flex items-center justify-between gap-2 mb-2">
-                      <div class="text-[11px] font-bold text-slate-700 leading-snug truncate" :title="step.displayAddress">
+                      <div class="text-[11px] font-bold leading-snug truncate" :class="isDark ? 'text-slate-200' : 'text-slate-700'" :title="step.displayAddress">
                         {{ step.displayAddress }}
                       </div>
                       <span
                         v-if="step.legDuration"
-                        class="text-[9.5px] font-mono font-black px-2 py-0.5 rounded-md border shrink-0 text-slate-700"
-                        :style="step.isSameLocation
-                          ? 'background-color: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.42);'
-                          : 'background-color: rgba(148, 163, 184, 0.15); border-color: rgba(148, 163, 184, 0.38);'"
+                        class="text-[9.5px] font-mono font-black px-2 py-0.5 rounded-md border shrink-0"
+                        :class="step.isSameLocation
+                          ? (isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800')
+                          : (isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-700')"
                       >
                         {{ step.legDistanceText ? `${step.legDistanceText} • ` : '' }}{{ step.legDuration }}
                       </span>
                     </div>
 
-                    <!-- Zakres / Usterka (czytelny kontrast w jasnym i ciemnym motywie) -->
-                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 text-[10.5px] text-slate-600 mb-2 leading-relaxed max-h-20 overflow-y-auto route-custom-scrollbar">
+                    <!-- Zakres / Usterka -->
+                    <div
+                      class="border rounded-xl p-2.5 text-[10.5px] mb-2 leading-relaxed max-h-20 overflow-y-auto route-custom-scrollbar"
+                      :class="isDark ? 'bg-[#0b1120]/70 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200/80 text-slate-600'"
+                    >
                       {{ step.issueDescription }}
                     </div>
 
                     <!-- Rekomendacja noclegu -->
-                    <div v-if="step.isSuggestedHotelAfter" class="p-2 bg-amber-50 border border-amber-200 rounded-xl text-[10px] font-bold text-amber-900 mb-2">
+                    <div
+                      v-if="step.isSuggestedHotelAfter"
+                      class="p-2 border rounded-xl text-[10px] font-bold mb-2"
+                      :class="isDark ? 'bg-amber-500/15 border-amber-500/35 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-900'"
+                    >
                       Rekomendowany nocleg w rejonie (kolejny dzień w tej okolicy)
                     </div>
 
                     <!-- Nawigacja manewrów -->
-                    <div v-if="step.navigationSteps && step.navigationSteps.length > 0" class="mt-2 pt-2 border-t border-slate-100" @click.stop>
+                    <div
+                      v-if="step.navigationSteps && step.navigationSteps.length > 0"
+                      class="mt-2 pt-2 border-t"
+                      :class="isDark ? 'border-slate-800' : 'border-slate-200/70'"
+                      @click.stop
+                    >
                       <button
                         type="button"
                         @click="step.showNav = !step.showNav"
-                        class="w-full flex items-center justify-between px-2.5 py-1.5 bg-slate-50 hover:bg-[#f0f7f1] text-slate-700 rounded-lg text-[10px] font-bold border border-slate-200 cursor-pointer transition-colors"
+                        class="w-full flex items-center justify-between px-2.5 py-1.5 hover:bg-[var(--acc-soft)] rounded-lg text-[10px] font-bold border cursor-pointer transition-colors"
+                        :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
                       >
                         <span>Wskazówki dojazdu ({{ step.navigationSteps.length }} manewrów)</span>
                         <span>{{ step.showNav ? '▲' : '▼' }}</span>
                       </button>
 
-                      <div v-show="step.showNav" class="mt-1.5 flex flex-col gap-1 max-h-44 overflow-y-auto route-custom-scrollbar p-1.5 bg-slate-50 rounded-lg border border-slate-200">
-                        <div v-for="(nav, nIdx) in step.navigationSteps" :key="nIdx" class="flex items-start gap-1.5 text-[10px] py-1 border-b last:border-0 border-slate-200/70">
-                          <span class="text-[11px]">{{ getManeuverIcon(nav.maneuver) }}</span>
-                          <span class="flex-1 text-slate-700">{{ nav.instruction }}</span>
+                      <div
+                        v-if="step.showNav"
+                        class="mt-1.5 flex flex-col max-h-44 overflow-y-auto route-custom-scrollbar rounded-lg border divide-y"
+                        :class="isDark ? 'bg-[#0b1120] border-slate-800 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'"
+                      >
+                        <div
+                          v-for="(nav, nIdx) in step.navigationSteps"
+                          :key="nIdx"
+                          class="flex items-start gap-1.5 text-[10px] px-2 py-1.5"
+                          :class="isDark ? (nIdx % 2 === 0 ? 'bg-slate-900/60' : 'bg-slate-800/60') : (nIdx % 2 === 0 ? 'bg-white' : 'bg-slate-100/80')"
+                        >
+                          <span class="text-[11px] text-[var(--acc)]">{{ getManeuverIcon(nav.maneuver) }}</span>
+                          <span class="flex-1" :class="isDark ? 'text-slate-200' : 'text-slate-700'">{{ nav.instruction }}</span>
                           <span class="text-[9px] font-mono font-bold text-slate-400">{{ nav.distanceText }}</span>
                         </div>
                       </div>
@@ -723,7 +871,7 @@
                         v-if="step.isAdHoc && !step.savedInHarm"
                         type="button"
                         @click="saveAdHocStopToSchedule(step)"
-                        class="px-2.5 py-1 rounded-lg bg-[#58b347] hover:bg-[#499b3a] text-white text-[9.5px] font-black uppercase tracking-wider transition-colors cursor-pointer"
+                        class="px-2.5 py-1 rounded-lg bg-[var(--acc)] hover:brightness-95 text-white text-[9.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
                       >
                         + Zapisz w grafiku ({{ step.dayDate }})
                       </button>
@@ -734,7 +882,7 @@
                         :href="step.googleMapsUrl"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="text-[10px] font-extrabold text-[#58b347] hover:underline ml-auto"
+                        class="text-[10px] font-extrabold text-[var(--acc)] hover:underline ml-auto"
                       >
                         Nawiguj odcinek ↗
                       </a>
@@ -752,7 +900,7 @@
                 :href="gLink.url"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="w-full py-2.5 px-4 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-[11px] font-black uppercase tracking-wider shadow-sm flex items-center justify-center gap-2 transition-colors"
+                class="w-full py-2.5 px-4 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[11px] font-black uppercase tracking-wider shadow-sm flex items-center justify-center gap-2 transition-all"
               >
                 <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
                 <span>{{ gLink.label }}</span>
@@ -761,8 +909,20 @@
           </div>
         </div>
       </div>
+    </div>
 
-</div>
+    <!-- POWIADOMIENIE TOAST -->
+    <div
+      v-show="toast.show"
+      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
+      :style="{
+        backgroundColor: activeAccentHex,
+        boxShadow: `0 10px 30px ${hexWithAlpha(activeAccentHex, 0.45)}`
+      }"
+    >
+      <svg class="w-5 h-5 shrink-0 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6L9 17l-5-5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="text-xs sm:text-[13px] font-black uppercase tracking-widest truncate">{{ toast.msg }}</span>
+    </div>
   </div>
 </template>
 
@@ -771,7 +931,8 @@ import { ref, computed, watch, markRaw, onMounted, onBeforeUnmount } from 'vue'
 import { setOptions, importLibrary } from '@googlemaps/js-api-loader'
 import { useScheduleStore } from '../../stores/useScheduleStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
-import { useTheme } from '../../composables/useTheme'
+import { useModalIntelligence } from '../../composables/useModalIntelligence'
+import { useTicketAutoStatus } from '../../composables/useTicketAutoStatus'
 
 const API_KEY = "AIzaSyBuRqG1t0PWyhlBFPy8Ik5caKiVZ900u3c"
 
@@ -791,16 +952,79 @@ const props = defineProps({
   dateTo: { type: String, default: '' },
   periodLabel: { type: String, default: '' },
   weekKey: { type: String, default: '' },
-  suggestedArchiveWeek: { type: Object, default: null },
+  suggestedArchiveWeek: { type: Object, null: true, default: null },
   startType: { type: String, default: 'ZG' },
   customStartAddress: { type: String, default: '' }
 })
 
-const emit = defineEmits(['map-click', 'select-week', 'route-calculated'])
+const emit = defineEmits(['map-click', 'select-week', 'route-calculated', 'sync-jump-context'])
 
 const scheduleStore = useScheduleStore()
 const settingsStore = useSettingsStore()
-const { isDark, primaryColor } = useTheme()
+const {
+  isDark,
+  activeAccentHex,
+  accentCssVars,
+  effectWrapperClass,
+  hexWithAlpha
+} = useModalIntelligence()
+const { getAutoTicketStatusInfo } = useTicketAutoStatus()
+
+const toast = ref({ show: false, msg: '' })
+const showToast = (msg, duration = 2600) => {
+  toast.value = { show: true, msg }
+  setTimeout(() => { toast.value.show = false }, duration)
+}
+
+// Przechwycenie skoku z Harmonogramu (zanim lub równolegle z aktualizacją propsów w MapView)
+const jumpOverride = ref(null)
+
+const effectiveSelectedTechId = computed(() =>
+  props.selectedTechId || jumpOverride.value?.techId || ''
+)
+const effectiveDateFrom = computed(() =>
+  props.dateFrom || jumpOverride.value?.dateFrom || ''
+)
+const effectiveDateTo = computed(() =>
+  props.dateTo || jumpOverride.value?.dateTo || ''
+)
+const effectivePeriodLabel = computed(() => {
+  if (props.periodLabel) return props.periodLabel
+  if (effectiveDateFrom.value && effectiveDateTo.value) {
+    return `${effectiveDateFrom.value} – ${effectiveDateTo.value}`
+  }
+  return ''
+})
+
+const consumePendingJumpContext = (externalPayload = null) => {
+  let payload = externalPayload || settingsStore.pendingLogisticsJump || null
+  if (!payload) {
+    try {
+      const raw = localStorage.getItem('EKOEN_LOGISTICS_JUMP')
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (parsed && (!parsed.ts || Date.now() - parsed.ts < 60000)) {
+          payload = parsed
+        }
+      }
+    } catch (_) {}
+  }
+
+  try { localStorage.removeItem('EKOEN_LOGISTICS_JUMP') } catch (_) {}
+  if (settingsStore.pendingLogisticsJump) settingsStore.pendingLogisticsJump = null
+
+  if (payload && (payload.techId || payload.dateFrom)) {
+    jumpOverride.value = payload
+    emit('sync-jump-context', payload)
+    if (mapInstance && !isCalculating.value) {
+      calculateOptimalRoute()
+    }
+  }
+}
+
+const onExternalLogisticsJump = (ev) => {
+  if (ev?.detail) consumePendingJumpContext(ev.detail)
+}
 
 const googleMapRef = ref(null)
 const isMapLoading = ref(true)
@@ -842,7 +1066,23 @@ const manualOrderByDate = ref({})
 
 const SECONDARY_DAY_COLORS = ['#0284c7', '#8b5cf6', '#ea580c', '#0d9488', '#e11d48', '#d97706']
 const resolveDayColor = (dIdx) =>
-  dIdx === 0 ? (primaryColor.value || '#58b347') : SECONDARY_DAY_COLORS[(dIdx - 1) % SECONDARY_DAY_COLORS.length]
+  dIdx === 0 ? activeAccentHex.value : SECONDARY_DAY_COLORS[(dIdx - 1) % SECONDARY_DAY_COLORS.length]
+
+const getStepCardZebraClass = (step, idx) => {
+  if (step.isAdHoc) {
+    return isDark.value
+      ? 'bg-slate-900 border-[var(--acc)] ring-1 ring-[var(--acc-border)]'
+      : 'bg-white border-[var(--acc)] ring-1 ring-[var(--acc-border)]'
+  }
+  if (isDark.value) {
+    return idx % 2 === 0
+      ? 'bg-slate-900 border-slate-800'
+      : 'bg-slate-800 border-slate-700'
+  }
+  return idx % 2 === 0
+    ? 'bg-white border-slate-200'
+    : 'bg-slate-200/65 border-slate-300/90'
+}
 
 let mapInstance = null
 let globalBounds = null
@@ -891,14 +1131,14 @@ const setOptimizationMode = (mode) => {
   if (optimizationMode.value === mode) return
   optimizationMode.value = mode
   persistLogisticsPrefs()
-  if (props.selectedTechId || weekSchedule.value.length > 0 || adHocStops.value.length > 0) {
+  if (effectiveSelectedTechId.value || weekSchedule.value.length > 0 || adHocStops.value.length > 0) {
     calculateOptimalRoute()
   }
 }
 
 const onAiParamsChange = () => {
   persistLogisticsPrefs()
-  if (optimizationMode.value === 'AI_TOUR' && (props.selectedTechId || weekSchedule.value.length > 0 || adHocStops.value.length > 0)) {
+  if (optimizationMode.value === 'AI_TOUR' && (effectiveSelectedTechId.value || weekSchedule.value.length > 0 || adHocStops.value.length > 0)) {
     calculateOptimalRoute()
   }
 }
@@ -939,15 +1179,15 @@ const currentStats = computed(() => {
 })
 
 watch(
-  () => [props.dateFrom, props.dateTo, activeDayTab.value, weekSchedule.value.length],
+  () => [effectiveDateFrom.value, effectiveDateTo.value, activeDayTab.value, weekSchedule.value.length],
   () => {
     if (activeDayTab.value !== 'ALL' && weekSchedule.value[activeDayTab.value]?.date) {
       adHocTargetDate.value = weekSchedule.value[activeDayTab.value].date
       return
     }
     const today = todayIsoStr()
-    if (props.dateFrom && props.dateTo) {
-      adHocTargetDate.value = (today >= props.dateFrom && today <= props.dateTo) ? today : props.dateFrom
+    if (effectiveDateFrom.value && effectiveDateTo.value) {
+      adHocTargetDate.value = (today >= effectiveDateFrom.value && today <= effectiveDateTo.value) ? today : effectiveDateFrom.value
     } else {
       adHocTargetDate.value = today
     }
@@ -955,9 +1195,18 @@ watch(
   { immediate: true }
 )
 
-// Automatyczne przeliczenie trasy przy każdej zmianie technika, wybranego tygodnia/zakresu lub bazy startowej
+// Gdy rodzic zaktualizuje propsy ręcznie z górnego paska Mapy, czyścimy tymczasowy jumpOverride
 watch(
-  () => [props.selectedTechId, props.dateFrom, props.dateTo, props.startType],
+  () => [props.selectedTechId, props.dateFrom, props.dateTo],
+  ([newTech, newFrom, newTo], [oldTech, oldFrom, oldTo]) => {
+    if (jumpOverride.value && (newTech !== oldTech || newFrom !== oldFrom || newTo !== oldTo)) {
+      jumpOverride.value = null
+    }
+  }
+)
+
+watch(
+  () => [effectiveSelectedTechId.value, effectiveDateFrom.value, effectiveDateTo.value, props.startType],
   ([techId]) => {
     if (!techId && adHocStops.value.length === 0) {
       errorMessage.value = ''
@@ -976,7 +1225,7 @@ watch(
 const setPlannerMode = (mode) => {
   plannerMode.value = mode
   persistLogisticsPrefs()
-  if (props.selectedTechId || weekSchedule.value.length > 0 || adHocStops.value.length > 0) calculateOptimalRoute()
+  if (effectiveSelectedTechId.value || weekSchedule.value.length > 0 || adHocStops.value.length > 0) calculateOptimalRoute()
 }
 
 const setAccommodationPolicy = (policy) => {
@@ -1133,7 +1382,6 @@ const buildSearchAddress = (street, city, countryHint = '') => {
   return `${joined}, Polska`
 }
 
-// Wspólny ekstraktor danych lokalizacyjnych ze zgłoszenia i stacji (Priorytet #1: adres ze zgłoszenia)
 const buildRoutePointFromTicket = (ticket, stationFallback = null, fallbackTitle = '') => {
   const rawQp = ticket?.qp_id || ticket?.station_id || ticket?.t_qp || ''
   const shortQp = getShortQpCode(rawQp)
@@ -1169,18 +1417,13 @@ const buildRoutePointFromTicket = (ticket, stationFallback = null, fallbackTitle
 
   let lat = null, lng = null, addressStr = '', usedTicketAddress = false
 
-  // PRIORYTET #1: Adres ze zgłoszenia (obsługa stacji mobilnych)
   if (tCity || tStreet) {
     addressStr = buildSearchAddress(tStreet, tCity, tCountry)
     usedTicketAddress = true
-  }
-  // PRIORYTET #2: GPS z bazy stacji
-  else if (stationApproxLat !== null && stationApproxLng !== null) {
+  } else if (stationApproxLat !== null && stationApproxLng !== null) {
     lat = stationApproxLat
     lng = stationApproxLng
-  }
-  // PRIORYTET #3: Adres z bazy stacji
-  else if (station && (station.city || station.street || station.street_number)) {
+  } else if (station && (station.city || station.street || station.street_number)) {
     addressStr = buildSearchAddress(station.street_number || station.street, station.city, tCountry)
   }
 
@@ -1220,17 +1463,25 @@ const buildRoutePointFromTicket = (ticket, stationFallback = null, fallbackTitle
 // WARSTWA BACKLOGU ZGŁOSZEŃ NA MAPIE LOGISTYCZNEJ
 // =========================================================
 const isTicketClosedOrDone = (t) => {
+  if (!t || t.t_is_closed === true) return true
+  const dates = [t.closed_at, t.completed_at, t.cancelled_at]
+  if (dates.some(d => d && String(d).trim() !== '' && String(d).trim() !== '-')) return true
+
   const st = String(t.status || t.t_status || '').toLowerCase()
   const intSt = String(t.ticket_status || '').toLowerCase()
+
   if (
     st.includes('zamknięt') || st.includes('zakończ') || st.includes('closed') ||
-    st.includes('cancel') || st.includes('anulowan') || st.includes('zrealizowano')
+    st.includes('complete') || st.includes('done') || st.includes('cancel') ||
+    st.includes('anulowan') || st.includes('zrealizowano')
   ) return true
+
   if (
     intSt.includes('wykonano') ||
-    (intSt.includes('rozliczone') && !intSt.includes('nierozliczone'))
+    (intSt.includes('rozliczone') && !intSt.includes('nierozliczone') && !intSt.includes('wstępn') && !intSt.includes('wstepn'))
   ) return true
-  return false
+
+  return getAutoTicketStatusInfo(t).effectiveStatus === 'Rozliczone'
 }
 
 const scheduledFutureTicketRefs = computed(() => {
@@ -1251,7 +1502,7 @@ const activeRouteStopKeys = computed(() => {
   const set = new Set()
   adHocStops.value.forEach(s => set.add(s.stopKey))
   weekSchedule.value.forEach(day => {
-    ;(day.stopKeysOrder || []).forEach(k => set.add(k))
+    ;(day.stopKeysOrder || []).forEach(k => set.add(String(k).split('#')[0]))
   })
   return set
 })
@@ -1261,10 +1512,11 @@ const filteredBacklogItems = computed(() => {
   const inRouteSet = activeRouteStopKeys.value
   const seenKeys = new Set()
 
-  const selTechObj = props.selectedTechId
-    ? props.techs.find(t => String(t.id) === String(props.selectedTechId))
+  const activeTechId = effectiveSelectedTechId.value
+  const selTechObj = activeTechId
+    ? props.techs.find(t => String(t.id) === String(activeTechId))
     : null
-  const selTechIdLow = String(props.selectedTechId || '').toLowerCase().trim()
+  const selTechIdLow = String(activeTechId || '').toLowerCase().trim()
   const selTechNameLow = String(selTechObj?.name || '').toLowerCase().trim()
 
   const result = []
@@ -1361,6 +1613,7 @@ watch(
 
 const toggleBacklogLayer = () => {
   showBacklogPins.value = !showBacklogPins.value
+  persistLogisticsPrefs()
   if (!showBacklogPins.value) selectedBacklogItem.value = null
   renderBacklogMarkers()
 }
@@ -1390,18 +1643,23 @@ const addBacklogItemToRoute = async (bItem, alsoSaveInHarmonogram = false) => {
   selectedBacklogItem.value = null
 
   if (alsoSaveInHarmonogram) {
-    await persistStopInHarmonogram(bItem, targetDate, adHocStops.value.length)
-    const added = adHocStops.value.find(s => s.stopKey === bItem.stopKey && s.date === targetDate)
-    if (added) added.savedInHarm = true
+    const ok = await persistStopInHarmonogram(bItem, targetDate, adHocStops.value.length)
+    if (ok) {
+      const added = adHocStops.value.find(s => s.stopKey === bItem.stopKey && s.date === targetDate)
+      if (added) added.savedInHarm = true
+      showToast(`Dodano ${bItem.qpLabel} do grafiku (${targetDate})!`)
+    }
+  } else {
+    showToast(`Dodano ${bItem.qpLabel} do symulacji trasy.`)
   }
 
   await calculateOptimalRoute()
 }
 
 const persistStopInHarmonogram = async (pt, dateStr, seqIndex = 1) => {
-  const activeTechId = props.selectedTechId || document.getElementById('route-tech-select')?.value || ''
+  const activeTechId = effectiveSelectedTechId.value || document.getElementById('route-tech-select')?.value || ''
   if (!activeTechId) {
-    alert('Wybierz najpierw technika z paska u góry, aby zapisać wizytę w Harmonogramie.')
+    showToast('Wybierz najpierw technika z paska u góry, aby zapisać wizytę w Harmonogramie.', 3200)
     return false
   }
 
@@ -1410,7 +1668,7 @@ const persistStopInHarmonogram = async (pt, dateStr, seqIndex = 1) => {
   const pad = n => String(n).padStart(2, '0')
   const t = pt.ticket || {}
 
-  await scheduleStore.saveEventToCloud({
+  scheduleStore.saveEventToCloud({
     id: 'temp_' + Date.now(),
     ticket_id: String(t.ticket_code || t.ekoen_code || t.ticket_number || t.id || ''),
     technician_id: activeTechId,
@@ -1432,6 +1690,7 @@ const saveAdHocStopToSchedule = async (step) => {
   step.savedInHarm = true
   const adHocEntry = adHocStops.value.find(s => s.stopKey === step.stopKey && s.date === step.dayDate)
   if (adHocEntry) adHocEntry.savedInHarm = true
+  showToast(`Zapisano ${step.qpLabel} w Harmonogramie!`)
 }
 
 // =========================================================
@@ -1485,17 +1744,26 @@ const LIGHT_GOOGLE_STYLES = [
 
 const DARK_GOOGLE_STYLES = [
   { elementType: 'geometry', stylers: [{ color: '#1e293b' }] },
-  { elementType: 'labels.text.stroke', stylers: [{ color: '#0f172a' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#0b1120' }] },
   { elementType: 'labels.text.fill', stylers: [{ color: '#94a3b8' }] },
   { featureType: 'poi', stylers: [{ visibility: 'off' }] },
   { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#334155' }] },
   { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#475569' }] },
-  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0f172a' }] }
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0b1120' }] }
 ]
 
 watch(isDark, (dark) => {
   if (mapInstance) {
     mapInstance.setOptions({ styles: dark ? DARK_GOOGLE_STYLES : LIGHT_GOOGLE_STYLES })
+  }
+})
+
+watch(activeAccentHex, (newHex) => {
+  if (weekSchedule.value.length > 0 && weekSchedule.value[0]) {
+    weekSchedule.value[0].color = newHex
+    if (dayMapObjects[0]?.polyline) {
+      dayMapObjects[0].polyline.setOptions({ strokeColor: newHex })
+    }
   }
 })
 
@@ -1518,7 +1786,7 @@ const initGoogleMaps = async () => {
     })
     isMapLoading.value = false
     renderBacklogMarkers()
-    if (props.selectedTechId) {
+    if (effectiveSelectedTechId.value || adHocStops.value.length > 0) {
       calculateOptimalRoute()
     }
   } catch (e) {
@@ -1667,9 +1935,15 @@ const getNextWorkingDateIso = (startIso, absenceSet, allowWeekend = false) => {
   return cur
 }
 
-// Lokalny 2-Opt TSP (fallback powyżej 25 przystanków)
 const solveLocalTsp2Opt = (homeCoords, stopsList) => {
-  if (stopsList.length <= 1) return stopsList.map((s, idx) => ({ ...s, resolvedCoords: { lat: s.approxLat ?? homeCoords.lat, lng: s.approxLng ?? homeCoords.lng }, fromPrevDriveSec: idx === 0 ? estimateRoadMetrics(homeCoords, { lat: s.approxLat, lng: s.approxLng }).sec : 0, fromPrevMeters: 0 }))
+  if (stopsList.length <= 1) {
+    return stopsList.map((s, idx) => ({
+      ...s,
+      resolvedCoords: { lat: s.approxLat ?? homeCoords.lat, lng: s.approxLng ?? homeCoords.lng },
+      fromPrevDriveSec: idx === 0 ? estimateRoadMetrics(homeCoords, { lat: s.approxLat, lng: s.approxLng }).sec : 0,
+      fromPrevMeters: 0
+    }))
+  }
 
   const remaining = stopsList.map(s => ({
     ...s,
@@ -1690,7 +1964,6 @@ const solveLocalTsp2Opt = (homeCoords, stopsList) => {
     curr = picked.resolvedCoords
   }
 
-  // Wygładzenie pętli 2-Opt
   const routeLen = (arr) => {
     let sum = getDistanceBetweenCoords(homeCoords.lat, homeCoords.lng, arr[0].resolvedCoords.lat, arr[0].resolvedCoords.lng)
     for (let i = 1; i < arr.length; i++) {
@@ -1761,7 +2034,6 @@ const buildAiMultiDayPlan = async (pooledStops, homeOriginWaypoint, initialHomeC
   let homeCoords = { ...initialHomeCoords }
   let orderedStops = []
 
-  // 1. Globalne ułożenie pętli po prawdziwej sieci drogowej Google Routes API (do 25 punktów pośrednich)
   if (pooledStops.length <= 25) {
     try {
       const globalData = await requestGoogleRoute(
@@ -1814,13 +2086,12 @@ const buildAiMultiDayPlan = async (pooledStops, homeOriginWaypoint, initialHomeC
 
   const originalChaosKm = estimateOriginalScheduleKm(homeCoords, orderedStops)
 
-  // 2. Inteligentny podział pętli na dni robocze wg budżetu godzin (Jazda + Serwis) oraz Smart Hotel
   const maxShiftSec = (Number(maxDailyHours.value) || 10) * 3600
   const workSecPerStop = (Number(serviceHoursPerStop.value) || 2) * 3600
 
   const plannedDays = []
   let curDate = getNextWorkingDateIso(anchorDateIso, absenceSet, allowWeekend)
-  let originType = 'HOME' // 'HOME' | 'HOTEL'
+  let originType = 'HOME'
   let dayStops = []
   let dayDriveSec = 0
   let dayWorkSec = 0
@@ -1842,7 +2113,6 @@ const buildAiMultiDayPlan = async (pooledStops, homeOriginWaypoint, initialHomeC
     const projectedSec = dayDriveSec + driveSec + dayWorkSec + workSecPerStop + mandatoryReturnSec
 
     if (dayStops.length > 0 && projectedSec > maxShiftSec) {
-      // Zamknięcie bieżącego dnia przed przystankiem `stop` i decyzja: Nocleg czy Baza
       const lastStop = dayStops[dayStops.length - 1]
       const nextDate = getNextWorkingDateIso(addDaysToIso(curDate, 1), absenceSet, allowWeekend)
       const gapDays = diffDaysIso(curDate, nextDate)
@@ -1907,9 +2177,11 @@ const calculateOptimalRoute = async () => {
   isCalculating.value = true
   clearAllMapObjects()
 
-  const activeTechId = props.selectedTechId || document.getElementById('route-tech-select')?.value || ''
+  const activeTechId = effectiveSelectedTechId.value || document.getElementById('route-tech-select')?.value || ''
   const activeStartType = props.startType || document.getElementById('route-start-select')?.value || 'ZG'
   const activeCustomAddr = (props.customStartAddress || document.getElementById('route-custom-address')?.value || '').trim()
+  const activeFrom = effectiveDateFrom.value
+  const activeTo = effectiveDateTo.value
 
   if (!activeTechId && adHocStops.value.length === 0) {
     errorMessage.value = 'Wybierz technika z listy u góry lub dodaj zgłoszenia z Backlogu na mapie.'
@@ -1961,15 +2233,15 @@ const calculateOptimalRoute = async () => {
     const d = new Date(String(ev.start_time).replace(' ', 'T'))
     if (isNaN(d.getTime())) return
     const dStr = toIso(d)
-    if (props.dateFrom && dStr < props.dateFrom) return
-    if (props.dateTo && dStr > props.dateTo) return
+    if (activeFrom && dStr < activeFrom) return
+    if (activeTo && dStr > activeTo) return
     if (!groupedByDate[dStr]) groupedByDate[dStr] = []
     groupedByDate[dStr].push(ev)
   })
 
   adHocStops.value.forEach(ad => {
-    if (props.dateFrom && ad.date < props.dateFrom) return
-    if (props.dateTo && ad.date > props.dateTo) return
+    if (activeFrom && ad.date < activeFrom) return
+    if (activeTo && ad.date > activeTo) return
     if (!groupedByDate[ad.date]) groupedByDate[ad.date] = []
   })
 
@@ -2009,7 +2281,6 @@ const calculateOptimalRoute = async () => {
     homeBaseLabel = activeCustomAddr
   }
 
-  // Budowa punktów przystankowych z zachowaniem referencji do oryginalnego zdarzenia z Harmonogramu
   const rawDaysData = []
   const allPooledStops = []
   let instanceCounter = 1
@@ -2088,13 +2359,12 @@ const calculateOptimalRoute = async () => {
   let originalChaosKm = 0
   const hasManualOverrides = Object.keys(manualOrderByDate.value).length > 0
 
-  // Uruchomienie globalnego silnika AI Auto-Plan (gdy aktywny i brak ręcznego sortowania dnia)
   if (optimizationMode.value === 'AI_TOUR' && !hasManualOverrides) {
     const todayStr = todayIsoStr()
     const earliestOrig = sortedDates[0]
-    const anchorIso = (props.dateFrom && props.dateFrom >= todayStr)
-      ? props.dateFrom
-      : (earliestOrig || props.dateFrom || todayStr)
+    const anchorIso = (activeFrom && activeFrom >= todayStr)
+      ? activeFrom
+      : (earliestOrig || activeFrom || todayStr)
 
     const hadWeekendJobs = sortedDates.some(d => {
       const [y, m, day] = d.split('-').map(Number)
@@ -2300,7 +2570,7 @@ const calculateOptimalRoute = async () => {
         position: startLoc,
         map: mapInstance,
         icon: {
-          url: createCustomPinSvg('S', isHotelStart ? '#d97706' : '#16a34a'),
+          url: createCustomPinSvg('S', isHotelStart ? '#d97706' : activeAccentHex.value),
           scaledSize: new window.google.maps.Size(34, 42),
           anchor: new window.google.maps.Point(17, 42)
         },
@@ -2317,7 +2587,7 @@ const calculateOptimalRoute = async () => {
         marker: markRaw(startMarker)
       })
 
-      let clockCursorSec = 8 * 3600 // Start zmiany o 08:00
+      let clockCursorSec = 8 * 3600
 
       route.legs.forEach((leg, lIdx) => {
         const isReturnLeg = isRoundTripToHome && (lIdx === route.legs.length - 1)
@@ -2374,11 +2644,12 @@ const calculateOptimalRoute = async () => {
           zIndex: 1001 + lIdx
         })
 
+        // Jawne jasne tło i ciemny tekst wewnątrz dymka Google Maps (100% czytelności niezależnie od motywu)
         const infoWindow = new window.google.maps.InfoWindow({
           content: `
-            <div style="font-family: inherit; padding: 4px; min-width: 215px;">
+            <div style="font-family: inherit; padding: 4px; min-width: 215px; background: #ffffff; color: #0f172a;">
               <div style="font-weight: 800; color: ${pinColor}; margin-bottom: 2px;">${stopNumber}. ${stepData.qpLabel} | ${currentDate} (${arrivalClock}–${departClock})</div>
-              <div style="font-size: 11px; font-weight: 700; color: #334155;">${stepData.displayAddress}</div>
+              <div style="font-size: 11px; font-weight: 700; color: #1e293b;">${stepData.displayAddress}</div>
               <div style="font-size: 10px; color: #475569; margin-top: 4px; background: #f8fafc; padding: 5px; border-radius: 6px; border: 1px solid #e2e8f0;">
                 ${stepData.issueDescription}
               </div>
@@ -2497,9 +2768,8 @@ const calculateOptimalRoute = async () => {
   renderBacklogMarkers()
 }
 
-// Zapisanie wyliczonego przez AI podziału dni i godzin bezpośrednio do Harmonogramu
 const applyAiPlanToSchedule = async () => {
-  const activeTechId = props.selectedTechId || document.getElementById('route-tech-select')?.value || ''
+  const activeTechId = effectiveSelectedTechId.value || document.getElementById('route-tech-select')?.value || ''
   if (!activeTechId || weekSchedule.value.length === 0) return
 
   isApplyingAiPlan.value = true
@@ -2545,6 +2815,7 @@ const applyAiPlanToSchedule = async () => {
 
     if (aiPlanMeta.value) aiPlanMeta.value.movedCount = 0
     aiAppliedFlash.value = true
+    showToast('Zapisano zoptymalizowany plan AI w Harmonogramie!')
     setTimeout(() => { aiAppliedFlash.value = false }, 3500)
   } finally {
     isApplyingAiPlan.value = false
@@ -2567,13 +2838,18 @@ const formatDuration = (sec) => {
 }
 
 const saveAllAdHocStopsToSchedule = async () => {
+  let savedAny = false
   for (let i = 0; i < adHocStops.value.length; i++) {
     const entry = adHocStops.value[i]
     if (!entry.savedInHarm) {
       const ok = await persistStopInHarmonogram(entry.pointData, entry.date, i + 1)
-      if (ok) entry.savedInHarm = true
+      if (ok) {
+        entry.savedInHarm = true
+        savedAny = true
+      }
     }
   }
+  if (savedAny) showToast('Zapisano wszystkie symulowane wizyty w Harmonogramie!')
   await calculateOptimalRoute()
 }
 
@@ -2601,6 +2877,7 @@ const copyItineraryToClipboard = async () => {
 
   await navigator.clipboard?.writeText(lines.join('\n').trim())
   copySuccessFlash.value = true
+  showToast('Skopiowano rozpiskę trasy do schowka!', 2200)
   setTimeout(() => { copySuccessFlash.value = false }, 2200)
 }
 
@@ -2614,10 +2891,13 @@ defineExpose({
 
 onMounted(() => {
   loadLogisticsPrefs()
-  setTimeout(initGoogleMaps, 250)
+  consumePendingJumpContext()
+  window.addEventListener('ekoen:open-logistics', onExternalLogisticsJump)
+  setTimeout(initGoogleMaps, 200)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('ekoen:open-logistics', onExternalLogisticsJump)
   if (autoRecalcTimer) clearTimeout(autoRecalcTimer)
   clearAllMapObjects()
   clearBacklogMarkers()
@@ -2627,30 +2907,18 @@ onBeforeUnmount(() => {
 <style scoped>
 .route-custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
 .route-custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-.route-custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(var(--ekoen-primary-rgb), 0.35); border-radius: 10px; }
-.route-custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(var(--ekoen-primary-rgb), 0.8); }
+.route-custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 10px; }
+.route-custom-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--acc); }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
-.ekoen-logistics-dark .bg-white,
-.ekoen-logistics-dark .bg-white\/95,
-.ekoen-logistics-dark .bg-white\/98 {
-  background-color: rgba(15, 23, 42, 0.95) !important;
-  border-color: #334155 !important;
-  color: #f1f5f9 !important;
+@keyframes routePulse {
+  0%, 100% { filter: saturate(1); }
+  50% { filter: saturate(1.16) brightness(1.02); }
 }
-.ekoen-logistics-dark .bg-slate-50,
-.ekoen-logistics-dark .bg-slate-50\/70,
-.ekoen-logistics-dark .bg-\[\#f4f6f8\],
-.ekoen-logistics-dark .bg-slate-100 {
-  background-color: #0f172a !important;
-  border-color: #1e293b !important;
+@keyframes routeBreathe {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.04); }
 }
-.ekoen-logistics-dark .text-slate-800,
-.ekoen-logistics-dark .text-slate-700 {
-  color: #f1f5f9 !important;
-}
-.ekoen-logistics-dark .text-slate-600,
-.ekoen-logistics-dark .text-slate-500 {
-  color: #94a3b8 !important;
-}
+.fx-pulse :deep(.route-card) { animation: routePulse 3.2s ease-in-out infinite; }
+.fx-breathe :deep(.route-card) { animation: routeBreathe 5s ease-in-out infinite; }
 </style>

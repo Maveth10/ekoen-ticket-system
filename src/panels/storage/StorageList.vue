@@ -1,29 +1,56 @@
 <template>
-  <div class="flex-1 min-w-0 flex flex-col gap-3 h-full">
+  <div :style="accentCssVars" class="flex-1 min-w-0 flex flex-col gap-3 h-full">
     <template v-if="store.activeModule !== 'logs'">
-      <div v-if="groupedParts.length === 0" class="p-12 text-center text-slate-400 font-bold bg-white rounded-2xl border border-slate-200 w-full shadow-sm">Brak asortymentu spełniającego kryteria wyszukiwania.</div>
-      
-      <div v-for="group in groupedParts" :key="group.id" class="w-full flex flex-col transition-all duration-300 rounded-2xl border bg-white mb-3" :class="isExpanded(group.id) ? 'border-[#58b347] shadow-sm' : 'border-slate-200 hover:border-slate-300 shadow-sm'">
-        
+      <div
+        v-if="groupedParts.length === 0"
+        class="p-8 sm:p-12 text-center font-bold rounded-2xl border w-full shadow-sm"
+        :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-white border-slate-200 text-slate-400'"
+      >
+        Brak asortymentu spełniającego kryteria wyszukiwania.
+      </div>
+
+      <div
+        v-for="(group, gIdx) in groupedParts"
+        :key="group.id"
+        class="storage-card w-full flex flex-col transition-colors duration-200 rounded-2xl border mb-2.5 shadow-sm"
+        :class="getGroupCardClass(group.id, gIdx)"
+      >
         <!-- Nagłówek Akordeonu -->
-        <div @click="$emit('toggle-category', group.id)" class="flex items-center justify-between p-4 cursor-pointer select-none transition-colors gap-4" :class="isExpanded(group.id) ? 'rounded-t-2xl border-b border-slate-100 bg-white' : 'rounded-2xl bg-white hover:bg-slate-50'">
+        <div
+          @click="$emit('toggle-category', group.id)"
+          class="flex items-center justify-between p-3.5 sm:p-4 cursor-pointer select-none transition-colors gap-3 sm:gap-4"
+          :class="isExpanded(group.id)
+            ? (isDark ? 'rounded-t-2xl border-b border-slate-800 bg-[var(--acc-soft)]' : 'rounded-t-2xl border-b border-slate-200 bg-[var(--acc-soft)]')
+            : 'rounded-2xl hover:bg-[var(--acc-soft)]'"
+        >
           <div class="flex items-center gap-3 flex-1 min-w-0">
             <!-- WIDOK CENTRALNY LUB KOSZYK OGÓLNY -->
             <template v-if="isGeneral(group.id) || store.activeModule !== 'mobile'">
-              <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-lg font-black transition-colors" :class="isExpanded(group.id) ? 'text-[#58b347] bg-[#58b347]/10' : 'text-slate-400 bg-slate-100'">
+              <div
+                class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-lg font-black transition-colors"
+                :class="isExpanded(group.id)
+                  ? 'text-[var(--acc)] bg-[var(--acc-soft)] border border-[var(--acc-border)]'
+                  : (isDark ? 'text-slate-400 bg-slate-800' : 'text-slate-500 bg-slate-100')"
+              >
                 <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
               </div>
               <div class="flex flex-col min-w-0">
-                <div class="flex items-center gap-2">
-                  <h3 class="text-[14px] font-black tracking-tight uppercase truncate" :class="isExpanded(group.id) ? 'text-[#58b347]' : 'text-slate-700'">{{ group.name }}</h3>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h3
+                    class="text-[13px] sm:text-[14px] font-black tracking-tight uppercase truncate"
+                    :class="isExpanded(group.id) ? 'text-[var(--acc)]' : (isDark ? 'text-slate-100' : 'text-slate-800')"
+                  >
+                    {{ group.name }}
+                  </h3>
                   <span
                     v-if="store.activeModule === 'zg_central' && getGroupLowStockCount(group) > 0"
-                    class="px-2 py-0.5 rounded-md bg-red-50 text-red-600 border border-red-200 text-[9px] font-black uppercase tracking-wider shrink-0"
+                    class="px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider border shrink-0"
+                    :class="isDark ? 'bg-red-500/20 text-red-300 border-red-500/35' : 'bg-red-50 text-red-600 border-red-200'"
                   >
                     Niski stan: {{ getGroupLowStockCount(group) }}
                   </span>
                 </div>
-                <span class="text-[10px] font-bold uppercase tracking-widest mt-0.5" :class="isExpanded(group.id) ? 'text-[#58b347]/70' : 'text-slate-400'">
+                <span class="text-[10px] font-bold uppercase tracking-widest mt-0.5" :class="isExpanded(group.id) ? 'text-[var(--acc)] opacity-85' : 'text-slate-400'">
                   {{ group.items.length }} POZYCJI • ŁĄCZNIE {{ getGroupTotalQty(group) }} SZT.
                 </span>
               </div>
@@ -31,156 +58,333 @@
 
             <!-- WIDOK TECHNIKA (W TERENIE) -->
             <template v-else>
-              <div class="w-1 h-3.5 rounded-full bg-slate-200 shrink-0 ml-1 mr-1"></div>
-
-              <div 
+              <div
                 class="w-10 h-10 rounded-[14px] flex items-center justify-center text-white font-black text-sm shrink-0 shadow-sm"
-                :style="{ backgroundColor: group.color || '#94a3b8' }"
+                :style="{ backgroundColor: group.color || activeAccentHex }"
               >
                 {{ getInitials(group.name) }}
               </div>
 
               <div class="flex flex-col justify-center min-w-0">
-                <h3 class="text-[13px] font-black tracking-wider uppercase text-slate-800 truncate">{{ group.name }}</h3>
+                <h3 class="text-[13px] font-black tracking-wider uppercase truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                  {{ group.name }}
+                </h3>
                 <span v-if="group.items.length > 0" class="text-[9.5px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">
                   {{ group.items.length }} POZYCJI • {{ getGroupTotalQty(group) }} SZT. W AUCIE
                 </span>
-                <span v-else class="text-[9.5px] font-bold text-slate-300 uppercase tracking-widest mt-0.5">
+                <span v-else class="text-[9.5px] font-bold text-slate-400 opacity-60 uppercase tracking-widest mt-0.5">
                   BRAK CZĘŚCI W AUCIE
                 </span>
               </div>
             </template>
           </div>
 
-          <div class="flex items-center justify-center w-8 h-8 rounded-full border transition-transform duration-300 shrink-0" :class="isExpanded(group.id) ? 'rotate-180 border-[#58b347] text-[#58b347] bg-[#58b347]/5' : 'text-slate-400 border-slate-200 bg-white'">
+          <div
+            class="flex items-center justify-center w-8 h-8 rounded-full border transition-transform duration-200 shrink-0"
+            :class="isExpanded(group.id)
+              ? 'rotate-180 border-[var(--acc)] text-[var(--acc)] bg-[var(--acc-soft)]'
+              : (isDark ? 'text-slate-400 border-slate-700 bg-slate-800' : 'text-slate-400 border-slate-200 bg-white')"
+          >
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
           </div>
         </div>
-        
-        <!-- Wnętrze Akordeonu (Czysta Tabela) -->
-        <div v-show="isExpanded(group.id)" class="w-full overflow-x-auto custom-scrollbar rounded-b-2xl bg-white">
-          <table class="w-full text-left border-collapse table-fixed min-w-[950px]">
-            <thead class="text-[9px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-100">
-              <tr>
-                <th class="py-3 px-6 w-36">SKU / Indeks</th>
-                <th class="py-3 px-4 w-auto min-w-[200px] pr-8">Nazwa Części</th>
-                <th class="py-3 px-2 w-24 text-center">{{ store.activeModule === 'mobile' ? 'W AUCIE' : 'MAGAZYN' }}</th>
-                <th v-if="store.activeModule !== 'mobile'" class="py-3 px-2 w-20 text-center">WAW</th>
-                <th class="py-3 px-4 w-24 text-center text-red-400">Zużyte</th>
-                <th class="py-3 px-6 w-[320px] text-right">Akcje</th>
-              </tr>
-            </thead>
-            <tbody class="text-xs divide-y divide-slate-100">
-              <tr v-if="group.items.length === 0" class="hover:bg-slate-50 transition-colors">
-                  <td :colspan="store.activeModule !== 'mobile' ? 6 : 5" class="py-8 px-6 text-center text-[10px] font-black text-slate-400 uppercase tracking-widest">Brak przypisanego sprzętu.</td>
-              </tr>
-              <tr v-else v-for="p in group.items" :key="p.id_sku || p.sku || p.id" 
-                  class="transition-colors cursor-pointer group/row" 
-                  :class="store.lockedPartId === (p.id_sku || p.sku || p.id) ? 'bg-blue-50/40' : 'hover:bg-slate-50 bg-white'"
-                  @click="$emit('lock-part', p.id_sku || p.sku || p.id)"
-                  @mouseenter="$emit('hover-part', p.id_sku || p.sku || p.id)">
-                
-                <td class="py-4 px-6 text-[11px] text-slate-500 font-mono font-bold align-middle">
+
+        <!-- WNĘTRZE AKORDEONU (v-if zamiast v-show — zero ukrytych węzłów DOM w zwiniętych grupach) -->
+        <div v-if="isExpanded(group.id)" class="w-full rounded-b-2xl overflow-hidden">
+
+          <!-- A. WIDOK MOBILNY I TABLETOWY (< 1024px — KARTY BEZ POZIOMEGO SCROLLA) -->
+          <div class="lg:hidden flex flex-col divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-300/70'">
+            <div v-if="group.items.length === 0" class="py-6 px-4 text-center text-[10px] font-black text-slate-400 uppercase tracking-widest">
+              Brak przypisanego sprzętu.
+            </div>
+
+            <div
+              v-for="(p, pIdx) in group.items"
+              :key="'mob_' + (p.id_sku || p.sku || p.id)"
+              @click="$emit('lock-part', p.id_sku || p.sku || p.id)"
+              class="p-3.5 flex flex-col gap-2.5 transition-colors cursor-pointer"
+              :class="getPartRowClass(p, pIdx)"
+            >
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0 flex-1">
                   <span
                     @click.stop="$emit('copy-sku', p.id_sku || p.sku)"
-                    class="hover:text-[#58b347] transition-colors cursor-pointer"
-                    title="Kliknij, aby skopiować indeks SKU"
+                    class="inline-block text-[10.5px] font-mono font-black text-[var(--acc)] hover:underline mb-0.5"
                   >
                     {{ p.id_sku || p.sku || '-' }}
                   </span>
-                </td>
-                <td class="py-4 px-4 align-middle"><span class="font-bold text-slate-800 text-[13px] leading-relaxed break-words block w-full pr-2">{{ p.name }}</span></td>
-                
-                <td class="py-4 px-2 align-middle text-center font-black text-sm" :class="(store.activeModule === 'zg_central' ? parseInt(p.zg_stock) : p.stockOverride) <= store.lowStockThreshold ? 'text-red-500' : 'text-slate-800'">
-                  {{ store.activeModule === 'zg_central' ? (parseInt(p.zg_stock) || 0) : p.stockOverride }}
-                </td>
-                
-                <td v-if="store.activeModule !== 'mobile'" class="py-4 px-2 align-middle text-center font-black text-sm" :class="(parseInt(p.warsaw_stock) || 0) <= store.lowStockThreshold ? 'text-red-500' : 'text-slate-800'">
-                  {{ parseInt(p.warsaw_stock) || 0 }}
-                </td>
-                
-                <td class="py-4 px-4 align-middle text-center font-bold text-sm" :class="(parseInt(p.used_stock) || 0) > 0 ? 'text-red-600 font-black' : 'text-slate-300'">
-                  {{ (parseInt(p.used_stock) || 0) > 0 ? parseInt(p.used_stock) : '-' }}
-                </td>
-                
-                <td class="py-4 px-6 align-middle">
-                  <div v-if="store.activeModule !== 'mobile'" class="flex justify-end gap-1.5 w-full opacity-100 xl:opacity-65 xl:group-hover/row:opacity-100 transition-opacity">
-                    <button @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'PRZESUNIĘCIE', 'ZG', 'WAW')" class="text-[9px] font-extrabold border border-[#58b347]/30 text-[#499b3a] px-2 py-1.5 rounded-lg hover:bg-[#58b347]/10 shadow-sm uppercase tracking-widest transition-colors flex items-center gap-1 bg-white shrink-0 whitespace-nowrap cursor-pointer" title="Przesuń między magazynem a autem lub oddziałem">
-                       <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M17 3v18"/><path d="m21 7-4-4-4 4"/><path d="M7 21V3"/><path d="m3 17 4 4 4-4"/></svg> PRZESUŃ
-                    </button>
-                    <button @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'DOSTAWA', null, 'ZG')" class="text-[9px] font-extrabold border border-[#58b347]/30 text-[#499b3a] px-2.5 py-1.5 rounded-lg hover:bg-[#58b347]/10 shadow-sm uppercase tracking-widest transition-colors flex items-center gap-1 bg-white shrink-0 whitespace-nowrap cursor-pointer" title="Zarejestruj nową dostawę">
-                       <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> DOSTAWA
-                    </button>
-                    <button @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'ZUŻYCIE', 'ZG', null)" class="text-[9px] font-extrabold border border-[#58b347] bg-[#58b347] text-white px-3 py-1.5 rounded-lg hover:bg-[#499b3a] shadow-sm uppercase tracking-widest flex items-center gap-1 transition-all shrink-0 whitespace-nowrap cursor-pointer">
-                       ZUŻYCIE <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-                    </button>
+                  <div class="text-xs font-extrabold leading-snug break-words" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                    {{ p.name }}
                   </div>
-                  <div v-else class="flex justify-end gap-2 w-full whitespace-nowrap opacity-100 xl:opacity-65 xl:group-hover/row:opacity-100 transition-opacity">
-                    <button @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'PRZESUNIĘCIE', group.id, 'ZG')" class="text-[9px] font-extrabold border border-[#58b347]/30 bg-white text-[#499b3a] px-3 py-1.5 rounded-lg hover:bg-[#58b347]/10 shadow-sm uppercase tracking-widest flex items-center gap-1 transition-colors shrink-0 whitespace-nowrap cursor-pointer">
-                       <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M17 3v18"/><path d="m21 7-4-4-4 4"/><path d="M7 21V3"/><path d="m3 17 4 4 4-4"/></svg> ZWRÓĆ
-                    </button>
-                    <button @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'ZUŻYCIE', group.id, null)" class="text-[9px] font-extrabold border border-[#58b347]/30 bg-white text-[#499b3a] px-3 py-1.5 rounded-lg hover:bg-[#58b347]/10 shadow-sm uppercase tracking-widest flex items-center gap-1 transition-colors shrink-0 whitespace-nowrap cursor-pointer">
-                       <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> ZUŻYCIE
-                    </button>
+                </div>
+
+                <!-- Liczniki stanów na karcie mobilnej -->
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <div
+                    class="px-2.5 py-1 rounded-xl border text-center min-w-[54px]"
+                    :class="getMainStockVal(p) <= store.lowStockThreshold
+                      ? (isDark ? 'bg-red-500/20 border-red-500/40 text-red-300' : 'bg-red-50 border-red-200 text-red-600')
+                      : (isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800')"
+                  >
+                    <span class="block text-[8px] font-black uppercase opacity-70">{{ store.activeModule === 'mobile' ? 'Auto' : 'ZG' }}</span>
+                    <span class="font-mono font-black text-xs">{{ getMainStockVal(p) }}</span>
                   </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+
+                  <div
+                    v-if="store.activeModule !== 'mobile'"
+                    class="px-2 py-1 rounded-xl border text-center min-w-[46px]"
+                    :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-700'"
+                  >
+                    <span class="block text-[8px] font-black uppercase opacity-70">WAW</span>
+                    <span class="font-mono font-black text-xs">{{ parseInt(p.warsaw_stock, 10) || 0 }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Przyciski operacji pod kciuk -->
+              <div v-if="store.activeModule !== 'mobile'" class="grid grid-cols-3 gap-1.5 pt-0.5">
+                <button
+                  type="button"
+                  @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'PRZESUNIĘCIE', 'ZG', 'WAW')"
+                  class="h-8 rounded-lg border border-[var(--acc-border)] text-[var(--acc)] text-[9.5px] font-black uppercase tracking-wider cursor-pointer"
+                  :class="isDark ? 'bg-slate-900' : 'bg-white'"
+                >
+                  ↕ Przesuń
+                </button>
+                <button
+                  type="button"
+                  @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'DOSTAWA', null, 'ZG')"
+                  class="h-8 rounded-lg border border-[var(--acc-border)] text-[var(--acc)] text-[9.5px] font-black uppercase tracking-wider cursor-pointer"
+                  :class="isDark ? 'bg-slate-900' : 'bg-white'"
+                >
+                  + Dostawa
+                </button>
+                <button
+                  type="button"
+                  @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'ZUŻYCIE', 'ZG', null)"
+                  class="h-8 rounded-lg bg-[var(--acc)] text-white text-[9.5px] font-black uppercase tracking-wider shadow-xs cursor-pointer"
+                >
+                  ✓ Zużycie
+                </button>
+              </div>
+
+              <div v-else class="grid grid-cols-2 gap-1.5 pt-0.5">
+                <button
+                  type="button"
+                  @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'PRZESUNIĘCIE', group.id, 'ZG')"
+                  class="h-8 rounded-lg border border-[var(--acc-border)] text-[var(--acc)] text-[9.5px] font-black uppercase tracking-wider cursor-pointer"
+                  :class="isDark ? 'bg-slate-900' : 'bg-white'"
+                >
+                  ↕ Zwróć do ZG
+                </button>
+                <button
+                  type="button"
+                  @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'ZUŻYCIE', group.id, null)"
+                  class="h-8 rounded-lg bg-[var(--acc)] text-white text-[9.5px] font-black uppercase tracking-wider shadow-xs cursor-pointer"
+                >
+                  ✓ Zużycie
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- B. WIDOK DESKTOPOWY (>= 1024px — WZMOCNIONA ZEBRA) -->
+          <div class="hidden lg:block w-full overflow-x-auto custom-scrollbar">
+            <table class="w-full text-left border-collapse table-fixed min-w-[900px]">
+              <thead
+                class="text-[9px] font-black uppercase tracking-widest border-b"
+                :class="isDark ? 'bg-[#0b1120] text-slate-400 border-slate-800' : 'bg-slate-100 text-slate-500 border-slate-200'"
+              >
+                <tr>
+                  <th class="py-3 px-6 w-36">SKU / Indeks</th>
+                  <th class="py-3 px-4 w-auto min-w-[200px] pr-8">Nazwa Części</th>
+                  <th class="py-3 px-2 w-24 text-center">{{ store.activeModule === 'mobile' ? 'W AUCIE' : 'MAGAZYN' }}</th>
+                  <th v-if="store.activeModule !== 'mobile'" class="py-3 px-2 w-20 text-center">WAW</th>
+                  <th class="py-3 px-4 w-24 text-center text-red-400">Zużyte</th>
+                  <th class="py-3 px-6 w-[310px] text-right">Akcje</th>
+                </tr>
+              </thead>
+              <tbody class="text-xs divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
+                <tr v-if="group.items.length === 0">
+                  <td :colspan="store.activeModule !== 'mobile' ? 6 : 5" class="py-8 px-6 text-center text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                    Brak przypisanego sprzętu.
+                  </td>
+                </tr>
+                <tr
+                  v-else
+                  v-for="(p, pIdx) in group.items"
+                  :key="p.id_sku || p.sku || p.id"
+                  class="transition-colors cursor-pointer group/row"
+                  :class="getPartRowClass(p, pIdx)"
+                  @click="$emit('lock-part', p.id_sku || p.sku || p.id)"
+                  @mouseenter="$emit('hover-part', p.id_sku || p.sku || p.id)"
+                >
+                  <td class="py-3.5 px-6 text-[11px] font-mono font-bold align-middle" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                    <span
+                      @click.stop="$emit('copy-sku', p.id_sku || p.sku)"
+                      class="hover:text-[var(--acc)] transition-colors cursor-pointer"
+                      title="Kliknij, aby skopiować indeks SKU"
+                    >
+                      {{ p.id_sku || p.sku || '-' }}
+                    </span>
+                  </td>
+
+                  <td class="py-3.5 px-4 align-middle">
+                    <span class="font-bold text-[13px] leading-relaxed break-words block w-full pr-2" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                      {{ p.name }}
+                    </span>
+                  </td>
+
+                  <td
+                    class="py-3.5 px-2 align-middle text-center font-black text-sm"
+                    :class="getMainStockVal(p) <= store.lowStockThreshold ? 'text-red-500' : (isDark ? 'text-slate-100' : 'text-slate-800')"
+                  >
+                    {{ getMainStockVal(p) }}
+                  </td>
+
+                  <td
+                    v-if="store.activeModule !== 'mobile'"
+                    class="py-3.5 px-2 align-middle text-center font-black text-sm"
+                    :class="(parseInt(p.warsaw_stock, 10) || 0) <= store.lowStockThreshold ? 'text-red-500' : (isDark ? 'text-slate-200' : 'text-slate-800')"
+                  >
+                    {{ parseInt(p.warsaw_stock, 10) || 0 }}
+                  </td>
+
+                  <td
+                    class="py-3.5 px-4 align-middle text-center font-bold text-sm"
+                    :class="(parseInt(p.used_stock, 10) || 0) > 0 ? 'text-red-500 font-black' : 'text-slate-400 opacity-60'"
+                  >
+                    {{ (parseInt(p.used_stock, 10) || 0) > 0 ? parseInt(p.used_stock, 10) : '-' }}
+                  </td>
+
+                  <td class="py-3.5 px-6 align-middle">
+                    <div v-if="store.activeModule !== 'mobile'" class="flex justify-end items-center gap-1.5 w-full opacity-100 xl:opacity-75 xl:group-hover/row:opacity-100 transition-opacity">
+                      <button
+                        @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'PRZESUNIĘCIE', 'ZG', 'WAW')"
+                        class="text-[9px] font-extrabold border border-[var(--acc-border)] text-[var(--acc)] px-2 py-1.5 rounded-lg hover:bg-[var(--acc-soft)] shadow-2xs uppercase tracking-widest transition-colors flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer"
+                        :class="isDark ? 'bg-slate-900' : 'bg-white'"
+                        title="Przesuń między magazynem a autem lub oddziałem"
+                      >
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M17 3v18"/><path d="m21 7-4-4-4 4"/><path d="M7 21V3"/><path d="m3 17 4 4 4-4"/></svg> PRZESUŃ
+                      </button>
+                      <button
+                        @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'DOSTAWA', null, 'ZG')"
+                        class="text-[9px] font-extrabold border border-[var(--acc-border)] text-[var(--acc)] px-2.5 py-1.5 rounded-lg hover:bg-[var(--acc-soft)] shadow-2xs uppercase tracking-widest transition-colors flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer"
+                        :class="isDark ? 'bg-slate-900' : 'bg-white'"
+                        title="Zarejestruj nową dostawę"
+                      >
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> DOSTAWA
+                      </button>
+                      <button
+                        @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'ZUŻYCIE', 'ZG', null)"
+                        class="text-[9px] font-extrabold border border-[var(--acc)] bg-[var(--acc)] text-white px-3 py-1.5 rounded-lg hover:brightness-95 shadow-sm uppercase tracking-widest flex items-center gap-1 transition-all shrink-0 whitespace-nowrap cursor-pointer"
+                      >
+                        ZUŻYCIE <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+                      </button>
+                    </div>
+
+                    <div v-else class="flex justify-end items-center gap-2 w-full whitespace-nowrap opacity-100 xl:opacity-75 xl:group-hover/row:opacity-100 transition-opacity">
+                      <button
+                        @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'PRZESUNIĘCIE', group.id, 'ZG')"
+                        class="text-[9px] font-extrabold border border-[var(--acc-border)] text-[var(--acc)] px-3 py-1.5 rounded-lg hover:bg-[var(--acc-soft)] shadow-2xs uppercase tracking-widest flex items-center gap-1 transition-colors shrink-0 whitespace-nowrap cursor-pointer"
+                        :class="isDark ? 'bg-slate-900' : 'bg-white'"
+                      >
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M17 3v18"/><path d="m21 7-4-4-4 4"/><path d="M7 21V3"/><path d="m3 17 4 4 4-4"/></svg> ZWRÓĆ
+                      </button>
+                      <button
+                        @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'ZUŻYCIE', group.id, null)"
+                        class="text-[9px] font-extrabold border border-[var(--acc)] bg-[var(--acc)] text-white px-3 py-1.5 rounded-lg hover:brightness-95 shadow-sm uppercase tracking-widest flex items-center gap-1 transition-all shrink-0 whitespace-nowrap cursor-pointer"
+                      >
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> ZUŻYCIE
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
         </div>
       </div>
     </template>
-    
-    <!-- HISTORIA (LOGI) Z POLEPSZONĄ WIZUALIZACJĄ -->
-    <div v-else class="w-full bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden min-h-max">
+
+    <!-- ZAPASOWY WIDOK LOGÓW (gdyby komponent był wywołany bezpośrednio w trybie logs) -->
+    <div
+      v-else
+      class="w-full border rounded-2xl shadow-sm overflow-hidden min-h-max"
+      :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+    >
       <div class="w-full overflow-x-auto custom-scrollbar">
-        <table class="w-full text-left border-collapse table-fixed select-none min-w-[900px]">
-          <thead class="bg-slate-50 border-b border-slate-200 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+        <table class="w-full text-left border-collapse table-fixed select-none min-w-[820px]">
+          <thead
+            class="border-b text-[10px] font-black uppercase tracking-widest"
+            :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'"
+          >
             <tr>
-              <th class="py-4 px-8 w-40">DATA OPERACJI</th>
-              <th class="py-4 px-6 w-36">TYP RUCHU</th>
-              <th class="py-4 px-6 w-auto min-w-[200px]">ASORTYMENT</th>
-              <th class="py-4 px-6 w-24 text-center">ILOŚĆ</th>
-              <th class="py-4 px-8 w-64">POWIĄZANIA / CEL</th>
+              <th class="py-4 px-6 w-40">DATA OPERACJI</th>
+              <th class="py-4 px-5 w-36">TYP RUCHU</th>
+              <th class="py-4 px-5 w-auto min-w-[200px]">ASORTYMENT</th>
+              <th class="py-4 px-5 w-24 text-center">ILOŚĆ</th>
+              <th class="py-4 px-6 w-64">POWIĄZANIA / CEL</th>
             </tr>
           </thead>
-          <tbody class="text-xs divide-y divide-slate-100 bg-white">
+          <tbody class="text-xs divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
             <tr v-if="filteredLogs.length === 0">
-              <td colspan="5" class="p-12 text-center text-slate-400 font-bold bg-white">Brak historii operacji.</td>
+              <td colspan="5" class="p-12 text-center text-slate-400 font-bold">Brak historii operacji.</td>
             </tr>
-            <tr v-else v-for="(log, idx) in filteredLogs" :key="idx" class="bg-white hover:bg-slate-50 transition-colors border-b border-slate-100">
-              <td class="py-4 px-8 text-[11px] font-bold text-slate-500 font-mono tracking-wide leading-relaxed" v-html="formatDate(log.created_at || log.timestamp || log.date)"></td>
-              
-              <td class="py-4 px-6">
-                <!-- NOWE WIZUALNE PILLSY DLA TYPÓW OPERACJI -->
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-widest border"
-                      :class="log.operation_type === 'ZUZYCIE' ? 'bg-red-50 text-red-600 border-red-200' : log.operation_type === 'PRZESUNIECIE' ? 'bg-blue-50 text-blue-600 border-blue-200' : 'bg-green-50 text-green-600 border-green-200'">
-                  <span class="w-1.5 h-1.5 rounded-full" :class="log.operation_type === 'ZUZYCIE' ? 'bg-red-500' : log.operation_type === 'PRZESUNIECIE' ? 'bg-blue-500' : 'bg-green-500'"></span>
-                  {{ log.operation_type === 'ZUZYCIE' ? 'ZUŻYCIE' : log.operation_type === 'PRZESUNIECIE' ? 'PRZESUNIĘCIE' : 'DOSTAWA' }}
+            <tr
+              v-else
+              v-for="(log, idx) in filteredLogs"
+              :key="idx"
+              class="transition-colors hover:bg-[var(--acc-soft)]"
+              :class="isDark ? (idx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800') : (idx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65')"
+            >
+              <td class="py-3.5 px-6 text-[11px] font-bold text-slate-400 font-mono tracking-wide leading-relaxed" v-html="formatDate(log.created_at || log.timestamp || log.date)"></td>
+
+              <td class="py-3.5 px-5">
+                <span
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-widest border"
+                  :class="isZuzycie(log.operation_type)
+                    ? (isDark ? 'bg-red-500/20 text-red-300 border-red-500/35' : 'bg-red-50 text-red-600 border-red-200')
+                    : isPrzesuniecie(log.operation_type)
+                      ? (isDark ? 'bg-sky-500/15 text-sky-300 border-sky-500/30' : 'bg-blue-50 text-blue-600 border-blue-200')
+                      : 'bg-[var(--acc-soft)] text-[var(--acc)] border-[var(--acc-border)]'"
+                >
+                  {{ isZuzycie(log.operation_type) ? 'ZUŻYCIE' : isPrzesuniecie(log.operation_type) ? 'PRZESUNIĘCIE' : 'DOSTAWA' }}
                 </span>
               </td>
 
-              <td class="py-4 px-6">
+              <td class="py-3.5 px-5">
                 <div class="flex flex-col">
-                  <span class="font-bold text-slate-800 text-[12px] leading-tight break-words w-full">{{ getPartDetails(log).name }}</span>
-                  <span class="text-[10px] font-mono text-slate-500 mt-0.5">{{ getPartDetails(log).sku }}</span>
+                  <span class="font-bold text-[12px] leading-tight break-words w-full" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ getPartDetails(log).name }}</span>
+                  <span class="text-[10px] font-mono text-slate-400 mt-0.5">{{ getPartDetails(log).sku }}</span>
                 </div>
               </td>
 
-              <td class="py-4 px-6 text-center">
-                <span class="inline-block px-3 py-1 bg-slate-100 rounded-lg border border-slate-200 font-black text-[13px]" :class="log.operation_type === 'ZUZYCIE' ? 'text-red-600' : log.operation_type === 'PRZESUNIECIE' ? 'text-blue-600' : 'text-[#58b347]'">
-                  {{ log.operation_type === 'ZUZYCIE' ? '-' : '+' }}{{ log.quantity }} 
+              <td class="py-3.5 px-5 text-center">
+                <span
+                  class="inline-block px-3 py-1 rounded-lg border font-black text-[13px]"
+                  :class="[
+                    isDark ? 'bg-[#0b1120] border-slate-700' : 'bg-white border-slate-200',
+                    isZuzycie(log.operation_type) ? 'text-red-500' : isPrzesuniecie(log.operation_type) ? 'text-sky-500' : 'text-[var(--acc)]'
+                  ]"
+                >
+                  {{ isZuzycie(log.operation_type) ? '-' : '+' }}{{ log.quantity }}
                   <span class="text-[9px] text-slate-400 uppercase font-bold">{{ getPartDetails(log).unit }}</span>
                 </span>
               </td>
-              
-              <td class="py-4 px-8 text-[11px] font-bold text-slate-700 flex flex-col gap-0.5">
-                <span class="flex items-center gap-1.5">
+
+              <td class="py-3.5 px-6 text-[11px] font-bold flex flex-col gap-0.5" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                <span class="flex items-center gap-1.5 flex-wrap">
                   <span class="text-slate-400">{{ getLogLocationName(log.source) }}</span>
-                  <svg v-if="log.destination" class="w-3 h-3 text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="9 18 15 12 9 6"/></svg>
+                  <svg v-if="log.destination" class="w-3 h-3 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="9 18 15 12 9 6"/></svg>
                   <span v-if="log.destination">{{ getLogLocationName(log.destination) }}</span>
                 </span>
-                <span v-if="log.ticket_id || log.ticket_code" class="text-[9px] font-bold text-slate-400 bg-slate-50 px-1.5 py-0.5 rounded w-max border border-slate-200 mt-1 truncate max-w-[200px]" :title="log.ticket_id || log.ticket_code">
+                <span
+                  v-if="log.ticket_id || log.ticket_code"
+                  class="text-[9px] font-bold px-1.5 py-0.5 rounded w-max border mt-1 truncate max-w-[200px]"
+                  :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-500'"
+                >
                   ZGŁ.: {{ log.ticket_id || log.ticket_code }}
                 </span>
               </td>
@@ -195,6 +399,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useStorageStore } from '../../stores/useStorageStore'
+import { useModalIntelligence } from '../../composables/useModalIntelligence'
 
 const props = defineProps({
   groupedParts: { type: Array, default: () => [] },
@@ -203,6 +408,47 @@ const props = defineProps({
 
 const emit = defineEmits(['toggle-category', 'lock-part', 'hover-part', 'open-movement', 'copy-sku'])
 const store = useStorageStore()
+const { isDark, activeAccentHex, accentCssVars } = useModalIntelligence()
+
+const getMainStockVal = (p) =>
+  store.activeModule === 'zg_central' ? (parseInt(p.zg_stock, 10) || 0) : (parseInt(p.stockOverride, 10) || 0)
+
+const isZuzycie = (op) => String(op || '').toUpperCase().replace('Ż', 'Z') === 'ZUZYCIE'
+const isPrzesuniecie = (op) => String(op || '').toUpperCase().replace('Ę', 'E') === 'PRZESUNIECIE'
+
+// Wzmocniona zebra kart akordeonu i wierszy
+const getGroupCardClass = (groupId, gIdx) => {
+  if (isExpanded(groupId)) {
+    return isDark.value
+      ? 'bg-slate-900 border-[var(--acc)] ring-1 ring-[var(--acc-border)]'
+      : 'bg-white border-[var(--acc)] ring-1 ring-[var(--acc-border)]'
+  }
+  if (isDark.value) {
+    return gIdx % 2 === 0
+      ? 'bg-slate-900 border-slate-800 hover:border-slate-700'
+      : 'bg-slate-800 border-slate-700 hover:border-slate-500'
+  }
+  return gIdx % 2 === 0
+    ? 'bg-white border-slate-200 hover:border-slate-300'
+    : 'bg-slate-200/75 border-slate-300/90 hover:border-slate-400'
+}
+
+const getPartRowClass = (p, pIdx) => {
+  const key = p.id_sku || p.sku || p.id
+  if (store.lockedPartId === key) {
+    return 'bg-[var(--acc-soft)] ring-1 ring-inset ring-[var(--acc-border)]'
+  }
+  if (isDark.value) {
+    return [
+      'hover:bg-[var(--acc-soft)]',
+      pIdx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800'
+    ]
+  }
+  return [
+    'hover:bg-[var(--acc-soft)]',
+    pIdx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65'
+  ]
+}
 
 const isExpanded = (id) => {
   if (store.activeModule === 'zg_central') return (store.expandedCategoriesZG || []).includes(id)
@@ -290,5 +536,5 @@ const getLogLocationName = (locId) => {
 .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
 .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 10px; }
-.custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(88, 179, 71, 0.8); }
+.custom-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--acc); }
 </style>

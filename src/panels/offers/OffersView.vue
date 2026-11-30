@@ -1,17 +1,22 @@
 <template>
   <div
-    class="flex flex-col w-full h-full bg-[#f4f6f8] text-slate-800 relative z-10 overflow-y-auto overflow-x-auto xl:overflow-x-hidden offers-custom-scrollbar"
+    :style="accentCssVars"
+    class="flex flex-col w-full h-full relative z-10 overflow-y-auto overflow-x-hidden offers-custom-scrollbar transition-colors duration-300"
+    :class="[
+      isDark ? 'bg-[#0b1120] text-slate-100' : 'bg-[#f4f6f8] text-slate-800',
+      effectWrapperClass
+    ]"
     @click="closeAllDropdowns"
     @scroll="handleMainScroll"
   >
     <div class="w-full flex flex-col pb-16 min-h-full">
 
       <!-- ================================================================ -->
-      <!-- 1. UNIWERSALNE KPI (Identyczne jak w pozostałych panelach)       -->
+      <!-- 1. UNIWERSALNE KPI                                               -->
       <!-- ================================================================ -->
       <UniversalKpi
         title="Oferty i Wyceny (CPQ)"
-        subtitle="Rejestr wycen OES, prośby serwisowe, statusy realizacji i fakturowania oraz cennik usług."
+        subtitle="Rejestr wycen OES, historia wersji, statusy realizacji i fakturowania oraz cennik usług."
         :views="[
           { label: 'Rejestr Ofert', value: 'offers' },
           { label: 'Archiwum', value: 'archive' },
@@ -31,7 +36,7 @@
       />
 
       <!-- ================================================================ -->
-      <!-- 2. UNIWERSALNA WYSZUKIWARKA (ZAWIERA / ORAZ / LUB + POPOVERY)    -->
+      <!-- 2. UNIWERSALNA WYSZUKIWARKA                                      -->
       <!-- ================================================================ -->
       <UniversalSearch
         :queries="searchQueriesMain"
@@ -42,11 +47,26 @@
         @remove-row="(id) => searchQueriesMain = searchQueriesMain.filter(q => q.id !== id)"
       >
         <template #actions>
+          <!-- Szybkie rozwinięcie wszystkich akordeonów z historią wersji -->
+          <button
+            v-if="activeOfferView !== 'catalog' && versionedVisibleOfferIds.length > 0"
+            type="button"
+            @click.stop="toggleExpandAllVersions"
+            class="border hover:border-emerald-500 hover:text-emerald-500 font-extrabold px-3.5 rounded-xl text-xs h-[42px] mr-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+            :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+            title="Rozwiń lub zwiń historię edycji dla wszystkich poprawianych ofert"
+          >
+            {{ areAllVersionedExpanded ? 'Zwiń wersje' : `Wersje (${versionedVisibleOfferIds.length})` }}
+          </button>
+
           <!-- Licznik Widocznych -->
-          <div class="bg-slate-50 border border-slate-200/80 rounded-xl px-4 text-[11px] font-black tracking-wider uppercase text-slate-500 shadow-sm flex items-center gap-2 h-[42px] mr-2 whitespace-nowrap">
+          <div
+            class="border rounded-xl px-3.5 sm:px-4 text-[11px] font-black tracking-wider uppercase shadow-sm flex items-center gap-2 h-[42px] mr-2 whitespace-nowrap"
+            :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200/80 text-slate-500'"
+          >
             <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-            WIDOCZNYCH:
-            <span class="text-[#58b347] font-black text-sm ml-1">
+            <span class="hidden sm:inline">WIDOCZNYCH:</span>
+            <span class="text-[var(--acc)] font-black text-sm sm:ml-1">
               <template v-if="activeOfferView !== 'catalog'">{{ filteredOffers.length }} / {{ baseOffersPool.length }}</template>
               <template v-else>{{ catalogSourceTab === 'OFFER_CATALOG' ? filteredCatalog.length : filteredWarehouseParts.length }}</template>
             </span>
@@ -54,38 +74,39 @@
 
           <!-- AKCJE DLA REJESTRU OFERT I ARCHIWUM -->
           <template v-if="activeOfferView !== 'catalog'">
-            <!-- Popover Filtry (Klient, Miesiąc, Status, Grupowanie) -->
+            <!-- Popover Filtry -->
             <div class="relative mr-2">
               <button
                 type="button"
                 @click.stop="isFilterDropdownOpen = !isFilterDropdownOpen; isColDropdownOpen = false"
                 class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
                 :class="hasActiveExtraFilters
-                  ? 'bg-[#f0f7f1] border-[#58b347]/40 text-[#58b347]'
-                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
+                  ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
+                  : (isDark ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50')"
               >
-                <svg class="w-4 h-4 shrink-0" :class="hasActiveExtraFilters ? 'text-[#58b347]' : 'text-slate-400'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                <svg class="w-4 h-4 shrink-0" :class="hasActiveExtraFilters ? 'text-[var(--acc)]' : 'text-slate-400'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
                 <span>Filtry</span>
                 <span
                   v-if="hasActiveExtraFilters"
                   @click.stop="resetExtraFilters"
-                  class="ml-0.5 w-4 h-4 rounded-full hover:bg-[#58b347]/20 flex items-center justify-center text-[10px] leading-none"
+                  class="ml-0.5 w-4 h-4 rounded-full hover:bg-black/10 flex items-center justify-center text-[10px] leading-none"
                   title="Wyczyść filtry dodatkowe"
                 >✕</span>
               </button>
 
               <div
-                v-show="isFilterDropdownOpen"
+                v-if="isFilterDropdownOpen"
                 @click.stop
-                class="absolute right-0 top-full mt-2 w-80 bg-white border border-slate-200 rounded-2xl shadow-xl z-[155] p-4 space-y-3.5 animate-fadeIn"
+                class="absolute right-0 top-full mt-2 w-80 border rounded-2xl shadow-xl z-[155] p-4 space-y-3.5 animate-fadeIn"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
               >
-                <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                <div class="flex items-center justify-between border-b pb-2" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
                   <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Opcje widoku i filtrowania</span>
                   <button
                     v-if="hasActiveExtraFilters"
                     type="button"
                     @click="resetExtraFilters"
-                    class="text-[10px] font-black uppercase text-rose-500 hover:text-rose-700 cursor-pointer"
+                    class="text-[10px] font-black uppercase text-rose-500 hover:text-rose-400 cursor-pointer"
                   >
                     Wyczyść
                   </button>
@@ -93,7 +114,11 @@
 
                 <div>
                   <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Klient</label>
-                  <select v-model="filterClient" class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs font-bold text-slate-700 focus:outline-none focus:border-[#58b347] cursor-pointer">
+                  <select
+                    v-model="filterClient"
+                    class="w-full h-9 px-3 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+                    :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-slate-50 focus:bg-white text-slate-700'"
+                  >
                     <option value="">Wszyscy klienci ({{ uniqueClientsList.length }})</option>
                     <option v-for="cl in uniqueClientsList" :key="cl" :value="cl">{{ cl }}</option>
                   </select>
@@ -102,7 +127,11 @@
                 <div class="grid grid-cols-2 gap-2.5">
                   <div>
                     <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Miesiąc</label>
-                    <select v-model="filterMonth" class="w-full h-9 px-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs font-bold text-slate-700 focus:outline-none focus:border-[#58b347] cursor-pointer">
+                    <select
+                      v-model="filterMonth"
+                      class="w-full h-9 px-2.5 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+                      :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-slate-50 focus:bg-white text-slate-700'"
+                    >
                       <option value="">Wszystkie</option>
                       <option v-for="m in uniqueMonthsList" :key="m" :value="m">{{ m }}</option>
                     </select>
@@ -110,7 +139,11 @@
 
                   <div>
                     <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Etap oferty</label>
-                    <select v-model="filterStatusOffer" class="w-full h-9 px-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs font-bold text-slate-700 focus:outline-none focus:border-[#58b347] cursor-pointer">
+                    <select
+                      v-model="filterStatusOffer"
+                      class="w-full h-9 px-2.5 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+                      :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-slate-50 focus:bg-white text-slate-700'"
+                    >
                       <option value="">Wszystkie</option>
                       <option value="PRZYGOTOWANIE">Przygotowanie</option>
                       <option value="OCZEKUJE NA AKCEPTACJE">Wysłana</option>
@@ -120,33 +153,51 @@
                   </div>
                 </div>
 
-                <div class="pt-2 border-t border-slate-100 space-y-2">
-                  <label class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer">
-                    <span class="text-xs font-extrabold text-slate-700">Grupuj wiersze po klientach</span>
-                    <input type="checkbox" v-model="groupByClient" @change="persistOffersUiConfig" class="rounded accent-[#58b347]" />
+                <div class="pt-2 border-t space-y-1.5" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+                  <label
+                    class="flex items-center justify-between p-2 rounded-xl cursor-pointer transition-colors"
+                    :class="isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-50'"
+                  >
+                    <span class="text-xs font-extrabold">Grupuj wiersze po klientach</span>
+                    <input type="checkbox" v-model="groupByClient" @change="persistOffersUiConfig" class="rounded accent-[var(--acc)]" />
                   </label>
 
-                  <label v-if="activeOfferView === 'offers'" class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer">
-                    <span class="text-xs font-bold text-slate-600">Dołącz zamknięte oferty</span>
-                    <input type="checkbox" v-model="includeArchived" @change="persistOffersUiConfig" class="rounded accent-[#58b347]" />
+                  <label
+                    v-if="activeOfferView === 'offers'"
+                    class="flex items-center justify-between p-2 rounded-xl cursor-pointer transition-colors"
+                    :class="isDark ? 'hover:bg-slate-800 text-slate-300' : 'hover:bg-slate-50 text-slate-600'"
+                  >
+                    <span class="text-xs font-bold">Dołącz zamknięte oferty</span>
+                    <input type="checkbox" v-model="includeArchived" @change="persistOffersUiConfig" class="rounded accent-[var(--acc)]" />
                   </label>
                 </div>
               </div>
             </div>
 
-            <!-- Popover Kolumny -->
-            <div class="relative mr-2">
+            <!-- Popover Kolumny (Desktop) -->
+            <div class="relative mr-2 hidden lg:block">
               <button
                 type="button"
                 @click.stop="isColDropdownOpen = !isColDropdownOpen; isFilterDropdownOpen = false"
-                class="bg-white border border-slate-200 text-slate-600 font-extrabold px-4 py-2.5 rounded-xl text-[13px] hover:bg-slate-50 shadow-sm transition-all flex items-center gap-2 h-[42px] cursor-pointer"
+                class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-colors flex items-center gap-2 h-[42px] cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)]"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-600'"
               >
                 <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
                 <span>Kolumny</span>
               </button>
 
-              <div v-show="isColDropdownOpen" @click.stop class="absolute right-0 top-full mt-2 w-60 bg-white border border-slate-200 rounded-2xl shadow-xl z-[155] p-4 animate-fadeIn">
-                <p class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3 border-b border-slate-100 pb-2 px-2">WIDOCZNE KOLUMNY</p>
+              <div
+                v-if="isColDropdownOpen"
+                @click.stop
+                class="absolute right-0 top-full mt-2 w-60 border rounded-2xl shadow-xl z-[155] p-4 animate-fadeIn"
+                :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
+              >
+                <p
+                  class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3 border-b pb-2 px-2"
+                  :class="isDark ? 'border-slate-800' : 'border-slate-100'"
+                >
+                  WIDOCZNE KOLUMNY
+                </p>
                 <div class="max-h-72 overflow-y-auto offers-custom-scrollbar pr-1">
                   <div
                     v-for="(col, idx) in columns"
@@ -158,9 +209,11 @@
                     @drop="onMenuColDrop(idx)"
                     @click.stop="col.visible = !col.visible; persistOffersUiConfig()"
                     class="flex items-center gap-3 w-full cursor-pointer px-3 py-2.5 rounded-lg transition-all mb-1"
-                    :class="col.visible ? 'bg-[#f0f7f1] text-[#58b347]' : 'bg-transparent text-slate-500 hover:bg-slate-50'"
+                    :class="col.visible
+                      ? 'bg-[var(--acc-soft)] text-[var(--acc)]'
+                      : (isDark ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-500 hover:bg-slate-50')"
                   >
-                    <div class="w-1.5 h-6 rounded-full shrink-0 transition-all" :class="col.visible ? 'bg-[#58b347]' : 'bg-transparent'"></div>
+                    <div class="w-1.5 h-6 rounded-full shrink-0 transition-all" :class="col.visible ? 'bg-[var(--acc)]' : 'bg-transparent'"></div>
                     <span class="text-[11px] font-black uppercase tracking-widest flex-1 truncate">{{ col.label }}</span>
                   </div>
                 </div>
@@ -172,7 +225,8 @@
               v-if="auth.offerPermissions.canCreate"
               type="button"
               @click.stop="openDraftModal()"
-              class="bg-white border border-slate-200 hover:border-[#58b347] text-slate-700 hover:text-[#58b347] font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2 cursor-pointer whitespace-nowrap"
+              class="border hover:border-[var(--acc)] hover:text-[var(--acc)] font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2 cursor-pointer whitespace-nowrap"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
             >
               <svg class="w-4 h-4 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
               <span>Szybkie zlecenie</span>
@@ -182,22 +236,28 @@
             <button
               v-if="auth.offerPermissions.canGeneratePdf"
               type="button"
-              @click.stop="openCreatorModal(null, false)"
-              class="bg-[#58b347] text-white font-extrabold px-5 py-2.5 rounded-xl text-[13px] hover:bg-[#499b3a] shadow-md shadow-[#58b347]/20 transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
+              @click.stop="openCreatorModal({ offer: null, isCopy: false })"
+              class="bg-[var(--acc)] text-white font-extrabold px-4 sm:px-5 py-2.5 rounded-xl text-[13px] hover:brightness-95 shadow-md transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
+              :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.26)}` }"
             >
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
               <span>Nowa Oferta PDF</span>
             </button>
           </template>
 
           <!-- AKCJE DLA WIDOKU CENNIKA I CZĘŚCI -->
           <template v-else>
-            <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 h-[42px] mr-2">
+            <div
+              class="flex items-center p-1 rounded-xl border h-[42px] mr-2"
+              :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-100 border-slate-200'"
+            >
               <button
                 type="button"
                 @click="catalogSourceTab = 'OFFER_CATALOG'"
                 class="px-3.5 h-full rounded-lg text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap"
-                :class="catalogSourceTab === 'OFFER_CATALOG' ? 'bg-white text-slate-800 shadow-2xs' : 'text-slate-500 hover:text-slate-700'"
+                :class="catalogSourceTab === 'OFFER_CATALOG'
+                  ? 'bg-[var(--acc)] text-white shadow-2xs'
+                  : 'text-slate-400 hover:text-slate-200'"
               >
                 Cennik ({{ (store.catalog || []).length }})
               </button>
@@ -205,7 +265,9 @@
                 type="button"
                 @click="catalogSourceTab = 'WAREHOUSE'"
                 class="px-3.5 h-full rounded-lg text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap"
-                :class="catalogSourceTab === 'WAREHOUSE' ? 'bg-white text-slate-800 shadow-2xs' : 'text-slate-500 hover:text-slate-700'"
+                :class="catalogSourceTab === 'WAREHOUSE'
+                  ? 'bg-[var(--acc)] text-white shadow-2xs'
+                  : 'text-slate-400 hover:text-slate-200'"
               >
                 Magazyn SKU ({{ (store.warehouseParts || []).length }})
               </button>
@@ -215,9 +277,10 @@
               v-if="auth.offerPermissions.canEditCatalog && catalogSourceTab === 'OFFER_CATALOG'"
               type="button"
               @click.stop="showAddCatalogBar = !showAddCatalogBar"
-              class="bg-[#58b347] text-white font-extrabold px-5 py-2.5 rounded-xl text-[13px] hover:bg-[#499b3a] shadow-md shadow-[#58b347]/20 transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
+              class="bg-[var(--acc)] text-white font-extrabold px-5 py-2.5 rounded-xl text-[13px] hover:brightness-95 shadow-md transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
+              :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.26)}` }"
             >
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
               <span>Nowa pozycja cennika</span>
             </button>
           </template>
@@ -225,82 +288,140 @@
       </UniversalSearch>
 
       <!-- Rozwijany pasek dodawania nowej pozycji do cennika -->
-      <div v-if="activeOfferView === 'catalog' && showAddCatalogBar && auth.offerPermissions.canEditCatalog" class="px-6 pt-3">
+      <div v-if="activeOfferView === 'catalog' && showAddCatalogBar && auth.offerPermissions.canEditCatalog" class="px-3.5 sm:px-6 pt-3">
         <form
           @submit.prevent="submitNewCatalogItem"
-          class="bg-white rounded-2xl border border-[#58b347]/40 p-4 shadow-sm flex items-center gap-3 flex-wrap animate-fadeIn"
+          class="rounded-2xl border border-[var(--acc-border)] p-4 shadow-sm flex items-center gap-3 flex-wrap animate-fadeIn"
+          :class="isDark ? 'bg-slate-900' : 'bg-white'"
         >
-          <select v-model="newCatalogItem.item_type" class="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-extrabold text-slate-700">
+          <select
+            v-model="newCatalogItem.item_type"
+            class="h-10 px-3 rounded-xl border text-xs font-extrabold"
+            :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-slate-50 text-slate-700'"
+          >
             <option value="SERVICE">Typ: Usługa serwisowa</option>
             <option value="PART">Typ: Część zamienna</option>
           </select>
-          <input v-model="newCatalogItem.code" type="text" placeholder="Kod / Indeks SKU" class="h-10 w-36 px-3.5 rounded-xl border border-slate-200 text-xs font-bold font-mono focus:outline-none focus:border-[#58b347]" />
-          <input v-model="newCatalogItem.name" type="text" required placeholder="Pełna nazwa usługi lub części..." class="h-10 flex-1 min-w-[220px] px-3.5 rounded-xl border border-slate-200 text-xs font-bold focus:outline-none focus:border-[#58b347]" />
-          <input v-model.number="newCatalogItem.unit_price_pln" type="number" step="0.01" min="0" required placeholder="Cena netto PLN" class="h-10 w-36 px-3.5 rounded-xl border border-slate-200 text-xs font-bold font-mono text-right focus:outline-none focus:border-[#58b347]" />
-          <button type="button" @click="showAddCatalogBar = false" class="h-10 px-4 rounded-xl border border-slate-200 text-xs font-bold text-slate-500 hover:bg-slate-50 cursor-pointer">Anuluj</button>
-          <button type="submit" class="h-10 px-5 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-xs font-black uppercase tracking-wider cursor-pointer">Zapisz w cenniku</button>
+          <input
+            v-model="newCatalogItem.code"
+            type="text"
+            placeholder="Kod / Indeks SKU"
+            class="h-10 w-36 px-3.5 rounded-xl border text-xs font-bold font-mono focus:outline-none focus:border-[var(--acc)]"
+            :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-white text-slate-800'"
+          />
+          <input
+            v-model="newCatalogItem.name"
+            type="text"
+            required
+            placeholder="Pełna nazwa usługi lub części..."
+            class="h-10 flex-1 min-w-[220px] px-3.5 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)]"
+            :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-white text-slate-800'"
+          />
+          <input
+            v-model.number="newCatalogItem.unit_price_pln"
+            type="number"
+            step="0.01"
+            min="0"
+            required
+            placeholder="Cena netto PLN"
+            class="h-10 w-36 px-3.5 rounded-xl border text-xs font-bold font-mono text-right focus:outline-none focus:border-[var(--acc)]"
+            :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-white text-slate-800'"
+          />
+          <button
+            type="button"
+            @click="showAddCatalogBar = false"
+            class="h-10 px-4 rounded-xl border text-xs font-bold cursor-pointer"
+            :class="isDark ? 'border-slate-700 text-slate-300 hover:bg-slate-800' : 'border-slate-200 text-slate-500 hover:bg-slate-50'"
+          >
+            Anuluj
+          </button>
+          <button type="submit" class="h-10 px-5 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider cursor-pointer">
+            Zapisz w cenniku
+          </button>
         </form>
       </div>
 
       <!-- KOMUNIKAT BŁĘDU -->
-      <div v-if="store.error" class="mx-6 mt-4 px-4 py-3 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold flex justify-between items-center">
+      <div
+        v-if="store.error"
+        class="mx-3.5 sm:mx-6 mt-4 px-4 py-3 rounded-2xl border text-xs font-bold flex justify-between items-center"
+        :class="isDark ? 'bg-red-500/15 border-red-500/35 text-red-300' : 'bg-red-50 border-red-200 text-red-700'"
+      >
         <span>Błąd połączenia z bazą ofert: {{ store.error }}</span>
-        <button type="button" @click="store.error = ''" class="text-red-500 hover:text-red-800 font-black cursor-pointer">✕</button>
+        <button type="button" @click="store.error = ''" class="hover:opacity-75 font-black cursor-pointer">✕</button>
       </div>
 
       <!-- ================================================================ -->
-      <!-- 3. 4 KARTY PODSUMOWANIA FINANSOWEGO (W STYLU ROZLICZEŃ EKOEN)    -->
+      <!-- 3. 4 KARTY PODSUMOWANIA FINANSOWEGO                              -->
       <!-- ================================================================ -->
-      <div v-if="activeOfferView !== 'catalog' && (!store.isLoading || store.offers.length > 0)" class="px-6 pt-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div v-if="activeOfferView !== 'catalog' && (!store.isLoading || store.offers.length > 0)" class="px-3.5 sm:px-6 pt-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
         <div
           @click="switchOfferView(activeOfferView === 'archive' ? 'offers' : 'archive')"
-          class="bg-white rounded-2xl border border-slate-200/80 hover:border-slate-300 p-4 shadow-sm transition-all flex items-center justify-between gap-3 cursor-pointer"
+          class="offer-card rounded-2xl border p-4 shadow-sm transition-all flex items-center justify-between gap-3 cursor-pointer"
+          :class="isDark ? 'bg-slate-900 border-slate-800 hover:border-slate-700' : 'bg-white border-slate-200/80 hover:border-slate-300'"
         >
           <div class="min-w-0">
             <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Rozliczone / Do FV</div>
-            <div class="text-2xl font-black tracking-tight text-slate-800 mt-1">{{ formatMoney(store.kpiStats.billedSum) }}</div>
+            <div class="text-xl sm:text-2xl font-black tracking-tight mt-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ formatMoney(store.kpiStats.billedSum) }}</div>
             <div class="text-[10px] font-bold text-slate-400 mt-1">Zamknięte i przekazane netto</div>
           </div>
-          <div class="w-11 h-11 rounded-xl bg-[#58b347]/10 text-[#58b347] border border-[#58b347]/20 flex items-center justify-center shrink-0">
+          <div class="w-11 h-11 rounded-xl bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)] flex items-center justify-center shrink-0">
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>
           </div>
         </div>
 
-        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm flex items-center justify-between gap-3">
+        <div
+          class="offer-card rounded-2xl border p-4 shadow-sm flex items-center justify-between gap-3"
+          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+        >
           <div class="min-w-0">
             <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Zaakceptowane (W toku)</div>
-            <div class="text-2xl font-black tracking-tight text-slate-800 mt-1">{{ formatMoney(store.kpiStats.acceptedSum) }}</div>
+            <div class="text-xl sm:text-2xl font-black tracking-tight mt-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ formatMoney(store.kpiStats.acceptedSum) }}</div>
             <div class="text-[10px] font-bold text-slate-400 mt-1">Portfel aktywnych zleceń</div>
           </div>
-          <div class="w-11 h-11 rounded-xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center shrink-0">
+          <div
+            class="w-11 h-11 rounded-xl border flex items-center justify-center shrink-0"
+            :class="isDark ? 'bg-sky-500/15 text-sky-300 border-sky-500/30' : 'bg-sky-50 text-sky-600 border-sky-100'"
+          >
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
           </div>
         </div>
 
         <div
           @click="groupByClient = !groupByClient; persistOffersUiConfig()"
-          class="bg-white rounded-2xl border p-4 shadow-sm transition-all flex items-center justify-between gap-3 cursor-pointer"
-          :class="groupByClient ? 'border-violet-400 ring-1 ring-violet-200' : 'border-slate-200/80 hover:border-slate-300'"
+          class="offer-card rounded-2xl border p-4 shadow-sm transition-all flex items-center justify-between gap-3 cursor-pointer"
+          :class="groupByClient
+            ? 'border-violet-500 ring-1 ring-violet-500/30'
+            : (isDark ? 'bg-slate-900 border-slate-800 hover:border-slate-700' : 'bg-white border-slate-200/80 hover:border-slate-300')"
         >
           <div class="min-w-0">
             <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Pula Faktur Zbiorczych</div>
-            <div class="text-2xl font-black tracking-tight text-slate-800 mt-1">{{ formatMoney(financialOverview.collectiveNetto) }}</div>
-            <div class="text-[10px] font-bold text-violet-600 mt-1">
+            <div class="text-xl sm:text-2xl font-black tracking-tight mt-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ formatMoney(financialOverview.collectiveNetto) }}</div>
+            <div class="text-[10px] font-bold text-violet-500 mt-1">
               {{ store.kpiStats.collectiveCount }} poz. • {{ groupByClient ? 'Grupowanie WŁ.' : 'Kliknij, aby grupować' }}
             </div>
           </div>
-          <div class="w-11 h-11 rounded-xl bg-violet-50 text-violet-600 border border-violet-100 flex items-center justify-center shrink-0">
+          <div
+            class="w-11 h-11 rounded-xl border flex items-center justify-center shrink-0"
+            :class="isDark ? 'bg-violet-500/15 text-violet-300 border-violet-500/30' : 'bg-violet-50 text-violet-600 border-violet-100'"
+          >
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
           </div>
         </div>
 
-        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm flex items-center justify-between gap-3">
+        <div
+          class="offer-card rounded-2xl border p-4 shadow-sm flex items-center justify-between gap-3"
+          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+        >
           <div class="min-w-0">
-            <div class="text-[10px] font-black uppercase tracking-widest text-[#58b347]">Wartość widoku netto</div>
-            <div class="text-2xl font-black tracking-tight text-[#58b347] mt-1">{{ formatMoney(financialOverview.visibleNetto) }}</div>
+            <div class="text-[10px] font-black uppercase tracking-widest text-[var(--acc)]">Wartość widoku netto</div>
+            <div class="text-xl sm:text-2xl font-black tracking-tight text-[var(--acc)] mt-1">{{ formatMoney(financialOverview.visibleNetto) }}</div>
             <div class="text-[10px] font-bold text-slate-400 mt-1">Brutto (23%): {{ formatMoney(financialOverview.visibleNetto * 1.23) }}</div>
           </div>
-          <div class="w-11 h-11 rounded-xl bg-[#58b347] text-white border border-[#58b347] shadow-sm shadow-[#58b347]/25 flex items-center justify-center shrink-0">
+          <div
+            class="w-11 h-11 rounded-xl bg-[var(--acc)] text-white border border-[var(--acc)] shadow-sm flex items-center justify-center shrink-0"
+            :style="{ boxShadow: `0 6px 16px ${hexWithAlpha(activeAccentHex, 0.30)}` }"
+          >
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
           </div>
         </div>
@@ -309,7 +430,7 @@
       <!-- ================================================================ -->
       <!-- 4. GŁÓWNA KARTA TABELI OFERT / CENNIKA                           -->
       <!-- ================================================================ -->
-      <div class="px-6 pt-4 pb-8 flex-1 flex flex-col relative shrink-0 w-full min-w-0">
+      <div class="px-3.5 sm:px-6 pt-4 pb-8 flex-1 flex flex-col relative shrink-0 w-full min-w-0">
         <div v-if="store.isLoading && (!store.offers || store.offers.length === 0)" class="flex-1 flex flex-col gap-3 w-full">
           <SkeletonCard v-for="n in 5" :key="n" />
         </div>
@@ -333,7 +454,7 @@
           @copy="copyToClipboard"
           @mark-group-collective="markGroupAsCollective"
           @send-to-tickets="promptSendToTickets"
-          @open-creator="({ offer, isCopy }) => openCreatorModal(offer, isCopy)"
+          @open-creator="openCreatorModal"
           @open-merge="openMergeModal"
           @open-case-folder="openCaseFolderModal"
           @update-catalog-row="({ item, patch }) => onUpdateCatalogRow(item, patch)"
@@ -346,12 +467,19 @@
     </div>
 
     <!-- TOAST -->
-    <div v-show="toast.show" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] bg-[#58b347] text-white px-8 py-3.5 rounded-full shadow-[0_10px_30px_rgba(88,179,71,0.5)] flex items-center justify-center gap-3 border border-[#499b3a] transition-all duration-300 pointer-events-none">
+    <div
+      v-show="toast.show"
+      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
+      :style="{
+        backgroundColor: activeAccentHex,
+        boxShadow: `0 10px 30px ${hexWithAlpha(activeAccentHex, 0.45)}`
+      }"
+    >
       <svg class="w-5 h-5 shrink-0 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6L9 17l-5-5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span class="text-[13px] font-black uppercase tracking-widest whitespace-nowrap">{{ toast.msg }}</span>
+      <span class="text-xs sm:text-[13px] font-black uppercase tracking-widest truncate">{{ toast.msg }}</span>
     </div>
 
-    <!-- MODALE UNIWERSALNE (Własne zakładki KPI + Potwierdzenia) -->
+    <!-- MODALE UNIWERSALNE -->
     <UniversalTabModal
       :show="showTabModal"
       :isEditing="!!editingTabId"
@@ -389,7 +517,7 @@
       :initialOffer="creatorOfferObj"
       :isCopy="creatorIsCopy"
       :prefillTicket="creatorPrefillTicket"
-      @close="showCreatorModal = false"
+      @close="handleCloseCreatorModal"
       @saved="onCreatorSaved"
     />
   </div>
@@ -397,11 +525,12 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useOffersStore } from '../../stores/useOffersStore'
+import { useOffersStore, OFFERS_UI_STORAGE_KEY } from '../../stores/useOffersStore'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useTicketsStore } from '../../stores/useTicketsStore'
 import { useScheduleStore } from '../../stores/useScheduleStore'
+import { isChannelBusy, useModalIntelligence } from '../../composables/useModalIntelligence'
 
 import UniversalKpi from '../../common/UniversalKpi.vue'
 import UniversalSearch from '../../common/UniversalSearch.vue'
@@ -412,12 +541,26 @@ import OffersList from './OffersList.vue'
 import OfferCreatorModal from '../../modals/OfferCreatorModal.vue'
 import OffersActionModals from '../../modals/OffersActionModals.vue'
 
-const getDefaultOfferKpiTabs = () => [
+const store = useOffersStore()
+const auth = useAuthStore()
+const settingsStore = useSettingsStore()
+const ticketsStore = useTicketsStore()
+const scheduleStore = useScheduleStore()
+
+const {
+  isDark,
+  activeAccentHex,
+  accentCssVars,
+  effectWrapperClass,
+  hexWithAlpha
+} = useModalIntelligence()
+
+const getDefaultOfferKpiTabs = (accentCol = '#58b347') => [
   {
     id: 'ALL',
     name: 'WSZYSTKIE OFERTY',
     filter: 'ALL',
-    color: '#58b347',
+    color: accentCol,
     icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>`
   },
   {
@@ -464,22 +607,20 @@ const getDefaultOfferKpiTabs = () => [
   }
 ]
 
-const store = useOffersStore()
-const auth = useAuthStore()
-const settingsStore = useSettingsStore()
-const ticketsStore = useTicketsStore()
-const scheduleStore = useScheduleStore()
-
-const activeOfferView = ref('offers') // 'offers' | 'archive' | 'catalog'
-const kpiTabs = ref(getDefaultOfferKpiTabs())
+const activeOfferView = ref('offers')
+const kpiTabs = ref(getDefaultOfferKpiTabs(activeAccentHex.value))
 const activeKpiTabs = ref(['ALL'])
 const searchQueriesMain = ref([{ id: 'oq_' + Date.now(), logic: 'AND', text: '' }])
+
+watch(activeAccentHex, (nextHex) => {
+  const allTab = kpiTabs.value.find(t => t.id === 'ALL')
+  if (allTab) allTab.color = nextHex
+})
 
 const visibleKpiTabs = computed(() =>
   activeOfferView.value === 'catalog' ? [] : kpiTabs.value
 )
 
-// Filtry dodatkowe, sortowanie i paginacja
 const filterClient = ref('')
 const filterMonth = ref('')
 const filterStatusOffer = ref('')
@@ -496,19 +637,16 @@ const draggedMenuColIdx = ref(null)
 const draggedHeaderIdx = ref(null)
 const isInlineEditing = ref(false)
 
-// Modale Uniwersalne
 const showTabModal = ref(false)
 const editingTabId = ref(null)
-const modalForm = ref({ name: '', color: '#58b347', iconPreviewBase64: '', selectedIconName: '' })
+const modalForm = ref({ name: '', color: activeAccentHex.value, iconPreviewBase64: '', selectedIconName: '' })
 const searchQueriesModal = ref([{ id: 'om_' + Date.now(), logic: 'AND', text: '' }])
 const confirmModal = ref({ show: false, message: '', onConfirm: null })
 
-// Cennik
 const catalogSourceTab = ref('OFFER_CATALOG')
 const showAddCatalogBar = ref(false)
 const newCatalogItem = ref({ item_type: 'SERVICE', code: '', name: '', unit_price_pln: 0 })
 
-// Modale Ofert
 const showDraftModal = ref(false)
 const draftPrefillData = ref(null)
 const showMergeModal = ref(false)
@@ -553,17 +691,16 @@ const resetExtraFilters = () => {
   persistOffersUiConfig()
 }
 
-// Kolumny z elastycznymi polami 'auto'
 const columns = ref([
-  { id: 'offer_number', label: 'Oferta / Data', visible: true, sortable: true, width: '162px' },
+  { id: 'offer_number', label: 'Oferta / Data', visible: true, sortable: true, width: '172px' },
   { id: 'client', label: 'Klient', visible: true, sortable: true, width: 'auto' },
-  { id: 'station', label: 'Stacje QP / Lok.', visible: true, sortable: true, width: '146px' },
+  { id: 'station', label: 'Stacje QP / Lok.', visible: true, sortable: true, width: '148px' },
   { id: 'scope', label: 'Zakres prac / Notatki', visible: true, sortable: false, width: 'auto' },
   { id: 'relations', label: 'Zgłoszenia / Grafik', visible: true, sortable: false, width: '166px' },
   { id: 'stages', label: 'Etapy (1 / 2 / 3)', visible: true, sortable: true, width: '156px' },
-  { id: 'amount', label: 'Kwota netto', visible: true, sortable: true, width: '118px', align: 'right' },
+  { id: 'amount', label: 'Kwota netto', visible: true, sortable: true, width: '124px', align: 'right' },
   { id: 'docs', label: 'Dokumenty', visible: true, sortable: false, width: '98px', align: 'center' },
-  { id: 'actions', label: 'Akcje', visible: true, locked: true, sortable: false, width: '108px', align: 'center' }
+  { id: 'actions', label: 'Akcje', visible: true, locked: true, sortable: false, width: '110px', align: 'center' }
 ])
 
 const visibleColumns = computed(() => columns.value.filter(c => c.visible))
@@ -623,7 +760,7 @@ const switchOfferView = (nextView) => {
   persistOffersUiConfig()
 }
 
-// --- LOGIKA WYSZUKIWANIA I EWALUACJI KAFELKÓW KPI ---
+// --- LOGIKA WYSZUKIWANIA (UWZGLĘDNIA RÓWNIEŻ DANE Z POPRZEDNICH WERSJI!) ---
 const checkOfferSearch = (o, rawQuery) => {
   const raw = String(rawQuery || '').trim()
   if (!raw) return true
@@ -639,11 +776,15 @@ const checkOfferSearch = (o, rawQuery) => {
     return String(o.monthKey || o.offer_date || '').toLowerCase().includes(low.split(':')[1].trim())
   }
 
+  const prevVersionsTxt = Array.isArray(o.versions)
+    ? o.versions.map(v => `${v.offer_number || ''} ${v.data?.client_name || ''} ${v.data?.station_qp || ''} ${v.data?.project_name || ''}`).join(' ')
+    : ''
+
   const hay = [
     o.offer_number, o.client_name, o.client_nip, o.station_qp,
     o.station_location, o.ticket_ids, o.eep_order, o.project_name,
     o.description, o.internal_notes, o.author, o.requested_by,
-    o.status_offer, o.status_exec, o.status_billing
+    o.status_offer, o.status_exec, o.status_billing, prevVersionsTxt
   ].filter(Boolean).join(' | ').toLowerCase()
 
   return hay.includes(low)
@@ -737,12 +878,16 @@ const filteredOffers = computed(() => {
       if (col === 'amount') return ((Number(a.total_netto) || 0) - (Number(b.total_netto) || 0)) * mul
       const vA = col === 'client' ? (a.client_name || '') : (col === 'station' ? (a.station_qp || '') : (col === 'stages' ? (a.status_offer || '') : (a.offer_date || a.offer_number || '')))
       const vB = col === 'client' ? (b.client_name || '') : (col === 'station' ? (b.station_qp || '') : (col === 'stages' ? (b.status_offer || '') : (b.offer_date || b.offer_number || '')))
-      return String(vA).localeCompare(String(vB), 'pl', { numeric: true }) * mul
+      return String(vA).localeCompare(String(valOrEmpty(vB)), 'pl', { numeric: true }) * mul
     })
   }
 
   return list
 })
+
+function valOrEmpty(v) {
+  return v === null || v === undefined ? '' : v
+}
 
 const financialOverview = computed(() => {
   const visibleNetto = filteredOffers.value.reduce((sum, o) =>
@@ -760,6 +905,27 @@ const financialOverview = computed(() => {
 const paginatedOffers = computed(() =>
   groupByClient.value ? filteredOffers.value : filteredOffers.value.slice(0, currentPage.value * ITEMS_PER_PAGE)
 )
+
+const versionedVisibleOfferIds = computed(() =>
+  paginatedOffers.value
+    .filter(o => Array.isArray(o.versions) && o.versions.length > 0)
+    .map(o => String(o.id))
+)
+
+const areAllVersionedExpanded = computed(() =>
+  versionedVisibleOfferIds.value.length > 0 &&
+  versionedVisibleOfferIds.value.every(id => store.expandedOfferIds.includes(id))
+)
+
+const toggleExpandAllVersions = () => {
+  if (areAllVersionedExpanded.value) {
+    const visibleSet = new Set(versionedVisibleOfferIds.value)
+    store.expandedOfferIds = store.expandedOfferIds.filter(id => !visibleSet.has(String(id)))
+  } else {
+    store.expandedOfferIds = Array.from(new Set([...store.expandedOfferIds, ...versionedVisibleOfferIds.value]))
+  }
+  persistOffersUiConfig()
+}
 
 const groupedOfferRows = computed(() => {
   const list = paginatedOffers.value
@@ -796,7 +962,6 @@ const uniqueMonthsList = computed(() => {
   return Array.from(set).sort().reverse()
 })
 
-// Cennik filtrowany przez UniversalSearch
 const filteredCatalog = computed(() =>
   (store.catalog || []).filter(it =>
     evaluateQueryRows(it, searchQueriesMain.value, (row, q) =>
@@ -844,7 +1009,7 @@ const setActiveKpiTab = (tabId) => {
 
 const openNewTabModal = () => {
   editingTabId.value = null
-  modalForm.value = { name: '', color: '#58b347', iconPreviewBase64: '', selectedIconName: '' }
+  modalForm.value = { name: '', color: activeAccentHex.value, iconPreviewBase64: '', selectedIconName: '' }
   searchQueriesModal.value = [{ id: 'om_' + Date.now(), logic: 'AND', text: '' }]
   showTabModal.value = true
 }
@@ -886,7 +1051,7 @@ const saveCustomTab = ({ form, queries }) => {
       id: 'CUSTOM_' + Date.now(),
       name: form.name.toUpperCase(),
       filter: 'CUSTOM',
-      color: form.color || '#58b347',
+      color: form.color || activeAccentHex.value,
       icon: form.iconPreviewBase64,
       customQueries: JSON.parse(JSON.stringify(validQ))
     }
@@ -918,18 +1083,21 @@ const DEFAULT_OFFERS_COLS = JSON.parse(JSON.stringify(columns.value))
 
 const loadOffersUiConfig = () => {
   try {
-    const saved = JSON.parse(localStorage.getItem('EKOEN_OFFERS_UI')) || {}
+    const saved = JSON.parse(localStorage.getItem(OFFERS_UI_STORAGE_KEY) || '{}') || {}
     if (saved.active_view && ['offers', 'archive', 'catalog'].includes(saved.active_view)) {
       activeOfferView.value = saved.active_view
     }
     if (Array.isArray(saved.active_kpi_tabs) && saved.active_kpi_tabs.length > 0) {
       activeKpiTabs.value = saved.active_kpi_tabs
     }
+    if (Array.isArray(saved.expanded_offer_ids)) {
+      store.expandedOfferIds = saved.expanded_offer_ids
+    }
     if (Array.isArray(saved.kpi_tabs) && saved.kpi_tabs.length > 0) {
-      const defs = getDefaultOfferKpiTabs()
+      const defs = getDefaultOfferKpiTabs(activeAccentHex.value)
       const mergedTabs = saved.kpi_tabs.map(st => {
         const eq = defs.find(d => d.id === st.id)
-        return eq ? { ...st, filter: eq.filter, icon: eq.icon } : st
+        return eq ? { ...st, filter: eq.filter, icon: eq.icon, color: st.id === 'ALL' ? eq.color : st.color } : st
       })
       defs.forEach(d => {
         if (!mergedTabs.some(m => m.id === d.id)) mergedTabs.push(d)
@@ -956,18 +1124,23 @@ const loadOffersUiConfig = () => {
   } catch (_) {}
 }
 
+// Ujednolicony zapis ze store'em — zachowuje również stan otwartych akordeonów wersji
 const persistOffersUiConfig = () => {
   try {
+    const existing = JSON.parse(localStorage.getItem(OFFERS_UI_STORAGE_KEY) || '{}') || {}
     const payload = {
+      ...existing,
       active_view: activeOfferView.value,
       active_kpi_tabs: activeKpiTabs.value,
       kpi_tabs: kpiTabs.value,
+      expanded_offer_ids: store.expandedOfferIds || [],
       group_by_client: groupByClient.value,
       include_archived: includeArchived.value,
       sort_offers: currentSort.value,
       cols_offers: columns.value
     }
-    settingsStore.syncModuleState('offersUi', payload, 'EKOEN_OFFERS_UI')
+    localStorage.setItem(OFFERS_UI_STORAGE_KEY, JSON.stringify(payload))
+    settingsStore.syncModuleState('offersUi', payload, OFFERS_UI_STORAGE_KEY)
   } catch (_) {}
 }
 
@@ -1002,7 +1175,11 @@ watch(() => settingsStore.cloudSyncVersion, () => {
   loadOffersUiConfig()
 })
 
-// --- AKCJE BIZNESOWE ---
+watch(() => JSON.stringify(searchQueriesMain.value), () => {
+  currentPage.value = 1
+})
+
+// --- AKCJE BIZNESOWE + OTWIERANIE AKTUALNEJ LUB HISTORYCZNEJ WERSJI Z DIFFEM ---
 const markGroupAsCollective = async (items) => {
   for (const item of items) {
     if (!item.is_collective) await store.updateOfferField(item.id, 'is_collective', 'TAK')
@@ -1032,18 +1209,73 @@ const openCaseFolderModal = (offer) => {
   showCaseFolderModal.value = true
 }
 
-const openCreatorModal = (offerObj = null, isCopy = false, prefillTicket = null) => {
-  creatorOfferObj.value = offerObj
-  creatorIsCopy.value = Boolean(isCopy)
+// Przygotowuje kontekst porównania wersji (zielone pola + hover poprzedniej wersji dla Etapu 3)
+const openCreatorModal = (arg = null, legacyIsCopy = false, legacyPrefill = null) => {
+  let offerObj = null
+  let isCopy = Boolean(legacyIsCopy)
+  let prefillTicket = legacyPrefill
+  let selectedVerNode = null
+  let passedChain = null
+
+  if (arg && typeof arg === 'object' && ('offer' in arg || 'isCopy' in arg || 'versionNode' in arg)) {
+    offerObj = arg.offer || null
+    isCopy = Boolean(arg.isCopy)
+    prefillTicket = arg.prefillTicket || null
+    selectedVerNode = arg.versionNode || null
+    passedChain = arg.chain || null
+  } else {
+    offerObj = arg
+  }
+
+  if (offerObj && !isCopy && Array.isArray(offerObj.versions) && offerObj.versions.length > 0) {
+    const chain = passedChain?.length ? passedChain : store.getOfferVersionChain(offerObj)
+    const activeNode = selectedVerNode || chain[0]
+
+    store.activeVersionInspection = {
+      parentOfferId: offerObj.id,
+      parentOffer: offerObj,
+      selectedVersionId: activeNode?.version_id || '',
+      isHistorical: Boolean(activeNode && !activeNode.is_current),
+      versionNo: activeNode?.version_no || 1,
+      previousVersionNo: activeNode?.previousVersionNo || null,
+      savedAt: activeNode?.saved_at || '',
+      author: activeNode?.author || '',
+      pdfUrl: activeNode?.pdf_url || '',
+      diff: activeNode?.diff || null,
+      chain
+    }
+
+    if (activeNode && !activeNode.is_current && activeNode.data) {
+      creatorOfferObj.value = {
+        ...offerObj,
+        ...JSON.parse(JSON.stringify(activeNode.data)),
+        id: offerObj.id,
+        versions: offerObj.versions,
+        _viewingHistoricalVersion: activeNode.version_no
+      }
+    } else {
+      creatorOfferObj.value = offerObj
+    }
+  } else {
+    store.activeVersionInspection = null
+    creatorOfferObj.value = offerObj
+  }
+
+  creatorIsCopy.value = isCopy
   creatorPrefillTicket.value = prefillTicket
   showCreatorModal.value = true
 }
 
+const handleCloseCreatorModal = () => {
+  showCreatorModal.value = false
+  store.activeVersionInspection = null
+}
+
 const onCreatorSaved = (res) => {
+  store.activeVersionInspection = null
   activeOfferView.value = 'offers'
-  activeKpiTabs.value = ['ALL']
   syncToSidebarState()
-  showToast('Zapisano ofertę PDF!')
+  showToast('Zapisano wycenę i zaktualizowano historię wersji!')
   if (res && res.id) {
     highlightedOfferId.value = res.id
     setTimeout(() => { highlightedOfferId.value = '' }, 4000)
@@ -1060,11 +1292,11 @@ const promptSendToTickets = (offer) => {
       try {
         const res = await store.sendOfferToTickets(offer.id)
         if (res && res.success) {
-          if (ticketsStore.fetchTicketsData) ticketsStore.fetchTicketsData()
+          if (ticketsStore.fetchTicketsData) ticketsStore.fetchTicketsData(true)
           if (scheduleStore.fetchScheduleData) scheduleStore.fetchScheduleData(true)
           showToast(res.message || `Utworzono zgłoszenie ${res.ticketNumber}!`, 3200)
         } else {
-          alert(res?.error || 'Nie udało się utworzyć zgłoszenia.')
+          showToast(res?.error || 'Nie udało się utworzyć zgłoszenia.', 3400)
         }
       } finally {
         sendingTicketOfferId.value = ''
@@ -1081,7 +1313,7 @@ const submitNewCatalogItem = async () => {
     showAddCatalogBar.value = false
     showToast('Dodano pozycję do cennika!')
   } else {
-    alert(res?.error || 'Nie udało się dodać pozycji do katalogu.')
+    showToast(res?.error || 'Nie udało się dodać pozycji do katalogu.', 3400)
   }
 }
 
@@ -1102,7 +1334,7 @@ const promptDeleteCatalogItem = (item) => {
     onConfirm: async () => {
       const res = await store.deleteCatalogItem(item.id)
       if (res?.success) showToast('Usunięto pozycję z cennika')
-      else alert(res?.error || 'Nie udało się usunąć pozycji.')
+      else showToast(res?.error || 'Nie udało się usunąć pozycji.', 3400)
     }
   }
 }
@@ -1118,7 +1350,7 @@ const copyWarehousePartToCatalog = async (wp) => {
     catalogSourceTab.value = 'OFFER_CATALOG'
     showToast('Dodano część magazynową do cennika!')
   } else {
-    alert(res?.error || 'Nie udało się skopiować części do cennika.')
+    showToast(res?.error || 'Nie udało się skopiować części do cennika.', 3400)
   }
 }
 
@@ -1141,7 +1373,7 @@ const consumePendingNavigation = () => {
     const prefill = store.pendingDraftFromTicket
     store.pendingDraftFromTicket = null
     if (auth.offerPermissions.canGeneratePdf) {
-      openCreatorModal(null, false, prefill)
+      openCreatorModal({ offer: null, isCopy: false, prefillTicket: prefill })
     } else {
       openDraftModal(prefill)
     }
@@ -1157,7 +1389,7 @@ let silentOffersTimer = null
 
 onMounted(async () => {
   loadOffersUiConfig()
-  await store.fetchOffersData()
+  await store.fetchOffersData(store.offers?.length > 0)
   consumePendingNavigation()
 
   silentOffersTimer = setInterval(() => {
@@ -1171,10 +1403,12 @@ onMounted(async () => {
       isColDropdownOpen.value ||
       isFilterDropdownOpen.value ||
       isInlineEditing.value ||
-      Boolean(sendingTicketOfferId.value)
+      Boolean(sendingTicketOfferId.value) ||
+      isChannelBusy('offers') ||
+      isChannelBusy('offers_catalog')
 
     if (!busy) {
-      store.fetchOffersData()
+      store.fetchOffersData(true)
     }
   }, 60000)
 })
@@ -1191,5 +1425,16 @@ onUnmounted(() => {
 .offers-custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
 .offers-custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .offers-custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 10px; }
-.offers-custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(88, 179, 71, 0.8); }
+.offers-custom-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--acc); }
+
+@keyframes offersPulse {
+  0%, 100% { filter: saturate(1); }
+  50% { filter: saturate(1.16) brightness(1.02); }
+}
+@keyframes offersBreathe {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.04); }
+}
+.fx-pulse :deep(.offer-card) { animation: offersPulse 3.2s ease-in-out infinite; }
+.fx-breathe :deep(.offer-card) { animation: offersBreathe 5s ease-in-out infinite; }
 </style>

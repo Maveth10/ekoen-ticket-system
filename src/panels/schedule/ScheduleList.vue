@@ -1,14 +1,30 @@
 <template>
-  <div class="flex-1 flex w-full relative px-8 py-6 gap-6 z-30 min-h-[1000px]">
-    
-    <!-- BACKLOG -->
-    <div class="w-[340px] bg-slate-50 border border-slate-200/80 rounded-2xl shadow-sm flex flex-col shrink-0 h-full overflow-hidden">
-      <div class="p-4 border-b border-slate-200 bg-white flex justify-between items-center gap-2 z-10 shrink-0">
-        <h3 class="text-[11px] font-black uppercase tracking-widest text-slate-500 flex items-center gap-2 truncate">
-          <svg class="w-4 h-4 text-[#58b347] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+  <div
+    :style="accentCssVars"
+    class="flex-1 flex flex-col lg:flex-row w-full relative px-3.5 sm:px-6 lg:px-8 py-4 sm:py-5 gap-4 lg:gap-6 z-20 min-h-[780px] lg:min-h-[980px]"
+  >
+
+    <!-- ========================================================= -->
+    <!-- BACKLOG ZGŁOSZEŃ (ZWIJANY NA MOBILE/TABLET + ZEBRA)       -->
+    <!-- ========================================================= -->
+    <div
+      class="schedule-card w-full lg:w-[320px] xl:w-[340px] border rounded-2xl shadow-sm flex flex-col shrink-0 overflow-hidden transition-all"
+      :class="[
+        isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200/80',
+        isMobileBacklogOpen ? 'max-h-[440px] lg:max-h-none lg:h-full' : 'h-auto lg:h-full'
+      ]"
+    >
+      <div
+        @click="toggleMobileBacklog"
+        class="p-3.5 sm:p-4 border-b flex justify-between items-center gap-2 z-10 shrink-0 cursor-pointer lg:cursor-default select-none"
+        :class="isDark ? 'border-slate-800 bg-[#0b1120]/70' : 'border-slate-200 bg-white'"
+      >
+        <h3 class="text-[11px] font-black uppercase tracking-widest flex items-center gap-2 truncate" :class="isDark ? 'text-slate-300' : 'text-slate-500'">
+          <svg class="w-4 h-4 text-[var(--acc)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
           <span class="truncate">Backlog Zgłoszeń</span>
         </h3>
-        <div class="flex items-center gap-1.5 shrink-0">
+
+        <div class="flex items-center gap-1.5 shrink-0" @click.stop>
           <button
             v-if="repeatBacklogCount > 0"
             type="button"
@@ -16,53 +32,107 @@
             class="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border transition-all cursor-pointer"
             :class="showOnlyRepeatVisits
               ? 'bg-violet-600 text-white border-violet-600 shadow-sm'
-              : 'bg-violet-50 text-violet-700 border-violet-200 hover:bg-violet-100'"
+              : (isDark ? 'bg-violet-500/15 text-violet-300 border-violet-500/35 hover:bg-violet-500/25' : 'bg-violet-50 text-violet-700 border-violet-200 hover:bg-violet-100')"
             title="Pokaż tylko zlecenia wymagające kolejnej wizyty (Wizyta II+)"
           >
             Wizyta II+: {{ repeatBacklogCount }}
           </button>
-          <span v-if="displayedBacklogTickets.length !== totalBacklogCount" class="text-[10px] font-black bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full border border-slate-200">
-            {{ displayedBacklogTickets.length }} / {{ totalBacklogCount }}
+
+          <span
+            class="text-[10px] font-black px-2 py-0.5 rounded-full border"
+            :class="isDark ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-200'"
+          >
+            {{ displayedBacklogTickets.length !== totalBacklogCount ? `${displayedBacklogTickets.length} / ${totalBacklogCount}` : totalBacklogCount }}
           </span>
-          <span v-else class="text-[10px] font-black bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full border border-slate-200">
-            {{ totalBacklogCount }}
-          </span>
+
+          <button
+            type="button"
+            @click="isMobileBacklogOpen = !isMobileBacklogOpen"
+            class="lg:hidden w-6 h-6 rounded-lg border flex items-center justify-center transition-transform"
+            :class="[
+              isDark ? 'border-slate-700 text-slate-300 bg-slate-800' : 'border-slate-200 text-slate-500 bg-slate-50',
+              isMobileBacklogOpen ? 'rotate-180' : ''
+            ]"
+          >
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
         </div>
       </div>
-      
-      <div class="flex-1 overflow-y-auto schedule-custom-scrollbar p-4 bg-slate-100/30 flex flex-col">
-        <div v-if="store.isLoading && displayedBacklogTickets.length === 0" class="text-center text-xs font-bold text-slate-400 py-10 animate-pulse">Ładowanie...</div>
-        <div v-else-if="displayedBacklogTickets.length === 0" class="text-center text-xs font-bold text-slate-400 py-10">Brak zgłoszeń.</div>
-        
-        <div v-for="ticket in displayedBacklogTickets" :key="ticket.t_id"
-             draggable="true" @dragstart="onDragStartBacklog($event, ticket)" @dragend="onGlobalDragEnd"
-             class="bg-white p-4 rounded-xl border shadow-sm hover:shadow-md transition-all cursor-grab mb-4 flex flex-col group shrink-0"
-             :class="[
-               ticket.is_repeat_visit ? 'border-violet-200 ring-1 ring-violet-100' : 'border-slate-200',
-               {'opacity-40': isDragging && dragPayload?.data?.t_id === ticket.t_id}
-             ]"
-             :style="`border-left: 6px solid ${ticket.techColor && ticket.techColor !== '#cbd5e1' ? ticket.techColor : '#fcd34d'}`">
-          
+
+      <div
+        v-show="isMobileBacklogOpen || !isBelowLg"
+        class="flex-1 overflow-y-auto schedule-custom-scrollbar p-3.5 flex flex-col gap-3"
+        :class="isDark ? 'bg-[#0b1120]/40' : 'bg-slate-100/40'"
+      >
+        <div v-if="store.isLoading && displayedBacklogTickets.length === 0" class="text-center text-xs font-bold text-slate-400 py-10 animate-pulse">
+          Ładowanie...
+        </div>
+        <div v-else-if="displayedBacklogTickets.length === 0" class="text-center text-xs font-bold text-slate-400 py-10">
+          Brak zgłoszeń.
+        </div>
+
+        <div
+          v-for="(ticket, bIdx) in displayedBacklogTickets"
+          :key="ticket.t_id"
+          draggable="true"
+          @dragstart="onDragStartBacklog($event, ticket)"
+          @dragend="onGlobalDragEnd"
+          class="p-3.5 rounded-xl border shadow-2xs hover:shadow-md transition-all cursor-grab flex flex-col group shrink-0"
+          :class="[
+            getBacklogCardZebraClass(ticket, bIdx),
+            { 'opacity-40': isDragging && dragPayload?.data?.t_id === ticket.t_id }
+          ]"
+          :style="`border-left: 6px solid ${ticket.techColor && ticket.techColor !== '#cbd5e1' ? ticket.techColor : '#fcd34d'}`"
+        >
           <div class="flex justify-between items-start mb-2 pointer-events-none gap-2">
             <div class="flex flex-wrap items-center gap-1.5">
-              <span v-if="ticket.t_code" class="text-[10px] font-black text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">{{ ticket.t_code }}</span>
-              <span v-if="ticket.t_qp" class="text-[10px] font-black text-[#58b347] bg-[#58b347]/10 px-2 py-0.5 rounded border border-[#58b347]/20">{{ ticket.t_qp }}</span>
-              <span v-if="ticket.is_repeat_visit" class="text-[9px] font-black uppercase tracking-wider text-violet-700 bg-violet-50 px-2 py-0.5 rounded border border-violet-200">
+              <span
+                v-if="ticket.t_code"
+                class="text-[10px] font-mono font-black px-2 py-0.5 rounded border"
+                :class="isDark ? 'bg-[#0b1120] text-slate-300 border-slate-700' : 'bg-white text-slate-600 border-slate-200'"
+              >
+                {{ ticket.t_code }}
+              </span>
+              <span v-if="ticket.t_qp" class="text-[10px] font-mono font-black text-[var(--acc)] bg-[var(--acc-soft)] px-2 py-0.5 rounded border border-[var(--acc-border)]">
+                {{ ticket.t_qp }}
+              </span>
+              <span
+                v-if="ticket.is_repeat_visit"
+                class="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded border"
+                :class="isDark ? 'text-violet-300 bg-violet-500/20 border-violet-500/35' : 'text-violet-700 bg-violet-50 border-violet-200'"
+              >
                 Wizyta {{ ticket.next_visit_roman }}
               </span>
             </div>
-            <span class="text-[9px] font-black px-2 py-0.5 rounded border uppercase tracking-widest shrink-0" :class="ticket.slaLeft < 24 ? 'bg-red-50 text-red-500 border-red-100' : 'bg-green-50 text-green-600 border-green-100'">SLA: {{ ticket.slaLeft }}H</span>
+            <span
+              class="text-[9px] font-black px-2 py-0.5 rounded border uppercase tracking-widest shrink-0"
+              :class="ticket.slaLeft < 24
+                ? (isDark ? 'bg-red-500/20 text-red-300 border-red-500/35' : 'bg-red-50 text-red-500 border-red-200')
+                : (isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200')"
+            >
+              SLA: {{ ticket.slaLeft }}H
+            </span>
           </div>
-          
-          <h4 class="font-bold text-slate-800 text-[12px] leading-tight mb-2 pointer-events-none">{{ ticket.t_title }}</h4>
+
+          <h4 class="font-bold text-[12px] leading-tight mb-2 pointer-events-none" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+            {{ ticket.t_title }}
+          </h4>
+
           <div class="mb-2 pointer-events-none">
-            <span class="text-[9px] font-black uppercase tracking-widest text-blue-500 bg-blue-50 border border-blue-100 px-2 py-0.5 rounded inline-block">{{ ticket.t_category || ticket.t_type || 'Zgłoszenie' }}</span>
+            <span
+              class="text-[9px] font-black uppercase tracking-widest border px-2 py-0.5 rounded inline-block"
+              :class="isDark ? 'text-sky-300 bg-sky-500/15 border-sky-500/30' : 'text-blue-600 bg-blue-50 border-blue-200'"
+            >
+              {{ ticket.t_category || ticket.t_type || 'Zgłoszenie' }}
+            </span>
           </div>
-          <p class="text-[10px] text-slate-500 pointer-events-none flex items-start gap-1.5">
+
+          <p class="text-[10px] pointer-events-none flex items-start gap-1.5" :class="isDark ? 'text-slate-300' : 'text-slate-500'">
             <svg class="w-3.5 h-3.5 shrink-0 text-slate-400 mt-[1px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
             <span class="truncate leading-tight">{{ ticket.t_address }}</span>
           </p>
-          <p v-if="ticket.t_desc" class="text-[10px] text-slate-500 italic mt-2 leading-relaxed line-clamp-2 pointer-events-none">
+
+          <p v-if="ticket.t_desc" class="text-[10px] italic mt-2 leading-relaxed line-clamp-2 pointer-events-none" :class="isDark ? 'text-slate-400' : 'text-slate-500'">
             {{ ticket.t_desc }}
           </p>
 
@@ -70,57 +140,116 @@
           <div
             v-if="ticket.is_repeat_visit && ticket.past_visits && ticket.past_visits.length > 0"
             @click.stop="jumpToDate(ticket.past_visits[0].start_time, 'day')"
-            class="mt-2.5 px-2.5 py-1.5 rounded-lg bg-violet-50/70 hover:bg-violet-100/80 border border-violet-200/80 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+            class="mt-2.5 px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 cursor-pointer transition-colors"
+            :class="isDark ? 'bg-violet-500/15 hover:bg-violet-500/25 border-violet-500/35 text-violet-200' : 'bg-violet-50/80 hover:bg-violet-100 border-violet-200 text-violet-800'"
             :title="formatAllPastVisitsTooltip(ticket.past_visits)"
           >
-            <div class="flex items-center gap-1.5 min-w-0 text-[9.5px] font-bold text-violet-800 truncate">
-              <span class="uppercase font-black text-[8.5px] tracking-wider text-violet-600 shrink-0">Poprz.:</span>
+            <div class="flex items-center gap-1.5 min-w-0 text-[9.5px] font-bold truncate">
+              <span class="uppercase font-black text-[8.5px] tracking-wider opacity-80 shrink-0">Poprz.:</span>
               <span class="font-mono font-black shrink-0">{{ formatPastVisitShort(ticket.past_visits[0].start_time) }}</span>
               <span class="truncate">• {{ getPastVisitTechName(ticket.past_visits[0]) }}</span>
-              <span v-if="ticket.past_visits.length > 1" class="px-1 py-0.2 rounded bg-violet-200/70 text-violet-900 text-[8px] font-black shrink-0">
+              <span v-if="ticket.past_visits.length > 1" class="px-1 py-0.2 rounded bg-violet-500/20 text-[8px] font-black shrink-0">
                 +{{ ticket.past_visits.length - 1 }}
               </span>
             </div>
-            <svg class="w-3 h-3 text-violet-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            <svg class="w-3 h-3 opacity-75 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
           </div>
 
-          <div class="flex justify-between items-center mt-3 pt-3 border-t border-slate-100 pointer-events-none">
-            <span class="text-[11px] font-black uppercase tracking-widest text-slate-700 truncate mr-2">{{ ticket.techName || 'BRAK PRZYPISANIA' }}</span>
-            <span class="text-[10px] font-black uppercase tracking-widest text-slate-400 shrink-0">{{ ticket.t_status || 'NOWE' }}</span>
+          <div
+            class="flex justify-between items-center mt-3 pt-2.5 border-t pointer-events-none"
+            :class="isDark ? 'border-slate-700/70' : 'border-slate-200/80'"
+          >
+            <span class="text-[10.5px] font-black uppercase tracking-widest truncate mr-2" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+              {{ ticket.techName || 'BRAK PRZYPISANIA' }}
+            </span>
+            <span class="text-[10px] font-black uppercase tracking-widest text-slate-400 shrink-0">
+              {{ ticket.t_status || 'NOWE' }}
+            </span>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- KALENDARZ -->
-    <div class="flex-1 bg-white border border-slate-200/80 rounded-2xl shadow-sm flex flex-col relative min-w-0 overflow-hidden h-full">
-      
+    <!-- ========================================================= -->
+    <!-- KALENDARZ / MATRYCA                                       -->
+    <!-- ========================================================= -->
+    <div
+      class="schedule-card flex-1 border rounded-2xl shadow-sm flex flex-col relative min-w-0 overflow-hidden h-full"
+      :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+    >
+
       <!-- Nagłówek Kalendarza -->
-      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-white shrink-0 z-40 relative" @wheel.prevent="onHeaderScroll">
-        <div class="flex items-center gap-2 relative z-10">
-          <button @click="cal.navigateCalendar(-1)" class="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors cursor-pointer"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg></button>
-          <button @click="cal.navigateCalendar(1)" class="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors cursor-pointer"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></button>
-          <button @click="cal.navigateToday(); focusToday()" class="px-4 py-1.5 rounded-lg border border-slate-200 text-[11px] font-black text-slate-600 hover:bg-slate-50 transition-colors uppercase tracking-widest cursor-pointer">Dzisiaj</button>
+      <div
+        class="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b shrink-0 z-30 relative gap-2"
+        :class="isDark ? 'border-slate-800 bg-[#0b1120]/70' : 'border-slate-200 bg-white'"
+        @wheel.prevent="onHeaderScroll"
+      >
+        <div class="flex items-center gap-1.5 sm:gap-2 relative z-10">
+          <button
+            @click="cal.navigateCalendar(-1)"
+            class="p-1.5 rounded-lg border transition-colors cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)]"
+            :class="isDark ? 'border-slate-700 text-slate-300 bg-slate-900' : 'border-slate-200 text-slate-500 hover:bg-slate-50'"
+          >
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <button
+            @click="cal.navigateCalendar(1)"
+            class="p-1.5 rounded-lg border transition-colors cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)]"
+            :class="isDark ? 'border-slate-700 text-slate-300 bg-slate-900' : 'border-slate-200 text-slate-500 hover:bg-slate-50'"
+          >
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+          <button
+            @click="cal.navigateToday(); focusToday()"
+            class="px-3.5 sm:px-4 py-1.5 rounded-lg border text-[11px] font-black transition-colors uppercase tracking-widest cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)]"
+            :class="isDark ? 'border-slate-700 text-slate-200 bg-slate-900' : 'border-slate-200 text-slate-600 hover:bg-slate-50'"
+          >
+            Dzisiaj
+          </button>
         </div>
 
-        <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <span class="text-[12px] font-black text-slate-700 tracking-widest uppercase">
+        <div class="sm:absolute sm:inset-0 flex items-center justify-end sm:justify-center pointer-events-none min-w-0">
+          <span class="text-[11px] sm:text-[12px] font-black tracking-widest uppercase truncate" :class="isDark ? 'text-slate-100' : 'text-slate-700'">
             {{ cal.calendarTitleDisplay.value }}
           </span>
         </div>
 
+        <div class="hidden sm:flex items-center gap-2 relative z-10">
+          <span v-if="store.pendingSyncCount > 0" class="text-[10px] font-mono font-bold text-amber-500 animate-pulse">
+            Zapisywanie ({{ store.pendingSyncCount }})...
+          </span>
+          <span v-else-if="showSavedBadge" class="text-[10px] font-mono font-bold text-[var(--acc)]">
+            ✓ Zapisano
+          </span>
         </div>
+      </div>
 
       <!-- Nagłówek dni dla widoków podstawowych: Miesiąc, Tydzień, Dzień -->
-      <div v-if="!isMatrixLayout" class="flex border-b border-slate-200 bg-slate-50 shrink-0" :class="{ 'pr-[6px]': store.currentView !== 'month' }">
-        <div class="w-16 shrink-0 border-r border-slate-200" v-if="store.currentView === 'day'"></div>
+      <div
+        v-if="!isMatrixLayout"
+        class="flex border-b shrink-0"
+        :class="[
+          isDark ? 'border-slate-800 bg-[#0b1120]/50' : 'border-slate-200 bg-slate-50',
+          { 'pr-[6px]': store.currentView !== 'month' }
+        ]"
+      >
+        <div class="w-16 shrink-0 border-r" :class="isDark ? 'border-slate-800' : 'border-slate-200'" v-if="store.currentView === 'day'"></div>
         <div class="flex-1 grid" :class="store.currentView === 'day' ? 'grid-cols-1' : 'grid-cols-7'">
-          <div v-for="day in (store.currentView === 'month' ? ['Pon', 'Wt', 'Śr', 'Czw', 'Pt', 'Sob', 'Niedz'] : cal.activeDaysArray.value)" :key="day.YYYY_MM_DD || day" 
-               @click="store.currentView === 'week' ? goToDay(day.date) : null"
-               class="text-center py-3 border-r border-slate-200 last:border-r-0 font-black text-[10px] uppercase tracking-widest text-slate-400 transition-colors"
-               :class="{'cursor-pointer hover:bg-slate-100 hover:text-slate-600': store.currentView === 'week'}">
+          <div
+            v-for="day in (store.currentView === 'month' ? ['Pon', 'Wt', 'Śr', 'Czw', 'Pt', 'Sob', 'Niedz'] : cal.activeDaysArray.value)"
+            :key="day.YYYY_MM_DD || day"
+            @click="store.currentView === 'week' ? goToDay(day.date) : null"
+            class="text-center py-3 border-r last:border-r-0 font-black text-[10px] uppercase tracking-widest text-slate-400 transition-colors"
+            :class="[
+              isDark ? 'border-slate-800' : 'border-slate-200',
+              { 'cursor-pointer hover:bg-[var(--acc-soft)] hover:text-[var(--acc)]': store.currentView === 'week' }
+            ]"
+          >
             <template v-if="store.currentView !== 'month'">
-              {{ day.dayName }} <span class="text-lg ml-1 transition-colors" :class="day.isToday ? 'text-[#58b347]' : 'text-slate-800'">{{ day.DD }}</span>
+              {{ day.dayName }}
+              <span class="text-base sm:text-lg ml-1 transition-colors" :class="day.isToday ? 'text-[var(--acc)]' : (isDark ? 'text-slate-100' : 'text-slate-800')">
+                {{ day.DD }}
+              </span>
             </template>
             <template v-else>
               {{ day }}
@@ -132,71 +261,121 @@
       <!-- ========================================================= -->
       <!-- WIDOK 1: MIESIĄC                                          -->
       <!-- ========================================================= -->
-      <div v-if="!isMatrixLayout && store.currentView === 'month'" class="flex-1 bg-white flex flex-col" @contextmenu.prevent="$emit('rotate-view')" @dblclick="resetToFleet">
-        <div class="grid grid-cols-7 flex-1" style="grid-auto-rows: minmax(0, 1fr);">
-          <div v-for="day in cal.activeMonthArray.value" :key="day.YYYY_MM_DD" 
-               @dragover.prevent="onDragOverColumn($event, day.YYYY_MM_DD)" 
-               @drop.stop="onDropDayColumn($event, day.YYYY_MM_DD)"
-               @dragleave="onDragLeaveColumn"
-               @click="goToDay(day.date)"
-               class="border-r border-b border-slate-200 last:border-r-0 relative hover:bg-slate-50 transition-colors cursor-pointer"
-               :class="!day.isCurrentMonth ? 'bg-slate-50/50' : ''"
-               :style="cal.absencesByDate.value[day.YYYY_MM_DD] && cal.absencesByDate.value[day.YYYY_MM_DD].length ? 'background-image: repeating-linear-gradient(45deg, #f8fafc, #f8fafc 10px, #f1f5f9 10px, #f1f5f9 20px);' : ''">
-            
-            <div v-if="dragHoverSlot.active && dragHoverSlot.dateStr === day.YYYY_MM_DD" 
-                 class="absolute inset-0 bg-[#58b347]/10 border-2 border-dashed border-[#58b347] z-[150] pointer-events-none transition-all duration-75">
-            </div>
+      <div
+        v-if="!isMatrixLayout && store.currentView === 'month'"
+        class="flex-1 flex flex-col overflow-x-auto schedule-custom-scrollbar"
+        :class="isDark ? 'bg-slate-900' : 'bg-white'"
+        @contextmenu.prevent="$emit('rotate-view')"
+        @dblclick="resetToFleet"
+      >
+        <div class="grid grid-cols-7 flex-1 min-w-[720px]" style="grid-auto-rows: minmax(110px, 1fr);">
+          <div
+            v-for="day in cal.activeMonthArray.value"
+            :key="day.YYYY_MM_DD"
+            @dragover.prevent="onDragOverColumn($event, day.YYYY_MM_DD)"
+            @drop.stop="onDropDayColumn($event, day.YYYY_MM_DD)"
+            @dragleave="onDragLeaveColumn"
+            @click="goToDay(day.date)"
+            class="border-r border-b last:border-r-0 relative transition-colors cursor-pointer"
+            :class="[
+              isDark ? 'border-slate-800 hover:bg-slate-800/60' : 'border-slate-200 hover:bg-slate-50',
+              !day.isCurrentMonth ? (isDark ? 'bg-[#0b1120]/65 opacity-60' : 'bg-slate-100/70') : ''
+            ]"
+            :style="cal.absencesByDate.value[day.YYYY_MM_DD]?.length ? absenceStripeStyle : ''"
+          >
+            <div
+              v-if="dragHoverSlot.active && dragHoverSlot.dateStr === day.YYYY_MM_DD"
+              class="absolute inset-0 bg-[var(--acc-soft)] border-2 border-dashed border-[var(--acc)] z-[150] pointer-events-none transition-all duration-75"
+            ></div>
 
             <div class="text-right p-2 shrink-0 flex justify-end items-start h-8 relative z-10">
-              <span class="text-xs font-bold px-1.5 py-0.5 rounded-full shadow-sm" :class="day.isToday ? 'text-white bg-[#58b347]' : 'text-slate-600 bg-slate-200/50'">{{ day.DD }}</span>
+              <span
+                class="text-xs font-bold px-1.5 py-0.5 rounded-full shadow-2xs"
+                :class="day.isToday
+                  ? 'text-white bg-[var(--acc)]'
+                  : (isDark ? 'text-slate-300 bg-slate-800' : 'text-slate-600 bg-slate-200/60')"
+              >
+                {{ day.DD }}
+              </span>
             </div>
-            
+
             <div class="absolute top-8 left-1 right-1 bottom-1 flex flex-col gap-1 overflow-y-auto schedule-custom-scrollbar pr-0.5">
-              <div v-for="ev in cal.eventsByDate.value[day.YYYY_MM_DD] || []" :key="ev.id"
-                   draggable="true" @dragstart="onDragStartEvent($event, ev)" @dragend="onGlobalDragEnd"
-                   class="border rounded px-1.5 py-1.5 text-[9px] font-bold cursor-pointer transition-all shrink-0 flex flex-col group/monthcard relative z-10"
-                   :class="[
-                     ev.extendedProps.event_type === 'absence' ? 'bg-red-50/90 border-red-200 text-red-700' :
-                     ev.extendedProps.event_type === 'task' ? 'bg-[#58b347]/10 border-[#58b347]/30 text-slate-700' :
-                     'bg-white border-slate-200 text-slate-700',
-                     isDragging && dragPayload?.data?.id === ev.id ? 'opacity-40' : 'hover:shadow-md'
-                   ]"
-                   :style="ev.computedStyle" @contextmenu.stop @click.stop="openEditEventModal(ev)" title="Kliknij, aby edytować wizytę">
-                 
+              <div
+                v-for="ev in cal.eventsByDate.value[day.YYYY_MM_DD] || []"
+                :key="ev.id"
+                draggable="true"
+                @dragstart="onDragStartEvent($event, ev)"
+                @dragend="onGlobalDragEnd"
+                class="border rounded px-1.5 py-1.5 text-[9px] font-bold cursor-pointer transition-all shrink-0 flex flex-col group/monthcard relative z-10"
+                :class="[
+                  ev.extendedProps.event_type === 'absence'
+                    ? (isDark ? 'bg-red-950/80 border-red-800 text-red-200' : 'bg-red-50/90 border-red-200 text-red-700')
+                    : ev.extendedProps.event_type === 'task'
+                      ? 'bg-[var(--acc-soft)] border-[var(--acc-border)]'
+                      : (isDark ? 'bg-slate-800 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-700'),
+                  isDragging && dragPayload?.data?.id === ev.id ? 'opacity-40' : 'hover:shadow-md'
+                ]"
+                :style="ev.computedStyle"
+                @contextmenu.stop
+                @click.stop="openEditEventModal(ev)"
+                title="Kliknij, aby edytować wizytę"
+              >
                 <div class="flex justify-between items-start gap-1 w-full">
-                  <span class="text-[8px] uppercase tracking-widest truncate mt-0.5" :style="`color: ${ev.extendedProps.techColor}`">{{ ev.extendedProps.technicianName }}</span>
-                  
+                  <span class="text-[8px] uppercase tracking-widest truncate mt-0.5 font-black" :style="{ color: ev.extendedProps.techColor }">
+                    {{ ev.extendedProps.technicianName }}
+                  </span>
+
                   <div class="flex items-center gap-0.5 shrink-0 z-50">
                     <svg v-if="hasAbsenceConflict(ev, day.YYYY_MM_DD)" class="w-3.5 h-3.5 text-red-500 animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" title="Uwaga: Technik jest w tym dniu na urlopie!"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                    
+
                     <button
                       v-if="ev.extendedProps.event_type !== 'absence'"
                       type="button"
                       @click.stop="duplicateEventToNextDay(ev)"
-                      class="opacity-0 group-hover/monthcard:opacity-100 text-slate-400 hover:text-sky-600 transition-all p-0.5 -mt-1 bg-white/80 rounded cursor-pointer"
+                      class="opacity-0 group-hover/monthcard:opacity-100 text-slate-400 hover:text-sky-500 transition-all p-0.5 -mt-1 rounded cursor-pointer"
                       title="Duplikuj wizytę na następny dzień"
                     >
                       <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                     </button>
 
-                    <button type="button" @click.stop="$emit('confirm-delete-event', ev.id)" class="opacity-0 group-hover/monthcard:opacity-100 text-slate-300 hover:text-red-500 transition-all p-0.5 -mt-1 -mr-1 bg-white/80 rounded cursor-pointer" title="Usuń wizytę"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+                    <button
+                      type="button"
+                      @click.stop="$emit('confirm-delete-event', ev.id)"
+                      class="opacity-0 group-hover/monthcard:opacity-100 text-slate-400 hover:text-red-500 transition-all p-0.5 -mt-1 -mr-1 rounded cursor-pointer"
+                      title="Usuń wizytę"
+                    >
+                      <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </button>
                   </div>
                 </div>
-                 
+
                 <div class="flex flex-wrap items-center gap-1 mb-0.5 w-full mt-0.5 pointer-events-none">
                   <template v-if="ev.extendedProps.event_type === 'service'">
-                    <span class="text-slate-500 bg-slate-100 rounded px-1 text-[8px] border border-slate-200 truncate">{{ ev.extendedProps.ticketCode }}</span>
-                    <span v-if="ev.extendedProps.qpCode" class="text-[#58b347] bg-[#58b347]/10 rounded px-1 text-[8px] border border-[#58b347]/20 truncate">{{ ev.extendedProps.qpCode }}</span>
-                    <span v-if="getEventVisitBadge(ev)" class="text-violet-700 bg-violet-50 rounded px-1 text-[8px] border border-violet-200 font-black truncate">{{ getEventVisitBadge(ev) }}</span>
+                    <span
+                      class="rounded px-1 text-[8px] border truncate font-mono"
+                      :class="isDark ? 'bg-[#0b1120] text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-200'"
+                    >
+                      {{ ev.extendedProps.ticketCode }}
+                    </span>
+                    <span v-if="ev.extendedProps.qpCode" class="text-[var(--acc)] bg-[var(--acc-soft)] rounded px-1 text-[8px] border border-[var(--acc-border)] truncate font-mono">
+                      {{ ev.extendedProps.qpCode }}
+                    </span>
+                    <span v-if="getEventVisitBadge(ev)" class="text-violet-600 bg-violet-500/15 rounded px-1 text-[8px] border border-violet-400/40 font-black truncate">
+                      {{ getEventVisitBadge(ev) }}
+                    </span>
                   </template>
                   <template v-else>
-                    <span class="rounded px-1 text-[8px] border font-black uppercase tracking-widest truncate"
-                          :class="ev.extendedProps.event_type === 'absence' ? 'bg-red-100 text-red-600 border-red-200' : 'bg-[#58b347]/20 text-[#499b3a] border-[#58b347]/30'">
+                    <span
+                      class="rounded px-1 text-[8px] border font-black uppercase tracking-widest truncate"
+                      :class="ev.extendedProps.event_type === 'absence'
+                        ? (isDark ? 'bg-red-500/20 text-red-300 border-red-500/40' : 'bg-red-100 text-red-600 border-red-200')
+                        : 'bg-[var(--acc-soft)] text-[var(--acc)] border-[var(--acc-border)]'"
+                    >
                       {{ ev.extendedProps.event_subtype }}
                     </span>
                   </template>
                 </div>
-                <span class="truncate w-full block pointer-events-none" :class="ev.extendedProps.event_type === 'absence' ? 'text-red-800' : ''">{{ ev.title }}</span>
+                <span class="truncate w-full block pointer-events-none">{{ ev.title }}</span>
               </div>
             </div>
           </div>
@@ -204,14 +383,15 @@
       </div>
 
       <!-- ========================================================= -->
-      <!-- WIDOK 2: MATRYCA (Technicy w wierszach × Dni w kolumnach) -->
+      <!-- WIDOK 2: MATRYCA (Technicy w wierszach × Dni — Z ZEBRĄ)   -->
       <!-- ========================================================= -->
       <div
-      v-else-if="isMatrixLayout"
-      class="flex-1 overflow-auto schedule-custom-scrollbar bg-slate-100/60 flex flex-col relative"
-    >
+        v-else-if="isMatrixLayout"
+        class="flex-1 overflow-auto schedule-custom-scrollbar flex flex-col relative"
+        :class="isDark ? 'bg-[#0b1120]/50' : 'bg-slate-100/60'"
+      >
         <div :class="matrixShowWeekend ? 'min-w-[1120px]' : 'min-w-[880px]'" class="flex flex-col flex-1">
-          
+
           <!-- Ciemny przyklejony nagłówek Matrycy -->
           <div class="sticky top-0 z-30 flex bg-[#0f172a] text-white border-b border-slate-800 shadow-sm shrink-0">
             <div
@@ -226,40 +406,44 @@
                 v-for="day in matrixDaysArray"
                 :key="'mh_' + day.YYYY_MM_DD"
                 class="px-2 py-2.5 text-center border-r border-slate-700/80 last:border-r-0 transition-colors relative select-none"
-                :class="day.isToday ? 'bg-[#58b347]/20' : ''"
+                :class="day.isToday ? 'bg-[var(--acc-soft)]' : ''"
               >
-                <div class="text-[10px] font-bold font-mono" :class="day.isToday ? 'text-[#7ce368]' : 'text-slate-300'">
+                <div class="text-[10px] font-bold font-mono" :class="day.isToday ? 'text-[var(--acc)]' : 'text-slate-300'">
                   {{ day.DD }}.{{ day.MM }}.{{ day.YYYY }}
                 </div>
-                <div class="text-[10px] font-black uppercase tracking-widest mt-0.5" :class="day.isToday ? 'text-white' : 'text-slate-100'">
+                <div class="text-[10px] font-black uppercase tracking-widest mt-0.5 text-white">
                   {{ day.dayNameFull }}
                 </div>
-                <div v-if="day.isToday" class="absolute bottom-0 inset-x-0 h-[3px] bg-[#58b347]"></div>
+                <div v-if="day.isToday" class="absolute bottom-0 inset-x-0 h-[3px] bg-[var(--acc)]"></div>
               </div>
             </div>
           </div>
 
-          <!-- Wiersze Techników -->
+          <!-- Wiersze Techników ze wzmocnioną zebrą -->
           <div
             v-for="(tech, techIdx) in matrixTechRows"
             :key="'mrow_' + tech.id"
-            class="bg-white border-b-2 border-slate-200/90 flex flex-col"
+            class="border-b-2 flex flex-col transition-colors"
+            :class="isDark
+              ? (techIdx % 2 === 0 ? 'bg-slate-900 border-slate-800' : 'bg-slate-800/85 border-slate-700')
+              : (techIdx % 2 === 0 ? 'bg-white border-slate-200' : 'bg-slate-200/55 border-slate-300/80')"
           >
             <div class="flex flex-1">
               <!-- Kolumna Technika -->
               <div
                 @dblclick="resetToFleet"
-                class="w-[152px] shrink-0 border-r border-slate-200 px-3 py-4 flex flex-col items-center justify-center text-center bg-white relative select-none"
+                class="w-[152px] shrink-0 border-r px-3 py-4 flex flex-col items-center justify-center text-center relative select-none"
+                :class="isDark ? 'border-slate-800' : 'border-slate-200'"
               >
                 <div class="absolute left-0 top-0 bottom-0 w-1.5" :style="{ backgroundColor: tech.color }"></div>
-                <span class="text-[12px] font-extrabold text-slate-800 leading-snug break-words">
+                <span class="text-[12px] font-extrabold leading-snug break-words" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
                   {{ tech.name }}
                 </span>
                 <span
                   class="mt-1.5 text-[9px] font-black px-2 py-0.5 rounded-full border"
                   :class="getMatrixTechWeekCount(tech) > 0
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                    : 'bg-slate-100 text-slate-400 border-slate-200'"
+                    ? 'bg-[var(--acc-soft)] text-[var(--acc)] border-[var(--acc-border)]'
+                    : (isDark ? 'bg-slate-950 text-slate-400 border-slate-700' : 'bg-white text-slate-400 border-slate-200')"
                 >
                   {{ getMatrixTechWeekCount(tech) }} wiz.
                 </span>
@@ -273,20 +457,26 @@
                   @dragover.prevent="onDragOverMatrixCell($event, tech, day.YYYY_MM_DD)"
                   @dragleave="onDragLeaveMatrixCell($event, tech.id, day.YYYY_MM_DD)"
                   @drop.stop="onDropMatrixCell($event, tech, day.YYYY_MM_DD)"
-                  class="border-r border-slate-200/80 last:border-r-0 p-2 flex flex-col gap-2 relative transition-colors min-w-0"
-                  :class="day.isToday ? 'bg-[#58b347]/[0.03]' : ''"
+                  class="border-r last:border-r-0 p-2 flex flex-col gap-2 relative transition-colors min-w-0"
+                  :class="[
+                    isDark ? 'border-slate-800/90' : 'border-slate-200/80',
+                    day.isToday ? 'bg-[var(--acc-soft)]' : ''
+                  ]"
                 >
                   <!-- Podświetlenie Drag & Drop na komórce matrycy -->
                   <div
                     v-if="matrixDragHover.active && matrixDragHover.techId === tech.id && matrixDragHover.dateStr === day.YYYY_MM_DD"
                     class="absolute inset-1 rounded-xl border-2 border-dashed z-40 pointer-events-none flex items-center justify-center"
                     :class="matrixDragHover.blocked
-                      ? 'border-red-400 bg-red-50/80'
-                      : 'border-[#58b347] bg-[#58b347]/10'"
+                      ? (isDark ? 'border-red-500 bg-red-950/80' : 'border-red-400 bg-red-50/80')
+                      : 'border-[var(--acc)] bg-[var(--acc-soft)]'"
                   >
                     <span
-                      class="text-[9.5px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg bg-white/95 shadow-sm"
-                      :class="matrixDragHover.blocked ? 'text-red-600' : 'text-[#58b347]'"
+                      class="text-[9.5px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg shadow-sm"
+                      :class="[
+                        isDark ? 'bg-slate-900' : 'bg-white/95',
+                        matrixDragHover.blocked ? 'text-red-500' : 'text-[var(--acc)]'
+                      ]"
                     >
                       {{ matrixDragHover.blocked ? 'Urlop — zablokowane' : `Przypisz: ${tech.name}` }}
                     </span>
@@ -307,7 +497,6 @@
                     ]"
                     title="Kliknij, aby edytować zdarzenie"
                   >
-                    <!-- Pasek nagłówkowy karty: kategoria + ciemna pigułka strzałek (← ↑ ↓ → ⧉ ✕) -->
                     <div class="w-full flex items-center justify-between gap-1 mb-1">
                       <div class="flex items-center gap-1 flex-wrap min-w-0">
                         <span class="text-[9.5px] font-black uppercase tracking-wider" :class="getMatrixCardMeta(ev).headerTextClass">
@@ -315,68 +504,57 @@
                         </span>
                         <span
                           v-if="getEventVisitBadge(ev)"
-                          class="text-[8px] font-black uppercase px-1.5 py-0.2 rounded bg-white/80 text-violet-700 border border-violet-300"
+                          class="text-[8px] font-black uppercase px-1.5 py-0.2 rounded border"
+                          :class="isDark ? 'bg-violet-950 text-violet-200 border-violet-700' : 'bg-white/85 text-violet-700 border-violet-300'"
                         >
                           {{ getEventVisitBadge(ev) }}
                         </span>
                       </div>
 
-                      <!-- Ciemny pasek szybkiego przesuwania ze starego grafiku -->
                       <div
                         @click.stop
-                        class="bg-slate-800/95 text-white rounded-md px-1.5 py-0.5 flex items-center gap-1 text-[10px] font-black shadow-sm shrink-0 opacity-85 group-hover/mcard:opacity-100 transition-opacity"
+                        class="bg-slate-900/95 text-white rounded-md px-1.5 py-0.5 flex items-center gap-1 text-[10px] font-black shadow-sm shrink-0 opacity-85 group-hover/mcard:opacity-100 transition-opacity"
                       >
                         <template v-if="ev.extendedProps.event_type !== 'absence'">
-                          <button type="button" @click.stop="moveMatrixEventDay(ev, -1)" class="hover:text-[#7ce368] px-0.5 cursor-pointer" title="Przesuń na poprzedni dzień">←</button>
+                          <button type="button" @click.stop="moveMatrixEventDay(ev, -1)" class="hover:text-[var(--acc)] px-0.5 cursor-pointer" title="Przesuń na poprzedni dzień">←</button>
                           <button
                             type="button"
                             :disabled="techIdx === 0 || tech.isUnassigned"
                             @click.stop="moveMatrixEventTech(ev, techIdx, -1, day.YYYY_MM_DD)"
-                            class="hover:text-[#7ce368] disabled:opacity-30 px-0.5 cursor-pointer disabled:cursor-default"
+                            class="hover:text-[var(--acc)] disabled:opacity-30 px-0.5 cursor-pointer disabled:cursor-default"
                             title="Przenieś do technika wyżej"
                           >↑</button>
                           <button
                             type="button"
                             :disabled="techIdx >= matrixRealTechCount - 1 || tech.isUnassigned"
                             @click.stop="moveMatrixEventTech(ev, techIdx, 1, day.YYYY_MM_DD)"
-                            class="hover:text-[#7ce368] disabled:opacity-30 px-0.5 cursor-pointer disabled:cursor-default"
+                            class="hover:text-[var(--acc)] disabled:opacity-30 px-0.5 cursor-pointer disabled:cursor-default"
                             title="Przenieś do technika niżej"
                           >↓</button>
-                          <button type="button" @click.stop="moveMatrixEventDay(ev, 1)" class="hover:text-[#7ce368] px-0.5 cursor-pointer" title="Przesuń na następny dzień">→</button>
+                          <button type="button" @click.stop="moveMatrixEventDay(ev, 1)" class="hover:text-[var(--acc)] px-0.5 cursor-pointer" title="Przesuń na następny dzień">→</button>
                           <button type="button" @click.stop="duplicateMatrixEventNextDay(ev)" class="hover:text-sky-300 px-0.5 cursor-pointer" title="Duplikuj na kolejny dzień">⧉</button>
                         </template>
                         <button type="button" @click.stop="$emit('confirm-delete-event', ev.id)" class="hover:text-red-400 px-0.5 cursor-pointer" title="Usuń wpis">✕</button>
                       </div>
                     </div>
 
-                    <!-- Linia QP + numer zlecenia -->
-                    <div
-                      v-if="getMatrixCardMeta(ev).subHeader"
-                      class="text-[10.5px] font-black leading-tight mb-0.5"
-                      :class="getMatrixCardMeta(ev).headerTextClass"
-                    >
+                    <div v-if="getMatrixCardMeta(ev).subHeader" class="text-[10.5px] font-black leading-tight mb-0.5" :class="getMatrixCardMeta(ev).headerTextClass">
                       {{ getMatrixCardMeta(ev).subHeader }}
                     </div>
 
-                    <!-- Oczyszczony tytuł / lokalizacja / opis -->
                     <div class="text-[11px] font-bold leading-snug break-words w-full line-clamp-3">
                       {{ getMatrixCardMeta(ev).cleanTitle }}
                     </div>
 
-                    <!-- Godzina (jeśli nie całodniowe) -->
-                    <div
-                      v-if="getMatrixCardMeta(ev).timeLabel"
-                      class="mt-1 text-[9px] font-extrabold opacity-75 font-mono"
-                    >
+                    <div v-if="getMatrixCardMeta(ev).timeLabel" class="mt-1 text-[9px] font-extrabold opacity-75 font-mono">
                       {{ getMatrixCardMeta(ev).timeLabel }}
                     </div>
 
-                    <!-- Klikalna ciemna pigułka QP (otwiera historię tej stacji w szukajce) -->
                     <button
                       v-if="getMatrixCardMeta(ev).qp"
                       type="button"
                       @click.stop="$emit('quick-search-qp', getMatrixCardMeta(ev).qp)"
-                      class="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-slate-900 hover:bg-[#58b347] text-white text-[9.5px] font-black font-mono transition-colors shadow-sm cursor-pointer"
+                      class="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-slate-950 hover:bg-[var(--acc)] text-white text-[9.5px] font-black font-mono transition-colors shadow-sm cursor-pointer"
                       :title="`Pokaż wszystkie wizyty i zgłoszenia dla ${getMatrixCardMeta(ev).qp}`"
                     >
                       <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
@@ -384,13 +562,14 @@
                     </button>
                   </div>
 
-                  <!-- Puste sloty "+ Dodaj" wzorem starego kodu -->
+                  <!-- Puste sloty "+ Dodaj" -->
                   <button
                     v-for="slotIdx in getEmptyMatrixSlotCount(tech, day.YYYY_MM_DD)"
                     :key="'mslot_' + tech.id + '_' + day.YYYY_MM_DD + '_' + slotIdx"
                     type="button"
                     @click.stop="openMatrixSlotModal(tech, day.YYYY_MM_DD)"
-                    class="min-h-[54px] w-full rounded-xl border border-dashed border-slate-200/90 hover:border-[#58b347] bg-slate-50/30 hover:bg-[#58b347]/5 text-slate-300 hover:text-[#58b347] text-[10px] font-bold flex items-center justify-center transition-all cursor-pointer select-none"
+                    class="min-h-[54px] w-full rounded-xl border border-dashed hover:border-[var(--acc)] hover:bg-[var(--acc-soft)] hover:text-[var(--acc)] text-[10px] font-bold flex items-center justify-center transition-all cursor-pointer select-none"
+                    :class="isDark ? 'border-slate-700/80 bg-[#0b1120]/35 text-slate-500' : 'border-slate-300/80 bg-white/40 text-slate-400'"
                   >
                     + Dodaj
                   </button>
@@ -399,11 +578,16 @@
             </div>
 
             <!-- Pasek dodawania kolejnego wiersza dla danego technika -->
-            <div v-if="!tech.isUnassigned" class="bg-slate-50/90 border-t border-slate-100 py-1.5 px-4 flex items-center justify-center gap-2">
+            <div
+              v-if="!tech.isUnassigned"
+              class="border-t py-1.5 px-4 flex items-center justify-center gap-2"
+              :class="isDark ? 'bg-[#0b1120]/50 border-slate-800' : 'bg-slate-50/90 border-slate-200/70'"
+            >
               <button
                 type="button"
                 @click.stop="addExtraRowForTech(tech.id)"
-                class="px-3 py-0.5 rounded-md border border-slate-300 bg-white hover:border-[#58b347] hover:text-[#58b347] text-slate-600 text-[10px] font-bold transition-colors shadow-2xs cursor-pointer"
+                class="px-3 py-0.5 rounded-md border hover:border-[var(--acc)] hover:text-[var(--acc)] text-[10px] font-bold transition-colors shadow-2xs cursor-pointer"
+                :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-300' : 'border-slate-300 bg-white text-slate-600'"
               >
                 + Dodaj wiersz dla: {{ tech.name }}
               </button>
@@ -411,7 +595,8 @@
                 v-if="(extraRowsByTech[tech.id] || 0) > 0"
                 type="button"
                 @click.stop="removeExtraRowForTech(tech.id)"
-                class="px-2 py-0.5 rounded-md border border-slate-200 bg-white hover:border-red-300 hover:text-red-500 text-slate-400 text-[10px] font-bold transition-colors cursor-pointer"
+                class="px-2 py-0.5 rounded-md border hover:border-red-400 hover:text-red-500 text-[10px] font-bold transition-colors cursor-pointer"
+                :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-400' : 'border-slate-200 bg-white text-slate-400'"
                 title="Ukryj dodatkowy pusty wiersz"
               >
                 −
@@ -424,155 +609,280 @@
       <!-- ========================================================= -->
       <!-- WIDOK 3: TYDZIEŃ ORAZ DZIEŃ (Oś czasu od 06:00)           -->
       <!-- ========================================================= -->
-      <div v-else class="flex-1 overflow-y-auto schedule-custom-scrollbar flex relative bg-white pb-12" ref="dayViewScrollContainer" @contextmenu.prevent="$emit('rotate-view')" @dragleave="onDragLeaveColumn">
-        
+      <div
+        v-else
+        class="flex-1 overflow-auto schedule-custom-scrollbar flex relative pb-12"
+        :class="isDark ? 'bg-slate-900' : 'bg-white'"
+        ref="dayViewScrollContainer"
+        @contextmenu.prevent="$emit('rotate-view')"
+        @dragleave="onDragLeaveColumn"
+      >
         <div v-if="store.currentView === 'day'" class="absolute left-16 right-0 border-t-2 border-red-500 z-50 pointer-events-none" :style="cal.currentTimeLineStyle.value">
           <div class="absolute -left-2 -top-1.5 w-3 h-3 bg-red-500 rounded-full shadow-sm"></div>
         </div>
 
-        <div class="w-16 shrink-0 border-r border-slate-200 bg-white z-10 relative" v-if="store.currentView === 'day'">
-          <div v-for="hour in cal.calendarHours" :key="hour" class="h-[120px] border-b border-slate-100 flex justify-center items-start pt-1.5 text-[10px] font-black text-slate-400 relative">
+        <div
+          v-if="store.currentView === 'day'"
+          class="w-16 shrink-0 border-r z-10 relative"
+          :class="isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-white'"
+        >
+          <div
+            v-for="hour in cal.calendarHours"
+            :key="hour"
+            class="h-[120px] border-b flex justify-center items-start pt-1.5 text-[10px] font-black text-slate-400 relative"
+            :class="isDark ? 'border-slate-800/80' : 'border-slate-100'"
+          >
             {{ hour }}:00
-            <div class="absolute top-[60px] w-2 border-t border-slate-300 right-0"></div>
+            <div class="absolute top-[60px] w-2 border-t right-0" :class="isDark ? 'border-slate-700' : 'border-slate-300'"></div>
           </div>
         </div>
 
-        <div class="flex-1 grid relative bg-white h-max" :class="store.currentView === 'week' ? 'grid-cols-7' : 'grid-cols-1'">
-          <div v-for="day in cal.activeDaysArray.value" :key="day.YYYY_MM_DD" class="border-r border-slate-200 last:border-r-0 relative group/day hover:bg-slate-50/30 transition-colors"
-               @dragover.prevent="onDragOverColumn($event, day.YYYY_MM_DD)"
-               @drop.stop="onDropDayColumn($event, day.YYYY_MM_DD)">
-            
-            <!-- KLIKALNA WARSTWA POD EVENTAMI (Uwzględnia start od 06:00) -->
-            <div class="absolute inset-0 z-0 pointer-events-auto"
-                 @contextmenu.prevent.stop="$emit('rotate-view')"
-                 @click.self="(e) => onEmptySlotClick(day.YYYY_MM_DD, cal.GRID_START_HOUR + (e.offsetY / 120))" 
-                 @dragover.prevent="onDragOverColumn($event, day.YYYY_MM_DD)" 
-                 @drop.stop="onDropDayColumn($event, day.YYYY_MM_DD)"
-                 @dragleave="onDragLeaveColumn">
-            </div>
+        <div
+          class="flex-1 grid relative h-max"
+          :class="[
+            store.currentView === 'week' ? 'grid-cols-7 min-w-[780px]' : 'grid-cols-1',
+            isDark ? 'bg-slate-900' : 'bg-white'
+          ]"
+        >
+          <div
+            v-for="day in cal.activeDaysArray.value"
+            :key="day.YYYY_MM_DD"
+            class="border-r last:border-r-0 relative group/day transition-colors"
+            :class="isDark ? 'border-slate-800 hover:bg-slate-800/35' : 'border-slate-200 hover:bg-slate-50/40'"
+            @dragover.prevent="onDragOverColumn($event, day.YYYY_MM_DD)"
+            @drop.stop="onDropDayColumn($event, day.YYYY_MM_DD)"
+          >
+            <div
+              class="absolute inset-0 z-0 pointer-events-auto"
+              @contextmenu.prevent.stop="$emit('rotate-view')"
+              @click.self="(e) => onEmptySlotClick(day.YYYY_MM_DD, cal.GRID_START_HOUR + (e.offsetY / 120))"
+              @dragover.prevent="onDragOverColumn($event, day.YYYY_MM_DD)"
+              @drop.stop="onDropDayColumn($event, day.YYYY_MM_DD)"
+              @dragleave="onDragLeaveColumn"
+            ></div>
 
             <!-- TŁO DLA NIEOBECNOŚCI -->
-            <div v-if="cal.absencesByDate.value[day.YYYY_MM_DD] && cal.absencesByDate.value[day.YYYY_MM_DD].length" 
-                 class="absence-background">
+            <div
+              v-if="cal.absencesByDate.value[day.YYYY_MM_DD] && cal.absencesByDate.value[day.YYYY_MM_DD].length"
+              class="absence-background"
+              :style="absenceStripeStyle"
+            >
               <div class="absence-sticky-container">
-                <div v-for="abs in cal.absencesByDate.value[day.YYYY_MM_DD]" :key="'abs_'+abs.id"
-                     class="absence-label shadow-sm cursor-pointer"
-                     @click.stop="openEditEventModal(abs)"
-                     title="Kliknij, aby edytować nieobecność">
-                  <div class="flex flex-col">
-                    <span class="text-[9px] font-black uppercase tracking-widest text-slate-500 leading-none mb-0.5">{{ abs.extendedProps.event_subtype || 'Urlop' }}</span>
-                    <span class="text-[10px] font-bold text-slate-700 leading-none truncate" :style="`color: ${abs.extendedProps.techColor}`">{{ abs.extendedProps.technicianName }}</span>
+                <div
+                  v-for="abs in cal.absencesByDate.value[day.YYYY_MM_DD]"
+                  :key="'abs_' + abs.id"
+                  class="absence-label shadow-sm cursor-pointer"
+                  :class="isDark ? 'bg-slate-900/95 border-slate-700' : 'bg-white/95 border-slate-300'"
+                  @click.stop="openEditEventModal(abs)"
+                  title="Kliknij, aby edytować nieobecność"
+                >
+                  <div class="flex flex-col min-w-0">
+                    <span class="text-[9px] font-black uppercase tracking-widest text-slate-400 leading-none mb-0.5">
+                      {{ abs.extendedProps.event_subtype || 'Urlop' }}
+                    </span>
+                    <span class="text-[10px] font-bold leading-none truncate" :style="{ color: abs.extendedProps.techColor }">
+                      {{ abs.extendedProps.technicianName }}
+                    </span>
                   </div>
-                  <button @click.stop="$emit('confirm-delete-event', abs.id)" class="text-slate-400 hover:text-red-500 p-1 rounded transition-colors ml-1 border border-transparent hover:border-red-200 cursor-pointer">
+                  <button
+                    @click.stop="$emit('confirm-delete-event', abs.id)"
+                    class="text-slate-400 hover:text-red-500 p-1 rounded transition-colors ml-1 border border-transparent hover:border-red-400/40 cursor-pointer"
+                  >
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
                   </button>
                 </div>
               </div>
             </div>
 
-            <div v-for="hour in cal.calendarHours" :key="'bg'+hour" class="h-[120px] border-b border-slate-100/60 w-full relative pointer-events-none z-0">
-              <div class="absolute inset-x-0 top-[60px] border-t border-dashed border-slate-100"></div>
+            <div
+              v-for="hour in cal.calendarHours"
+              :key="'bg' + hour"
+              class="h-[120px] border-b w-full relative pointer-events-none z-0"
+              :class="isDark ? 'border-slate-800/75' : 'border-slate-100/80'"
+            >
+              <div class="absolute inset-x-0 top-[60px] border-t border-dashed" :class="isDark ? 'border-slate-800/60' : 'border-slate-100'"></div>
             </div>
 
-            <div v-if="dragHoverSlot.active && dragHoverSlot.dateStr === day.YYYY_MM_DD"
-                 class="absolute left-1 right-1 rounded-lg border-2 border-dashed border-[#58b347] bg-[#58b347]/10 z-[200] pointer-events-none transition-all duration-75 flex items-center justify-center shadow-inner"
-                 :style="`top: ${dragHoverSlot.top}px; height: ${dragHoverSlot.height}px;`">
-              <span class="text-[#58b347] font-black text-[10px] uppercase tracking-widest bg-white/90 px-3 py-1 rounded shadow-sm">{{ dragHoverSlot.text }}</span>
+            <div
+              v-if="dragHoverSlot.active && dragHoverSlot.dateStr === day.YYYY_MM_DD"
+              class="absolute left-1 right-1 rounded-lg border-2 border-dashed border-[var(--acc)] bg-[var(--acc-soft)] z-[200] pointer-events-none transition-all duration-75 flex items-center justify-center shadow-inner"
+              :style="`top: ${dragHoverSlot.top}px; height: ${dragHoverSlot.height}px;`"
+            >
+              <span
+                class="text-[var(--acc)] font-black text-[10px] uppercase tracking-widest px-3 py-1 rounded shadow-sm"
+                :class="isDark ? 'bg-slate-900/95' : 'bg-white/95'"
+              >
+                {{ dragHoverSlot.text }}
+              </span>
             </div>
 
-            <div v-for="ev in cal.eventsByDate.value[day.YYYY_MM_DD] || []" :key="ev.id"
-                 draggable="true" @dragstart="onDragStartEvent($event, ev)" @dragend="onGlobalDragEnd"
-                 class="absolute rounded-lg pt-1.5 px-2 pb-2 border text-xs cursor-pointer transition-all duration-200 flex flex-col group/card origin-top-left"
-                 :class="[
-                   ev.extendedProps.event_type === 'absence' ? 'bg-red-50 border-red-200 text-red-800 opacity-90' :
-                   ev.extendedProps.event_type === 'task' ? 'bg-[#58b347]/10 border-[#58b347]/40 text-slate-800 shadow-sm' :
-                   'bg-white border-slate-200 text-slate-800 shadow-sm',
-                   isDragging && dragPayload?.data?.id === ev.id ? 'opacity-40' : 'hover:!z-[1000] hover:scale-[1.02] hover:shadow-2xl'
-                 ]"
-                 :style="[
-                   ev.computedStyle, 
-                   ev.extendedProps.event_type === 'absence' ? { backgroundImage: 'repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(239,68,68,0.06) 10px, rgba(239,68,68,0.06) 20px)' } : {}
-                 ]"
-                 @contextmenu.stop @click.stop="openEditEventModal(ev)" title="Kliknij, aby edytować wizytę"> 
-              
-              <div class="flex justify-between items-start mb-1 border-b border-slate-900/5 pb-1 shrink-0 gap-1">
-                <span class="font-black text-[9px] uppercase tracking-wider truncate" :style="`color: ${ev.extendedProps.techColor}`">{{ ev.extendedProps.technicianName }}</span>
+            <div
+              v-for="ev in cal.eventsByDate.value[day.YYYY_MM_DD] || []"
+              :key="ev.id"
+              draggable="true"
+              @dragstart="onDragStartEvent($event, ev)"
+              @dragend="onGlobalDragEnd"
+              class="absolute rounded-lg pt-1.5 px-2 pb-2 border text-xs cursor-pointer transition-all duration-200 flex flex-col group/card origin-top-left"
+              :class="[
+                ev.extendedProps.event_type === 'absence'
+                  ? (isDark ? 'bg-red-950/90 border-red-800 text-red-200 opacity-95' : 'bg-red-50 border-red-200 text-red-800 opacity-90')
+                  : ev.extendedProps.event_type === 'task'
+                    ? (isDark ? 'bg-slate-800 border-[var(--acc-border)] text-slate-100 shadow-md' : 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-slate-800 shadow-sm')
+                    : (isDark ? 'bg-slate-800 border-slate-700 text-slate-100 shadow-md' : 'bg-white border-slate-200 text-slate-800 shadow-sm'),
+                isDragging && dragPayload?.data?.id === ev.id ? 'opacity-40' : 'hover:!z-[1000] hover:scale-[1.02] hover:shadow-2xl'
+              ]"
+              :style="ev.computedStyle"
+              @contextmenu.stop
+              @click.stop="openEditEventModal(ev)"
+              title="Kliknij, aby edytować wizytę"
+            >
+              <div
+                class="flex justify-between items-start mb-1 border-b pb-1 shrink-0 gap-1"
+                :class="isDark ? 'border-slate-700/70' : 'border-slate-900/5'"
+              >
+                <span class="font-black text-[9px] uppercase tracking-wider truncate" :style="{ color: ev.extendedProps.techColor }">
+                  {{ ev.extendedProps.technicianName }}
+                </span>
                 <div class="flex items-center gap-0.5 shrink-0 z-50 -mt-0.5 -mr-0.5">
                   <button
                     v-if="ev.extendedProps.event_type !== 'absence'"
                     type="button"
                     @click.stop="duplicateEventToNextDay(ev)"
-                    class="opacity-0 group-hover/card:opacity-100 text-slate-400 hover:text-sky-600 hover:bg-sky-50 p-0.5 rounded pointer-events-auto transition-all bg-white/70 backdrop-blur cursor-pointer"
+                    class="opacity-0 group-hover/card:opacity-100 text-slate-400 hover:text-sky-500 p-0.5 rounded pointer-events-auto transition-all cursor-pointer"
                     title="Duplikuj wizytę na następny dzień (+1d)"
                   >
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                   </button>
-                  <button type="button" @click.stop="$emit('confirm-delete-event', ev.id)" class="text-slate-400 hover:text-red-500 hover:bg-red-50 p-0.5 rounded pointer-events-auto transition-colors bg-white/50 backdrop-blur cursor-pointer" title="Usuń wizytę"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+                  <button
+                    type="button"
+                    @click.stop="$emit('confirm-delete-event', ev.id)"
+                    class="text-slate-400 hover:text-red-500 p-0.5 rounded pointer-events-auto transition-colors cursor-pointer"
+                    title="Usuń wizytę"
+                  >
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                  </button>
                 </div>
               </div>
-              
+
               <div class="flex flex-wrap items-center gap-1 mb-1 shrink-0 pointer-events-none">
                 <template v-if="ev.extendedProps.event_type === 'service'">
-                  <span class="font-black text-[9px] truncate bg-white px-1.5 py-0.5 rounded text-slate-600 border border-slate-200 shadow-sm">{{ ev.extendedProps.ticketCode }}</span>
-                  <span v-if="ev.extendedProps.qpCode" class="font-black text-[9px] truncate bg-[#58b347]/10 px-1.5 py-0.5 rounded text-[#58b347] border border-[#58b347]/20">{{ ev.extendedProps.qpCode }}</span>
-                  <span v-if="getEventVisitBadge(ev)" class="font-black text-[9px] truncate bg-violet-50 px-1.5 py-0.5 rounded text-violet-700 border border-violet-200">{{ getEventVisitBadge(ev) }}</span>
+                  <span
+                    class="font-black font-mono text-[9px] truncate px-1.5 py-0.5 rounded border shadow-2xs"
+                    :class="isDark ? 'bg-[#0b1120] text-slate-200 border-slate-700' : 'bg-white text-slate-600 border-slate-200'"
+                  >
+                    {{ ev.extendedProps.ticketCode }}
+                  </span>
+                  <span v-if="ev.extendedProps.qpCode" class="font-black font-mono text-[9px] truncate bg-[var(--acc-soft)] px-1.5 py-0.5 rounded text-[var(--acc)] border border-[var(--acc-border)]">
+                    {{ ev.extendedProps.qpCode }}
+                  </span>
+                  <span
+                    v-if="getEventVisitBadge(ev)"
+                    class="font-black text-[9px] truncate px-1.5 py-0.5 rounded border"
+                    :class="isDark ? 'bg-violet-500/20 text-violet-300 border-violet-500/35' : 'bg-violet-50 text-violet-700 border-violet-200'"
+                  >
+                    {{ getEventVisitBadge(ev) }}
+                  </span>
                 </template>
                 <template v-else>
-                  <span class="font-black text-[9px] uppercase tracking-widest truncate px-1.5 py-0.5 rounded border bg-white"
-                        :class="ev.extendedProps.event_type === 'absence' ? 'text-red-600 border-red-200' : 'text-[#499b3a] border-[#58b347]/30'">
+                  <span
+                    class="font-black text-[9px] uppercase tracking-widest truncate px-1.5 py-0.5 rounded border"
+                    :class="ev.extendedProps.event_type === 'absence'
+                      ? (isDark ? 'bg-red-500/20 text-red-300 border-red-500/40' : 'bg-white text-red-600 border-red-200')
+                      : 'bg-[var(--acc-soft)] text-[var(--acc)] border-[var(--acc-border)]'"
+                  >
                     {{ ev.extendedProps.event_subtype }}
                   </span>
-                  <span v-if="ev.extendedProps.all_day" class="font-black text-[8px] uppercase tracking-widest truncate px-1.5 py-0.5 rounded border bg-white/50 text-slate-500 border-slate-200">
+                  <span
+                    v-if="ev.extendedProps.all_day"
+                    class="font-black text-[8px] uppercase tracking-widest truncate px-1.5 py-0.5 rounded border"
+                    :class="isDark ? 'bg-[#0b1120] text-slate-400 border-slate-700' : 'bg-white/60 text-slate-500 border-slate-200'"
+                  >
                     CAŁY DZIEŃ
                   </span>
                 </template>
               </div>
-              
+
               <!-- WIDOK TYGODNIA -->
               <template v-if="store.currentView === 'week'">
-                <div class="font-bold text-[11px] break-words leading-tight w-full text-slate-800 shrink-0 pointer-events-none">{{ ev.title }}</div>
-                
-                <div v-if="hasAbsenceConflict(ev, day.YYYY_MM_DD)" class="mt-1.5 flex-1 relative flex items-center justify-center bg-red-50/90 rounded border border-red-200/60 overflow-hidden pointer-events-auto">
-                  <svg class="w-7 h-7 text-red-500 animate-pulse group-hover/card:opacity-0 transition-opacity duration-300 absolute" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                  <p class="text-[10px] text-slate-700 leading-snug line-clamp-3 opacity-0 group-hover/card:opacity-100 transition-opacity duration-300 relative z-10 p-1.5">{{ ev.extendedProps.description }}</p>
+                <div class="font-bold text-[11px] break-words leading-tight w-full shrink-0 pointer-events-none" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                  {{ ev.title }}
                 </div>
-                <p v-else class="text-[10px] text-slate-600 leading-snug line-clamp-3 overflow-hidden pointer-events-none mt-1.5">{{ ev.extendedProps.description }}</p>
+
+                <div
+                  v-if="hasAbsenceConflict(ev, day.YYYY_MM_DD)"
+                  class="mt-1.5 flex-1 relative flex items-center justify-center rounded border overflow-hidden pointer-events-auto"
+                  :class="isDark ? 'bg-red-950/80 border-red-800' : 'bg-red-50/90 border-red-200/60'"
+                >
+                  <svg class="w-7 h-7 text-red-500 animate-pulse group-hover/card:opacity-0 transition-opacity duration-300 absolute" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                  <p class="text-[10px] leading-snug line-clamp-3 opacity-0 group-hover/card:opacity-100 transition-opacity duration-300 relative z-10 p-1.5" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                    {{ ev.extendedProps.description }}
+                  </p>
+                </div>
+                <p v-else class="text-[10px] leading-snug line-clamp-3 overflow-hidden pointer-events-none mt-1.5" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                  {{ ev.extendedProps.description }}
+                </p>
               </template>
 
               <!-- WIDOK DNIA -->
               <template v-else>
                 <div class="flex items-start justify-between w-full gap-2 shrink-0 pointer-events-none mb-1.5">
-                  <div class="font-bold text-[11px] break-words leading-tight text-slate-800 flex-1">{{ ev.title }}</div>
-                  <span class="text-[9px] font-black uppercase tracking-widest text-blue-500 bg-blue-50 border border-blue-100 px-1.5 py-0.5 rounded shrink-0">{{ ev.extendedProps.category || 'Zgłoszenie' }}</span>
+                  <div class="font-bold text-[11px] break-words leading-tight flex-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                    {{ ev.title }}
+                  </div>
+                  <span
+                    class="text-[9px] font-black uppercase tracking-widest border px-1.5 py-0.5 rounded shrink-0"
+                    :class="isDark ? 'text-sky-300 bg-sky-500/15 border-sky-500/30' : 'text-blue-600 bg-blue-50 border-blue-100'"
+                  >
+                    {{ ev.extendedProps.category || 'Zgłoszenie' }}
+                  </span>
                 </div>
-                
-                <div v-if="hasAbsenceConflict(ev, day.YYYY_MM_DD)" class="mt-1 flex-1 relative flex items-center justify-center bg-red-50/90 rounded border border-red-200/60 overflow-hidden pointer-events-auto">
-                  <svg class="w-8 h-8 text-red-500 animate-pulse group-hover/card:opacity-0 transition-opacity duration-300 absolute" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                  <p class="text-[10px] text-slate-700 leading-relaxed opacity-0 group-hover/card:opacity-100 transition-opacity duration-300 relative z-10 p-2">{{ ev.extendedProps.description }}</p>
+
+                <div
+                  v-if="hasAbsenceConflict(ev, day.YYYY_MM_DD)"
+                  class="mt-1 flex-1 relative flex items-center justify-center rounded border overflow-hidden pointer-events-auto"
+                  :class="isDark ? 'bg-red-950/80 border-red-800' : 'bg-red-50/90 border-red-200/60'"
+                >
+                  <svg class="w-8 h-8 text-red-500 animate-pulse group-hover/card:opacity-0 transition-opacity duration-300 absolute" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                  <p class="text-[10px] leading-relaxed opacity-0 group-hover/card:opacity-100 transition-opacity duration-300 relative z-10 p-2" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                    {{ ev.extendedProps.description }}
+                  </p>
                 </div>
-                <p v-else class="text-[10px] text-slate-600 leading-relaxed flex-1 overflow-hidden pointer-events-none mt-1">{{ ev.extendedProps.description }}</p>
+                <p v-else class="text-[10px] leading-relaxed flex-1 overflow-hidden pointer-events-none mt-1" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                  {{ ev.extendedProps.description }}
+                </p>
               </template>
 
-              <div v-if="!ev.extendedProps.all_day && ev.extendedProps.event_type !== 'absence'" 
-                   class="mt-auto pt-1.5 flex justify-between items-center shrink-0 pointer-events-none w-full gap-2 border-t border-slate-100/80">
-                <span class="text-[9px] font-black bg-slate-100 border border-slate-200 text-slate-700 px-1.5 py-0.5 rounded shadow-sm">{{ formatEventTimeRange(ev) }}</span>
-                <span v-if="ev.extendedProps.t_status" class="text-[8px] font-black uppercase tracking-widest text-slate-500 truncate text-right">{{ ev.extendedProps.t_status }}</span>
+              <div
+                v-if="!ev.extendedProps.all_day && ev.extendedProps.event_type !== 'absence'"
+                class="mt-auto pt-1.5 flex justify-between items-center shrink-0 pointer-events-none w-full gap-2 border-t"
+                :class="isDark ? 'border-slate-700/70' : 'border-slate-100/80'"
+              >
+                <span
+                  class="text-[9px] font-black font-mono border px-1.5 py-0.5 rounded shadow-2xs"
+                  :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 text-slate-700'"
+                >
+                  {{ formatEventTimeRange(ev) }}
+                </span>
+                <span v-if="ev.extendedProps.t_status" class="text-[8px] font-black uppercase tracking-widest text-slate-400 truncate text-right">
+                  {{ ev.extendedProps.t_status }}
+                </span>
               </div>
 
-              <div v-if="ev.extendedProps.event_type !== 'absence' && !ev.extendedProps.all_day"
-                   class="absolute bottom-0 left-0 right-0 h-3 bg-gradient-to-t from-slate-200/80 to-transparent cursor-ns-resize opacity-0 group-hover/card:opacity-100 transition-opacity z-[100]"
-                   @mousedown.stop="cal.startResize($event, ev)">
-              </div>
+              <div
+                v-if="ev.extendedProps.event_type !== 'absence' && !ev.extendedProps.all_day"
+                class="absolute bottom-0 left-0 right-0 h-3 bg-gradient-to-t from-slate-400/30 to-transparent cursor-ns-resize opacity-0 group-hover/card:opacity-100 transition-opacity z-[100]"
+                @mousedown.stop="cal.startResize($event, ev)"
+              ></div>
             </div>
           </div>
         </div>
       </div>
-      
+
       <!-- MODAL DO TWORZENIA / EDYCJI EVENTÓW -->
       <Teleport to="body">
-        <ScheduleFormModal 
-           :show="showEventModal" :initialData="editingEventData"
-           @close="showEventModal = false" @save="saveManualEvent"
+        <ScheduleFormModal
+          :show="showEventModal" :initialData="editingEventData"
+          @close="showEventModal = false" @save="saveManualEvent"
         />
       </Teleport>
     </div>
@@ -580,9 +890,10 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, watch } from 'vue'
-import { useScheduleStore } from '../../stores/useScheduleStore'
+import { ref, computed, nextTick, watch, onMounted, onUnmounted } from 'vue'
+import { useScheduleStore, SCHEDULE_UI_KEY } from '../../stores/useScheduleStore'
 import { useCalendar } from '../../composables/useCalendar'
+import { useModalIntelligence } from '../../composables/useModalIntelligence'
 import ScheduleFormModal from '../../modals/ScheduleFormModal.vue'
 
 const props = defineProps({
@@ -592,10 +903,55 @@ const props = defineProps({
   matrixShowWeekend: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['confirm-delete-event', 'rotate-view', 'quick-search-qp'])
+const emit = defineEmits(['confirm-delete-event', 'rotate-view', 'quick-search-qp', 'notify'])
 
 const store = useScheduleStore()
 const cal = useCalendar()
+const { isDark, accentCssVars } = useModalIntelligence()
+
+// Responsywne zwijanie Backlogu na ekranach < 1024px
+const isBelowLg = ref(typeof window !== 'undefined' ? window.innerWidth < 1024 : false)
+const isMobileBacklogOpen = ref(typeof window !== 'undefined' ? window.innerWidth >= 1024 : true)
+
+const handleResize = () => {
+  const below = window.innerWidth < 1024
+  isBelowLg.value = below
+  if (!below) isMobileBacklogOpen.value = true
+}
+
+const toggleMobileBacklog = () => {
+  if (isBelowLg.value) isMobileBacklogOpen.value = !isMobileBacklogOpen.value
+}
+
+onMounted(() => {
+  window.addEventListener('resize', handleResize)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', handleResize)
+})
+
+const absenceStripeStyle = computed(() =>
+  isDark.value
+    ? 'background-image: repeating-linear-gradient(45deg, rgba(15,23,42,0.55), rgba(15,23,42,0.55) 12px, rgba(30,41,59,0.75) 12px, rgba(30,41,59,0.75) 24px);'
+    : 'background-image: repeating-linear-gradient(45deg, #f8fafc, #f8fafc 12px, #f1f5f9 12px, #f1f5f9 24px);'
+)
+
+const getBacklogCardZebraClass = (ticket, bIdx) => {
+  if (ticket.is_repeat_visit) {
+    return isDark.value
+      ? 'bg-slate-900 border-violet-500/45 ring-1 ring-violet-500/20'
+      : 'bg-white border-violet-200 ring-1 ring-violet-100'
+  }
+  if (isDark.value) {
+    return bIdx % 2 === 0
+      ? 'bg-slate-900 border-slate-800 hover:border-slate-700'
+      : 'bg-slate-800 border-slate-700 hover:border-slate-500'
+  }
+  return bIdx % 2 === 0
+    ? 'bg-white border-slate-200 hover:border-slate-300'
+    : 'bg-slate-200/65 border-slate-300/90 hover:border-slate-400'
+}
 
 // --- FILTR PONOWNYCH WIZYT W BACKLOGU ---
 const showOnlyRepeatVisits = ref(false)
@@ -697,7 +1053,6 @@ const hasAbsenceConflict = (ev, dateStr) => {
 
 const dayViewScrollContainer = ref(null)
 
-// W widoku Dnia leci do aktualnej godziny i czerwonej linii; w Tygodniu startuje od samej góry (06:00)
 const focusToday = () => {
   nextTick(() => {
     if (!dayViewScrollContainer.value) return
@@ -712,7 +1067,6 @@ const focusToday = () => {
   })
 }
 
-// --- NAWIGACJA ---
 let scrollTimeout = null
 const onHeaderScroll = (e) => {
   if (Math.abs(e.deltaY) < 10) return
@@ -750,7 +1104,6 @@ const resetToFleet = () => {
   store.selectedTechId = 'ALL'
 }
 
-// --- CZYSTY PAYLOAD DO ZAPISU W CHMURZE (bez pól pomocniczych UI) ---
 const buildCleanCloudEvent = (ev, overrides = {}) => {
   const rawOrig = (store.events || []).find(x => String(x.id) === String(ev.id)) || ev
   const merged = { ...rawOrig, ...overrides }
@@ -764,7 +1117,7 @@ const buildCleanCloudEvent = (ev, overrides = {}) => {
 // =========================================================
 const loadInitialExtraRows = () => {
   try {
-    const s = JSON.parse(localStorage.getItem('EKOEN_SCHEDULE_UI')) || {}
+    const s = JSON.parse(localStorage.getItem(SCHEDULE_UI_KEY)) || {}
     return s.extra_rows_by_tech || {}
   } catch (_) { return {} }
 }
@@ -817,7 +1170,7 @@ const matrixTechRows = computed(() => {
   return rows
 })
 
-const computeCardMetaOnce = (ev) => {
+const computeCardMetaOnce = (ev, dark = false) => {
   const propsExt = ev.extendedProps || {}
   const evType = propsExt.event_type || ev.event_type || 'service'
   const qp = propsExt.qpCode || ''
@@ -837,8 +1190,8 @@ const computeCardMetaOnce = (ev) => {
       cleanTitle: cleanTitle || propsExt.event_subtype || 'Nieobecność',
       timeLabel: '',
       qp: '',
-      cardClass: 'bg-rose-50/90 border-rose-300 text-rose-900',
-      headerTextClass: 'text-rose-700'
+      cardClass: dark ? 'bg-rose-950/80 border-rose-700/80 text-rose-100' : 'bg-rose-50/95 border-rose-300 text-rose-900',
+      headerTextClass: dark ? 'text-rose-300' : 'text-rose-700'
     }
   }
 
@@ -849,8 +1202,8 @@ const computeCardMetaOnce = (ev) => {
       cleanTitle: cleanTitle || propsExt.description || 'Zadanie operacyjne',
       timeLabel,
       qp,
-      cardClass: 'bg-amber-50/95 border-amber-300 text-amber-950',
-      headerTextClass: 'text-amber-800'
+      cardClass: dark ? 'bg-amber-950/75 border-amber-700/75 text-amber-100' : 'bg-amber-50/95 border-amber-300 text-amber-950',
+      headerTextClass: dark ? 'text-amber-300' : 'text-amber-800'
     }
   }
 
@@ -867,14 +1220,16 @@ const computeCardMetaOnce = (ev) => {
     timeLabel,
     qp,
     cardClass: isEkoen
-      ? 'bg-cyan-50/90 border-cyan-300 text-cyan-950'
-      : 'bg-[#f5f0ff] border-purple-300 text-purple-950',
-    headerTextClass: isEkoen ? 'text-cyan-800' : 'text-purple-800'
+      ? (dark ? 'bg-cyan-950/75 border-cyan-700/75 text-cyan-100' : 'bg-cyan-50/95 border-cyan-300 text-cyan-950')
+      : (dark ? 'bg-purple-950/70 border-purple-700/75 text-purple-100' : 'bg-[#f5f0ff] border-purple-300 text-purple-950'),
+    headerTextClass: isEkoen
+      ? (dark ? 'text-cyan-300' : 'text-cyan-800')
+      : (dark ? 'text-purple-300' : 'text-purple-800')
   }
 }
 
-// Jednokrotny bufor O(1) dla całej siatki Matrycy i metadanych kart (zero pętli podczas renderowania i Drag&Drop!)
 const matrixPreparedCache = computed(() => {
+  const dark = isDark.value
   const cellEvents = new Map()
   const emptySlots = new Map()
   const weekCounts = new Map()
@@ -897,7 +1252,7 @@ const matrixPreparedCache = computed(() => {
       }
       evList.forEach(e => {
         if (e.extendedProps?.event_type !== 'absence') wCount++
-        if (!cardMetas.has(e.id)) cardMetas.set(e.id, computeCardMetaOnce(e))
+        if (!cardMetas.has(e.id)) cardMetas.set(e.id, computeCardMetaOnce(e, dark))
       })
       cellEvents.set(`${tech.id}_${dateStr}`, evList)
     })
@@ -926,7 +1281,7 @@ const getEmptyMatrixSlotCount = (tech, dateStr) =>
   tech.isUnassigned ? 0 : (matrixPreparedCache.value.emptySlots.get(`${tech.id}_${dateStr}`) || 0)
 
 const getMatrixCardMeta = (ev) =>
-  matrixPreparedCache.value.cardMetas.get(ev.id) || computeCardMetaOnce(ev)
+  matrixPreparedCache.value.cardMetas.get(ev.id) || computeCardMetaOnce(ev, isDark.value)
 
 const addExtraRowForTech = (techId) => {
   extraRowsByTech.value = {
@@ -946,18 +1301,16 @@ const removeExtraRowForTech = (techId) => {
   store.saveTabsConfiguration({ extra_rows_by_tech: extraRowsByTech.value })
 }
 
-const checkTechHasAbsenceOnDate = (tech, dateStr) => {
-  return (cal.absencesByDate.value[dateStr] || []).some(abs => doesEventBelongToTech(abs, tech))
-}
+const checkTechHasAbsenceOnDate = (tech, dateStr) =>
+  (cal.absencesByDate.value[dateStr] || []).some(abs => doesEventBelongToTech(abs, tech))
 
-// Szybkie przesuwanie strzałkami w Matrycy (← → ↑ ↓)
 const moveMatrixEventDay = (ev, dir) => {
   const s = parseSafeDate(ev.start_time)
   if (!s) return
   let delta = dir
   if (!props.matrixShowWeekend) {
-    if (dir === 1 && s.getDay() === 5) delta = 3   // Piątek -> Poniedziałek
-    if (dir === -1 && s.getDay() === 1) delta = -3 // Poniedziałek -> Piątek
+    if (dir === 1 && s.getDay() === 5) delta = 3
+    if (dir === -1 && s.getDay() === 1) delta = -3
   }
 
   const nextStartObj = new Date(s)
@@ -967,7 +1320,7 @@ const moveMatrixEventDay = (ev, dir) => {
 
   const techObj = (store.techList || []).find(t => doesEventBelongToTech(ev, t))
   if (techObj && checkTechHasAbsenceOnDate(techObj, targetDateStr)) {
-    alert(`Pracownik ${techObj.name} ma w dniu ${targetDateStr} urlop.`)
+    emit('notify', `Pracownik ${techObj.name} ma w dniu ${targetDateStr} urlop.`)
     return
   }
 
@@ -981,7 +1334,7 @@ const moveMatrixEventTech = (ev, currentIdx, dir, dateStr) => {
   const targetTech = matrixRealTechList.value[currentIdx + dir]
   if (!targetTech) return
   if (checkTechHasAbsenceOnDate(targetTech, dateStr)) {
-    alert(`Pracownik ${targetTech.name} ma w tym dniu urlop.`)
+    emit('notify', `Pracownik ${targetTech.name} ma w tym dniu urlop.`)
     return
   }
   store.saveEventToCloud(buildCleanCloudEvent(ev, { technician_id: targetTech.id }))
@@ -990,13 +1343,13 @@ const moveMatrixEventTech = (ev, currentIdx, dir, dateStr) => {
 const duplicateMatrixEventNextDay = (ev) => {
   const s = parseSafeDate(ev.start_time)
   let delta = 1
-  if (s && !props.matrixShowWeekend && s.getDay() === 5) delta = 3 // Piątek -> Poniedziałek
+  if (s && !props.matrixShowWeekend && s.getDay() === 5) delta = 3
   duplicateEventByDays(ev, delta)
 }
 
 const openMatrixSlotModal = (tech, dateStr) => {
   if (checkTechHasAbsenceOnDate(tech, dateStr)) {
-    alert(`Pracownik ${tech.name} ma w tym dniu urlop.`)
+    emit('notify', `Pracownik ${tech.name} ma w tym dniu urlop.`)
     return
   }
   const slot = cal.findNextAvailableSlot(tech.id, dateStr, null, 8, 2)
@@ -1046,7 +1399,7 @@ const onDropMatrixCell = (e, tech, dateStr) => {
   if (!dragPayload.value || tech.isUnassigned) return
 
   if (checkTechHasAbsenceOnDate(tech, dateStr)) {
-    alert(`Pracownik ${tech.name} ma w tym dniu urlop. Zgłoszenie nie może zostać zaplanowane.`)
+    emit('notify', `Pracownik ${tech.name} ma w tym dniu urlop — zablokowano.`)
     dragPayload.value = null
     return
   }
@@ -1125,7 +1478,6 @@ const calculateDropPosition = (clientY, columnRect, dateStr) => {
   let y = clientY - columnRect.top - (p.offsetY || 0)
   if (y < 0) y = 0
 
-  // Oś czasu startuje od cal.GRID_START_HOUR (06:00)
   let hoursFloat = cal.GRID_START_HOUR + (Math.round((y / 120) * 2) / 2)
   if (hoursFloat > 23.5) hoursFloat = 23.5
   let startMs = new Date(`${dateStr}T00:00:00`).getTime() + hoursFloat * 3600000
@@ -1214,10 +1566,7 @@ const onDragOverColumn = (e, dateStr) => {
   const targetTech = resolveDragTargetTech(p)
   if (!targetTech) return
 
-  // W widoku Miesiąca i Tygodnia slot zależy wyłącznie od daty — nie przeliczaj 60x/s w obrębie tej samej kolumny!
-  if (store.currentView === 'month') {
-    if (dragHoverSlot.value.active && dragHoverSlot.value.dateStr === dateStr) return
-  } else if (store.currentView === 'week') {
+  if (store.currentView === 'month' || store.currentView === 'week') {
     if (dragHoverSlot.value.active && dragHoverSlot.value.dateStr === dateStr) return
   }
 
@@ -1282,7 +1631,7 @@ const onDropDayColumn = (e, dateStr) => {
   const p = dragPayload.value
   const targetTech = resolveDragTargetTech(p)
   if (!targetTech) {
-    alert('Wybierz technika przed upuszczeniem (lub przełącz na widok Matryca)!')
+    emit('notify', 'Wybierz technika z listy powyżej (lub przełącz na widok Matryca).')
     dragPayload.value = null
     return
   }
@@ -1293,7 +1642,7 @@ const onDropDayColumn = (e, dateStr) => {
     a.extendedProps.technicianName === techName || a.technician_id === targetTech
   )
   if (hasAbsence) {
-    alert(`Pracownik ${techName} ma w tym dniu urlop. Zgłoszenie nie może zostać zaplanowane.`)
+    emit('notify', `Pracownik ${techName} ma w tym dniu urlop — zablokowano.`)
     dragPayload.value = null
     return
   }
@@ -1450,7 +1799,7 @@ defineExpose({
 .schedule-custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
 .schedule-custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .schedule-custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 10px; }
-.schedule-custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(88, 179, 71, 0.8); }
+.schedule-custom-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--acc); }
 
 .absence-background {
   position: absolute;
@@ -1458,7 +1807,6 @@ defineExpose({
   left: 0;
   width: 100%;
   height: 100%;
-  background: repeating-linear-gradient(45deg, #f8fafc, #f8fafc 15px, #f1f5f9 15px, #f1f5f9 30px);
   z-index: 5;
   padding: 0 4px;
   pointer-events: none;
@@ -1474,9 +1822,8 @@ defineExpose({
 }
 
 .absence-label {
-  background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(2px);
-  border: 1px solid #cbd5e1;
+  border-width: 1px;
   border-left: 4px solid #94a3b8;
   border-radius: 6px;
   padding: 6px 8px;

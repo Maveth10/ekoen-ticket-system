@@ -1,10 +1,21 @@
 <template>
-<div class="flex flex-col w-full h-full bg-[#f4f6f8] relative z-10 overflow-y-auto overflow-x-auto xl:overflow-x-hidden stations-custom-scrollbar" @click="closeAllDropdowns" @scroll="handleScroll">
-    
-<!-- 1. UNIWERSALNE KPI -->
-    <UniversalKpi 
+  <div
+    :style="accentCssVars"
+    class="flex flex-col w-full h-full relative z-10 overflow-y-auto overflow-x-hidden stations-custom-scrollbar transition-colors duration-300"
+    :class="[
+      isDark ? 'bg-[#0b1120] text-slate-100' : 'bg-[#f4f6f8] text-slate-800',
+      effectWrapperClass
+    ]"
+    @click="closeAllDropdowns"
+    @scroll="handleScroll"
+  >
+
+    <!-- 1. UNIWERSALNE KPI -->
+    <UniversalKpi
       title="Baza Stacji"
-      subtitle="Zarządzanie infrastrukturą ładowania i jej lokalizacją."
+      :subtitle="store.activeModule === 'ekoen'
+        ? 'Infrastruktura własna, dzierżawiona, Huby + Satelity oraz warunki SLA.'
+        : 'Zarządzanie infrastrukturą ładowania i jej lokalizacją.'"
       :views="[
         { label: 'Ekoenergetyka', value: 'ekoenergetyka' },
         { label: 'Ekoen', value: 'ekoen' }
@@ -23,64 +34,122 @@
     />
 
     <!-- 2. UNIWERSALNA WYSZUKIWARKA -->
-    <UniversalSearch 
+    <UniversalSearch
       :queries="store.searchQueriesMain"
-      placeholder="Szukaj ID zgłoszenia, klienta, miasto, technika..."
+      :placeholder="store.activeModule === 'ekoen'
+        ? 'Szukaj Huba, QP satelity, formy własności, warunku umowy, miasta...'
+        : 'Szukaj QP, ID zgłoszenia, klienta, miasta, modelu, opiekuna...'"
       @add-row="store.searchQueriesMain.push({ id: 'sq_' + Date.now(), logic: 'AND', text: '' })"
       @remove-row="(id) => store.searchQueriesMain = store.searchQueriesMain.filter(q => q.id !== id)"
     >
       <template #actions>
-        
-        <div class="bg-slate-50 border border-slate-200/80 rounded-xl px-4 text-[11px] font-black tracking-wider uppercase text-slate-500 shadow-sm flex items-center gap-2 h-[42px] mr-2">
-          <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-          WIDOCZNYCH: <span class="text-[#58b347] font-black text-sm ml-1">{{ filteredStations.length }} / {{ store.stations.length }}</span>
+        <!-- Przycisk Rozwiń / Zwiń wszystkie dla akordeonów Ekoen -->
+        <button
+          v-if="store.activeModule === 'ekoen' && ekoenGroups.length > 0"
+          type="button"
+          @click="toggleExpandAllHubs"
+          class="border hover:border-[var(--acc)] hover:text-[var(--acc)] font-extrabold px-3.5 rounded-xl text-xs h-[42px] mr-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+          :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+        >
+          {{ areAllHubsExpanded ? 'Zwiń wszystkie' : 'Rozwiń wszystkie' }}
+        </button>
+
+        <div
+          class="border rounded-xl px-3.5 sm:px-4 text-[11px] font-black tracking-wider uppercase shadow-sm flex items-center gap-2 h-[42px] mr-2"
+          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200/80 text-slate-500'"
+        >
+          <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span class="hidden sm:inline">WIDOCZNYCH:</span>
+          <span class="text-[var(--acc)] font-black text-sm sm:ml-1">
+            {{ store.activeModule === 'ekoen' ? `${ekoenGroups.length} / ${activePool.length}` : `${filteredStations.length} / ${store.stations.length}` }}
+          </span>
         </div>
 
-        <div class="relative">
-          <button @click.stop="isColDropdownOpen = !isColDropdownOpen" class="bg-white border border-slate-200 text-slate-600 font-extrabold px-4 py-2.5 rounded-xl text-[13px] hover:bg-slate-50 shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2">
-            <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg> Kolumny
+        <!-- Wybór kolumn (dla tabeli Ekoenergetyka na desktopie) -->
+        <div v-if="store.activeModule === 'ekoenergetyka'" class="relative hidden lg:block">
+          <button
+            @click.stop="isColDropdownOpen = !isColDropdownOpen"
+            class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-colors flex items-center gap-2 h-[42px] mr-2 cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)]"
+            :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-600'"
+          >
+            <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+            <span>Kolumny</span>
           </button>
-          <div v-show="isColDropdownOpen" @click.stop class="absolute right-0 top-full mt-2 w-56 bg-white border border-slate-200 rounded-2xl shadow-xl z-[150] p-4">
-            <p class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3 border-b border-slate-100 pb-2 px-2">WIDOCZNE KOLUMNY</p>
+
+          <div
+            v-show="isColDropdownOpen"
+            @click.stop
+            class="absolute right-0 top-full mt-2 w-56 border rounded-2xl shadow-xl z-[150] p-4"
+            :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
+          >
+            <p
+              class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3 border-b pb-2 px-2"
+              :class="isDark ? 'border-slate-800' : 'border-slate-100'"
+            >
+              WIDOCZNE KOLUMNY
+            </p>
             <div class="max-h-[320px] overflow-y-auto stations-custom-scrollbar pr-1">
-              <div v-for="(col, idx) in columns" :key="col.id" v-show="!col.locked" 
-                   draggable="true" 
-                   @dragstart="draggedMenuColIdx = idx" 
-                   @dragover.prevent 
-                   @drop="onMenuColDrop(idx)"
-                   @click.stop="col.visible = !col.visible; saveColumnsConfig()" 
-                   class="flex items-center gap-3 w-full cursor-pointer px-3 py-2.5 rounded-lg transition-all mb-1 group" 
-                   :class="col.visible ? 'bg-[#f0f7f1] text-[#58b347]' : 'bg-transparent text-slate-500 hover:bg-slate-50'">
-                <div class="w-1.5 h-6 rounded-full shrink-0 transition-all" :class="col.visible ? 'bg-[#58b347]' : 'bg-transparent'"></div>
+              <div
+                v-for="(col, idx) in columns"
+                :key="col.id"
+                v-show="!col.locked"
+                draggable="true"
+                @dragstart="draggedMenuColIdx = idx"
+                @dragover.prevent
+                @drop="onMenuColDrop(idx)"
+                @click.stop="col.visible = !col.visible; saveColumnsConfig()"
+                class="flex items-center gap-3 w-full cursor-pointer px-3 py-2.5 rounded-lg transition-all mb-1 group"
+                :class="col.visible
+                  ? 'bg-[var(--acc-soft)] text-[var(--acc)]'
+                  : (isDark ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-500 hover:bg-slate-50')"
+              >
+                <div class="w-1.5 h-6 rounded-full shrink-0 transition-all" :class="col.visible ? 'bg-[var(--acc)]' : 'bg-transparent'"></div>
                 <span class="text-[11px] font-black uppercase tracking-widest flex-1">{{ col.label }}</span>
               </div>
             </div>
           </div>
         </div>
 
-        <button v-if="selectedIds.length > 0" @click="massDelete" class="bg-red-50 text-red-600 border border-red-100 font-extrabold px-4 py-2.5 rounded-xl text-[13px] hover:bg-red-100 shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
-          Usuń ({{ selectedIds.length }})
+        <button
+          v-if="canManage && selectedIds.length > 0"
+          @click="massDelete"
+          class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2 cursor-pointer whitespace-nowrap"
+          :class="isDark ? 'bg-red-500/15 border-red-500/35 text-red-300 hover:bg-red-500/25' : 'bg-red-50 text-red-600 border-red-100 hover:bg-red-100'"
+        >
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+          <span>Usuń ({{ selectedIds.length }})</span>
         </button>
 
-        <button @click.stop="openAddStationModal" class="bg-[#58b347] text-white font-extrabold px-5 py-2.5 rounded-xl text-[13px] hover:bg-[#499b3a] shadow-md shadow-[#58b347]/20 transition-all flex items-center gap-2 h-[42px]">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Nowa stacja
+        <button
+          v-if="canManage"
+          @click.stop="openAddStationModal(null)"
+          class="bg-[var(--acc)] text-white font-extrabold px-4 sm:px-5 py-2.5 rounded-xl text-[13px] hover:brightness-95 shadow-md transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
+          :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.25)}` }"
+        >
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>{{ store.activeModule === 'ekoen' ? 'Nowy Hub / Stacja' : 'Nowa stacja' }}</span>
         </button>
       </template>
     </UniversalSearch>
 
     <!-- 3. GŁÓWNA TREŚĆ -->
-    <div class="px-6 pt-4 pb-8 flex-1 flex flex-col relative shrink-0 w-full min-w-0">
-      
-      <div v-if="store.isLoading && (!store.stations || store.stations.length === 0)" class="flex-1 flex flex-col gap-3 w-full">
-        <div class="w-full bg-white border border-slate-100 rounded-2xl p-4 shadow-sm animate-pulse flex flex-col gap-4" v-for="n in 5" :key="n">
-           <div class="h-10 bg-slate-200 rounded-xl w-full"></div>
+    <div class="px-3.5 sm:px-6 lg:px-8 pt-4 pb-8 flex-1 flex flex-col relative shrink-0 w-full min-w-0">
+
+      <div v-if="store.isLoading && activePool.length === 0" class="flex-1 flex flex-col gap-3 w-full">
+        <div
+          v-for="n in 5"
+          :key="n"
+          class="w-full border rounded-2xl p-4 shadow-sm animate-pulse flex flex-col gap-4"
+          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
+        >
+          <div class="h-10 rounded-xl w-full" :class="isDark ? 'bg-slate-800' : 'bg-slate-200'"></div>
         </div>
       </div>
 
-      <StationsList 
+      <StationsList
         v-else
-        :stations="paginatedStations" 
+        :stations="paginatedStations"
+        :ekoenGroups="paginatedEkoenGroups"
         :isLoading="store.isLoading"
         :visibleColumns="visibleColumns"
         :selectedIds="selectedIds"
@@ -95,37 +164,56 @@
         @drop-col="onHeaderDrop"
         @open-analytics="openAnalytics"
         @open-edit="openAddStationModal"
+        @quick-save-ekoen="handleQuickSaveEkoen"
+        @notify="showToast"
+        @copy="(lbl) => showToast(`Skopiowano: ${lbl}`, 2000)"
       />
     </div>
 
     <!-- TOAST -->
-    <div v-show="toast.show" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] bg-[#58b347] text-white px-8 py-3.5 rounded-full shadow-[0_10px_30px_rgba(88,179,71,0.5)] flex items-center justify-center gap-3 border border-[#499b3a] transition-all duration-300">
+    <div
+      v-show="toast.show"
+      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
+      :style="{
+        backgroundColor: activeAccentHex,
+        boxShadow: `0 10px 30px ${hexWithAlpha(activeAccentHex, 0.45)}`
+      }"
+    >
       <svg class="w-5 h-5 shrink-0 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6L9 17l-5-5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span class="text-[13px] font-black uppercase tracking-widest whitespace-nowrap">{{ toast.msg }}</span>
+      <span class="text-xs sm:text-[13px] font-black uppercase tracking-widest truncate">{{ toast.msg }}</span>
     </div>
 
     <!-- MODALE -->
-    <UniversalTabModal 
+    <UniversalTabModal
       :show="showTabModal" :isEditing="!!editingTabId" :form="modalForm" :searchQueries="searchQueriesModal"
       @close="showTabModal = false" @save="saveTab"
     />
-    <ConfirmModal 
+    <ConfirmModal
       :show="confirmModal.show" :message="confirmModal.message"
       @cancel="confirmModal.show = false" @confirm="executeConfirm"
     />
-    
-    <!-- Analityka -->
-    <StationAnalyticsModal 
-      :show="showAnalyticsModal" 
+
+    <!-- Analityka stacji / satelity -->
+    <StationAnalyticsModal
+      :show="showAnalyticsModal"
       :stationQp="analyticsQp"
       @close="showAnalyticsModal = false"
     />
 
-    <!-- Formularz dodawania / edycji stacji -->
-    <StationFormModal 
+    <!-- Formularz dodawania / edycji stacji Ekoenergetyka -->
+    <StationFormModal
       ref="stationFormModalRef"
       @save="handleStationFormSaved"
       @saved="handleStationFormSaved"
+    />
+
+    <!-- Dedykowany kreator Etapu 2: Hub + Satelity + Własność + Umowy SLA (zakładka Ekoen) -->
+    <EkoenInfraModal
+      :show="showEkoenInfraModal"
+      :unitData="ekoenUnitToEdit"
+      @close="showEkoenInfraModal = false"
+      @save="handleSaveEkoenModal"
+      @delete="handleDeleteEkoenFromModal"
     />
 
   </div>
@@ -133,13 +221,19 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useStationsStore } from '../../stores/useStationsStore'
+import {
+  useStationsStore,
+  STATIONS_UI_KEY,
+  parseUnitSatellites,
+  parseUnitContractTags
+} from '../../stores/useStationsStore'
 import { useMapStore } from '../../stores/useMapStore'
 import { useTicketsStore } from '../../stores/useTicketsStore'
 import { useScheduleStore } from '../../stores/useScheduleStore'
 import { useClientsStore } from '../../stores/useClientsStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useSmartKpiFilters } from '../../composables/useSmartKpiFilters'
+import { isChannelBusy, useModalIntelligence } from '../../composables/useModalIntelligence'
 
 import UniversalKpi from '../../common/UniversalKpi.vue'
 import UniversalSearch from '../../common/UniversalSearch.vue'
@@ -148,6 +242,7 @@ import ConfirmModal from '../../common/ConfirmModal.vue'
 import StationsList from './StationsList.vue'
 import StationAnalyticsModal from '../../modals/StationAnalyticsModal.vue'
 import StationFormModal from '../../modals/StationFormModal.vue'
+import EkoenInfraModal from '../../modals/EkoenInfraModal.vue'
 
 const store = useStationsStore()
 const mapStore = useMapStore()
@@ -156,25 +251,47 @@ const scheduleStore = useScheduleStore()
 const clientsStore = useClientsStore()
 const settingsStore = useSettingsStore()
 
-const switchModule = (mod) => {
-  store.activeModule = mod
-  currentPage.value = 1
-  persistStationsUiConfig()
-}
+const {
+  isDark,
+  canManage,
+  activeAccentHex,
+  accentCssVars,
+  effectWrapperClass,
+  hexWithAlpha
+} = useModalIntelligence()
 
 const currentPage = ref(1)
 const selectedIds = ref([])
 const toast = ref({ show: false, msg: '' })
 
+const showToast = (msg, duration = 2600) => {
+  toast.value = { show: true, msg }
+  setTimeout(() => { toast.value.show = false }, duration)
+}
+
+const switchModule = (mod) => {
+  store.activeModule = mod
+  store.activeTabs = ['ALL']
+  selectedIds.value = []
+  currentPage.value = 1
+  store.loadTabsConfiguration()
+  if (mod === 'ekoenergetyka') store.setupTechTabs()
+  persistStationsUiConfig()
+}
+
 const showTabModal = ref(false)
 const editingTabId = ref(null)
-const modalForm = ref({ name: "", color: "#58b347", iconPreviewBase64: "", selectedIconName: "" })
+const modalForm = ref({ name: '', color: activeAccentHex.value, iconPreviewBase64: '', selectedIconName: '' })
 const searchQueriesModal = ref([{ id: 'd_' + Date.now(), logic: 'AND', text: '' }])
-const confirmModal = ref({ show: false, message: "", onConfirm: null })
+const confirmModal = ref({ show: false, message: '', onConfirm: null })
 
 const showAnalyticsModal = ref(false)
 const analyticsQp = ref('')
 const stationFormModalRef = ref(null)
+
+// Stan modala Etapu 2 (Infrastruktura Ekoen)
+const showEkoenInfraModal = ref(false)
+const ekoenUnitToEdit = ref(null)
 
 const isColDropdownOpen = ref(false)
 const currentSort = ref({ col: null, dir: 'asc' })
@@ -183,71 +300,117 @@ const draggedHeaderIdx = ref(null)
 
 const columns = ref([
   { id: 'actions', label: 'AKCJE', visible: true, locked: true, sortable: false, width: '96px' },
-  { id: 'public_id', label: 'ID STACJI', visible: true, sortable: true, width: '104px' },
+  { id: 'public_id', label: 'ID STACJI', visible: true, sortable: true, width: '108px' },
   { id: 'client', label: 'KLIENT', visible: true, sortable: true, width: 'auto' },
   { id: 'location', label: 'LOKALIZACJA', visible: true, sortable: true, width: 'auto' },
-  { id: 'region', label: 'REGION', visible: true, sortable: true, width: '112px' },
+  { id: 'region', label: 'REGION', visible: true, sortable: true, width: '116px' },
   { id: 'model', label: 'MODEL', visible: true, sortable: true, width: 'auto' },
-  { id: 'udt', label: 'UDT', visible: true, sortable: true, width: '96px' },
-  { id: 'ticket', label: 'ZGŁOSZENIE', visible: true, sortable: true, width: '136px' },
-  { id: 'tech', label: 'OPIEKUN', visible: true, sortable: true, width: '148px' },
-  { id: 'status', label: 'STATUS', visible: true, sortable: true, width: '152px' }
+  { id: 'udt', label: 'UDT', visible: true, sortable: true, width: '100px' },
+  { id: 'ticket', label: 'ZGŁOSZENIE', visible: true, sortable: true, width: '144px' },
+  { id: 'tech', label: 'OPIEKUN', visible: true, sortable: true, width: '150px' },
+  { id: 'status', label: 'STATUS', visible: true, sortable: true, width: '188px' }
 ])
 
 const visibleColumns = computed(() => columns.value.filter(c => c.visible))
 
-// --- FUNKCJE POMOCNICZE WYSZUKIWANIA I EWALUACJI ---
-const isActiveTicket = (s) => {
-  let activeTickets = []
-  if (store.tickets.length > 0) {
-    store.tickets.forEach(t => {
-      const tStatus = String(t.status || t.ticket_status || t.status_zlecenia || '').toLowerCase().trim()
-      const qpMatch = String(t.qp_id || t.station_id || t.qp || '').toLowerCase().trim()
-      const sid = String(s.id).toLowerCase().trim()
-      const spub = String(s.public_id).toLowerCase().trim()
-      
-      const isMatch = qpMatch !== '' && (qpMatch === sid || qpMatch === spub || qpMatch.startsWith(spub + '_') || qpMatch.startsWith(spub + '-'))
-      if (isMatch && !tStatus.includes('zakończ') && !tStatus.includes('zamknięt') && !tStatus.includes('closed') && !tStatus.includes('anulowan') && !tStatus.includes('cancelled') && !tStatus.includes('wykonano')) {
-          activeTickets.push(t)
-      }
-    })
-  } else {
-    // Fallback
-    if (s.active_ticket_id && String(s.active_ticket_id).trim() !== '') {
-      const tStatus = s.ticket_status ? String(s.ticket_status).trim().toLowerCase() : ''
-      if (!tStatus.includes('zakończ') && !tStatus.includes('zamknięt') && !tStatus.includes('closed') && !tStatus.includes('anulowan') && !tStatus.includes('cancelled') && !tStatus.includes('wykonano')) {
-          activeTickets.push(s)
-      }
-    }
-  }
-  return activeTickets.length > 0
-}
+const activePool = computed(() =>
+  store.activeModule === 'ekoen' ? (store.ekoenUnits || []) : (store.stations || [])
+)
 
-const checkStationSearch = (s, queryStr) => {
-  let q = String(queryStr || '').toLowerCase().trim()
+const clientLookupMap = computed(() => {
+  const map = new Map()
+  ;(store.clients || []).forEach(c => {
+    if (c?.id) map.set(String(c.id).toLowerCase(), String(c.name || ''))
+    if (c?.name) map.set(String(c.name).toLowerCase(), String(c.name || ''))
+  })
+  ;(clientsStore.clients || []).forEach(c => {
+    if (c?.id) map.set(String(c.id).toLowerCase(), String(c.name || ''))
+    if (c?.name) map.set(String(c.name).toLowerCase(), String(c.name || ''))
+  })
+  return map
+})
+
+// Zbuforowany indeks wyszukiwania O(1) — przeszukuje też wszystkie satelity w Hubie, warunki umowy, tagi i zależności
+const stationHaystackMap = computed(() => {
+  void store.tickets
+  const map = new WeakMap()
+  activePool.value.forEach(s => {
+    const clientName = s.client_name || clientLookupMap.value.get(String(s.client_id || '').toLowerCase()) || String(s.client_id || '')
+    const liveTickets = store.getStationActiveTickets(s)
+    const ticketsTxt = liveTickets.map(t => `${t.display_id} ${t.technician_id} ${t.status} ${t.category}`).join(' ')
+    const satsTxt = parseUnitSatellites(s)
+      .map(sat => `${sat.public_id} ${sat.name} ${sat.model} ${sat.connectors} ${sat.serial_number} ${sat.notes}`)
+      .join(' | ')
+    const tagsTxt = parseUnitContractTags(s).join(' | ')
+
+    map.set(
+      s,
+      [
+        s.public_id,
+        s.name,
+        clientName,
+        s.cpo_operator,
+        s.ownership_type,
+        s.cost_model,
+        s.sla_hours,
+        s.service_terms,
+        s.dependency_note,
+        tagsTxt,
+        satsTxt,
+        s.city,
+        s.street,
+        s.street_number,
+        s.region,
+        s.country,
+        s.model,
+        s.power_kw,
+        s.serial_number,
+        s.technician_id,
+        ticketsTxt
+      ].filter(Boolean).join(' | ').toLowerCase()
+    )
+  })
+  return map
+})
+
+const checkStationSearch = (s, queryObjOrStr) => {
+  const q = String(queryObjOrStr?.text ?? queryObjOrStr ?? '').toLowerCase().trim()
   if (!q) return true
-  
-  if (q.startsWith('technik:')) q = q.replace('technik:', '').trim()
-  if (q.startsWith('tech_exact:')) q = q.replace('tech_exact:', '').trim()
 
-  const superString = [
-    s.public_id, s.city, s.street, s.client_id, s.technician_id, s.model, s.street_number, s.active_ticket_id, s.ticket_technician
-  ].filter(Boolean).join(' | ').toLowerCase()
-  
-  return superString.includes(q)
+  if (q.startsWith('technik:') || q.startsWith('tech_exact:')) {
+    const techNeedle = q.replace(/^technik:|^tech_exact:/, '').trim()
+    return String(s.technician_id || '').toLowerCase().includes(techNeedle)
+  }
+
+  const hay = stationHaystackMap.value.get(s)
+  return hay !== undefined ? hay.includes(q) : false
 }
 
 const evaluateStationTab = (s, tab) => {
   if (tab.filter === 'ALL') return true
-  // --- ZMIENIONO NA BŁYSKAWICZNE ODPYTYWANIE STORE ---
   if (tab.filter === 'AWARIE') return store.getStationActiveTickets(s).length > 0
   if (tab.filter === 'NO_GPS') return !s.gps_lat || !s.gps_lng || String(s.gps_lat).trim() === ''
   if (tab.filter === 'MUTED') return store.mutedIds.has(s.id)
-  
+
+  if (tab.filter === 'EKO_HUBS') {
+    return String(s.unit_type || '').toUpperCase() === 'HUB' || parseUnitSatellites(s).length > 0
+  }
+  if (tab.filter === 'EKO_OWNED') {
+    const own = String(s.ownership_type || 'WŁASNA EKOEN').toUpperCase()
+    return own.includes('WŁASN') || own.includes('WLASN') || own.includes('WSPÓŁ') || own.includes('REV')
+  }
+  if (tab.filter === 'EKO_LEASED') {
+    const own = String(s.ownership_type || '').toUpperCase()
+    return own.includes('WYNAJ') || own.includes('DZIERŻ') || own.includes('DZIERZ') || own.includes('LEASING')
+  }
+  if (tab.filter === 'EKO_CLIENT_MAINT') {
+    return String(s.ownership_type || '').toUpperCase().includes('KLIENT')
+  }
+
   if ((tab.filter === 'CUSTOM' || tab.filter === 'SYSTEM') && tab.customQueries) {
     const validSearch = tab.customQueries.filter(q => q.text.trim() !== '')
     if (validSearch.length === 0) return true
-    
+
     let match = checkStationSearch(s, validSearch[0].text)
     if (validSearch[0].logic === 'NOT') match = !match
     for (let i = 1; i < validSearch.length; i++) {
@@ -261,58 +424,45 @@ const evaluateStationTab = (s, tab) => {
   return true
 }
 
-// --- WPIĘCIE LOGIKI USE-SMART-KPI-FILTERS ---
-store.getBaseList = () => store.stations
+store.getBaseList = () => activePool.value
 store.duplicateIds = []
 
 const { evaluateQueries } = useSmartKpiFilters(store, checkStationSearch)
 
-
-// --- LOGIKA MULTI-SELECT (ZLICZANIE CYFEREK) ---
 const tabCounts = computed(() => {
   const counts = {}
   if (!store.kpiTabs) return counts
-  
-  let searchFilteredBase = store.stations
+
+  let searchFilteredBase = activePool.value
   const validSearch = store.searchQueriesMain.filter(q => q.text.trim() !== '')
-  
+
   if (validSearch.length > 0) {
     searchFilteredBase = searchFilteredBase.filter(s => evaluateQueries(s, store.searchQueriesMain))
   }
 
   store.kpiTabs.forEach(tab => {
-     let isTech = tab.id.startsWith('TECH_')
-     const activeTabsIds = store.activeTabs || ['ALL']
-     const activeTabObjs = activeTabsIds.filter(id => id !== 'ALL').map(id => store.kpiTabs.find(t => t.id === id)).filter(Boolean)
-     
-     let techTabs = activeTabObjs.filter(t => t.id.startsWith('TECH_'))
-     let otherTabs = activeTabObjs.filter(t => !t.id.startsWith('TECH_'))
-     
-     // Wbudowana "madrosc kaflowa": Symulujemy grupy, wykluczając konkurencyjne kafelki z tej samej grupy
-     let simulatedTechGroup = isTech ? [tab] : techTabs
-     let simulatedOtherGroup = !isTech ? [...otherTabs, tab] : otherTabs
-     
-     counts[tab.id] = searchFilteredBase.filter(s => {
-        let passTech = simulatedTechGroup.length === 0 || simulatedTechGroup.some(t => evaluateStationTab(s, t))
-        let passOther = simulatedOtherGroup.length === 0 || simulatedOtherGroup.every(t => evaluateStationTab(s, t))
-        return passTech && passOther
-     }).length
+    const isTech = tab.id.startsWith('TECH_')
+    const activeTabsIds = store.activeTabs || ['ALL']
+    const activeTabObjs = activeTabsIds.filter(id => id !== 'ALL').map(id => store.kpiTabs.find(t => t.id === id)).filter(Boolean)
+
+    const techTabs = activeTabObjs.filter(t => t.id.startsWith('TECH_'))
+    const otherTabs = activeTabObjs.filter(t => !t.id.startsWith('TECH_'))
+
+    const simulatedTechGroup = isTech ? [tab] : techTabs
+    const simulatedOtherGroup = !isTech ? [...otherTabs, tab] : otherTabs
+
+    counts[tab.id] = searchFilteredBase.filter(s => {
+      const passTech = simulatedTechGroup.length === 0 || simulatedTechGroup.some(t => evaluateStationTab(s, t))
+      const passOther = simulatedOtherGroup.length === 0 || simulatedOtherGroup.every(tabObj => evaluateStationTab(s, tabObj))
+      return passTech && passOther
+    }).length
   })
-  
+
   return counts
 })
 
-
-const clientLookupForSort = computed(() => {
-  const map = new Map()
-  ;(store.clients || []).forEach(c => { if (c?.id) map.set(String(c.id).toLowerCase(), String(c.name || '').toLowerCase()) })
-  ;(clientsStore.clients || []).forEach(c => { if (c?.id) map.set(String(c.id).toLowerCase(), String(c.name || '').toLowerCase()) })
-  return map
-})
-
-// --- LOGIKA MULTI-SELECT (FILTROWANIE TABELI BAZOWEJ BEZ MUTACJI STORE) ---
 const filteredStations = computed(() => {
-  let base = [...(store.stations || [])]
+  let base = [...activePool.value]
   const activeTabsIds = store.activeTabs || ['ALL']
 
   if (!activeTabsIds.includes('ALL')) {
@@ -345,8 +495,8 @@ const filteredStations = computed(() => {
 
       let valA = '', valB = ''
       if (col === 'client') {
-        valA = clientLookupForSort.value.get(String(a.client_id || '').toLowerCase()) || String(a.client_id || '').toLowerCase()
-        valB = clientLookupForSort.value.get(String(b.client_id || '').toLowerCase()) || String(b.client_id || '').toLowerCase()
+        valA = (a.client_name || clientLookupMap.value.get(String(a.client_id || '').toLowerCase()) || String(a.client_id || '')).toLowerCase()
+        valB = (b.client_name || clientLookupMap.value.get(String(b.client_id || '').toLowerCase()) || String(b.client_id || '')).toLowerCase()
       } else if (col === 'tech') {
         valA = a.technician_id || ''
         valB = b.technician_id || ''
@@ -370,7 +520,41 @@ const filteredStations = computed(() => {
 
 const paginatedStations = computed(() => filteredStations.value.slice(0, currentPage.value * 50))
 
-// --- RESZTA LOGIKI ---
+// Znormalizowane obiekty Hubów i Stacji dla zakładki Ekoen (najpierw Huby, potem stacje pojedyncze)
+const ekoenGroups = computed(() => {
+  if (store.activeModule !== 'ekoen') return []
+  return filteredStations.value
+    .map(u => {
+      const sats = parseUnitSatellites(u)
+      const tags = parseUnitContractTags(u)
+      const isHub = String(u.unit_type || '').toUpperCase() === 'HUB' || sats.length > 0
+      return {
+        ...u,
+        isHub,
+        satellites: sats,
+        contract_tags: tags
+      }
+    })
+    .sort((a, b) => {
+      if (a.isHub !== b.isHub) return a.isHub ? -1 : 1
+      return String(a.name || a.public_id || '').localeCompare(String(b.name || b.public_id || ''), 'pl', { numeric: true })
+    })
+})
+
+const paginatedEkoenGroups = computed(() => ekoenGroups.value.slice(0, currentPage.value * 50))
+
+const areAllHubsExpanded = computed(() =>
+  paginatedEkoenGroups.value.length > 0 &&
+  paginatedEkoenGroups.value.every(g => store.expandedHubIds.includes(g.id))
+)
+
+const toggleExpandAllHubs = () => {
+  store.expandedHubIds = areAllHubsExpanded.value
+    ? []
+    : paginatedEkoenGroups.value.map(g => g.id)
+  persistStationsUiConfig()
+}
+
 const sortBy = (colId) => {
   if (currentSort.value.col === colId) currentSort.value.dir = currentSort.value.dir === 'asc' ? 'desc' : 'asc'
   else { currentSort.value.col = colId; currentSort.value.dir = 'asc' }
@@ -378,8 +562,9 @@ const sortBy = (colId) => {
 }
 
 const toggleSelectAll = () => {
-  if (selectedIds.value.length === filteredStations.value.length) selectedIds.value = []
-  else selectedIds.value = filteredStations.value.map(t => t.id)
+  const targetList = store.activeModule === 'ekoen' ? ekoenGroups.value : filteredStations.value
+  if (selectedIds.value.length === targetList.length) selectedIds.value = []
+  else selectedIds.value = targetList.map(t => t.id)
 }
 
 const toggleSelectOne = (id) => {
@@ -388,42 +573,57 @@ const toggleSelectOne = (id) => {
 }
 
 const toggleMuteAll = () => {
-  if (selectedIds.value.length === 0) { alert("Zaznacz najpierw stacje w tabeli!"); return }
-  store.toggleMuteBulk(selectedIds.value)
+  if (selectedIds.value.length === 0) {
+    showToast('Zaznacz najpierw obiekty na liście!')
+    return
+  }
+  if (store.activeModule === 'ekoen') store.toggleMuteEkoenBulk(selectedIds.value)
+  else store.toggleMuteBulk(selectedIds.value)
   persistStationsUiConfig()
-  toast.value = { show: true, msg: `Zmieniono status wyciszenia dla ${selectedIds.value.length} stacji.` }
-  setTimeout(() => { toast.value.show = false }, 3000)
+  showToast(`Zmieniono status wyciszenia dla ${selectedIds.value.length} pozycji.`)
 }
 
 const toggleMuteOne = (id) => {
-  store.toggleMuteBulk([id])
+  if (store.activeModule === 'ekoen') store.toggleMuteEkoenBulk([id])
+  else store.toggleMuteBulk([id])
   persistStationsUiConfig()
-  toast.value = { show: true, msg: `Zmieniono status wyciszenia stacji.` }
-  setTimeout(() => { toast.value.show = false }, 2500)
+  showToast('Zmieniono status wyciszenia.')
 }
 
 const massDelete = () => {
+  const isEkoMod = store.activeModule === 'ekoen'
   confirmModal.value = {
-    show: true, message: `Czy na pewno chcesz usunąć ${selectedIds.value.length} zaznaczonych stacji?`,
+    show: true,
+    message: `Czy na pewno chcesz usunąć ${selectedIds.value.length} zaznaczonych pozycji?`,
     onConfirm: () => {
-      const idsSet = new Set(selectedIds.value.map(String))
-      store.deleteStationsBulk(selectedIds.value)
-      if (Array.isArray(mapStore.stations) && mapStore.stations.length > 0) {
-        mapStore.stations = mapStore.stations.filter(s => !idsSet.has(String(s.id)))
+      if (isEkoMod) {
+        store.deleteEkoenUnitsBulk(selectedIds.value, (err) => {
+          showToast(`Cofnięto usunięcie: ${err?.message || err}`, 3500)
+        })
+      } else {
+        store.deleteStationsBulk(selectedIds.value, (err) => {
+          showToast(`Cofnięto usunięcie: ${err?.message || err}`, 3500)
+        })
       }
       selectedIds.value = []
-      toast.value = { show: true, msg: 'Stacje usunięte!' }
-      setTimeout(() => { toast.value.show = false }, 3000)
+      showToast('Usunięto zaznaczone pozycje!')
     }
   }
 }
 
 const openAddStationModal = (id = null) => {
-  if (!stationFormModalRef.value) return
-
-  // Zabezpieczenie: kliknięcie w przycisk "Nowa stacja" przekazuje obiekt Event zamiast ID
   const isRealId = id !== null && typeof id !== 'object'
 
+  // Zakładka Ekoen otwiera dedykowany kreator Hubów, Satelit i Umów SLA
+  if (store.activeModule === 'ekoen') {
+    ekoenUnitToEdit.value = isRealId
+      ? (store.ekoenUnits.find(x => String(x.id) === String(id)) || null)
+      : null
+    showEkoenInfraModal.value = true
+    return
+  }
+
+  if (!stationFormModalRef.value) return
   if (isRealId) {
     const s = store.stations.find(x => String(x.id) === String(id))
     if (s) {
@@ -431,21 +631,53 @@ const openAddStationModal = (id = null) => {
       return
     }
   }
-
   stationFormModalRef.value.open(false, null, null)
 }
 
+const handleSaveEkoenModal = (payload) => {
+  showEkoenInfraModal.value = false
+  store.saveEkoenUnit(
+    payload,
+    () => showToast(payload.unit_type === 'HUB' ? 'Zapisano Hub i satelity!' : 'Zapisano stację Ekoen!'),
+    (err) => showToast(`Cofnięto zapis: ${err?.message || err}`, 3500)
+  )
+}
+
+const handleQuickSaveEkoen = (payload) => {
+  store.saveEkoenUnit(
+    payload,
+    () => showToast('Zaktualizowano listę satelit w Hubie!'),
+    (err) => showToast(`Cofnięto zmianę: ${err?.message || err}`, 3500)
+  )
+}
+
+const handleDeleteEkoenFromModal = (id) => {
+  showEkoenInfraModal.value = false
+  confirmModal.value = {
+    show: true,
+    message: 'Czy na pewno chcesz bezpowrotnie usunąć ten obiekt wraz z jego satelitami?',
+    onConfirm: () => {
+      store.deleteEkoenUnitsBulk([id], (err) => {
+        showToast(`Cofnięto usunięcie: ${err?.message || err}`, 3500)
+      })
+      selectedIds.value = selectedIds.value.filter(x => String(x) !== String(id))
+      showToast('Obiekt usunięty!')
+    }
+  }
+}
+
 const openAnalytics = (qp) => {
+  if (!qp || qp === '-') return
   analyticsQp.value = qp
   showAnalyticsModal.value = true
 }
 
 const DEFAULT_COLUMNS_TEMPLATE = JSON.parse(JSON.stringify(columns.value))
-const STATIONS_COLS_SCHEMA_VERSION = 2
+const STATIONS_COLS_SCHEMA_VERSION = 3
 
 const loadStationsUiConfig = () => {
   try {
-    const saved = JSON.parse(localStorage.getItem('EKOEN_STATIONS_UI')) || {}
+    const saved = JSON.parse(localStorage.getItem(STATIONS_UI_KEY)) || {}
 
     if (Array.isArray(saved.cols_stations) && saved.cols_stations.length > 0) {
       const isCurrentSchema = saved.schemaVersion === STATIONS_COLS_SCHEMA_VERSION
@@ -469,33 +701,27 @@ const loadStationsUiConfig = () => {
     if (saved.sort_stations && saved.sort_stations.col !== undefined) {
       currentSort.value = saved.sort_stations
     }
-    if (saved.active_module) {
-      store.activeModule = saved.active_module
-    }
+
+    // Domyślnie zawsze 'ekoenergetyka', a jeśli użytkownik wybrał wcześniej 'ekoen' — przywraca jego wybór
+    store.activeModule = saved.active_module === 'ekoen' ? 'ekoen' : 'ekoenergetyka'
+
     if (Array.isArray(saved.active_tabs) && saved.active_tabs.length > 0) {
       store.activeTabs = saved.active_tabs
     }
-    if (Array.isArray(saved.muted_ids) && store.mutedIds instanceof Set) {
-      store.mutedIds = new Set(saved.muted_ids)
+    if (Array.isArray(saved.expanded_hubs)) {
+      store.expandedHubIds = saved.expanded_hubs
     }
-  } catch (e) {}
+    store.loadTabsConfiguration()
+    if (store.activeModule === 'ekoenergetyka') store.setupTechTabs()
+  } catch (_) {}
 }
 
 const persistStationsUiConfig = () => {
-  try {
-    const existing = JSON.parse(localStorage.getItem('EKOEN_STATIONS_UI')) || {}
-    const updated = {
-      ...existing,
-      schemaVersion: STATIONS_COLS_SCHEMA_VERSION,
-      cols_stations: columns.value,
-      sort_stations: currentSort.value,
-      active_module: store.activeModule,
-      active_tabs: store.activeTabs || ['ALL'],
-      stations_tabs: store.kpiTabs || existing.stations_tabs || [],
-      muted_ids: store.mutedIds instanceof Set ? Array.from(store.mutedIds) : []
-    }
-    settingsStore.syncModuleState('stationsUi', updated, 'EKOEN_STATIONS_UI')
-  } catch (e) {}
+  store.saveTabsConfiguration({
+    schemaVersion: STATIONS_COLS_SCHEMA_VERSION,
+    cols_stations: columns.value,
+    sort_stations: currentSort.value
+  })
 }
 
 const saveColumnsConfig = () => persistStationsUiConfig()
@@ -525,7 +751,6 @@ const closeAllDropdowns = () => {
   isColDropdownOpen.value = false
 }
 
-// === ZAAWANSOWANA LOGIKA ZAKŁADEK ===
 const setActiveTab = (filterId) => {
   let current = store.activeTabs ? [...store.activeTabs] : ['ALL']
 
@@ -548,22 +773,23 @@ const setActiveTab = (filterId) => {
 
 const openNewTabModal = () => {
   editingTabId.value = null
-  modalForm.value = { name: "", color: "#58b347", iconPreviewBase64: "", selectedIconName: "" }
+  modalForm.value = { name: '', color: activeAccentHex.value, iconPreviewBase64: '', selectedIconName: '' }
   searchQueriesModal.value = [{ id: 'd_' + Date.now(), logic: 'AND', text: '' }]
   showTabModal.value = true
 }
 
 const editTab = (tab) => {
-  if (tab.filter === 'ALL' || tab.filter === 'AWARIE' || tab.filter === 'NO_GPS' || tab.filter === 'MUTED') return
+  if (['ALL', 'AWARIE', 'NO_GPS', 'MUTED', 'EKO_HUBS', 'EKO_OWNED', 'EKO_LEASED', 'EKO_CLIENT_MAINT'].includes(tab.filter)) return
   editingTabId.value = tab.id
-  modalForm.value = { name: tab.name, color: tab.color, iconPreviewBase64: tab.icon, selectedIconName: "" }
+  modalForm.value = { name: tab.name, color: tab.color, iconPreviewBase64: tab.icon, selectedIconName: '' }
   searchQueriesModal.value = tab.customQueries ? JSON.parse(JSON.stringify(tab.customQueries)) : [{ id: 'd_' + Date.now(), logic: 'AND', text: '' }]
   showTabModal.value = true
 }
 
 const confirmDeleteTab = (id) => {
   confirmModal.value = {
-    show: true, message: "Usunąć ten filtr (zakładkę)?",
+    show: true,
+    message: 'Usunąć ten filtr (zakładkę)?',
     onConfirm: () => {
       store.kpiTabs = store.kpiTabs.filter(t => t.id !== id)
       if (store.activeTabs && store.activeTabs.includes(id)) {
@@ -581,7 +807,7 @@ const saveTab = ({ form, queries }) => {
     const tab = store.kpiTabs.find(t => t.id === editingTabId.value)
     if (tab) { tab.name = form.name; tab.color = form.color; tab.icon = form.iconPreviewBase64; tab.customQueries = JSON.parse(JSON.stringify(validQ)) }
   } else {
-    store.kpiTabs.push({ id: "TAB_" + Date.now(), name: form.name, filter: "CUSTOM", color: form.color, icon: form.iconPreviewBase64, customQueries: JSON.parse(JSON.stringify(validQ)) })
+    store.kpiTabs.push({ id: 'TAB_' + Date.now(), name: form.name, filter: 'CUSTOM', color: form.color, icon: form.iconPreviewBase64, customQueries: JSON.parse(JSON.stringify(validQ)) })
     store.activeTabs = [store.kpiTabs[store.kpiTabs.length - 1].id]
   }
   saveUserConfig()
@@ -605,18 +831,17 @@ const executeConfirm = () => {
   confirmModal.value.show = false
 }
 
-const saveUserConfig = () => {
-  store.saveTabsConfiguration()
-  persistStationsUiConfig()
+const saveUserConfig = () => persistStationsUiConfig()
+
+const handleStationFormSaved = (savedPayload) => {
+  if (savedPayload && typeof savedPayload === 'object') {
+    store.upsertStationLocal(savedPayload)
+  }
+  showToast('Zapisano stację!')
+  store.fetchStationsData(true)
+  mapStore.fetchMapData?.(true)
 }
 
-const handleStationFormSaved = () => {
-  store.fetchStationsData()
-  mapStore.fetchMapData(true)
-}
-
-// --- NATYCHMIASTOWA REAKTYWNOŚĆ MIĘDZY PANELAMI (BEZ PRZEŁADOWANIA) ---
-// 1. Gdy w Zgłoszeniach lub Harmonogramie pojawią się nowe/zmienione zlecenia -> odświeżamy pulę zgłoszeń stacji
 watch(
   () => [ticketsStore.tickets, scheduleStore.tickets],
   ([liveAxon, liveSched]) => {
@@ -629,10 +854,10 @@ watch(
     if (merged.size > 0) {
       store.tickets = Array.from(merged.values())
     }
-  }
+  },
+  { immediate: true }
 )
 
-// 2. Gdy na Mapie dodano lub wyedytowano stację -> natychmiast aktualizujemy tabelę stacji
 watch(
   () => mapStore.stations,
   (mapStations) => {
@@ -654,16 +879,19 @@ watch(
   }
 )
 
-// 3. Gdy nadeszły ustawienia z chmury (np. po zalogowaniu na nowym komputerze) -> przeładuj układ kolumn i filtrów
 watch(() => settingsStore.cloudSyncVersion, () => {
   loadStationsUiConfig()
 })
 
-// --- NIESKOŃCZONE PRZEWIJANIE (INFINITE SCROLL) ---
+watch(() => JSON.stringify(store.searchQueriesMain), () => {
+  currentPage.value = 1
+})
+
 const handleScroll = (e) => {
   const target = e.target
   if (target.scrollTop + target.clientHeight >= target.scrollHeight - 200) {
-    if (filteredStations.value.length > currentPage.value * 50) {
+    const totalLen = store.activeModule === 'ekoen' ? ekoenGroups.value.length : filteredStations.value.length
+    if (totalLen > currentPage.value * 50) {
       currentPage.value++
     }
   }
@@ -673,15 +901,17 @@ let stationsSyncTimer = null
 
 onMounted(() => {
   loadStationsUiConfig()
-  // Błyskawiczne zasilenie z pamięci podręcznej mapy zanim wróci odpowiedź z GAS (0ms pustego ekranu)
   if ((!store.stations || store.stations.length === 0) && Array.isArray(mapStore.stations) && mapStore.stations.length > 0) {
     store.stations = [...mapStore.stations]
   }
-  store.fetchStationsData()
+  store.fetchStationsData(store.stations?.length > 0)
+  if ((!ticketsStore.tickets || ticketsStore.tickets.length === 0) && ticketsStore.fetchTicketsData) {
+    ticketsStore.fetchTicketsData(true)
+  }
 
   stationsSyncTimer = setInterval(() => {
-    if (!showTabModal.value && !showAnalyticsModal.value && !isColDropdownOpen.value && !confirmModal.value.show) {
-      store.fetchStationsData()
+    if (!showTabModal.value && !showAnalyticsModal.value && !showEkoenInfraModal.value && !isColDropdownOpen.value && !confirmModal.value.show && !isChannelBusy('stations')) {
+      store.fetchStationsData(true)
     }
   }, 60000)
 })
@@ -695,10 +925,19 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.stations-custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
-.stations-custom-scrollbar::-webkit-scrollbar-track { background: rgba(241, 245, 249, 0.4); border-radius: 10px; }
-.stations-custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 10px; }
-.stations-custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(88, 179, 71, 0.8); }
+.stations-custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+.stations-custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+.stations-custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 10px; }
+.stations-custom-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--acc); }
 
-.stations-appearance-none { -moz-appearance: none; -webkit-appearance: none; appearance: none; }
+@keyframes stationsPulse {
+  0%, 100% { filter: saturate(1); }
+  50% { filter: saturate(1.16) brightness(1.02); }
+}
+@keyframes stationsBreathe {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.04); }
+}
+.fx-pulse :deep(.station-card) { animation: stationsPulse 3.2s ease-in-out infinite; }
+.fx-breathe :deep(.station-card) { animation: stationsBreathe 5s ease-in-out infinite; }
 </style>

@@ -1,7 +1,15 @@
 <template>
-  <div class="flex flex-col h-full bg-[#f4f6f8] relative z-10 overflow-auto custom-scrollbar" @click="closeAllDropdowns">
-    
-    <UniversalKpi 
+  <div
+    :style="accentCssVars"
+    class="flex flex-col h-full relative z-10 overflow-y-auto overflow-x-hidden custom-scrollbar transition-colors duration-300"
+    :class="[
+      isDark ? 'bg-[#0b1120] text-slate-100' : 'bg-[#f4f6f8] text-slate-800',
+      effectWrapperClass
+    ]"
+    @click="closeAllDropdowns"
+  >
+
+    <UniversalKpi
       title="Zarządzanie Kadrami"
       subtitle="Lista pracowników, uprawnienia, pojazdy i przypisane strefy."
       :views="[]"
@@ -17,9 +25,9 @@
       @save-settings="saveUserConfig"
     />
 
-    <UniversalSearch 
+    <UniversalSearch
       :queries="store.searchQueriesMain"
-      placeholder="Szukaj imię, telefon, rejestrację, skrót..."
+      placeholder="Szukaj imię, nr uprawnień, S/N miernika, telefon, rejestrację..."
       @add-row="store.searchQueriesMain.push({ id: 'sq_' + Date.now(), logic: 'AND', text: '' })"
       @remove-row="(id) => store.searchQueriesMain = store.searchQueriesMain.filter(q => q.id !== id)"
     >
@@ -28,82 +36,123 @@
         <select
           v-model="sortMode"
           @change="persistTechUiConfig"
-          class="bg-white border border-slate-200 rounded-xl px-3.5 text-xs font-extrabold text-slate-700 h-[42px] mr-2 shadow-sm focus:outline-none focus:border-[#58b347] cursor-pointer"
+          class="border rounded-xl px-3 sm:px-3.5 text-xs font-extrabold h-[42px] mr-2 shadow-sm focus:outline-none focus:border-[var(--acc)] cursor-pointer transition-colors"
+          :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-700'"
         >
           <option value="NAME_ASC">Sortuj: Alfabetycznie (A–Z)</option>
           <option value="TICKETS_DESC">Sortuj: Aktywne zgłoszenia</option>
           <option value="STATIONS_DESC">Sortuj: Liczba stacji</option>
-          <option value="SEP_ASC">Sortuj: Termin uprawnień SEP</option>
+          <option value="SEP_ASC">Sortuj: Termin uprawnień</option>
+          <option value="CERTS_DESC">Sortuj: Liczba uprawnień</option>
         </select>
 
         <!-- Szybkie rozwinięcie / zwinięcie kart -->
         <button
           type="button"
           @click="toggleExpandAll"
-          class="bg-white border border-slate-200 hover:border-[#58b347] text-slate-600 hover:text-[#58b347] font-extrabold px-3.5 rounded-xl text-xs h-[42px] mr-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+          class="border hover:border-[var(--acc)] hover:text-[var(--acc)] font-extrabold px-3 sm:px-3.5 rounded-xl text-xs h-[42px] mr-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+          :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
         >
           {{ areAllExpanded ? 'Zwiń wszystkie' : 'Rozwiń wszystkie' }}
         </button>
 
-        <div class="bg-slate-50 border border-slate-200/80 rounded-xl px-4 text-[11px] font-black tracking-wider uppercase text-slate-500 shadow-sm flex items-center gap-2 h-[42px] mr-2">
-          <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-          WIDOCZNYCH: <span class="text-[#58b347] font-black text-sm ml-1">{{ filteredTechs.length }} / {{ store.technicians.length }}</span>
+        <div
+          class="border rounded-xl px-3.5 sm:px-4 text-[11px] font-black tracking-wider uppercase shadow-sm flex items-center gap-2 h-[42px] mr-2"
+          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200/80 text-slate-500'"
+        >
+          <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span class="hidden sm:inline">WIDOCZNYCH:</span>
+          <span class="text-[var(--acc)] font-black text-sm sm:ml-1">{{ filteredTechs.length }} / {{ store.technicians.length }}</span>
         </div>
 
-        <button v-if="selectedIds.length > 0" @click="massDelete" class="bg-red-50 text-red-600 border border-red-100 font-extrabold px-4 py-2.5 rounded-xl text-[13px] hover:bg-red-100 shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2 cursor-pointer">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+        <button
+          v-if="canManage && selectedIds.length > 0"
+          @click="massDelete"
+          class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2 cursor-pointer whitespace-nowrap"
+          :class="isDark ? 'bg-red-500/15 border-red-500/35 text-red-300 hover:bg-red-500/25' : 'bg-red-50 text-red-600 border-red-100 hover:bg-red-100'"
+        >
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
           Usuń ({{ selectedIds.length }})
         </button>
 
-        <button @click.stop="openAddTechModal(null)" class="bg-[#58b347] text-white font-extrabold px-5 py-2.5 rounded-xl text-[13px] hover:bg-[#499b3a] shadow-md shadow-[#58b347]/20 transition-all flex items-center gap-2 h-[42px]">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+        <button
+          v-if="canManage"
+          @click.stop="openAddTechModal(null)"
+          class="bg-[var(--acc)] text-white font-extrabold px-4 sm:px-5 py-2.5 rounded-xl text-[13px] hover:brightness-95 shadow-md transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
+          :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.25)}` }"
+        >
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
           Nowy pracownik
         </button>
       </template>
     </UniversalSearch>
 
-    <div class="px-8 pt-6 pb-8 flex-1 flex flex-col relative shrink-0 min-h-0">
+    <div class="px-4 sm:px-6 lg:px-8 pt-5 sm:pt-6 pb-8 flex-1 flex flex-col relative shrink-0 min-h-0">
       <div v-if="store.isLoading && (!store.technicians || store.technicians.length === 0)" class="flex-1 flex flex-col gap-3 w-full">
-        <div class="w-full bg-white border border-slate-100 rounded-2xl p-4 shadow-sm animate-pulse flex flex-col gap-4" v-for="n in 5" :key="n">
-           <div class="h-10 bg-slate-200 rounded-xl w-full"></div>
+        <div
+          v-for="n in 5"
+          :key="n"
+          class="w-full border rounded-2xl p-4 shadow-sm animate-pulse flex flex-col gap-4"
+          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
+        >
+          <div class="h-10 rounded-xl w-full" :class="isDark ? 'bg-slate-800' : 'bg-slate-200'"></div>
         </div>
       </div>
 
-      <TechniciansList 
+      <TechniciansList
         v-else
-        :technicians="paginatedTechs" 
+        :technicians="paginatedTechs"
         :allStations="mergedStationsList"
         :selectedIds="selectedIds"
         :expandedIds="store.expandedIds"
+        :accentHex="activeAccentHex"
         @toggle="toggleExpanded"
         @toggle-select="toggleSelectOne"
         @edit-tech="openAddTechModal"
         @delete-tech="confirmDeleteTech"
         @open-analytics="openStationAnalytics"
         @copy="showCopyToast"
+        @quick-save-tech="handleQuickSaveTech"
       />
-      
-      <div v-if="filteredTechs.length > currentPage * 50" class="p-6 text-center border-t border-slate-100 bg-slate-50/50 rounded-b-2xl mt-4 shrink-0">
-        <button @click="currentPage++" class="bg-white border border-slate-200 text-slate-600 font-bold px-6 py-2.5 rounded-xl hover:bg-slate-50 transition-colors shadow-sm text-xs uppercase tracking-widest">Załaduj więcej wyników</button>
+
+      <div
+        v-if="filteredTechs.length > currentPage * 50"
+        class="p-6 text-center border-t rounded-b-2xl mt-4 shrink-0"
+        :class="isDark ? 'border-slate-800 bg-slate-900/50' : 'border-slate-100 bg-slate-50/50'"
+      >
+        <button
+          @click="currentPage++"
+          class="border font-bold px-6 py-2.5 rounded-xl transition-colors shadow-sm text-xs uppercase tracking-widest cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)]"
+          :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-600'"
+        >
+          Załaduj więcej wyników
+        </button>
       </div>
     </div>
 
     <!-- TOAST -->
-    <div v-show="toast.show" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] bg-[#58b347] text-white px-8 py-3.5 rounded-full shadow-[0_10px_30px_rgba(88,179,71,0.5)] flex items-center justify-center gap-3 border border-[#499b3a] transition-all duration-300">
+    <div
+      v-show="toast.show"
+      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
+      :style="{
+        backgroundColor: activeAccentHex,
+        boxShadow: `0 10px 30px ${hexWithAlpha(activeAccentHex, 0.45)}`
+      }"
+    >
       <svg class="w-5 h-5 shrink-0 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6L9 17l-5-5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span class="text-[13px] font-black uppercase tracking-widest whitespace-nowrap">{{ toast.msg }}</span>
+      <span class="text-xs sm:text-[13px] font-black uppercase tracking-widest truncate">{{ toast.msg }}</span>
     </div>
 
     <!-- MODALE UNIWERSALNE -->
-    <UniversalTabModal 
+    <UniversalTabModal
       :show="showTabModal" :isEditing="!!editingTabId" :form="modalForm" :searchQueries="searchQueriesModal"
       @close="showTabModal = false" @save="saveTab"
     />
-    <ConfirmModal 
+    <ConfirmModal
       :show="confirmModal.show" :message="confirmModal.message"
       @cancel="confirmModal.show = false" @confirm="executeConfirm"
     />
-    
+
     <!-- MODAL PRACOWNIKA -->
     <TechnicianFormModal
       :show="showAddTechModal"
@@ -125,7 +174,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useTechniciansStore } from '../../stores/useTechniciansStore'
+import { useTechniciansStore, TECH_UI_STORAGE_KEY } from '../../stores/useTechniciansStore'
 import { useStationsStore } from '../../stores/useStationsStore'
 import { useMapStore } from '../../stores/useMapStore'
 import { useTicketsStore } from '../../stores/useTicketsStore'
@@ -133,6 +182,8 @@ import { useScheduleStore } from '../../stores/useScheduleStore'
 import { useStorageStore } from '../../stores/useStorageStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useSmartKpiFilters } from '../../composables/useSmartKpiFilters'
+import { useModalIntelligence } from '../../composables/useModalIntelligence'
+import { evaluateExpiry, summarizeTechCredentials } from '../../composables/techCredentials'
 
 import UniversalKpi from '../../common/UniversalKpi.vue'
 import UniversalSearch from '../../common/UniversalSearch.vue'
@@ -150,51 +201,55 @@ const scheduleStore = useScheduleStore()
 const storageStore = useStorageStore()
 const settingsStore = useSettingsStore()
 
-// Obsługa dat ISO (RRRR-MM-DD) oraz polskich (DD.MM.RRRR / DD/MM/RRRR)
-const parseFlexibleDate = (raw) => {
-  if (!raw) return null
-  const s = String(raw).trim()
-  if (!s || s === '-') return null
+const {
+  isDark,
+  canManage,
+  activeAccentHex,
+  accentCssVars,
+  effectWrapperClass,
+  hexWithAlpha
+} = useModalIntelligence()
 
-  const plMatch = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})/)
-  if (plMatch) {
-    const d = new Date(Number(plMatch[3]), Number(plMatch[2]) - 1, Number(plMatch[1]), 23, 59, 59)
-    return isNaN(d.getTime()) ? null : d
+// Jednorazowy bufor O(1) uprawnień, mierników i indeksu wyszukiwania dla wszystkich pracowników (0 ms filtrowania i sortowania)
+const techIndexedMeta = computed(() => {
+  const byId = new Map()
+  ;(store.technicians || []).forEach(tech => {
+    const summary = summarizeTechCredentials(tech, isDark.value)
+    const certsTxt = summary.certs
+      .map(c => `${c.category} ${c.name} ${c.number} ${c.scope} ${c.expiry}`)
+      .join(' | ')
+    const metersTxt = summary.meters
+      .map(m => `${m.name} ${m.serial} ${m.cert_number}`)
+      .join(' | ')
+
+    const searchHaystack = [
+      tech.id, tech.name, tech.phone, tech.email, tech.car_plate,
+      tech.car_category, tech.base_city, tech.shortcut_key,
+      tech.region, tech.notes, certsTxt, metersTxt
+    ].filter(Boolean).join(' | ').toLowerCase()
+
+    byId.set(tech.id, { summary, searchHaystack })
+  })
+  return byId
+})
+
+const getTechMeta = (tech) =>
+  techIndexedMeta.value.get(tech?.id) || {
+    summary: summarizeTechCredentials(tech, isDark.value),
+    searchHaystack: ''
   }
-
-  const d = new Date(s)
-  return isNaN(d.getTime()) ? null : d
-}
-
-const getExpiryStatus = (dateString) => {
-  const d = parseFlexibleDate(dateString)
-  if (!d) return { isExpired: false, isExpiring: false, timestamp: Number.MAX_SAFE_INTEGER }
-  const diffDays = Math.ceil((d.getTime() - Date.now()) / 86400000)
-  return {
-    isExpired: diffDays < 0,
-    isExpiring: diffDays >= 0 && diffDays <= 30,
-    timestamp: d.getTime()
-  }
-}
 
 const checkTechSearch = (tech, queryObj) => {
   const q = String(queryObj?.text || queryObj || '').toLowerCase().trim()
   if (!q) return true
-  const hay = [
-    tech.name, tech.phone, tech.email, tech.car_plate,
-    tech.car_category, tech.shortcut_key, tech.region, tech.notes
-  ].filter(Boolean).join(' | ').toLowerCase()
-  return hay.includes(q)
+  return getTechMeta(tech).searchHaystack.includes(q)
 }
 
 const evaluateTechTab = (t, tab) => {
   if (tab.filter === 'ALL') return true
-  if (tab.id === 'SEP_ALERT') {
-    const st = getExpiryStatus(t.sep_expiry)
-    return st.isExpired || st.isExpiring
-  }
+  if (tab.id === 'SEP_ALERT') return getTechMeta(t).summary.hasAlerts
   if (tab.id === 'CONTRACT_ALERT') {
-    const st = getExpiryStatus(t.contract_expiry)
+    const st = evaluateExpiry(t.contract_expiry)
     return st.isExpired || st.isExpiring
   }
 
@@ -225,16 +280,15 @@ const selectedIds = ref([])
 const toast = ref({ show: false, msg: '' })
 const showTabModal = ref(false)
 const editingTabId = ref(null)
-const modalForm = ref({ name: "", color: "#58b347", iconPreviewBase64: "", selectedIconName: "" })
+const modalForm = ref({ name: '', color: activeAccentHex.value, iconPreviewBase64: '', selectedIconName: '' })
 const searchQueriesModal = ref([{ id: 'd_' + Date.now(), logic: 'AND', text: '' }])
-const confirmModal = ref({ show: false, message: "", onConfirm: null })
+const confirmModal = ref({ show: false, message: '', onConfirm: null })
 
 const showAddTechModal = ref(false)
 const operationTech = ref(null)
 const showAnalyticsModal = ref(false)
 const analyticsQp = ref('')
 
-// Żywa pula stacji (łączy dane z Kadr, Bazy Stacji oraz Mapy bez czekania na odświeżenie)
 const mergedStationsList = computed(() => {
   if (Array.isArray(stationsStore.stations) && stationsStore.stations.length > 0) return stationsStore.stations
   if (Array.isArray(store.stations) && store.stations.length > 0) return store.stations
@@ -242,7 +296,6 @@ const mergedStationsList = computed(() => {
   return []
 })
 
-// Indeks O(1) do sortowania po liczbie stacji i aktywnych zgłoszeń
 const quickSortMetrics = computed(() => {
   const stationCountByTech = new Map()
   const ticketCountByTech = new Map()
@@ -273,7 +326,7 @@ const quickSortMetrics = computed(() => {
     seenTicketKeys.add(tkKey)
 
     const st = String(tk.ticket_status || tk.status || tk.t_status || '').toLowerCase()
-    if (st.includes('wykonano') || st.includes('zrealizowano') || st.includes('zamknięt') || st.includes('closed') || st.includes('anulow') || (st.includes('rozliczone') && !st.includes('nierozliczone'))) return
+    if (st.includes('wykonano') || st.includes('zrealizowano') || st.includes('zamknięt') || st.includes('closed') || st.includes('anulow') || (st.includes('rozliczone') && !st.includes('nierozliczone') && !st.includes('wstępnie'))) return
 
     const rawTech = String(tk.technician_id || tk.techName || tk.tech || '').trim().toLowerCase()
     if (!rawTech) return
@@ -330,9 +383,12 @@ const filteredTechs = computed(() => {
     } else if (sortMode.value === 'STATIONS_DESC') {
       const diff = (stationCountByTech.get(nmB) || 0) - (stationCountByTech.get(nmA) || 0)
       if (diff !== 0) return diff
+    } else if (sortMode.value === 'CERTS_DESC') {
+      const diff = getTechMeta(b).summary.totalCerts - getTechMeta(a).summary.totalCerts
+      if (diff !== 0) return diff
     } else if (sortMode.value === 'SEP_ASC') {
-      const expA = getExpiryStatus(a.sep_expiry).timestamp
-      const expB = getExpiryStatus(b.sep_expiry).timestamp
+      const expA = getTechMeta(a).summary.earliestTimestamp
+      const expB = getTechMeta(b).summary.earliestTimestamp
       if (expA !== expB) return expA - expB
     }
     return nmA.localeCompare(nmB, 'pl')
@@ -348,20 +404,16 @@ const areAllExpanded = computed(() =>
 )
 
 const toggleExpandAll = () => {
-  if (areAllExpanded.value) {
-    store.expandedIds = []
-  } else {
-    store.expandedIds = paginatedTechs.value.map(t => t.id)
-  }
+  store.expandedIds = areAllExpanded.value ? [] : paginatedTechs.value.map(t => t.id)
   persistTechUiConfig()
 }
 
 const toggleExpanded = (id) => {
-  if (store.expandedIds.includes(id)) {
-    store.expandedIds.splice(store.expandedIds.indexOf(id), 1)
-  } else {
-    store.expandedIds.push(id)
-  }
+  const next = [...(store.expandedIds || [])]
+  const idx = next.indexOf(id)
+  if (idx > -1) next.splice(idx, 1)
+  else next.push(id)
+  store.expandedIds = next
   persistTechUiConfig()
 }
 
@@ -375,18 +427,18 @@ const openAddTechModal = (tech = null) => {
   showAddTechModal.value = true
 }
 
-const propagateTechChangesToOtherStores = () => {
-  if (mapStore.fetchMapData) mapStore.fetchMapData(true)
-  if (stationsStore.fetchStationsData) stationsStore.fetchStationsData()
-  if (scheduleStore.fetchScheduleData) scheduleStore.fetchScheduleData()
+const saveTech = (payload) => {
+  showAddTechModal.value = false
+  store.saveTechnician(payload, () => {
+    toast.value = { show: true, msg: 'Pracownik i uprawnienia zapisane!' }
+    setTimeout(() => { toast.value.show = false }, 2600)
+  })
 }
 
-const saveTech = (payload) => {
+const handleQuickSaveTech = (payload) => {
   store.saveTechnician(payload, () => {
-    showAddTechModal.value = false
-    propagateTechChangesToOtherStores()
-    toast.value = { show: true, msg: 'Pracownik zapisany i zsynchronizowany!' }
-    setTimeout(() => { toast.value.show = false }, 3000)
+    toast.value = { show: true, msg: 'Zaktualizowano uprawnienia pracownika!' }
+    setTimeout(() => { toast.value.show = false }, 2200)
   })
 }
 
@@ -397,26 +449,26 @@ const confirmDeleteTechFromModal = (id) => {
 
 const confirmDeleteTech = (tech) => {
   confirmModal.value = {
-    show: true, message: "Czy na pewno chcesz bezpowrotnie usunąć tego pracownika?",
+    show: true,
+    message: 'Czy na pewno chcesz bezpowrotnie usunąć tego pracownika?',
     onConfirm: () => {
       store.deleteTechnician(tech.id)
       selectedIds.value = selectedIds.value.filter(id => id !== tech.id)
-      propagateTechChangesToOtherStores()
       toast.value = { show: true, msg: 'Pracownik usunięty!' }
-      setTimeout(() => { toast.value.show = false }, 3000)
+      setTimeout(() => { toast.value.show = false }, 2600)
     }
   }
 }
 
 const massDelete = () => {
   confirmModal.value = {
-    show: true, message: `Czy na pewno chcesz usunąć ${selectedIds.value.length} zaznaczonych pracowników?`,
+    show: true,
+    message: `Czy na pewno chcesz usunąć ${selectedIds.value.length} zaznaczonych pracowników?`,
     onConfirm: () => {
       store.massDeleteTechnicians(selectedIds.value)
       selectedIds.value = []
-      propagateTechChangesToOtherStores()
       toast.value = { show: true, msg: 'Pracownicy usunięci!' }
-      setTimeout(() => { toast.value.show = false }, 3000)
+      setTimeout(() => { toast.value.show = false }, 2600)
     }
   }
 }
@@ -433,10 +485,9 @@ const showCopyToast = (label) => {
 
 const closeAllDropdowns = () => {}
 
-// --- SYNCHRONIZACJA KONFIGURACJI KADR Z CHMURĄ (sys_users) ---
 const loadTechUiConfig = () => {
   try {
-    const saved = JSON.parse(localStorage.getItem('EKOEN_TECHS_UI')) || {}
+    const saved = JSON.parse(localStorage.getItem(TECH_UI_STORAGE_KEY)) || {}
     if (saved.sort_mode) sortMode.value = saved.sort_mode
     if (Array.isArray(saved.active_tabs) && saved.active_tabs.length > 0) {
       store.activeTabs = saved.active_tabs
@@ -444,22 +495,11 @@ const loadTechUiConfig = () => {
     if (Array.isArray(saved.expanded_ids)) {
       store.expandedIds = saved.expanded_ids
     }
-    if (Array.isArray(saved.techs_tabs) && saved.techs_tabs.length > 0) {
-      store.kpiTabs = saved.techs_tabs
-    }
   } catch (_) {}
 }
 
 const persistTechUiConfig = () => {
-  try {
-    const payload = {
-      sort_mode: sortMode.value,
-      active_tabs: store.activeTabs || ['ALL'],
-      expanded_ids: store.expandedIds || [],
-      techs_tabs: store.kpiTabs || []
-    }
-    settingsStore.syncModuleState('techniciansUi', payload, 'EKOEN_TECHS_UI')
-  } catch (_) {}
+  store.saveTabsConfiguration({ sort_mode: sortMode.value })
 }
 
 const setActiveTab = (filterId) => {
@@ -485,7 +525,7 @@ const setActiveTab = (filterId) => {
 
 const openNewTabModal = () => {
   editingTabId.value = null
-  modalForm.value = { name: "", color: "#58b347", iconPreviewBase64: "", selectedIconName: "" }
+  modalForm.value = { name: '', color: activeAccentHex.value, iconPreviewBase64: '', selectedIconName: '' }
   searchQueriesModal.value = [{ id: 'd_' + Date.now(), logic: 'AND', text: '' }]
   showTabModal.value = true
 }
@@ -493,14 +533,15 @@ const openNewTabModal = () => {
 const editTab = (tab) => {
   if (tab.filter === 'ALL' || tab.filter === 'SYSTEM') return
   editingTabId.value = tab.id
-  modalForm.value = { name: tab.name, color: tab.color, iconPreviewBase64: tab.icon, selectedIconName: "" }
+  modalForm.value = { name: tab.name, color: tab.color, iconPreviewBase64: tab.icon, selectedIconName: '' }
   searchQueriesModal.value = tab.customQueries ? JSON.parse(JSON.stringify(tab.customQueries)) : [{ id: 'd_' + Date.now(), logic: 'AND', text: '' }]
   showTabModal.value = true
 }
 
 const confirmDeleteTab = (id) => {
   confirmModal.value = {
-    show: true, message: "Usunąć ten filtr (zakładkę)?",
+    show: true,
+    message: 'Usunąć ten filtr (zakładkę)?',
     onConfirm: () => {
       store.kpiTabs = store.kpiTabs.filter(t => t.id !== id)
       if (store.activeTabs && store.activeTabs.includes(id)) {
@@ -518,7 +559,7 @@ const saveTab = ({ form, queries }) => {
     const tab = store.kpiTabs.find(t => t.id === editingTabId.value)
     if (tab) { tab.name = form.name; tab.color = form.color; tab.icon = form.iconPreviewBase64; tab.customQueries = JSON.parse(JSON.stringify(validQ)) }
   } else {
-    store.kpiTabs.push({ id: "TAB_" + Date.now(), name: form.name, filter: "CUSTOM", color: form.color, icon: form.iconPreviewBase64, customQueries: JSON.parse(JSON.stringify(validQ)) })
+    store.kpiTabs.push({ id: 'TAB_' + Date.now(), name: form.name, filter: 'CUSTOM', color: form.color, icon: form.iconPreviewBase64, customQueries: JSON.parse(JSON.stringify(validQ)) })
     store.activeTabs = [store.kpiTabs[store.kpiTabs.length - 1].id]
   }
   saveUserConfig()
@@ -542,13 +583,11 @@ const executeConfirm = () => {
   confirmModal.value.show = false
 }
 
-const saveUserConfig = () => {
-  store.saveTabsConfiguration()
-  persistTechUiConfig()
-}
+const saveUserConfig = () => persistTechUiConfig()
 
 watch(() => settingsStore.cloudSyncVersion, () => {
   loadTechUiConfig()
+  store.loadTabsConfiguration()
 })
 
 let silentRefreshTimer = null
@@ -557,27 +596,19 @@ onMounted(() => {
   loadTechUiConfig()
   store.fetchTechniciansData()
 
-  // Dociągnięcie żywych danych operacyjnych w tle, jeśli jeszcze nie były ładowane w tej sesji
   if ((!ticketsStore.tickets || ticketsStore.tickets.length === 0) && ticketsStore.fetchTicketsData) {
-    ticketsStore.fetchTicketsData()
+    ticketsStore.fetchTicketsData(true)
   }
   if ((!scheduleStore.events || scheduleStore.events.length === 0) && scheduleStore.fetchScheduleData) {
-    scheduleStore.fetchScheduleData()
+    scheduleStore.fetchScheduleData(true)
   }
-  if ((!storageStore.parts || storageStore.parts.length === 0) && typeof google !== 'undefined' && google.script?.run) {
-    google.script.run
-      .withSuccessHandler((resStr) => {
-        try {
-          const res = typeof resStr === 'string' ? JSON.parse(resStr) : resStr
-          if (res?.success && Array.isArray(res.parts)) storageStore.parts = res.parts
-        } catch (_) {}
-      })
-      .getStorageData()
+  if ((!storageStore.parts || storageStore.parts.length === 0) && storageStore.fetchStorageData) {
+    storageStore.fetchStorageData(true)
   }
 
   silentRefreshTimer = setInterval(() => {
     if (!showAddTechModal.value && !showTabModal.value && !confirmModal.value.show && !showAnalyticsModal.value) {
-      store.fetchTechniciansData()
+      store.fetchTechniciansData(true)
     }
   }, 60000)
 })
@@ -591,8 +622,19 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
-.custom-scrollbar::-webkit-scrollbar-track { background: rgba(241, 245, 249, 0.4); border-radius: 10px; }
-.custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 10px; }
-.custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(88, 179, 71, 0.8); }
+.custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+.custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+.custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 10px; }
+.custom-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--acc); }
+
+@keyframes techPulse {
+  0%, 100% { filter: saturate(1); }
+  50% { filter: saturate(1.16) brightness(1.02); }
+}
+@keyframes techBreathe {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.04); }
+}
+.fx-pulse :deep(.tech-card) { animation: techPulse 3.2s ease-in-out infinite; }
+.fx-breathe :deep(.tech-card) { animation: techBreathe 5s ease-in-out infinite; }
 </style>

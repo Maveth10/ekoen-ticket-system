@@ -1,10 +1,18 @@
-import { ref, computed } from 'vue'
+import { ref, reactive, computed } from 'vue'
+import { useAuthStore } from '../stores/useAuthStore'
+import { useSettingsStore } from '../stores/useSettingsStore'
+import { useStorageStore } from '../stores/useStorageStore'
 import { useMapStore } from '../stores/useMapStore'
 import { useStationsStore } from '../stores/useStationsStore'
 import { useClientsStore } from '../stores/useClientsStore'
 import { useTicketsStore } from '../stores/useTicketsStore'
 import { useScheduleStore } from '../stores/useScheduleStore'
 import { useOffersStore } from '../stores/useOffersStore'
+import { useTheme } from './useTheme'
+import { resolveUserAccentHex, hexToRgba } from './techCredentials'
+
+export { hexToRgba }
+export const hexWithAlpha = hexToRgba
 
 // Oficjalny katalog modeli ładowarek Ekoenergetyka
 export const EKOENERGETYKA_MODELS = [
@@ -30,9 +38,14 @@ export const EKOENERGETYKA_MODELS = [
 // 1. GLOBALNA KOLEJKA ZAPISU W TLE (FIFO PER KANAŁ — OCHRONA PRZED UTRATĄ DANYCH)
 // ============================================================================
 const channelChains = new Map()
+const channelActiveCounts = reactive({})
 const pendingSyncCount = ref(0)
 const lastSyncError = ref('')
 let unloadGuardBound = false
+
+export function isChannelBusy(channel = 'default') {
+  return (channelActiveCounts[channel] || 0) > 0
+}
 
 const bindBeforeUnloadGuard = () => {
   if (unloadGuardBound || typeof window === 'undefined') return
@@ -51,6 +64,7 @@ export function enqueueSyncTask(channel, taskFn, { onRollback, retries = 1 } = {
   const prev = channelChains.get(key) || Promise.resolve()
 
   pendingSyncCount.value++
+  channelActiveCounts[key] = (channelActiveCounts[key] || 0) + 1
 
   const runWithRetry = async (attempt = 0) => {
     try {
@@ -77,6 +91,7 @@ export function enqueueSyncTask(channel, taskFn, { onRollback, retries = 1 } = {
     .then(() => runWithRetry(0))
     .finally(() => {
       pendingSyncCount.value = Math.max(0, pendingSyncCount.value - 1)
+      channelActiveCounts[key] = Math.max(0, (channelActiveCounts[key] || 1) - 1)
     })
 
   channelChains.set(key, next)
@@ -93,24 +108,55 @@ export const normalizeShortQp = (raw) => {
   return parts.length >= 2 ? `${parts[0]}-${parts[1]}`.toUpperCase() : s.toUpperCase()
 }
 
+const ELEVATED_APP_ROLES = ['DEV', 'ADMIN', 'SUPERADMIN', 'ZARZAD', 'MANAGER', 'KOORDYNATOR', 'DISPATCHER', 'DYSPOZYTOR', '*']
+
 export function useModalIntelligence() {
+  const authStore = useAuthStore()
+  const settingsStore = useSettingsStore()
+  const storageStore = useStorageStore()
   const mapStore = useMapStore()
   const stationsStore = useStationsStore()
   const clientsStore = useClientsStore()
   const ticketsStore = useTicketsStore()
   const scheduleStore = useScheduleStore()
   const offersStore = useOffersStore()
+  const themeObj = useTheme()
+  const { isDark } = themeObj
 
-  // Ciche dociągnięcie słowników w tle, jeśli użytkownik otworzył modal od razu po starcie
+  const userRole = computed(() => String(authStore.user?.role || '').toUpperCase().trim())
+  const isDev = computed(() => Boolean(authStore.isDev || userRole.value === 'DEV'))
+  const canManage = computed(() => !userRole.value || isDev.value || ELEVATED_APP_ROLES.includes(userRole.value))
+
+  // Kolor główny i efekty wizualne spięte 1:1 ze wzorcem z Bento
+  const activeAccentHex = computed(() => resolveUserAccentHex(settingsStore, themeObj, authStore))
+
+  const effectWrapperClass = computed(() => {
+    if (!isDev.value) return ''
+    if (settingsStore.colorEffect === 'pulse') return 'fx-pulse'
+    if (settingsStore.colorEffect === 'breathe') return 'fx-breathe'
+    return ''
+  })
+
+  const accentCssVars = computed(() => ({
+    '--acc': activeAccentHex.value,
+    '--acc-soft': hexToRgba(activeAccentHex.value, isDark.value ? 0.18 : 0.10),
+    '--acc-border': hexToRgba(activeAccentHex.value, isDark.value ? 0.48 : 0.38),
+    '--acc-glow': hexToRgba(activeAccentHex.value, 0.45)
+  }))
+
+  // Ciche dociągnięcie słowników w tle bez blokowania interfejsu
   const ensureReferenceData = () => {
     if (!mapStore.stations?.length && !stationsStore.stations?.length && !mapStore.isLoading) {
       mapStore.fetchMapData?.(true)
     }
     if (!ticketsStore.tickets?.length && !ticketsStore.isLoading) {
-      ticketsStore.fetchTicketsData?.()
+      ticketsStore.fetchTicketsData?.(true)
     }
     if (!offersStore.hasLoaded && !offersStore.isLoading) {
       offersStore.fetchOffersData?.(true)
+    }
+    if (!storageStore.parts?.length && !storageStore.isLoading) {
+      storageStore.fetchStorageData?.(true)
     }
   }
 
@@ -119,7 +165,7 @@ export function useModalIntelligence() {
     return Array.isArray(primary) ? primary : []
   })
 
-  // Zunifikowany słownik klientów (sys_clients + klienci z mapy + dane NIP/adres z ofert + operatorzy ze stacji)
+  // Zunifikowany słownik klientów O(1)
   const unifiedClients = computed(() => {
     const byName = new Map()
     const byId = new Map()
@@ -139,7 +185,7 @@ export function useModalIntelligence() {
         contactSummary: '',
         sla_hours: '48H',
         mrr: 0,
-        color_hex: '#58b347',
+        color_hex: activeAccentHex.value,
         notes: '',
         stationsCount: 0,
         inCrm: false
@@ -179,7 +225,6 @@ export function useModalIntelligence() {
       })
     })
 
-    // Zliczanie stacji przypisanych do klienta + wykrywanie nowych operatorów z sys_stations
     allStations.value.forEach(s => {
       const rawCid = String(s.client_id || s.client_name || s.client || '').trim()
       if (!rawCid) return
@@ -209,11 +254,10 @@ export function useModalIntelligence() {
     const raw = String(idOrName || '').trim()
     if (!raw) return ''
     const byIdHit = unifiedClients.value.byId.get(raw.toLowerCase())
-    if (byIdHit) return byIdHit.name
-    return raw
+    return byIdHit ? byIdHit.name : raw
   }
 
-  // Indeks stacji po kodzie QP (O(1))
+  // Indeks stacji po kodzie QP O(1)
   const stationsIndex = computed(() => {
     const byQp = new Map()
     const list = []
@@ -250,7 +294,6 @@ export function useModalIntelligence() {
     return { list, byQp }
   })
 
-  // Katalog modeli ładowarek (modele Ekoenergetyka + unikalne modele wpisane już w bazie stacji)
   const chargerModelSuggestions = computed(() => {
     const set = new Set(EKOENERGETYKA_MODELS)
     allStations.value.forEach(s => {
@@ -262,14 +305,18 @@ export function useModalIntelligence() {
     return Array.from(set)
   })
 
-  // Połączony indeks zgłoszeń (Axon Connect + Ekoen EE_XXX)
+  // Połączony indeks zgłoszeń O(1) (Axon Connect + Ekoen EKO-XXXX / EE_XXX)
   const unifiedTickets = computed(() => {
     const byCode = new Map()
     const list = []
 
     const pushTicket = (t, fallbackMod = 'axon') => {
       if (!t) return
-      const isEko = Boolean(t.ekoen_code || String(t.ticket_number || '').startsWith('EE_') || fallbackMod === 'ekoen')
+      const isEko = Boolean(
+        t.ekoen_code ||
+        /^(EE_|EKO-)/i.test(String(t.ticket_number || '')) ||
+        fallbackMod === 'ekoen'
+      )
       const code = String(t.ekoen_code || t.ticket_code || t.ticket_number || t.t_code || t.id || '').replace(/^#/, '').trim()
       if (!code) return
 
@@ -309,15 +356,35 @@ export function useModalIntelligence() {
     return { list, byCode }
   })
 
+  // Indeks części magazynowych O(1)
+  const partsIndex = computed(() => {
+    const bySku = new Map()
+    const list = []
+    ;(storageStore.parts || []).forEach(p => {
+      if (!p) return
+      const sku = String(p.id_sku || p.sku || p.id || '').trim()
+      if (!sku) return
+      const entry = {
+        sku,
+        name: String(p.name || '').trim() || sku,
+        category: String(p.category || 'Inne').trim(),
+        zgStock: parseInt(p.zg_stock, 10) || 0,
+        wawStock: parseInt(p.warsaw_stock, 10) || 0,
+        unit: p.unit || 'szt.',
+        raw: p
+      }
+      bySku.set(sku.toLowerCase(), entry)
+      list.push(entry)
+    })
+    return { list, bySku }
+  })
+
   const findStationByQp = (rawQp) => {
     const norm = normalizeShortQp(rawQp)
     if (!norm) return null
     if (stationsIndex.value.byQp.has(norm)) return stationsIndex.value.byQp.get(norm)
     const numeric = norm.replace(/^QP-?/i, '')
-    if (numeric.length >= 3) {
-      return stationsIndex.value.byQp.get(`QP-${numeric}`) || null
-    }
-    return null
+    return numeric.length >= 3 ? (stationsIndex.value.byQp.get(`QP-${numeric}`) || null) : null
   }
 
   const suggestStations = (query = '', clientFilter = '', limit = 10) => {
@@ -329,7 +396,6 @@ export function useModalIntelligence() {
       const forClient = pool.filter(s => s.clientName.toLowerCase() === cLow)
       if (forClient.length > 0) pool = forClient
     }
-
     if (!q) return pool.slice(0, limit)
 
     return pool
@@ -339,20 +405,18 @@ export function useModalIntelligence() {
 
   const findTicketByCode = (rawCode) => {
     const firstToken = String(rawCode || '').split(/[,;\s]+/)[0]?.replace(/^#/, '').trim().toLowerCase()
-    if (!firstToken) return null
-    return unifiedTickets.value.byCode.get(firstToken) || null
+    return firstToken ? (unifiedTickets.value.byCode.get(firstToken) || null) : null
   }
 
   const suggestTickets = (query = '', qpFilter = '', limit = 10) => {
     const q = String(query || '').toLowerCase().trim()
     const qpNorm = normalizeShortQp(qpFilter)
-    let pool = unifiedTickets.value.list
+    const pool = unifiedTickets.value.list
 
     if (qpNorm && !q) {
       const forStation = pool.filter(t => t.qp === qpNorm)
       if (forStation.length > 0) return forStation.slice(0, limit)
     }
-
     if (!q) return pool.slice(0, limit)
 
     return pool
@@ -362,8 +426,7 @@ export function useModalIntelligence() {
 
   const findClientByName = (nameInput) => {
     const key = String(nameInput || '').trim().toLowerCase()
-    if (!key) return null
-    return unifiedClients.value.byName.get(key) || null
+    return key ? (unifiedClients.value.byName.get(key) || null) : null
   }
 
   const suggestClients = (query = '', limit = 12) => {
@@ -375,14 +438,24 @@ export function useModalIntelligence() {
       .slice(0, limit)
   }
 
-  // Natychmiastowe rozpropagowanie nowego/zaktualizowanego klienta do wszystkich otwartych store'ów (0 ms)
+  const suggestParts = (query = '', limit = 12) => {
+    const q = String(query || '').toLowerCase().trim()
+    const list = partsIndex.value.list
+    if (!q) return list.slice(0, limit)
+    return list
+      .filter(p => `${p.sku} ${p.name} ${p.category}`.toLowerCase().includes(q))
+      .slice(0, limit)
+  }
+
+  // Natychmiastowe rozpropagowanie nowego/zaktualizowanego klienta w 0 ms
   const broadcastClientUpdate = (clientPayload) => {
     if (!clientPayload?.name) return
+    const fallbackCol = activeAccentHex.value
     const normalized = {
       ...clientPayload,
       id: clientPayload.id || `CLI_TMP_${Date.now()}`,
-      color_hex: clientPayload.color_hex || clientPayload.color || '#58b347',
-      color: clientPayload.color || clientPayload.color_hex || '#58b347'
+      color_hex: clientPayload.color_hex || clientPayload.color || fallbackCol,
+      color: clientPayload.color || clientPayload.color_hex || fallbackCol
     }
 
     const patchArray = (arr) => {
@@ -400,13 +473,47 @@ export function useModalIntelligence() {
     patchArray(offersStore.clients)
   }
 
+  // Natychmiastowe rozpropagowanie nowej/zaktualizowanej części w 0 ms
+  const broadcastPartUpdate = (partPayload) => {
+    const sku = String(partPayload?.id_sku || partPayload?.sku || '').trim()
+    if (!sku) return
+    const nextList = [...(storageStore.parts || [])]
+    const idx = nextList.findIndex(p =>
+      String(p.id_sku || p.sku || '').trim().toLowerCase() === sku.toLowerCase()
+    )
+    if (idx > -1) {
+      nextList[idx] = { ...nextList[idx], ...partPayload }
+    } else {
+      nextList.unshift({
+        id: partPayload.id || `part_${Date.now()}`,
+        id_sku: sku,
+        zg_stock: 0,
+        warsaw_stock: 0,
+        used_stock: 0,
+        ...partPayload
+      })
+    }
+    storageStore.parts = nextList
+  }
+
   return {
+    isDark,
+    userRole,
+    isDev,
+    canManage,
+    activeAccentHex,
+    accentCssVars,
+    effectWrapperClass,
+    hexToRgba,
+    hexWithAlpha,
     pendingSyncCount,
     lastSyncError,
+    isChannelBusy,
     ensureReferenceData,
     unifiedClients,
     stationsIndex,
     unifiedTickets,
+    partsIndex,
     chargerModelSuggestions,
     findStationByQp,
     suggestStations,
@@ -414,6 +521,8 @@ export function useModalIntelligence() {
     suggestTickets,
     findClientByName,
     suggestClients,
-    broadcastClientUpdate
+    suggestParts,
+    broadcastClientUpdate,
+    broadcastPartUpdate
   }
 }

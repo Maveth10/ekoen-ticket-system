@@ -72,7 +72,7 @@
         <!-- Zużyte części / Diagnoza (widoczne w 0 ms) -->
         <div
           v-if="getCombinedPartsText(t) || t.raw_diagnoza"
-          @click="$emit('open-diagnose', t.id || t.ticket_code || t.ticket_number)"
+          @click="$emit('open-storage-op', t)"
           class="p-2.5 rounded-xl border border-[#58b347]/30 bg-[#f0f7f1] text-[11px] space-y-1 cursor-pointer"
         >
           <div v-if="getCombinedPartsText(t)" class="font-bold text-slate-800 whitespace-pre-line">
@@ -97,17 +97,16 @@
           </select>
 
           <select
-            :value="t.ticket_status || ''"
+            :value="rowStatus(t).isAuto ? rowStatus(t).effectiveStatus : rowStatus(t).operationalStatus"
             @change="$emit('change-status', t, $event.target.value)"
             class="h-9 px-2.5 rounded-xl border border-slate-200 bg-slate-50 text-[11px] font-extrabold text-slate-800 outline-none"
           >
-            <option value="">Brak statusu</option>
-            <option value="Nowe">Nowe</option>
+            <option v-if="rowStatus(t).isAuto" :value="rowStatus(t).effectiveStatus" disabled>
+              {{ rowStatus(t).effectiveStatus }} (Auto)
+            </option>
             <option value="Oczekuje na części">Oczekuje na części</option>
             <option value="Oczekuje na realizację">Oczekuje na realizację</option>
             <option value="Wykonano">Wykonano</option>
-            <option value="Wstępnie rozliczone">Wstępnie rozliczone</option>
-            <option value="Rozliczone">Rozliczone</option>
           </select>
         </div>
 
@@ -396,17 +395,55 @@
                 </div>
                 
                 <div class="relative w-full mt-1">
-                  <button type="button" @click.stop="closeLocalPopovers(); $emit('toggle-drop', t.id)" :class="getStatusColorClass(t.ticket_status)" class="border rounded-xl px-2 py-1.5 text-[9px] font-extrabold uppercase tracking-widest text-center shadow-sm cursor-pointer transition-colors w-full truncate block">
-                    {{ t.ticket_status || 'BRAK STATUSU' }}
+                  <button
+                    type="button"
+                    @click.stop="closeLocalPopovers(); $emit('toggle-drop', t.id)"
+                    :class="getStatusColorClass(rowStatus(t).effectiveStatus)"
+                    class="border rounded-xl px-2 py-1.5 text-[9px] font-extrabold uppercase tracking-widest text-center shadow-sm cursor-pointer transition-colors w-full truncate block"
+                    :title="rowStatus(t).reasons.length ? `Wstępnie rozliczone — ${rowStatus(t).reasons.join(' • ')}` : `Status roboczy: ${rowStatus(t).operationalStatus}`"
+                  >
+                    {{ rowStatus(t).effectiveStatus }}
                   </button>
-                  <div v-if="activeDropId === t.id" @click.stop class="absolute top-full left-0 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-2xl z-[200] overflow-hidden flex flex-col animate-fadeIn">
-                    <div @click="$emit('change-status', t, '')" class="px-2 py-2.5 text-[9px] font-black uppercase text-slate-400 hover:bg-slate-50 cursor-pointer text-center border-b border-slate-100">Wyczyść status</div>
-                    <div @click="$emit('change-status', t, 'Nowe')" class="px-2 py-2.5 text-[9px] font-black uppercase text-pink-600 hover:bg-pink-50 cursor-pointer text-center border-b border-slate-100">Nowe</div>
-                    <div @click="$emit('change-status', t, 'Oczekuje na części')" class="px-2 py-2.5 text-[9px] font-black uppercase text-purple-600 hover:bg-purple-50 cursor-pointer text-center border-b border-slate-100">Oczekuje na części</div>
-                    <div @click="$emit('change-status', t, 'Oczekuje na realizację')" class="px-2 py-2.5 text-[9px] font-black uppercase text-blue-600 hover:bg-blue-50 cursor-pointer text-center border-b border-slate-100">Oczekuje na realizację</div>
-                    <div @click="$emit('change-status', t, 'Wykonano')" class="px-2 py-2.5 text-[9px] font-black uppercase text-[#58b347] hover:bg-[#eaf5e9] cursor-pointer text-center border-b border-slate-100">Wykonano</div>
-                    <div @click="$emit('change-status', t, 'Wstępnie rozliczone')" class="px-2 py-2.5 text-[9px] font-black uppercase text-orange-600 hover:bg-orange-50 cursor-pointer text-center border-b border-slate-100">Wstępnie rozliczone</div>
-                    <div @click="$emit('change-status', t, 'Rozliczone')" class="px-2 py-2.5 text-[9px] font-black uppercase text-green-700 hover:bg-green-50 cursor-pointer text-center">Rozliczone</div>
+
+                  <div v-if="activeDropId === t.id" @click.stop class="absolute top-full left-0 mt-1 w-48 bg-white border border-slate-200 rounded-xl shadow-2xl z-[200] overflow-hidden flex flex-col animate-fadeIn">
+                    <!-- Podpowiedź dlaczego zlecenie ma status Wstępnie rozliczone -->
+                    <div v-if="rowStatus(t).reasons.length > 0" class="px-2.5 py-2 bg-orange-50/90 border-b border-orange-100 text-[8.5px] font-bold text-orange-800 leading-snug">
+                      <div class="font-black uppercase tracking-wider text-orange-600 mb-0.5">Do zamknięcia brakuje:</div>
+                      <div v-for="(rsn, rIdx) in rowStatus(t).reasons" :key="rIdx">• {{ rsn }}</div>
+                    </div>
+
+                    <div
+                      @click="$emit('change-status', t, 'Oczekuje na części')"
+                      class="px-2.5 py-2.5 text-[9px] font-black uppercase text-purple-600 hover:bg-purple-50 cursor-pointer text-center border-b border-slate-100 flex items-center justify-center gap-1"
+                    >
+                      <span v-if="rowStatus(t).operationalStatus === 'Oczekuje na części'">✓</span>
+                      <span>Oczekuje na części</span>
+                    </div>
+
+                    <div
+                      @click="$emit('change-status', t, 'Oczekuje na realizację')"
+                      class="px-2.5 py-2.5 text-[9px] font-black uppercase text-blue-600 hover:bg-blue-50 cursor-pointer text-center border-b border-slate-100 flex items-center justify-center gap-1"
+                    >
+                      <span v-if="rowStatus(t).operationalStatus === 'Oczekuje na realizację'">✓</span>
+                      <span>Oczekuje na realizację</span>
+                    </div>
+
+                    <div
+                      @click="$emit('change-status', t, 'Wykonano')"
+                      class="px-2.5 py-2.5 text-[9px] font-black uppercase text-[#58b347] hover:bg-[#eaf5e9] cursor-pointer text-center flex items-center justify-center gap-1"
+                    >
+                      <span v-if="rowStatus(t).operationalStatus === 'Wykonano'">✓</span>
+                      <span>Wykonano</span>
+                    </div>
+
+                    <!-- Opcja awaryjnego cofnięcia do "Nowe" wyłącznie dla Koordynatora / Admina -->
+                    <div
+                      v-if="canManageAttention && rowStatus(t).operationalStatus !== 'Nowe'"
+                      @click="$emit('change-status', t, 'Nowe')"
+                      class="px-2 py-2 text-[8.5px] font-black uppercase text-slate-400 hover:bg-slate-50 cursor-pointer text-center border-t border-slate-100"
+                    >
+                      ↺ Cofnij do: Nowe
+                    </div>
                   </div>
                 </div>
 
@@ -523,23 +560,83 @@
                 </div>
               </div>
 
-              <!-- ZAPOTRZEBOWANIE I ZUŻYTE CZĘŚCI (DIAGNOZA + MAGAZYN NA ŻYWO W 0 ms) -->
-              <div v-else-if="col.id === 'used_parts'" class="h-[148px] overflow-y-auto ticket-custom-scrollbar pr-1 flex flex-col gap-2 pt-1 cursor-pointer hover:bg-slate-50 transition-colors" @click.stop="$emit('open-diagnose', t.id || t.ticket_code || t.ticket_number)" title="Kliknij, aby otworzyć Diagnozę i Części">
+              <!-- ZAPOTRZEBOWANIE I ZUŻYTE CZĘŚCI (NASZE ZUŻYCIE ZAWSZE NA GÓRZE + KOMPLETACJE PONIŻEJ) -->
+              <div
+                v-else-if="col.id === 'used_parts'"
+                class="h-[148px] overflow-y-auto ticket-custom-scrollbar pr-1 flex flex-col gap-2 pt-1 cursor-pointer hover:bg-slate-50/80 transition-colors rounded-xl"
+                @click.stop="$emit('open-storage-op', t)"
+                title="Kliknij, aby zarejestrować zużycie części z magazynu dla tego zlecenia"
+              >
+                <!-- 1. NASZE ZUŻYCIE Z MAGAZYNU (ZAWSZE NA SAMEJ GÓRZE) -->
                 <div v-if="getCombinedPartsText(t)" class="bg-[#f0f7f1] border border-[#58b347]/30 p-2.5 rounded-xl shadow-2xs pointer-events-none">
                   <span class="inline-block px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-widest bg-[#58b347] text-white mb-1.5">Zużyte z magazynu</span>
                   <div class="text-[10px] font-bold text-slate-700 whitespace-pre-wrap leading-relaxed">{{ getCombinedPartsText(t) }}</div>
                 </div>
-                <div v-if="t.raw_info || t.req_status" class="pointer-events-none" v-html="getPartsHtml(t.raw_info, t.req_status)"></div>
-                <span v-else-if="!getCombinedPartsText(t)" class="text-slate-400 italic text-[10px] pointer-events-none">Brak części (kliknij, aby dodać)</span>
+
+                <!-- 2. WPISY Z KOMPLETACJI (PONIŻEJ NASZEGO ZUŻYCIA, Z KOPIOWANIEM LISTU PRZEWOZOWEGO) -->
+                <div v-if="getParsedPartsBlocks(t.raw_info, t.req_status).length > 0" class="flex flex-col gap-2">
+                  <div
+                    v-for="(blk, bIdx) in getParsedPartsBlocks(t.raw_info, t.req_status)"
+                    :key="bIdx"
+                    class="bg-white border border-slate-200 p-2.5 rounded-xl shadow-2xs flex flex-col w-full"
+                  >
+                    <div v-if="blk.status" class="mb-2 pointer-events-none">
+                      <span class="inline-block px-2 py-0.5 rounded-md text-[9.5px] font-black uppercase tracking-widest border shadow-2xs" :class="blk.statusColor">
+                        {{ blk.status }}
+                      </span>
+                    </div>
+
+                    <div class="flex flex-col pointer-events-none">
+                      <div
+                        v-for="(ln, lIdx) in blk.lines"
+                        :key="lIdx"
+                        :class="ln.isIndex ? 'text-[11px] leading-tight text-slate-800 font-bold mb-1' : 'text-[10px] leading-relaxed text-slate-500 font-medium'"
+                      >
+                        {{ ln.text }}
+                      </div>
+                    </div>
+
+                    <!-- Klikalny List Przewozowy (copy on click) -->
+                    <button
+                      v-if="blk.trackingCopyVal"
+                      type="button"
+                      @click.stop="copyTrackingNumber(blk.trackingCopyVal)"
+                      class="mt-1.5 pt-1.5 border-t border-slate-100 text-left flex items-center justify-between gap-1.5 text-[10px] leading-tight font-mono font-extrabold text-sky-700 hover:text-sky-900 hover:bg-sky-50/70 px-1.5 py-1 -mx-1 rounded-lg transition-colors cursor-pointer group/trk"
+                      title="Kliknij, aby skopiować numer listu przewozowego"
+                    >
+                      <span class="truncate">{{ blk.trackingLabel }}</span>
+                      <svg class="w-3 h-3 shrink-0 opacity-50 group-hover/trk:opacity-100 transition-opacity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    </button>
+                  </div>
+                </div>
               </div>
 
               <!-- DIAGNOZA -->
-              <div v-else-if="col.id === 'diagnoza'" class="h-[148px] overflow-y-auto ticket-custom-scrollbar pr-1 flex flex-col pt-1 cursor-pointer hover:bg-blue-50 transition-colors" @click.stop="$emit('open-diagnose', t.id || t.ticket_code || t.ticket_number)">
-                <div class="text-[10px] text-slate-600 font-medium whitespace-pre-wrap leading-relaxed mb-2 pointer-events-none">
-                  <span class="font-bold text-slate-800 uppercase tracking-widest text-[9px]">Diagnoza:</span><br>{{ t.raw_diagnoza || '-' }}
-                </div>
-                <div class="text-[10px] text-slate-500 font-medium whitespace-pre-wrap leading-relaxed border-t border-slate-100 pt-1.5 mt-auto shrink-0 pointer-events-none">
-                  <span class="font-bold text-slate-800 uppercase tracking-widest text-[9px]">Notatki:</span><br>{{ t.notes || '-' }}
+              <div
+                v-else-if="col.id === 'diagnoza'"
+                class="h-[148px] overflow-y-auto ticket-custom-scrollbar px-1.5 pt-1 pb-1 rounded-xl flex flex-col cursor-pointer hover:bg-[#f0f7f1]/70 transition-colors group/diag"
+                @click.stop="$emit('open-diagnose', t.id || t.ticket_code || t.ticket_number)"
+                title="Kliknij, aby wpisać diagnozę, dodać wizytę lub pobrać części"
+              >
+                <template v-if="t.raw_diagnoza || t.notes">
+                  <div class="text-[10px] text-slate-600 font-medium whitespace-pre-wrap leading-relaxed mb-2 pointer-events-none">
+                    <div class="flex items-center justify-between gap-1 mb-0.5">
+                      <span class="font-bold text-slate-800 uppercase tracking-widest text-[9px]">Diagnoza:</span>
+                      <span class="text-[8.5px] font-black uppercase tracking-wider text-[#58b347] opacity-0 group-hover/diag:opacity-100 transition-opacity">
+                        Edytuj / + Wizyta
+                      </span>
+                    </div>
+                    {{ t.raw_diagnoza || '-' }}
+                  </div>
+                  <div class="text-[10px] text-slate-500 font-medium whitespace-pre-wrap leading-relaxed border-t border-slate-100 pt-1.5 mt-auto shrink-0 pointer-events-none">
+                    <span class="font-bold text-slate-800 uppercase tracking-widest text-[9px]">Notatki:</span><br>{{ t.notes || '-' }}
+                  </div>
+                </template>
+
+                <div v-else class="flex-1 flex items-center justify-start py-1 pointer-events-none">
+                  <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-dashed border-slate-300 group-hover/diag:border-[#58b347] group-hover/diag:bg-white text-[9.5px] font-extrabold uppercase tracking-wider text-slate-400 group-hover/diag:text-[#58b347] transition-all">
+                    + Dodaj diagnozę
+                  </span>
                 </div>
               </div>
 
@@ -815,13 +912,14 @@
 
     <!-- NATYWNY GENERATOR RAPORTÓW I PROTOKOŁÓW PDF -->
     <ReportGeneratorModal
-      :show="showReportModal"
-      :ticket="reportModalTicket"
-      :module="reportModalModule"
-      :displayCode="reportModalCode"
-      @close="showReportModal = false"
-      @saved="onReportGenerated"
-    />
+   :show="showReportModal"
+   :ticket="reportModalTicket"
+   :module="reportModalModule"
+   :displayCode="reportModalCode"
+   @close="showReportModal = false"
+   @saved="onReportGenerated"
+   @open-settlement="(payload) => $emit('open-settlement', payload)"
+ />
   </div>
 </template>
 
@@ -834,6 +932,7 @@ import { useStorageStore } from '../../stores/useStorageStore'
 import { useReportsStore } from '../../stores/useReportsStore'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useTheme } from '../../composables/useTheme'
+import { useTicketAutoStatus } from '../../composables/useTicketAutoStatus'
 import SkeletonCard from '../../common/SkeletonCard.vue'
 import TicketOfferAction from '../../common/TicketOfferAction.vue'
 import ReportGeneratorModal from '../../modals/ReportGeneratorModal.vue'
@@ -850,10 +949,10 @@ const props = defineProps({
 
 const emit = defineEmits([
   'sort', 'toggle-select-all', 'toggle-select', 'copy',
-  'open-attachments', 'open-diagnose', 'open-analytics', 'open-schedule-modal',
+  'open-attachments', 'open-diagnose', 'open-storage-op', 'open-analytics', 'open-schedule-modal',
   'toggle-drop', 'change-status', 'drag-start', 'drop-col',
   'update-attention', 'change-tech', 'update-axon-transfer', 'update-offer',
-  'report-created'
+  'report-created', 'open-settlement'
 ])
 
 const store = useTicketsStore()
@@ -863,6 +962,18 @@ const storageStore = useStorageStore()
 const reportsStore = useReportsStore()
 const authStore = useAuthStore()
 const { isDark } = useTheme()
+
+const { getAutoTicketStatusInfo } = useTicketAutoStatus(computed(() => props.reportsIndex))
+
+const statusInfoByRowMap = computed(() => {
+  const map = new Map()
+  ;(props.tickets || []).forEach((t, idx) => {
+    if (t) map.set(t.id ?? idx, getAutoTicketStatusInfo(t))
+  })
+  return map
+})
+
+const rowStatus = (t) => statusInfoByRowMap.value.get(t?.id) || getAutoTicketStatusInfo(t)
 
 const ELEVATED_ROLES = ['DEV', 'ADMIN', 'SUPERADMIN', 'ZARZAD', 'MANAGER', 'KOORDYNATOR', '*']
 const canManageAttention = computed(() => {
@@ -931,11 +1042,19 @@ const onReportGenerated = (res) => {
       }
     })
   }
-  if (res.settlementSaved && res.ticket_status) {
-    reportModalTicket.value.ticket_status = res.ticket_status
+  if (res.settlementSaved) {
     reportModalTicket.value.settlement_status = res.billing_state === 'SETTLED' && res.amountLabel
       ? `Rozliczone (${res.amountLabel})`
-      : ''
+      : 'Wstępnie rozliczone'
+
+    // Nie nadpisujemy statusu roboczego (np. Oczekuje na części), dopóki automat nie potwierdzi pełnego Rozliczone
+    const autoAfter = getAutoTicketStatusInfo(reportModalTicket.value)
+    if (autoAfter.effectiveStatus === 'Rozliczone') {
+      reportModalTicket.value.ticket_status = 'Rozliczone'
+      store.saveTicketToBase(JSON.parse(JSON.stringify(reportModalTicket.value)))
+    } else if (reportModalTicket.value.ticket_status && !['Wstępnie rozliczone', 'Rozliczone'].includes(reportModalTicket.value.ticket_status)) {
+      store.saveTicketToBase(JSON.parse(JSON.stringify(reportModalTicket.value)))
+    }
   }
 }
 
@@ -1407,18 +1526,21 @@ const getShortQp = (rawQp) => {
 
 const getTicketIdDisplay = (t, idx) => {
   if (t.ekoen_code) return t.ekoen_code
-  let isEkoenTicket = (store.activeModule === 'ekoen') || (store.activeModule === 'historia' && (String(t.ticket_number || '').includes('EKOEN') || String(t.ticket_number || '').startsWith('EE_') || !t.ticket_code))
+  const tNum = String(t.ticket_number || t.id || '').trim()
+  if (/^(EKO-|EE_)/i.test(tNum)) return tNum
+  let isEkoenTicket = (store.activeModule === 'ekoen') || (store.activeModule === 'historia' && (tNum.includes('EKOEN') || !t.ticket_code))
   if (isEkoenTicket) {
-    if (t.ticket_number && String(t.ticket_number).startsWith('EE_')) return t.ticket_number
-    return `EE_${String(idx + 1).padStart(3, '0')}`
+    if (tNum) return tNum
+    return `EKO-${new Date().getFullYear()}-${String(idx + 1).padStart(3, '0')}`
   }
-  return t.ticket_code || t.ticket_number || t.id || 'BRAK ID'
+  return t.ticket_code || tNum || 'BRAK ID'
 }
 
 const getAxonUrl = (t) => {
   if (store.activeModule === 'ekoen') return null
   const num = String(t.ticket_code || t.ticket_number || t.id || '').trim()
-  if (!num || num.toUpperCase().includes('EKOEN') || num.startsWith('EE_')) return null
+  const up = num.toUpperCase()
+  if (!num || up.includes('EKOEN') || up.startsWith('EE_') || up.startsWith('EKO-')) return null
   return `https://axon-connect.ekoenergetyka.com.pl/admin/service-jobs/${encodeURIComponent(num)}`
 }
 
@@ -1567,6 +1689,7 @@ const cancelAxonForward = (t, idx) => {
 
 const getStatusColorClass = (statusVal) => {
   let sValLow = String(statusVal || '').toLowerCase()
+  if (sValLow === 'nowe' || sValLow === 'nowy') return 'bg-pink-50 text-pink-600 border-pink-200 hover:bg-pink-100'
   if (sValLow.includes('części') || sValLow.includes('czesci')) return 'bg-purple-50 text-purple-600 border-purple-200 hover:bg-purple-100'
   if (sValLow.includes('realizacj')) return 'bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100'
   if (sValLow.includes('wykonano')) return 'bg-[#f0f7f1] text-[#58b347] border-[#58b347]/30 hover:bg-[#eaf5e9]'
@@ -1575,32 +1698,62 @@ const getStatusColorClass = (statusVal) => {
   return 'bg-slate-50 text-slate-400 border-slate-200 hover:bg-slate-100 hover:text-slate-600'
 }
 
-const getPartsHtml = (rawInfo, reqStatus) => {
-  if (!rawInfo && !reqStatus) return '<span class="text-slate-400 italic text-[10px]">Brak danych</span>'
+const copyTrackingNumber = (trackingVal) => {
+  if (!trackingVal) return
+  emit('copy', trackingVal)
+}
+
+const getParsedPartsBlocks = (rawInfo, reqStatus) => {
+  if (!rawInfo && !reqStatus) return []
   let infoBlocks = rawInfo ? String(rawInfo).split(/(?=Indeks:)/i) : []
-  if(infoBlocks.length === 0 && rawInfo) infoBlocks = [String(rawInfo)]
+  if (infoBlocks.length === 0 && rawInfo) infoBlocks = [String(rawInfo)]
   infoBlocks = infoBlocks.map(b => b.trim()).filter(Boolean)
-  let statusBlocks = reqStatus ? String(reqStatus).split(/\n/).map(s => s.trim()).filter(Boolean) : []
-  
-  let html = '<div class="flex flex-col gap-3">'
-  let maxLen = Math.max(infoBlocks.length, statusBlocks.length)
+  const statusBlocks = reqStatus ? String(reqStatus).split(/\n/).map(s => s.trim()).filter(Boolean) : []
+
+  const blocks = []
+  const maxLen = Math.max(infoBlocks.length, statusBlocks.length)
+
   for (let i = 0; i < maxLen; i++) {
-    let cleanStat = (statusBlocks[i] || '').toUpperCase()
-    let statPill = ''
+    const rawStat = statusBlocks[i] || ''
+    const cleanStat = rawStat.toUpperCase()
+    let statusColor = 'bg-slate-100 text-slate-600 border-slate-200'
     if (cleanStat) {
-      let color = 'bg-slate-100 text-slate-600 border-slate-200'
-      if (cleanStat.includes('WYDA') || cleanStat.includes('WYSŁA')) color = 'bg-blue-50 text-blue-700 border-blue-200'
-      else if (cleanStat.includes('ODBIORU') || cleanStat.includes('ZIELONA')) color = 'bg-green-50 text-green-700 border-green-200'
-      else if (cleanStat.includes('KOMPLETACJA') || cleanStat.includes('WSTRZYMANE')) color = 'bg-purple-50 text-purple-700 border-purple-200'
-      else if (cleanStat.includes('BRAK')) color = 'bg-red-50 text-red-700 border-red-200'
-      statPill = `<div class="mb-2.5"><span class="inline-block px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-widest border shadow-sm ${color}">${statusBlocks[i]}</span></div>`
+      if (cleanStat.includes('WYDA') || cleanStat.includes('WYSŁA')) statusColor = 'bg-blue-50 text-blue-700 border-blue-200'
+      else if (cleanStat.includes('ODBIORU') || cleanStat.includes('ZIELONA')) statusColor = 'bg-green-50 text-green-700 border-green-200'
+      else if (cleanStat.includes('KOMPLETACJA') || cleanStat.includes('WSTRZYMANE')) statusColor = 'bg-purple-50 text-purple-700 border-purple-200'
+      else if (cleanStat.includes('BRAK')) statusColor = 'bg-red-50 text-red-700 border-red-200'
     }
-    let formattedInfo = (infoBlocks[i] || '').split('\n').map(line => {
-      if(line.toLowerCase().includes('indeks:')) return `<div class="text-[11px] leading-tight text-slate-800 font-bold mb-1.5">${line}</div>`
-      return `<div class="text-[10px] leading-relaxed text-slate-500 font-medium">${line}</div>`
-    }).join('')
-    html += `<div class="bg-white border border-slate-200 p-3 rounded-xl shadow-sm flex flex-col w-full">${statPill}<div class="flex flex-col">${formattedInfo}</div></div>`
+
+    const lines = []
+    let trackingLabel = ''
+    let trackingCopyVal = ''
+
+    ;(infoBlocks[i] || '').split('\n').forEach(rawLine => {
+      const line = rawLine.trim()
+      if (!line) return
+      if (line.toLowerCase().startsWith('list przewozowy:')) {
+        trackingLabel = line
+        const afterColon = line.replace(/^list przewozowy:\s*/i, '').trim()
+        // Wyciąga sam numer listu przewozowego do wygodnego wklejenia na stronie kuriera (np. 190621184)
+        const parts = afterColon.split(/\s+/)
+        trackingCopyVal = parts.length > 1 ? parts[parts.length - 1] : afterColon
+      } else {
+        lines.push({
+          text: line,
+          isIndex: line.toLowerCase().startsWith('indeks:')
+        })
+      }
+    })
+
+    blocks.push({
+      status: rawStat,
+      statusColor,
+      lines,
+      trackingLabel,
+      trackingCopyVal
+    })
   }
-  return html + '</div>'
+
+  return blocks
 }
 </script>

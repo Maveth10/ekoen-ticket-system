@@ -792,6 +792,7 @@
 </template>
 
 <script setup>
+import { useTicketAutoStatus } from '../composables/useTicketAutoStatus'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useBillingsStore } from '../stores/useBillingsStore'
 import { useTicketsStore } from '../stores/useTicketsStore'
@@ -819,6 +820,7 @@ const ticketsStore = useTicketsStore()
 const scheduleStore = useScheduleStore()
 const offersStore = useOffersStore()
 const reportsStore = useReportsStore()
+const { getOperationalStatus } = useTicketAutoStatus()
 const techniciansStore = useTechniciansStore()
 const authStore = useAuthStore()
 const settingsStore = useSettingsStore()

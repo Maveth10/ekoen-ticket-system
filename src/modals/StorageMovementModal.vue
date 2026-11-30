@@ -449,6 +449,8 @@ const props = defineProps({
   initialType: { type: String, default: 'PRZESUNIĘCIE' },
   initialSource: { type: String, default: '' },
   initialDest: { type: String, default: '' },
+  initialTicketNumber: { type: String, default: '' },
+  initialTechnicianId: { type: String, default: '' },
   openTickets: { type: Array, default: () => [] }
 })
 
@@ -681,8 +683,25 @@ watch(() => props.show, (newVal) => {
     partSearchText.value = form.value.part_sku || ''
   }
 
-  if (form.value.type === 'ZUŻYCIE' && form.value.from && !['ZG', 'WA'].includes(form.value.from)) {
+  if (props.initialTechnicianId) {
+    const techNeedle = String(props.initialTechnicianId).trim().toLowerCase()
+    const matchedTech = (store.techs || []).find(
+      t => String(t.id || '').toLowerCase() === techNeedle || String(t.name || '').toLowerCase() === techNeedle
+    )
+    if (matchedTech) {
+      form.value.technician_id = matchedTech.id
+      if (form.value.type === 'ZUŻYCIE') form.value.from = matchedTech.id
+    }
+  } else if (form.value.type === 'ZUŻYCIE' && form.value.from && !['ZG', 'WA'].includes(form.value.from)) {
     form.value.technician_id = form.value.from
+  }
+
+  if (props.initialTicketNumber) {
+    const rawT = String(props.initialTicketNumber).replace(/^#/, '').trim()
+    const matchedSug = ticketSuggestions.value.find(
+      s => String(s.ticket_id || '').replace(/^#/, '').toLowerCase() === rawT.toLowerCase()
+    )
+    form.value.ticket_number = matchedSug ? matchedSug.value : `${rawT} (Wizyta 1)`
   }
 })
 

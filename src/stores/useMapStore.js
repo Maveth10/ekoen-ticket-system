@@ -3,17 +3,36 @@ import { ref, shallowRef } from 'vue'
 import { useSettingsStore } from './useSettingsStore'
 import { useTechniciansStore } from './useTechniciansStore'
 import { useStationsStore } from './useStationsStore'
-import { enqueueSyncTask } from '../composables/useModalIntelligence'
+import { enqueueSyncTask, isChannelBusy } from '../composables/useModalIntelligence'
 
 const CACHE_KEY = 'CACHE_MAP_DATA'
+export const MAP_UI_KEY = 'EKOEN_MAP_UI'
+
 const isGasAvailable = () => typeof google !== 'undefined' && Boolean(google.script?.run)
 
 const runGasCall = (fnName, ...args) =>
   new Promise((resolve, reject) => {
-    google.script.run
-      .withSuccessHandler(res => resolve(typeof res === 'string' ? JSON.parse(res) : res))
+    if (!isGasAvailable()) {
+      resolve({ __mockSkipped: true })
+      return
+    }
+    const runner = google.script.run
+      .withSuccessHandler(res => {
+        const parsed = typeof res === 'string' ? JSON.parse(res) : res
+        if (parsed && parsed.success === false) {
+          reject(new Error(parsed.message || parsed.error || `Błąd GAS (${fnName})`))
+          return
+        }
+        resolve(parsed)
+      })
       .withFailureHandler(err => reject(err))
-      [fnName](...args)
+
+    const fnRef = runner[fnName]
+    if (typeof fnRef !== 'function') {
+      resolve({ __mockSkipped: true })
+      return
+    }
+    fnRef(...args)
   })
 
 export const useMapStore = defineStore('map', () => {
@@ -32,10 +51,11 @@ export const useMapStore = defineStore('map', () => {
   let inflightFetch = null
   let polygonsRequested = false
   let activeWrites = 0
+  let writeVersion = 0
 
   const loadMapSettings = () => {
     try {
-      const localStore = JSON.parse(localStorage.getItem('EKOEN_MAP_UI')) || {}
+      const localStore = JSON.parse(localStorage.getItem(MAP_UI_KEY)) || {}
       hiddenTechs.value = new Set(Array.isArray(localStore.hiddenTechs) ? localStore.hiddenTechs : [])
       hiddenAreas.value = new Set(Array.isArray(localStore.hiddenAreas) ? localStore.hiddenAreas : [])
     } catch (_) {
@@ -46,17 +66,16 @@ export const useMapStore = defineStore('map', () => {
 
   const saveMapSettings = () => {
     try {
-      const localStore = JSON.parse(localStorage.getItem('EKOEN_MAP_UI')) || {}
+      const localStore = JSON.parse(localStorage.getItem(MAP_UI_KEY)) || {}
       localStore.hiddenTechs = Array.from(hiddenTechs.value)
       localStore.hiddenAreas = Array.from(hiddenAreas.value)
-      localStorage.setItem('EKOEN_MAP_UI', JSON.stringify(localStore))
+      localStorage.setItem(MAP_UI_KEY, JSON.stringify(localStore))
 
       const settingsStore = useSettingsStore()
-      settingsStore.syncModuleState('mapUi', localStore, 'EKOEN_MAP_UI')
+      settingsStore.syncModuleState('mapUi', localStore, MAP_UI_KEY)
     } catch (_) {}
   }
 
-  // Tworzenie nowej instancji Set gwarantuje natychmiastowe wyzwolenie watcherów Vue 3
   const toggleTechVisibility = (id) => {
     const next = new Set(hiddenTechs.value)
     if (next.has(id)) next.delete(id)
@@ -91,10 +110,15 @@ export const useMapStore = defineStore('map', () => {
     if (stations.value.length === 0) {
       try {
         const stationsStore = useStationsStore()
+        const techStore = useTechniciansStore()
+
         if (stationsStore.stations?.length > 0) {
           stations.value = [...stationsStore.stations]
           if (stationsStore.clients?.length > 0) clients.value = [...stationsStore.clients]
           if (stationsStore.techList?.length > 0) techs.value = [...stationsStore.techList]
+        }
+        if (techs.value.length === 0 && techStore.technicians?.length > 0) {
+          techs.value = [...techStore.technicians]
         }
 
         const rawCache = localStorage.getItem(CACHE_KEY)
@@ -121,17 +145,20 @@ export const useMapStore = defineStore('map', () => {
       return
     }
 
-    if (isSilent && activeWrites > 0) {
+    if (activeWrites > 0 || isChannelBusy('map_geo')) {
+      isLoading.value = false
       isSilentLoading.value = false
       return
     }
     if (inflightFetch) return inflightFetch
 
-    // 2. Ciche odświeżenie z Google Apps Script w tle
+    const fetchStartVersion = writeVersion
+
+    // 2. Ciche odświeżenie z Google Apps Script z ochroną przed nadpisaniem świeżych zmian
     inflightFetch = (async () => {
       try {
         const res = await runGasCall('getMapData')
-        if (res && activeWrites === 0) {
+        if (res && !res.__mockSkipped && activeWrites === 0 && writeVersion === fetchStartVersion) {
           stations.value = (res.stations || []).filter(Boolean)
           clients.value = (res.clients || []).filter(Boolean)
           techs.value = (res.techs || []).filter(Boolean)
@@ -152,6 +179,7 @@ export const useMapStore = defineStore('map', () => {
 
   const loadCountryPolygons = () => {
     if (polygonsRequested || countryPolygons.value.length > 0 || !isGasAvailable()) return
+    if (!google.script?.run?.fetchGeoJSONFromDrive) return
     polygonsRequested = true
 
     const countrySources = [
@@ -165,7 +193,6 @@ export const useMapStore = defineStore('map', () => {
           try {
             const geojson = typeof data === 'string' ? JSON.parse(data) : data
             if (geojson && !countryPolygons.value.some(p => p.code === src.code)) {
-              // Niemutująca podmiana tablicy wymagana przez shallowRef
               countryPolygons.value = [...countryPolygons.value, { code: src.code, data: geojson }]
             }
           } catch (_) {}
@@ -179,8 +206,11 @@ export const useMapStore = defineStore('map', () => {
   const saveGeometryToCloud = (id, targetType, geoJsonStr, onSuccess, onFailure) => {
     const prevTechs = [...techs.value]
     const prevAreas = [...areas.value]
+    writeVersion++
 
-    if (targetType === 'tech') {
+    const isTech = targetType === 'tech' || targetType === 'technician'
+
+    if (isTech) {
       techs.value = techs.value.map(t =>
         String(t.id) === String(id) ? { ...t, zone_geometry: geoJsonStr || '' } : t
       )
@@ -210,9 +240,10 @@ export const useMapStore = defineStore('map', () => {
     if (!isGasAvailable()) return
 
     activeWrites++
-    const fnName = targetType === 'tech' ? 'updateTechnicianGeometry' : 'updateAreaGeometry'
+    const fnName = isTech ? 'updateTechnicianGeometry' : 'updateAreaGeometry'
     enqueueSyncTask('map_geo', () => runGasCall(fnName, id, geoJsonStr), {
       onRollback: (err) => {
+        writeVersion++
         techs.value = prevTechs
         areas.value = prevAreas
         persistQuickCache()
@@ -225,9 +256,10 @@ export const useMapStore = defineStore('map', () => {
 
   // Optymistyczne tworzenie nowego obszaru analitycznego (0 ms + kolejka FIFO)
   const createAreaInCloud = (id, name, color = '#3b82f6', onSuccess, onFailure) => {
-    const areaId = id || `AREA_${Date.now()}`
+    const areaId = id || `area_${Date.now()}`
     const prevAreas = [...areas.value]
     const newArea = { id: areaId, name, color, zone_geometry: '' }
+    writeVersion++
 
     areas.value = [...areas.value, newArea]
     persistQuickCache()
@@ -238,6 +270,7 @@ export const useMapStore = defineStore('map', () => {
     activeWrites++
     enqueueSyncTask('map_geo', () => runGasCall('createNewAreaRecord', areaId, name, color), {
       onRollback: (err) => {
+        writeVersion++
         areas.value = prevAreas
         persistQuickCache()
         if (onFailure) onFailure(err)
@@ -252,6 +285,8 @@ export const useMapStore = defineStore('map', () => {
   // Optymistyczne usuwanie obszaru analitycznego (0 ms + kolejka FIFO)
   const deleteAreaFromCloud = (id, onSuccess, onFailure) => {
     const prevAreas = [...areas.value]
+    writeVersion++
+
     areas.value = areas.value.filter(a => String(a.id) !== String(id))
 
     if (hiddenAreas.value.has(id)) {
@@ -269,6 +304,7 @@ export const useMapStore = defineStore('map', () => {
     activeWrites++
     enqueueSyncTask('map_geo', () => runGasCall('deleteAreaFromBase', id), {
       onRollback: (err) => {
+        writeVersion++
         areas.value = prevAreas
         persistQuickCache()
         if (onFailure) onFailure(err)

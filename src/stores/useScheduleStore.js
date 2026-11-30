@@ -3,6 +3,10 @@ import { useSettingsStore } from './useSettingsStore'
 import { useAuthStore } from './useAuthStore'
 
 const ICON_USER = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTE5IDIxdi0yYTQgNCAwIDAgMC00LTRIOWE0IDQgMCAwIDAtNCA0djIiLz48Y2lyY2xlIGN4PSIxMiIgY3k9IjciIHI9IjQiLz48L3N2Zz4="
+const CALENDAR_SVG_ICON = '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>'
+const ALERT_SVG_ICON = '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
+
+export const SCHEDULE_UI_KEY = 'EKOEN_SCHEDULE_UI'
 
 // Kolejka zapisów FIFO i tarcza anty-nadpisywania (chroni szybkie ruchy Drag & Drop przed wolnym GAS)
 let tempIdSeq = 1
@@ -24,6 +28,18 @@ const ensureBeforeUnloadGuard = () => {
       e.returnValue = 'Trwa zapisywanie zmian w harmonogramie...'
     }
   })
+}
+
+const getStoreAccentColor = () => {
+  try {
+    const authStore = useAuthStore()
+    if (!authStore?.isDev) return '#58b347'
+    const settingsStore = useSettingsStore()
+    const candidate = String(settingsStore?.mainColor || '#58b347').trim()
+    return /^#[0-9A-Fa-f]{6}$/.test(candidate) ? candidate : '#58b347'
+  } catch (_) {
+    return '#58b347'
+  }
 }
 
 export const useScheduleStore = defineStore('schedule', {
@@ -50,17 +66,25 @@ export const useScheduleStore = defineStore('schedule', {
 
   actions: {
     getDefaultTabs() {
+      const userAccent = getStoreAccentColor()
       return [
-        { id: 'ALL', name: 'WSZYSTKIE', filter: 'ALL', color: '#58b347', icon: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>', customQueries: [] },
+        { id: 'ALL', name: 'WSZYSTKIE', filter: 'ALL', color: userAccent, icon: CALENDAR_SVG_ICON, customQueries: [] },
         { id: 'GROUP_TECHS', name: 'TECHNICY', filter: 'GROUP', color: '#0ea5e9', icon: '', customQueries: [] },
-        { id: 'URGENT', name: 'PILNE SLA (< 24H)', filter: 'URGENT', color: '#ef4444', icon: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>', customQueries: [] },
-        { id: 'TODAY', name: 'ZAPLANOWANE DZIŚ', filter: 'TODAY', color: '#3b82f6', icon: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>', customQueries: [] }
+        { id: 'URGENT', name: 'PILNE SLA (< 24H)', filter: 'URGENT', color: '#ef4444', icon: ALERT_SVG_ICON, customQueries: [] },
+        { id: 'TODAY', name: 'ZAPLANOWANE DZIŚ', filter: 'TODAY', color: '#3b82f6', icon: CALENDAR_SVG_ICON, customQueries: [] }
       ]
+    },
+
+    syncAccentColorOnTabs() {
+      const allTab = (this.kpiTabs || []).find(t => t.id === 'ALL')
+      if (allTab) {
+        allTab.color = getStoreAccentColor()
+      }
     },
 
     loadTabsConfiguration() {
       try {
-        const localStore = JSON.parse(localStorage.getItem('EKOEN_SCHEDULE_UI')) || {}
+        const localStore = JSON.parse(localStorage.getItem(SCHEDULE_UI_KEY)) || {}
         if (localStore.current_view && ['month', 'week', 'day'].includes(localStore.current_view)) {
           this.currentView = localStore.current_view
         }
@@ -78,6 +102,8 @@ export const useScheduleStore = defineStore('schedule', {
             const defaultEquivalent = defaults.find(d => d.id === tab.id)
             if (defaultEquivalent && ['SYSTEM', 'ALL', 'URGENT', 'TODAY', 'GROUP'].includes(defaultEquivalent.filter)) {
               tab.filter = defaultEquivalent.filter
+              if (tab.id === 'ALL') tab.color = defaultEquivalent.color
+              if (defaultEquivalent.icon) tab.icon = defaultEquivalent.icon
             }
             return tab
           })
@@ -95,7 +121,7 @@ export const useScheduleStore = defineStore('schedule', {
 
     saveTabsConfiguration(extraUiPatch = {}) {
       try {
-        const localStore = JSON.parse(localStorage.getItem('EKOEN_SCHEDULE_UI')) || {}
+        const localStore = JSON.parse(localStorage.getItem(SCHEDULE_UI_KEY)) || {}
         const updated = {
           ...localStore,
           tabs: this.kpiTabs,
@@ -104,8 +130,9 @@ export const useScheduleStore = defineStore('schedule', {
           selected_tech_id: this.selectedTechId || 'ALL',
           ...extraUiPatch
         }
+        localStorage.setItem(SCHEDULE_UI_KEY, JSON.stringify(updated))
         const settingsStore = useSettingsStore()
-        settingsStore.syncModuleState('scheduleUi', updated, 'EKOEN_SCHEDULE_UI')
+        settingsStore.syncModuleState('scheduleUi', updated, SCHEDULE_UI_KEY)
       } catch (_) {}
     },
 
@@ -147,13 +174,14 @@ export const useScheduleStore = defineStore('schedule', {
       this.saveTabsConfiguration()
     },
 
-    // Szybkie mapowanie O(1) ze słownikami techników, stacji i klientów + zachowanie pól diagnostycznych dla modali
+    // Szybkie mapowanie O(1) ze słownikami techników, stacji i klientów + szczelna detekcja zamknięcia zlecenia
     extractTicketDataWithMaps(t, techFastMap, stationByQpMap, clientByIdMap) {
       if (!t) return null
       try {
         let t_id = '', t_code = '', t_qp_full = '', t_title = '', t_desc = '', t_type = '', t_status = '', t_created = '', t_techRaw = '', t_category = '', t_client = ''
         let t_city = '', t_street = '', t_post = ''
         let status_g = '', status_v = ''
+        let hasClosedDates = false
 
         if (Array.isArray(t)) {
           t_id = String(t[0] || '').trim()
@@ -171,6 +199,11 @@ export const useScheduleStore = defineStore('schedule', {
           t_desc = String(t[8] || '')
           t_techRaw = String(t[12] || '').trim()
           t_created = String(t[16] || new Date().toISOString())
+          hasClosedDates = Boolean(
+            (t[17] && String(t[17]).trim() !== '' && String(t[17]).trim() !== '-') ||
+            (t[18] && String(t[18]).trim() !== '' && String(t[18]).trim() !== '-') ||
+            (t[19] && String(t[19]).trim() !== '' && String(t[19]).trim() !== '-')
+          )
         } else {
           t_id = String(t.id || t.ID || t.ticket_id || '').trim()
           if (!t_id || t_id.toLowerCase() === 'id') return null
@@ -188,6 +221,8 @@ export const useScheduleStore = defineStore('schedule', {
           t_created = String(t.created_at || t['Utworzono'] || new Date().toISOString())
           t_techRaw = String(t.technician_id || t['Przypisany technik'] || t.Technician || t.technician || '').trim()
           t_client = String(t.client || t.contact_name || t['Klient'] || '').trim()
+          hasClosedDates = [t.completed_at, t.closed_at, t.cancelled_at, t['Zakończono'], t['Zamknięto'], t['Anulowano']]
+            .some(d => d && String(d).trim() !== '' && String(d).trim() !== '-')
         }
 
         if (!t_code) t_code = t_id
@@ -211,19 +246,25 @@ export const useScheduleStore = defineStore('schedule', {
           t_client = clientByIdMap.get(t_client.toLowerCase())
         }
 
-        const st_check = `${status_g} ${status_v}`.toLowerCase()
-        const t_is_closed = (
-          st_check.includes('ticket_closed') || st_check.includes('cancelled') ||
-          st_check.includes('zakończ') || st_check.includes('anulow') ||
-          st_check.includes('closed') || st_check.includes('zamknięt') ||
-          st_check.includes('wykonano') ||
-          (st_check.includes('rozliczone') && !st_check.includes('nierozliczone') && !st_check.includes('wstępn'))
-        )
+        const isStatusClosed = (rawStr) => {
+          const s = String(rawStr || '').toLowerCase().trim()
+          if (!s) return false
+          return (
+            s.includes('close') || s.includes('complete') || s.includes('cancel') ||
+            s.includes('done') || s.includes('finish') || s.includes('archiv') ||
+            s.includes('reject') || s.includes('resolv') || s.includes('zakończ') ||
+            s.includes('zrealizowan') || s.includes('zamknięt') || s.includes('anulow') ||
+            s.includes('wykonano') ||
+            (s.includes('rozliczone') && !s.includes('nierozliczone') && !s.includes('wstępn') && !s.includes('wstepn'))
+          )
+        }
+
+        const t_is_closed = hasClosedDates || isStatusClosed(status_g) || isStatusClosed(status_v)
 
         let final_status = status_v
         if (!final_status || ['undefined', 'null'].includes(final_status.toLowerCase())) final_status = status_g
         if (!final_status || ['undefined', 'null'].includes(final_status.toLowerCase())) final_status = ''
-        t_status = final_status || 'BRAK STATUSU ZLECENIA'
+        t_status = final_status || 'Nowe'
 
         const addrParts = [t_city, t_street, t_post].filter(Boolean)
         const finalAddressString = addrParts.length > 0 ? addrParts.join(', ') : 'Brak lokalizacji'
@@ -242,6 +283,7 @@ export const useScheduleStore = defineStore('schedule', {
         const slaLeft = Math.round(((parsedDate.getTime() + (48 * 3600000)) - Date.now()) / 3600000)
 
         const isObj = !Array.isArray(t)
+        const isEkoCode = /^(EE_|EKO-)/i.test(String(t_code))
         return {
           t_id,
           t_code,
@@ -263,7 +305,7 @@ export const useScheduleStore = defineStore('schedule', {
           id: t_id,
           ticket_code: t_code,
           ticket_number: t_code,
-          ekoen_code: isObj && String(t_code).toUpperCase().startsWith('EE_') ? t_code : (isObj ? (t.ekoen_code || '') : ''),
+          ekoen_code: isObj && isEkoCode ? t_code : (isObj ? (t.ekoen_code || '') : ''),
           qp_id: t_qp,
           station_id: t_qp,
           client: t_client,
@@ -308,7 +350,6 @@ export const useScheduleStore = defineStore('schedule', {
       ensureBeforeUnloadGuard()
       if (!silent) this.loadTabsConfiguration()
 
-      // Wczytujemy lokalny cache TYLKO przy zimnym starcie (chroniąc żywe zmiany użytkownika)
       if (this.events.length === 0 && this.tickets.length === 0) {
         const cachedData = localStorage.getItem('CACHE_SCHEDULE_DATA')
         if (cachedData) {
@@ -328,7 +369,7 @@ export const useScheduleStore = defineStore('schedule', {
         }
       }
 
-      if (typeof google === 'undefined' || !google.script || !google.script.run) {
+      if (typeof google === 'undefined' || !google.script?.run?.getScheduleData) {
         this.isLoading = false
         return
       }
@@ -443,7 +484,7 @@ export const useScheduleStore = defineStore('schedule', {
               let ekoSeqCounter = 1
               rawTickets.forEach(rt => {
                 if (rt && !Array.isArray(rt) && !rt.ticket_code && !rt.ekoen_code) {
-                  rt.ekoen_code = (rt.ticket_number && String(rt.ticket_number).startsWith('EE_'))
+                  rt.ekoen_code = (rt.ticket_number && /^(EE_|EKO-)/i.test(String(rt.ticket_number)))
                     ? String(rt.ticket_number).trim()
                     : `EE_${String(ekoSeqCounter++).padStart(3, '0')}`
                 }
@@ -475,7 +516,7 @@ export const useScheduleStore = defineStore('schedule', {
       this.pendingSyncCount = mutationQueue.length + (inFlightMutation ? 1 : 0)
       if (inFlightMutation || mutationQueue.length === 0) return
 
-      if (typeof google === 'undefined' || !google.script || !google.script.run) {
+      if (typeof google === 'undefined' || !google.script?.run) {
         mutationQueue.length = 0
         this.pendingSyncCount = 0
         return
@@ -497,6 +538,11 @@ export const useScheduleStore = defineStore('schedule', {
       this.pendingSyncCount = mutationQueue.length + 1
 
       if (item.type === 'delete') {
+        if (typeof google.script.run.deleteCalendarEvent !== 'function') {
+          inFlightMutation = null
+          this.processMutationQueue()
+          return
+        }
         google.script.run
           .withSuccessHandler(() => {
             inFlightMutation = null
@@ -504,10 +550,21 @@ export const useScheduleStore = defineStore('schedule', {
             this.processMutationQueue()
           })
           .withFailureHandler(() => {
+            if (item.backupEvent) {
+              deletedEventIds.delete(String(item.eventId))
+              this.events = [...this.events, item.backupEvent]
+              this.scheduleDebouncedCacheWrite()
+            }
             inFlightMutation = null
             this.processMutationQueue()
           })
           .deleteCalendarEvent(item.eventId)
+        return
+      }
+
+      if (typeof google.script.run.saveCalendarEvent !== 'function') {
+        inFlightMutation = null
+        this.processMutationQueue()
         return
       }
 
@@ -517,7 +574,11 @@ export const useScheduleStore = defineStore('schedule', {
             const res = typeof rawRes === 'string' ? JSON.parse(rawRes) : rawRes
             if (res && res.success === false) {
               this.lastSyncError = res.error || 'Błąd zapisu wizyty'
-              console.error('Błąd saveCalendarEvent:', res.error)
+              if (item.rollbackEvents) {
+                this.events = item.rollbackEvents
+                localModifiedEvents.delete(String(item.eventId))
+                this.scheduleDebouncedCacheWrite()
+              }
             } else {
               this.lastSyncError = ''
               const realId = res?.newId || res?.id || res?.eventId
@@ -560,11 +621,15 @@ export const useScheduleStore = defineStore('schedule', {
             setTimeout(() => {
               inFlightMutation = null
               this.processMutationQueue()
-            }, 1000)
+            }, 900)
           } else {
+            if (item.rollbackEvents) {
+              this.events = item.rollbackEvents
+              localModifiedEvents.delete(String(item.eventId))
+              this.scheduleDebouncedCacheWrite()
+            }
             inFlightMutation = null
             this.lastSyncError = err?.message || String(err)
-            console.error('Wywołanie saveCalendarEvent nie powiodło się:', err)
             this.processMutationQueue()
           }
         })
@@ -573,6 +638,8 @@ export const useScheduleStore = defineStore('schedule', {
 
     saveEventToCloud(evData) {
       ensureBeforeUnloadGuard()
+      const rollbackEvents = [...this.events]
+
       const activeTechRaw = String(evData.technician_id || evData.tech_id || evData.techName || '').trim()
       const activeTechLow = activeTechRaw.toLowerCase()
       const techObj = this.techList.find(t =>
@@ -643,7 +710,7 @@ export const useScheduleStore = defineStore('schedule', {
       if (queuedIdx > -1) {
         mutationQueue[queuedIdx].payload = payload
       } else {
-        mutationQueue.push({ type: 'save', eventId: rawId, payload, retries: 0 })
+        mutationQueue.push({ type: 'save', eventId: rawId, payload, rollbackEvents, retries: 0 })
       }
 
       this.processMutationQueue()
@@ -654,6 +721,7 @@ export const useScheduleStore = defineStore('schedule', {
       const rawId = String(eventId || '').trim()
       if (!rawId) return
       const resolvedId = tempToRealIdMap.get(rawId) || rawId
+      const backupEvent = this.events.find(e => String(e.id) === rawId || String(e.id) === resolvedId) || null
 
       deletedEventIds.add(rawId)
       deletedEventIds.add(resolvedId)
@@ -675,7 +743,7 @@ export const useScheduleStore = defineStore('schedule', {
         return
       }
 
-      mutationQueue.push({ type: 'delete', eventId: resolvedId, retries: 0 })
+      mutationQueue.push({ type: 'delete', eventId: resolvedId, backupEvent, retries: 0 })
       this.processMutationQueue()
     }
   }

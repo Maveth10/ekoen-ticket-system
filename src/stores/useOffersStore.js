@@ -1,10 +1,23 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { useAuthStore } from './useAuthStore'
-import { enqueueSyncTask } from '../composables/useModalIntelligence'
+import { useSettingsStore } from './useSettingsStore'
+import { enqueueSyncTask, isChannelBusy } from '../composables/useModalIntelligence'
+import {
+  parseOfferSnapshotSafe,
+  isAlreadyInitializedOffer,
+  computeOfferVersionDiff,
+  buildArchivedVersionRecord,
+  buildOfferVersionChain
+} from '../composables/offerVersioning'
 
 const DEV_OFFERS_KEY = 'ekoen_dev_sys_offers_v1'
 const DEV_CATALOG_KEY = 'ekoen_dev_sys_offer_catalog_v1'
+const VERSIONS_CACHE_KEY = 'CACHE_OFFER_VERSIONS_V1'
+const PROD_OFFERS_CACHE_KEY = 'CACHE_OFFERS_SNAPSHOT_V1'
+export const OFFERS_UI_STORAGE_KEY = 'EKOEN_OFFERS_UI'
+
+const VERSIONED_INLINE_FIELDS = new Set(['client_name', 'station_qp', 'station_location', 'total_netto'])
 
 const DEFAULT_DEV_CATALOG = [
   { id: 'SRV_001', item_type: 'SERVICE', code: 'SRV-001', name: 'Usługa logistyczna', unit_price_pln: 350 },
@@ -49,13 +62,41 @@ const isOfferArchived = (o) => {
 const formatPlnStr = (num) =>
   (Number(num) || 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' zł'
 
+const readCachedVersionsMap = () => {
+  try {
+    return JSON.parse(localStorage.getItem(VERSIONS_CACHE_KEY) || '{}') || {}
+  } catch (_) {
+    return {}
+  }
+}
+
+const writeCachedVersionsMap = (mapObj) => {
+  try {
+    localStorage.setItem(VERSIONS_CACHE_KEY, JSON.stringify(mapObj || {}))
+  } catch (_) {}
+}
+
 export const useOffersStore = defineStore('offers', () => {
   const auth = useAuthStore()
+  const settingsStore = useSettingsStore()
+
+  const readInitialExpandedIds = () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(OFFERS_UI_STORAGE_KEY) || '{}') || {}
+      return Array.isArray(saved.expanded_offer_ids) ? saved.expanded_offer_ids : []
+    } catch (_) {
+      return []
+    }
+  }
 
   const offers = ref([])
   const catalog = ref([])
   const clients = ref([])
   const warehouseParts = ref([])
+  const expandedOfferIds = ref(readInitialExpandedIds())
+
+  // Reaktywny stan inspekcji wersji (przekazywany do OfferCreatorModal w Etapie 3)
+  const activeVersionInspection = ref(null)
 
   const nextSeq = ref(1)
   const currentYear = ref(new Date().getFullYear())
@@ -69,13 +110,101 @@ export const useOffersStore = defineStore('offers', () => {
 
   let inflightFetchPromise = null
   let activeWriteJobs = 0
+  let writeVersion = 0
   let reconcileTimer = null
-  const idAliasMap = new Map() // mapuje tymczasowe ID szkiców na docelowe ID z GAS
+  const idAliasMap = new Map()
+  const lastInlineSnapshotTsByOffer = new Map()
 
   const resolveOfferId = (id) => idAliasMap.get(id) || id
 
   const pendingOpenOfferId = ref(null)
   const pendingDraftFromTicket = ref(null)
+
+  const toggleOfferVersionsAccordion = (offerId) => {
+    const idStr = String(offerId || '')
+    if (!idStr) return
+    const next = [...expandedOfferIds.value]
+    const idx = next.indexOf(idStr)
+    if (idx > -1) next.splice(idx, 1)
+    else next.push(idStr)
+    expandedOfferIds.value = next
+
+    try {
+      const existing = JSON.parse(localStorage.getItem(OFFERS_UI_STORAGE_KEY) || '{}') || {}
+      const updated = { ...existing, expanded_offer_ids: next }
+      localStorage.setItem(OFFERS_UI_STORAGE_KEY, JSON.stringify(updated))
+      settingsStore.syncModuleState('offersUi', updated, OFFERS_UI_STORAGE_KEY)
+    } catch (_) {}
+  }
+
+  // Zwraca pełny łańcuch wersji oferty wraz z obliczonym diffem każdego kroku
+  const getOfferVersionChain = (offer) => buildOfferVersionChain(offer)
+
+  // Scalanie historii wersji z chmury i lokalnej pamięci podręcznej z listą ofert
+  const attachVersionsToOffers = (rawOffersList = [], cloudVersionsArray = null) => {
+    const localMap = readCachedVersionsMap()
+    const mergedByOfferKey = new Map()
+
+    const pushVer = (key, verObj) => {
+      if (!key || !verObj) return
+      const hydratedVer = {
+        ...verObj,
+        version_no: Number(verObj.version_no) || 1,
+        data: verObj.data || parseOfferSnapshotSafe(verObj.snapshot_payload_json) || {}
+      }
+      if (!mergedByOfferKey.has(key)) mergedByOfferKey.set(key, new Map())
+      const inner = mergedByOfferKey.get(key)
+      const dedupKey = hydratedVer.version_id || `v_${hydratedVer.version_no}`
+      inner.set(dedupKey, hydratedVer)
+    }
+
+    Object.entries(localMap).forEach(([oId, arr]) => {
+      if (Array.isArray(arr)) arr.forEach(v => pushVer(String(oId), v))
+    })
+
+    if (Array.isArray(cloudVersionsArray)) {
+      cloudVersionsArray.forEach(cv => {
+        if (cv?.offer_id) pushVer(String(cv.offer_id), cv)
+      })
+    }
+
+    const updatedLocalCache = {}
+    const enrichedOffers = (rawOffersList || []).map(o => {
+      const oid = String(o.id || '')
+      const inlineVers = Array.isArray(o.versions) ? o.versions : []
+      inlineVers.forEach(iv => pushVer(oid, iv))
+
+      const verMap = mergedByOfferKey.get(oid)
+      const versionsDesc = verMap
+        ? Array.from(verMap.values()).sort((a, b) => (Number(b.version_no) || 0) - (Number(a.version_no) || 0))
+        : []
+
+      if (versionsDesc.length > 0) {
+        updatedLocalCache[oid] = versionsDesc
+      }
+
+      return {
+        ...o,
+        versions: versionsDesc,
+        current_version_no: versionsDesc.length > 0
+          ? Math.max(...versionsDesc.map(v => Number(v.version_no) || 1)) + 1
+          : 1
+      }
+    })
+
+    if (Object.keys(updatedLocalCache).length > 0) {
+      writeCachedVersionsMap({ ...localMap, ...updatedLocalCache })
+    }
+
+    return enrichedOffers
+  }
+
+  const persistSingleOfferVersionsLocal = (offerId, versionsList) => {
+    if (!offerId) return
+    const currentCache = readCachedVersionsMap()
+    currentCache[String(offerId)] = versionsList || []
+    writeCachedVersionsMap(currentCache)
+  }
 
   const kpiStats = computed(() => {
     let billedSum = 0
@@ -128,18 +257,26 @@ export const useOffersStore = defineStore('offers', () => {
     }
   })
 
-  const isGasEnv = () => typeof google !== 'undefined' && google.script && google.script.run
+  const isGasEnv = () => typeof google !== 'undefined' && Boolean(google.script?.run)
 
   const runGas = (fnName, ...args) => {
     return new Promise((resolve, reject) => {
-      google.script.run
+      if (!isGasEnv()) {
+        resolve({ success: true, __mockSkipped: true })
+        return
+      }
+      const runner = google.script.run
         .withSuccessHandler(res => resolve(parseGasResponse(res)))
         .withFailureHandler(err => reject(err))
-        [fnName](...args)
+
+      const fnRef = runner[fnName]
+      if (typeof fnRef !== 'function') {
+        resolve({ success: true, __mockSkipped: true })
+        return
+      }
+      fnRef(...args)
     })
   }
-
-  const PROD_OFFERS_CACHE_KEY = 'CACHE_OFFERS_SNAPSHOT_V1'
 
   const persistDevCache = () => {
     try {
@@ -168,7 +305,7 @@ export const useOffersStore = defineStore('offers', () => {
       const raw = localStorage.getItem(PROD_OFFERS_CACHE_KEY)
       if (!raw) return false
       const snap = JSON.parse(raw)
-      if (Array.isArray(snap.offers)) offers.value = snap.offers
+      if (Array.isArray(snap.offers)) offers.value = attachVersionsToOffers(snap.offers, null)
       if (Array.isArray(snap.catalog) && snap.catalog.length) catalog.value = snap.catalog
       if (Array.isArray(snap.clients)) clients.value = snap.clients
       if (Array.isArray(snap.warehouseParts)) warehouseParts.value = snap.warehouseParts
@@ -186,33 +323,39 @@ export const useOffersStore = defineStore('offers', () => {
     baseOfferNumber.value = `OES/${String(nextSeq.value).padStart(3, '0')}/${currentYear.value}`
   }
 
-  // Cicha synchronizacja wzbogaconych relacji (wizyty/zgłoszenia) dopiero gdy kolejka zapisu jest pusta
   const scheduleSilentReconcile = () => {
     if (!isGasEnv()) return
     clearTimeout(reconcileTimer)
     reconcileTimer = setTimeout(() => {
-      if (activeWriteJobs === 0) {
+      if (activeWriteJobs === 0 && !isChannelBusy('offers')) {
         fetchOffersData(true)
       }
-    }, 1200)
+    }, 1400)
   }
 
   const fetchOffersData = async (silent = false) => {
     const hadInstantCache = hydrateProdSnapshot()
-    if (silent && activeWriteJobs > 0) return Promise.resolve()
+    if (silent && (activeWriteJobs > 0 || isChannelBusy('offers'))) return Promise.resolve()
     if (inflightFetchPromise) return inflightFetchPromise
 
     if (!silent && !hasLoaded.value && !hadInstantCache) isLoading.value = true
     if (!silent) error.value = ''
 
+    const fetchStartVer = writeVersion
+
     inflightFetchPromise = (async () => {
       try {
         if (isGasEnv()) {
-          const res = await runGas('getOffersData')
+          const [res, verRes] = await Promise.all([
+            runGas('getOffersData'),
+            runGas('getOfferVersionsExt').catch(() => null)
+          ])
+
           if (!res.success) throw new Error(res.error || 'Błąd pobierania ofert')
 
-          if (activeWriteJobs === 0) {
-            offers.value = res.offers || []
+          if (activeWriteJobs === 0 && writeVersion === fetchStartVer) {
+            const cloudVers = (verRes && verRes.success && Array.isArray(verRes.versions)) ? verRes.versions : null
+            offers.value = attachVersionsToOffers(res.offers || [], cloudVers)
             catalog.value = res.catalog || []
           }
           warehouseParts.value = res.warehouseParts || []
@@ -229,8 +372,8 @@ export const useOffersStore = defineStore('offers', () => {
             const resp = await fetch(`${apiUrl}?action=getOffersData`)
             const res = await resp.json()
             if (res.success) {
-              if (activeWriteJobs === 0) {
-                offers.value = res.offers || []
+              if (activeWriteJobs === 0 && writeVersion === fetchStartVer) {
+                offers.value = attachVersionsToOffers(res.offers || [], null)
                 catalog.value = res.catalog || []
               }
               warehouseParts.value = res.warehouseParts || []
@@ -246,7 +389,7 @@ export const useOffersStore = defineStore('offers', () => {
 
           const savedOff = localStorage.getItem(DEV_OFFERS_KEY)
           const savedCat = localStorage.getItem(DEV_CATALOG_KEY)
-          offers.value = savedOff ? JSON.parse(savedOff) : []
+          offers.value = attachVersionsToOffers(savedOff ? JSON.parse(savedOff) : [], null)
           catalog.value = savedCat ? JSON.parse(savedCat) : [...DEFAULT_DEV_CATALOG]
           nextSeq.value = offers.value.length + 1
           baseOfferNumber.value = `OES/${String(nextSeq.value).padStart(3, '0')}/${currentYear.value}`
@@ -275,6 +418,7 @@ export const useOffersStore = defineStore('offers', () => {
       return { success: false, error: 'Brak uprawnień do zgłaszania prośby o ofertę.' }
     }
 
+    writeVersion++
     const fullPayload = {
       ...payload,
       requested_by: payload.requested_by || auth.user?.username || 'Serwis'
@@ -311,6 +455,8 @@ export const useOffersStore = defineStore('offers', () => {
       total_netto: 0,
       amountStr: '0,00 zł',
       snapshot: null,
+      versions: [],
+      current_version_no: 1,
       pdf_url: '',
       folder_id: '',
       requested_by: fullPayload.requested_by,
@@ -325,6 +471,7 @@ export const useOffersStore = defineStore('offers', () => {
     }
 
     offers.value.unshift(optimisticRec)
+    persistProdSnapshot()
 
     if (!isGasEnv()) {
       persistDevCache()
@@ -337,12 +484,17 @@ export const useOffersStore = defineStore('offers', () => {
       if (res?.success && res.id) {
         idAliasMap.set(tempId, res.id)
         const hit = offers.value.find(o => o.id === tempId)
-        if (hit) hit.id = res.id
+        if (hit) {
+          hit.id = res.id
+          persistProdSnapshot()
+        }
       }
       return res
     }, {
       onRollback: () => {
+        writeVersion++
         offers.value = offers.value.filter(o => o.id !== tempId)
+        persistProdSnapshot()
       }
     }).finally(() => {
       activeWriteJobs = Math.max(0, activeWriteJobs - 1)
@@ -352,19 +504,18 @@ export const useOffersStore = defineStore('offers', () => {
     return { success: true, id: tempId }
   }
 
-  // Pomocniczy konstruktor rekordu optymistycznego dla saveOffer i generatePdf
+  // Konstruktor rekordu optymistycznego z automatycznym odkładaniem poprzedniej wersji do akordeonu
   const upsertOptimisticOffer = (enriched) => {
+    writeVersion++
     const recId = resolveOfferId(enriched.id) || `OFF_${Date.now()}_${Math.floor(Math.random() * 1000)}`
     const existingIdx = offers.value.findIndex(o => o.id === recId || (enriched.id && o.id === enriched.id))
     const prevSnapshotCopy = existingIdx > -1 ? JSON.parse(JSON.stringify(offers.value[existingIdx])) : null
 
     let parsedSnap = prevSnapshotCopy?.snapshot || null
-    if (enriched.snapshot_json) {
-      if (typeof enriched.snapshot_json === 'string') {
-        try { parsedSnap = JSON.parse(enriched.snapshot_json) } catch (_) {}
-      } else if (typeof enriched.snapshot_json === 'object') {
-        parsedSnap = enriched.snapshot_json
-      }
+    if (enriched.snapshot_json !== undefined) {
+      parsedSnap = parseOfferSnapshotSafe(enriched.snapshot_json)
+    } else if (enriched.snapshot !== undefined) {
+      parsedSnap = parseOfferSnapshotSafe(enriched.snapshot)
     }
 
     const amt = Number(enriched.total_netto) || 0
@@ -378,7 +529,7 @@ export const useOffersStore = defineStore('offers', () => {
       bumpLocalSequence()
     }
 
-    const merged = {
+    const nextCandidate = {
       ...(prevSnapshotCopy || {
         status_exec: 'OCZEKUJE',
         status_billing: 'NIEROZLICZONE',
@@ -404,13 +555,49 @@ export const useOffersStore = defineStore('offers', () => {
       updated_at: new Date().toISOString()
     }
 
-    if (existingIdx > -1) offers.value[existingIdx] = merged
-    else offers.value.unshift(merged)
+    // WERSJONOWANIE: jeśli edytujemy istniejącą już wycenę i zmieniły się jakiekolwiek dane merytoryczne -> odkładamy poprzednią wersję!
+    let newlyArchivedVersion = null
+    const existingVersions = Array.isArray(prevSnapshotCopy?.versions) ? [...prevSnapshotCopy.versions] : []
 
-    return { recId, merged, prevSnapshotCopy, wasExisting: existingIdx > -1 }
+    if (prevSnapshotCopy && isAlreadyInitializedOffer(prevSnapshotCopy)) {
+      const diffCheck = computeOfferVersionDiff(nextCandidate, prevSnapshotCopy)
+      if (diffCheck.hasDiff) {
+        const nextVerNo = existingVersions.length > 0
+          ? Math.max(...existingVersions.map(v => Number(v.version_no) || 1)) + 1
+          : 1
+        newlyArchivedVersion = buildArchivedVersionRecord(
+          prevSnapshotCopy,
+          nextVerNo,
+          enriched.author,
+          nextCandidate
+        )
+        existingVersions.unshift(newlyArchivedVersion)
+      }
+    }
+
+    nextCandidate.versions = existingVersions
+    nextCandidate.current_version_no = existingVersions.length > 0
+      ? Math.max(...existingVersions.map(v => Number(v.version_no) || 1)) + 1
+      : 1
+
+    if (existingIdx > -1) offers.value[existingIdx] = nextCandidate
+    else offers.value.unshift(nextCandidate)
+
+    if (existingVersions.length > 0) {
+      persistSingleOfferVersionsLocal(recId, existingVersions)
+    }
+    persistProdSnapshot()
+
+    return {
+      recId,
+      merged: nextCandidate,
+      prevSnapshotCopy,
+      wasExisting: existingIdx > -1,
+      newlyArchivedVersion
+    }
   }
 
-  // 2. ZAPIS OFERTY BEZ PDF (0 ms UI + KOLEJKA FIFO)
+  // 2. ZAPIS OFERTY BEZ PDF (0 ms UI + WERSJONOWANIE + KOLEJKA FIFO)
   const saveOffer = async (payload) => {
     if (!auth.offerPermissions.canEdit) {
       return { success: false, error: 'Brak uprawnień do zapisu oferty.' }
@@ -421,7 +608,7 @@ export const useOffersStore = defineStore('offers', () => {
       author: payload.author || auth.user?.username || 'Biuro EKOEN'
     }
 
-    const { recId, merged, prevSnapshotCopy, wasExisting } = upsertOptimisticOffer(enriched)
+    const { recId, merged, prevSnapshotCopy, wasExisting, newlyArchivedVersion } = upsertOptimisticOffer(enriched)
 
     if (!isGasEnv()) {
       persistDevCache()
@@ -432,25 +619,37 @@ export const useOffersStore = defineStore('offers', () => {
     enqueueSyncTask('offers', async () => {
       const res = await runGas('saveOfferRecord', { ...enriched, id: resolveOfferId(recId) })
       if (res?.success) {
-        const target = offers.value.find(o => o.id === recId || o.id === res.id)
+        const finalId = res.id || resolveOfferId(recId)
+        const target = offers.value.find(o => o.id === recId || o.id === finalId)
         if (target) {
           if (res.id && res.id !== recId) {
             idAliasMap.set(recId, res.id)
             target.id = res.id
+            persistSingleOfferVersionsLocal(res.id, target.versions)
           }
           if (res.offer_number) target.offer_number = res.offer_number
           if (res.seq_num) target.seq_num = res.seq_num
+          persistProdSnapshot()
+        }
+        if (newlyArchivedVersion) {
+          await runGas('appendOfferVersionExt', {
+            ...newlyArchivedVersion,
+            offer_id: finalId
+          })
         }
       }
       return res
     }, {
       onRollback: () => {
+        writeVersion++
         if (wasExisting && prevSnapshotCopy) {
-          const idx = offers.value.findIndex(o => o.id === recId)
+          const idx = offers.value.findIndex(o => o.id === recId || o.id === resolveOfferId(recId))
           if (idx > -1) offers.value[idx] = prevSnapshotCopy
+          persistSingleOfferVersionsLocal(recId, prevSnapshotCopy.versions || [])
         } else {
           offers.value = offers.value.filter(o => o.id !== recId)
         }
+        persistProdSnapshot()
       }
     }).finally(() => {
       activeWriteJobs = Math.max(0, activeWriteJobs - 1)
@@ -460,27 +659,66 @@ export const useOffersStore = defineStore('offers', () => {
     return { success: true, id: recId, offer_number: merged.offer_number }
   }
 
-  // 3. EDYCJA KOMÓRKI W TABELI (0 ms UI + KOLEJKA FIFO)
+  // 3. EDYCJA KOMÓRKI W TABELI (0 ms UI + WERSJONOWANIE ZMIAN KWOT/DANYCH + KOLEJKA FIFO)
   const updateOfferField = async (offerId, fieldName, value) => {
     if (!auth.offerPermissions.canEdit) {
       return { success: false, error: 'Brak uprawnień do edycji oferty.' }
     }
 
     const target = offers.value.find(o => o.id === offerId || o.id === resolveOfferId(offerId))
-    const prevValue = target ? target[fieldName] : undefined
-    const prevAmountStr = target ? target.amountStr : undefined
+    if (!target) return { success: false, error: 'Nie znaleziono oferty.' }
 
-    if (target) {
-      if (fieldName === 'is_collective') target.is_collective = (value === 'TAK' || value === true)
-      else if (fieldName === 'is_flagged') target.is_flagged = (value === 'TAK' || value === true)
-      else if (fieldName === 'total_netto') {
-        const num = parseFloat(String(value).replace(/\s/g, '').replace(',', '.')) || 0
-        target.total_netto = num
-        target.amountStr = formatPlnStr(num)
-      } else {
-        target[fieldName] = value
-      }
+    const prevFullCopy = JSON.parse(JSON.stringify(target))
+    const prevValue = target[fieldName]
+
+    // Sprawdzenie czy wartość faktycznie się zmieniła
+    if (fieldName === 'total_netto') {
+      const nextNum = parseFloat(String(value).replace(/\s/g, '').replace(',', '.')) || 0
+      if (nextNum === (Number(prevValue) || 0)) return { success: true }
+    } else if (fieldName !== 'is_collective' && fieldName !== 'is_flagged') {
+      if (String(value ?? '').trim() === String(prevValue ?? '').trim()) return { success: true }
     }
+
+    writeVersion++
+
+    if (fieldName === 'is_collective') {
+      target.is_collective = (value === 'TAK' || value === true)
+    } else if (fieldName === 'is_flagged') {
+      target.is_flagged = (value === 'TAK' || value === true)
+    } else if (fieldName === 'total_netto') {
+      const num = parseFloat(String(value).replace(/\s/g, '').replace(',', '.')) || 0
+      target.total_netto = num
+      target.amountStr = formatPlnStr(num)
+    } else {
+      target[fieldName] = value
+    }
+
+    // Jeśli w tabeli zmieniono kwotę netto, klienta lub stację na istniejącej ofercie -> zapisujemy poprzednią wersję (z grupowaniem szybkich edycji 25s)
+    let inlineArchivedVersion = null
+    if (VERSIONED_INLINE_FIELDS.has(fieldName) && isAlreadyInitializedOffer(prevFullCopy)) {
+      const nowMs = Date.now()
+      const lastInlineMs = lastInlineSnapshotTsByOffer.get(target.id) || 0
+      if (nowMs - lastInlineMs > 25000) {
+        const existingVersions = Array.isArray(prevFullCopy.versions) ? [...prevFullCopy.versions] : []
+        const nextVerNo = existingVersions.length > 0
+          ? Math.max(...existingVersions.map(v => Number(v.version_no) || 1)) + 1
+          : 1
+        inlineArchivedVersion = buildArchivedVersionRecord(
+          prevFullCopy,
+          nextVerNo,
+          auth.user?.username || 'Biuro EKOEN',
+          target
+        )
+        existingVersions.unshift(inlineArchivedVersion)
+        target.versions = existingVersions
+        target.current_version_no = nextVerNo + 1
+        lastInlineSnapshotTsByOffer.set(target.id, nowMs)
+        persistSingleOfferVersionsLocal(target.id, existingVersions)
+      }
+      target.updated_at = new Date().toISOString()
+    }
+
+    persistProdSnapshot()
 
     if (!isGasEnv()) {
       persistDevCache()
@@ -488,12 +726,22 @@ export const useOffersStore = defineStore('offers', () => {
     }
 
     activeWriteJobs++
-    enqueueSyncTask('offers', () => runGas('updateOfferCell', resolveOfferId(offerId), fieldName, value), {
+    enqueueSyncTask('offers', async () => {
+      const resolvedId = resolveOfferId(offerId)
+      const res = await runGas('updateOfferCell', resolvedId, fieldName, value)
+      if (res?.success && inlineArchivedVersion) {
+        await runGas('appendOfferVersionExt', {
+          ...inlineArchivedVersion,
+          offer_id: resolvedId
+        })
+      }
+      return res
+    }, {
       onRollback: () => {
-        if (target && prevValue !== undefined) {
-          target[fieldName] = prevValue
-          if (prevAmountStr !== undefined) target.amountStr = prevAmountStr
-        }
+        writeVersion++
+        Object.assign(target, prevFullCopy)
+        persistSingleOfferVersionsLocal(target.id, prevFullCopy.versions || [])
+        persistProdSnapshot()
       }
     }).finally(() => {
       activeWriteJobs = Math.max(0, activeWriteJobs - 1)
@@ -532,6 +780,7 @@ export const useOffersStore = defineStore('offers', () => {
 
     if (idx > -1) catalog.value[idx] = entry
     else catalog.value.push(entry)
+    persistProdSnapshot()
 
     if (!isGasEnv()) {
       persistDevCache()
@@ -547,6 +796,7 @@ export const useOffersStore = defineStore('offers', () => {
         } else {
           catalog.value = catalog.value.filter(c => c.id !== id)
         }
+        persistProdSnapshot()
       }
     }).finally(() => {
       activeWriteJobs = Math.max(0, activeWriteJobs - 1)
@@ -561,6 +811,7 @@ export const useOffersStore = defineStore('offers', () => {
     }
     const prevList = [...catalog.value]
     catalog.value = catalog.value.filter(c => c.id !== itemId)
+    persistProdSnapshot()
 
     if (!isGasEnv()) {
       persistDevCache()
@@ -569,7 +820,10 @@ export const useOffersStore = defineStore('offers', () => {
 
     activeWriteJobs++
     enqueueSyncTask('offers_catalog', () => runGas('deleteOfferCatalogItem', itemId), {
-      onRollback: () => { catalog.value = prevList }
+      onRollback: () => {
+        catalog.value = prevList
+        persistProdSnapshot()
+      }
     }).finally(() => {
       activeWriteJobs = Math.max(0, activeWriteJobs - 1)
     })
@@ -577,7 +831,7 @@ export const useOffersStore = defineStore('offers', () => {
     return { success: true }
   }
 
-  // 5. PODGLĄD I GENEROWANIE OFICJALNEGO PDF NA DYSKU GOOGLE
+  // 5. PODGLĄD I GENEROWANIE OFICJALNEGO PDF NA DYSKU GOOGLE (+ WERSJONOWANIE POPRZEDNIEGO PDF)
   const previewPdf = async (formData) => {
     if (!auth.offerPermissions.canGeneratePdf) {
       return { success: false, error: 'Brak uprawnień do generowania podglądu PDF.' }
@@ -604,29 +858,45 @@ export const useOffersStore = defineStore('offers', () => {
         return { ...saved, pdfUrl: '', note: 'Zapisano lokalnie.' }
       }
 
-      const { recId, prevSnapshotCopy, wasExisting } = upsertOptimisticOffer(enriched)
+      const { recId, prevSnapshotCopy, wasExisting, newlyArchivedVersion } = upsertOptimisticOffer(enriched)
       activeWriteJobs++
 
       try {
-        const res = await enqueueSyncTask('offers', () =>
-          runGas('generateOfferPdf', { ...enriched, id: resolveOfferId(recId) }),
-        {
+        const res = await enqueueSyncTask('offers', async () => {
+          const pdfRes = await runGas('generateOfferPdf', { ...enriched, id: resolveOfferId(recId) })
+          if (pdfRes?.success && newlyArchivedVersion) {
+            const finalId = pdfRes.id || resolveOfferId(recId)
+            await runGas('appendOfferVersionExt', {
+              ...newlyArchivedVersion,
+              offer_id: finalId
+            })
+          }
+          return pdfRes
+        }, {
           onRollback: () => {
+            writeVersion++
             if (wasExisting && prevSnapshotCopy) {
-              const idx = offers.value.findIndex(o => o.id === recId)
+              const idx = offers.value.findIndex(o => o.id === recId || o.id === resolveOfferId(recId))
               if (idx > -1) offers.value[idx] = prevSnapshotCopy
+              persistSingleOfferVersionsLocal(recId, prevSnapshotCopy.versions || [])
             } else {
               offers.value = offers.value.filter(o => o.id !== recId)
             }
+            persistProdSnapshot()
           }
         })
 
         if (res?.success) {
           const hit = offers.value.find(o => o.id === recId || o.id === res.id)
           if (hit) {
-            if (res.id) hit.id = res.id
+            if (res.id && res.id !== recId) {
+              idAliasMap.set(recId, res.id)
+              hit.id = res.id
+              persistSingleOfferVersionsLocal(res.id, hit.versions)
+            }
             if (res.offer_number) hit.offer_number = res.offer_number
             if (res.pdfUrl) hit.pdf_url = res.pdfUrl
+            persistProdSnapshot()
           }
         }
         return res
@@ -641,7 +911,7 @@ export const useOffersStore = defineStore('offers', () => {
     }
   }
 
-  // 6. SCALENIE SZKICU DO ISTNIEJĄCEJ OFERTY OES (0 ms UI + KOLEJKA FIFO)
+  // 6. SCALENIE SZKICU DO ISTNIEJĄCEJ OFERTY OES (0 ms UI + WERSJONOWANIE CELU + KOLEJKA FIFO)
   const mergeOfferIntoExisting = async (draftOfferId, targetOfferId) => {
     if (!auth.offerPermissions.canEdit) {
       return { success: false, error: 'Brak uprawnień do scalania ofert.' }
@@ -651,6 +921,7 @@ export const useOffersStore = defineStore('offers', () => {
     const target = offers.value.find(o => o.id === targetOfferId || o.id === resolveOfferId(targetOfferId))
     if (!draft || !target) return { success: false, error: 'Nie znaleziono ofert do scalenia.' }
 
+    writeVersion++
     const prevDraft = JSON.parse(JSON.stringify(draft))
     const prevTarget = JSON.parse(JSON.stringify(target))
 
@@ -683,9 +954,32 @@ export const useOffersStore = defineStore('offers', () => {
       target.station_location = curLocs.filter(Boolean).join('\n')
     }
 
+    // Zapis wersji sprzed dołączenia nowego zgłoszenia/stacji do oferty OES
+    let mergeArchivedVersion = null
+    if (isAlreadyInitializedOffer(prevTarget)) {
+      const diff = computeOfferVersionDiff(target, prevTarget)
+      if (diff.hasDiff) {
+        const existingVersions = Array.isArray(prevTarget.versions) ? [...prevTarget.versions] : []
+        const nextVerNo = existingVersions.length > 0
+          ? Math.max(...existingVersions.map(v => Number(v.version_no) || 1)) + 1
+          : 1
+        mergeArchivedVersion = buildArchivedVersionRecord(
+          prevTarget,
+          nextVerNo,
+          auth.user?.username || 'Biuro EKOEN',
+          target
+        )
+        existingVersions.unshift(mergeArchivedVersion)
+        target.versions = existingVersions
+        target.current_version_no = nextVerNo + 1
+        persistSingleOfferVersionsLocal(target.id, existingVersions)
+      }
+    }
+
     draft.status_offer = 'ANULOWANE'
     draft.status_exec = 'ANULOWANE'
     draft.internal_notes = [`Włączono do oferty: ${target.offer_number}`, draft.internal_notes].filter(Boolean).join(' | ')
+    persistProdSnapshot()
 
     if (!isGasEnv()) {
       persistDevCache()
@@ -693,12 +987,23 @@ export const useOffersStore = defineStore('offers', () => {
     }
 
     activeWriteJobs++
-    enqueueSyncTask('offers', () =>
-      runGas('mergeDraftOfferIntoExisting', resolveOfferId(draftOfferId), resolveOfferId(targetOfferId)),
-    {
+    enqueueSyncTask('offers', async () => {
+      const resolvedTargetId = resolveOfferId(targetOfferId)
+      const res = await runGas('mergeDraftOfferIntoExisting', resolveOfferId(draftOfferId), resolvedTargetId)
+      if (res?.success && mergeArchivedVersion) {
+        await runGas('appendOfferVersionExt', {
+          ...mergeArchivedVersion,
+          offer_id: resolvedTargetId
+        })
+      }
+      return res
+    }, {
       onRollback: () => {
+        writeVersion++
         Object.assign(draft, prevDraft)
         Object.assign(target, prevTarget)
+        persistSingleOfferVersionsLocal(target.id, prevTarget.versions || [])
+        persistProdSnapshot()
       }
     }).finally(() => {
       activeWriteJobs = Math.max(0, activeWriteJobs - 1)
@@ -728,6 +1033,7 @@ export const useOffersStore = defineStore('offers', () => {
         const res = await enqueueSyncTask('offers', () => runGas('sendOfferToTickets', resolveOfferId(offerId)))
         if (res?.success && res.ticketNumber && target) {
           target.ticket_ids = [target.ticket_ids, res.ticketNumber].filter(Boolean).join(', ')
+          persistProdSnapshot()
         }
         return res
       } finally {
@@ -796,6 +1102,8 @@ export const useOffersStore = defineStore('offers', () => {
     catalog,
     warehouseParts,
     clients,
+    expandedOfferIds,
+    activeVersionInspection,
     nextSeq,
     currentYear,
     baseOfferNumber,
@@ -807,6 +1115,8 @@ export const useOffersStore = defineStore('offers', () => {
     pendingOpenOfferId,
     pendingDraftFromTicket,
     isOfferArchived,
+    toggleOfferVersionsAccordion,
+    getOfferVersionChain,
     fetchOffersData,
     requestOfferFromTicket,
     saveOffer,
