@@ -1,232 +1,447 @@
 <template>
-  <div v-if="show" class="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 animate-fadeIn" @click.self="closeModal">
-    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-visible border border-slate-200 animate-slideUp">
-      
-      <!-- NAGŁÓWEK Z ZAKŁADKAMI -->
-      <div class="bg-white px-6 pt-5 border-b border-slate-100 flex flex-col gap-4 rounded-t-2xl">
-        <div class="flex justify-between items-center">
-          <h3 class="text-sm font-extrabold text-slate-800 uppercase tracking-widest flex items-center gap-2">
-            Rejestracja operacji magazynowej
-          </h3>
-          <button @click="closeModal" class="text-slate-400 hover:text-slate-700 transition-colors p-1">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
-        </div>
+  <Teleport to="body">
+    <div
+      v-if="show"
+      class="fixed inset-0 z-[2200] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-4 animate-fadeIn font-sans"
+      :style="accentVars"
+      @click.self="closeModal"
+    >
+      <div
+        class="rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden border flex flex-col max-h-[92vh] transition-colors"
+        :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+        @click="closePopovers"
+      >
+        <!-- ============================================================ -->
+        <!-- NAGŁÓWEK Z PRZEŁĄCZNIKIEM OPERACJI                           -->
+        <!-- ============================================================ -->
+        <div
+          class="px-6 pt-5 pb-4 border-b flex flex-col gap-4 shrink-0"
+          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
+        >
+          <div class="flex justify-between items-center gap-3">
+            <div class="flex items-center gap-3">
+              <div
+                class="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
+                :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
+              >
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+              </div>
+              <div>
+                <h3 class="text-sm font-black uppercase tracking-widest" :class="isDark ? 'text-white' : 'text-slate-800'">
+                  Rejestracja operacji magazynowej
+                </h3>
+                <p class="text-[11px] font-semibold text-slate-400 mt-0.5">
+                  Ruch części między Centralą ZG, Filią Warszawa i autami serwisantów
+                </p>
+              </div>
+            </div>
 
-        <!-- PRZEŁĄCZNIK TYPU OPERACJI -->
-        <div class="flex bg-slate-100/80 p-1 rounded-t-xl gap-1">
-          <button 
-            type="button" 
-            @click="form.type = 'PRZESUNIĘCIE'" 
-            class="flex-1 py-2.5 text-[10px] font-bold uppercase tracking-widest rounded-lg transition-all"
-            :class="form.type === 'PRZESUNIĘCIE' ? 'bg-white text-[#58b347] shadow-sm border border-slate-200/60' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/50'"
-          >Przesunięcie</button>
-          <button 
-            type="button" 
-            @click="form.type = 'DOSTAWA'" 
-            class="flex-1 py-2.5 text-[10px] font-bold uppercase tracking-widest rounded-lg transition-all"
-            :class="form.type === 'DOSTAWA' ? 'bg-white text-[#58b347] shadow-sm border border-slate-200/60' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/50'"
-          >Dostawa</button>
-          <button 
-            type="button" 
-            @click="form.type = 'ZUŻYCIE'" 
-            class="flex-1 py-2.5 text-[10px] font-bold uppercase tracking-widest rounded-lg transition-all"
-            :class="form.type === 'ZUŻYCIE' ? 'bg-white text-[#58b347] shadow-sm border border-slate-200/60' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/50'"
-          >Zużycie</button>
-        </div>
-      </div>
+            <button
+              type="button"
+              @click="closeModal"
+              class="w-8 h-8 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-100'"
+            >✕</button>
+          </div>
 
-      <!-- CIAŁO FORMULARZA -->
-      <form @submit.prevent="handleSubmit" class="p-6 space-y-5 bg-slate-50/30 rounded-b-2xl">
-        
-        <!-- WSPÓLNE: ASORTYMENT I ILOŚĆ -->
-        <div class="grid grid-cols-12 gap-5 p-4 bg-white border border-slate-200 rounded-xl shadow-sm">
-          <div class="col-span-12 sm:col-span-8">
-            <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Co operujesz? (Część / Pojazd) *</label>
-            <select v-model="form.part_sku" required class="w-full px-3 py-2.5 border border-slate-200 bg-slate-50 rounded-lg text-xs font-bold focus:outline-none focus:border-[#58b347] cursor-pointer">
-              <option value="" disabled>-- Wybierz z bazy --</option>
-              <option v-for="part in store.parts" :key="part.id_sku || part.sku" :value="part.id_sku || part.sku">
-                [{{ part.id_sku || part.sku }}] {{ part.name }}
-              </option>
-            </select>
-          </div>
-          <div class="col-span-12 sm:col-span-4">
-            <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Ilość *</label>
-            <input type="number" v-model.number="form.quantity" required min="1" class="w-full px-3 py-2.5 border border-slate-200 bg-slate-50 rounded-lg text-sm font-bold text-center focus:outline-none focus:border-[#58b347]" />
-          </div>
-        </div>
-
-        <!-- ZAKŁADKA: PRZESUNIĘCIE -->
-        <div v-show="form.type === 'PRZESUNIĘCIE'" class="grid grid-cols-12 gap-5 animate-fadeIn">
-          <div class="col-span-12 sm:col-span-6">
-            <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Skąd pobrać? *</label>
-            <select v-model="form.from" :required="form.type === 'PRZESUNIĘCIE'" class="w-full px-3 py-2 border border-slate-200 bg-white rounded-lg text-xs font-bold focus:outline-none focus:border-[#58b347]">
-              <option v-for="loc in availableLocations" :key="loc.id" :value="loc.id" :disabled="loc.id === form.to">{{ loc.name }}</option>
-            </select>
-          </div>
-          <div class="col-span-12 sm:col-span-6">
-            <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Dokąd wysłać? *</label>
-            <select v-model="form.to" :required="form.type === 'PRZESUNIĘCIE'" class="w-full px-3 py-2 border border-slate-200 bg-white rounded-lg text-xs font-bold focus:outline-none focus:border-[#58b347]">
-              <option v-for="loc in availableLocations" :key="loc.id" :value="loc.id" :disabled="loc.id === form.from">{{ loc.name }}</option>
-            </select>
-          </div>
-          
-          <div class="col-span-12 sm:col-span-5">
-            <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Logistyka</label>
-            <select v-model="form.shipping_type" class="w-full px-3 py-2 border border-slate-200 bg-white rounded-lg text-xs font-bold focus:outline-none focus:border-[#58b347]">
-              <option value="Odbiór osobisty">Odbiór osobisty</option>
-              <option value="Wysyłka">Wysyłka (Kurier/Paczkomat)</option>
-            </select>
-          </div>
-          <div v-if="form.shipping_type === 'Wysyłka'" class="col-span-12 sm:col-span-7">
-            <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Numer Przesyłki *</label>
-            <input type="text" v-model="form.tracking_number" :required="form.shipping_type === 'Wysyłka' && form.type === 'PRZESUNIĘCIE'" placeholder="Np. InPost / DPD..." class="w-full px-3 py-2 border border-slate-200 bg-white rounded-lg text-xs font-bold focus:outline-none focus:border-[#58b347]" />
+          <div
+            class="flex p-1 rounded-2xl border gap-1"
+            :class="isDark ? 'bg-slate-950/70 border-slate-800' : 'bg-slate-100 border-slate-200/70'"
+          >
+            <button
+              v-for="opTab in ['PRZESUNIĘCIE', 'DOSTAWA', 'ZUŻYCIE']"
+              :key="opTab"
+              type="button"
+              @click="switchOperationType(opTab)"
+              class="flex-1 py-2 text-[10.5px] font-black uppercase tracking-widest rounded-xl transition-all cursor-pointer"
+              :class="form.type === opTab
+                ? (isDark ? 'bg-slate-800 shadow-xs' : 'bg-white shadow-xs')
+                : 'text-slate-400 hover:text-slate-600'"
+              :style="form.type === opTab ? { color: activeAccentHex } : {}"
+            >
+              {{ opTab }}
+            </button>
           </div>
         </div>
 
-        <!-- ZAKŁADKA: DOSTAWA -->
-        <div v-show="form.type === 'DOSTAWA'" class="grid grid-cols-12 gap-5 animate-fadeIn">
-          <div class="col-span-12 sm:col-span-6">
-            <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Źródło / Dostawca</label>
-            <input type="text" v-model="form.source_supplier" placeholder="Np. Hurtownia elektryczna..." class="w-full px-3 py-2 border border-slate-200 bg-white rounded-lg text-xs font-bold focus:outline-none focus:border-[#58b347]" />
-          </div>
-          <div class="col-span-12 sm:col-span-6">
-            <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Numer Faktury / WZ</label>
-            <input type="text" v-model="form.invoice" placeholder="Opcjonalnie..." class="w-full px-3 py-2 border border-slate-200 bg-white rounded-lg text-xs font-bold focus:outline-none focus:border-[#58b347]" />
-          </div>
-          <div class="col-span-12 sm:col-span-6">
-            <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Stan asortymentu</label>
-            <select v-model="form.item_condition" class="w-full px-3 py-2 border border-slate-200 bg-white rounded-lg text-xs font-bold focus:outline-none focus:border-[#58b347]">
-              <option value="Nowe">Nowe / Fabryczne</option>
-              <option value="Używane / Regenerowane">Używane / Regenerowane</option>
-            </select>
-          </div>
-          <div class="col-span-12 sm:col-span-6">
-            <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Magazyn Docelowy *</label>
-            <select v-model="form.to" :required="form.type === 'DOSTAWA'" class="w-full px-3 py-2 border border-slate-200 bg-white rounded-lg text-xs font-bold focus:outline-none focus:border-[#58b347]">
-              <option value="ZG">Centrala (Zielona Góra)</option>
-              <option value="WA">Filia (Warszawa)</option>
-            </select>
-          </div>
-        </div>
+        <!-- ============================================================ -->
+        <!-- CIAŁO FORMULARZA                                             -->
+        <!-- ============================================================ -->
+        <form
+          @submit.prevent="handleSubmit"
+          class="p-6 space-y-5 overflow-y-auto custom-scrollbar flex-1"
+          :class="isDark ? 'bg-[#0b1120]/60' : 'bg-[#f8fafc]'"
+        >
+          <!-- WSPÓLNE: WYSZUKIWARKA ASORTYMENTU + ILOŚĆ + PODGLĄD STANÓW -->
+          <div
+            class="p-4 border rounded-2xl shadow-2xs space-y-3"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
+          >
+            <div class="grid grid-cols-12 gap-4">
+              <!-- Wyszukiwarka części z podglądem stanów -->
+              <div class="col-span-12 sm:col-span-8 relative" @click.stop>
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
+                  Asortyment / Część (SKU lub nazwa) *
+                </label>
+                <div class="relative">
+                  <input
+                    type="text"
+                    v-model="partSearchText"
+                    @focus="isPartListOpen = true"
+                    @input="isPartListOpen = true"
+                    placeholder="Szukaj części po nazwie lub indeksie SKU..."
+                    class="som-input w-full h-[42px] pl-3.5 pr-9 border rounded-xl text-xs font-extrabold focus:outline-none transition-colors"
+                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
+                  />
+                  <button
+                    v-if="partSearchText"
+                    type="button"
+                    @click="clearSelectedPart"
+                    class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-black cursor-pointer"
+                  >✕</button>
+                </div>
 
-        <!-- ZAKŁADKA: ZUŻYCIE -->
-        <div v-show="form.type === 'ZUŻYCIE'" class="grid grid-cols-12 gap-5 animate-fadeIn">
-          <div class="col-span-12 sm:col-span-6">
-            <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Który technik melduje zużycie? *</label>
-            <select v-model="form.technician_id" :required="form.type === 'ZUŻYCIE'" class="w-full px-3 py-2 border border-slate-200 bg-white rounded-lg text-xs font-bold focus:outline-none focus:border-[#58b347]">
-              <option value="" disabled>-- Wybierz --</option>
-              <option v-for="t in store.techs" :key="t.id" :value="t.id">{{ t.name }}</option>
-            </select>
-          </div>
-          <div class="col-span-12 sm:col-span-6">
-            <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Z jakiego zasobu pobrano? *</label>
-            <select v-model="form.from" :required="form.type === 'ZUŻYCIE'" class="w-full px-3 py-2 border border-slate-200 bg-white rounded-lg text-xs font-bold focus:outline-none focus:border-[#58b347]">
-              <option v-for="loc in availableLocations" :key="loc.id" :value="loc.id">{{ loc.name }}</option>
-            </select>
-          </div>
+                <div
+                  v-if="isPartListOpen && filteredPartsList.length > 0"
+                  class="absolute left-0 right-0 top-full mt-1.5 rounded-2xl border shadow-2xl z-50 max-h-60 overflow-y-auto custom-scrollbar divide-y"
+                  :class="isDark ? 'bg-slate-900 border-slate-700 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'"
+                >
+                  <button
+                    v-for="p in filteredPartsList"
+                    :key="p.id_sku || p.sku"
+                    type="button"
+                    @mousedown.prevent="pickPart(p)"
+                    class="w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    :class="isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-50'"
+                  >
+                    <div class="min-w-0">
+                      <div class="text-xs font-bold truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ p.name }}</div>
+                      <div class="text-[10px] font-mono font-bold text-slate-400">
+                        {{ p.id_sku || p.sku }} • {{ p.category || 'Asortyment' }}
+                      </div>
+                    </div>
+                    <div class="text-[10px] font-mono font-black shrink-0 flex items-center gap-1.5">
+                      <span class="px-1.5 py-0.5 rounded border" :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'">
+                        ZG: {{ Number(p.zg_stock) || 0 }}
+                      </span>
+                      <span class="px-1.5 py-0.5 rounded border" :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'">
+                        WAW: {{ Number(p.warsaw_stock) || 0 }}
+                      </span>
+                    </div>
+                  </button>
+                </div>
+              </div>
 
-          <!-- ELEGANCKA WYSZUKIWARKA ZLECEŃ -->
-          <div class="col-span-12 sm:col-span-12 relative" ref="ticketDropdownRef">
-            <div class="flex justify-between items-center mb-1.5">
-              <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500">Powiązane zlecenie i wizyta *</label>
-              <span v-if="allSuggestionsCount > 0" class="text-[9px] font-bold text-[#58b347]">
-                Dostępnych zleceń: {{ allSuggestionsCount }}
+              <!-- Ilość -->
+              <div class="col-span-12 sm:col-span-4">
+                <div class="flex items-center justify-between mb-1.5">
+                  <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400">Ilość *</label>
+                  <span v-if="selectedPartObj && form.type !== 'DOSTAWA'" class="text-[10px] font-mono font-black" :class="exceedsSourceStock ? 'text-rose-500' : 'text-slate-400'">
+                    Dostępne: {{ currentSourceStock }}
+                  </span>
+                </div>
+                <input
+                  type="number"
+                  v-model.number="form.quantity"
+                  required
+                  min="1"
+                  :max="form.type !== 'DOSTAWA' && currentSourceStock > 0 ? currentSourceStock : undefined"
+                  class="som-input w-full h-[42px] px-3 border rounded-xl text-sm font-black font-mono text-center focus:outline-none transition-colors"
+                  :class="[
+                    isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800',
+                    exceedsSourceStock ? '!border-rose-500 !text-rose-500' : ''
+                  ]"
+                />
+              </div>
+            </div>
+
+            <!-- Pasek informacyjny wybranej części -->
+            <div
+              v-if="selectedPartObj"
+              class="px-3 py-2 rounded-xl border flex items-center justify-between flex-wrap gap-2 text-[11px]"
+              :style="{ backgroundColor: `${activeAccentHex}10`, borderColor: `${activeAccentHex}30` }"
+            >
+              <span class="font-bold truncate">
+                Wybrano: <strong class="font-mono" :style="{ color: activeAccentHex }">{{ form.part_sku }}</strong> — {{ selectedPartObj.name }}
+              </span>
+              <span class="font-mono font-bold text-slate-500">
+                ZG: {{ Number(selectedPartObj.zg_stock) || 0 }} | WAW: {{ Number(selectedPartObj.warsaw_stock) || 0 }} {{ selectedPartObj.unit || 'szt.' }}
               </span>
             </div>
-            
-            <div class="relative group">
-              <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <svg class="w-4 h-4 text-slate-400 group-focus-within:text-[#58b347] transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-              </div>
-              
-              <input 
-                type="text" 
-                v-model="form.ticket_number" 
-                @focus="isDropdownOpen = true"
-                @input="isDropdownOpen = true"
-                :required="form.type === 'ZUŻYCIE'" 
-                placeholder="Szukaj po nr zlecenia, QP lub kliencie..." 
-                class="w-full pl-9 pr-10 py-3 border border-slate-200 bg-white rounded-xl text-sm font-bold focus:outline-none focus:border-[#58b347] focus:ring-1 focus:ring-[#58b347]/20 uppercase transition-all shadow-sm" 
-              />
-              
-              <button 
-                type="button" 
-                @click.stop="isDropdownOpen = !isDropdownOpen" 
-                class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#58b347] bg-slate-50 hover:bg-[#58b347]/10 p-1.5 rounded-lg transition-colors border border-slate-200/50"
+          </div>
+
+          <!-- ========================================================== -->
+          <!-- ZAKŁADKA 1: PRZESUNIĘCIE                                   -->
+          <!-- ========================================================== -->
+          <div v-show="form.type === 'PRZESUNIĘCIE'" class="grid grid-cols-12 gap-4 items-end animate-fadeIn">
+            <div class="col-span-12 sm:col-span-5">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Skąd pobrać? *</label>
+              <select
+                v-model="form.from"
+                class="som-input w-full h-[42px] px-3 border rounded-xl text-xs font-bold focus:outline-none cursor-pointer"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
               >
-                <svg class="w-4 h-4 transition-transform duration-200" :class="{ 'rotate-180': isDropdownOpen }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
-              </button>
+                <option v-for="loc in availableLocations" :key="loc.id" :value="loc.id" :disabled="loc.id === form.to">
+                  {{ loc.name }} ({{ getStockAtLocation(selectedPartObj, loc.id) }})
+                </option>
+              </select>
             </div>
 
-            <!-- ROZWIJANA LISTA PODPOWIEDZI -->
-            <div 
-              v-show="isDropdownOpen" 
-              class="absolute z-[3000] left-0 right-0 mt-2 max-h-64 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-2xl divide-y divide-slate-100 custom-scrollbar"
-            >
-              <template v-if="filteredSuggestions.length > 0">
-                <div 
-                  v-for="item in filteredSuggestions" 
-                  :key="item.key"
-                  @mousedown.prevent="selectTicket(item.value)"
-                  class="p-3 hover:bg-[#58b347]/5 cursor-pointer flex items-center justify-between transition-colors group"
-                >
-                  <div class="flex flex-col">
-                    <div class="flex items-center gap-2.5">
-                      <span class="text-sm font-black text-slate-800 group-hover:text-[#499b3a]">{{ item.ticket_id }}</span>
-                      <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-[#58b347]/10 text-[#499b3a] border border-[#58b347]/20 shadow-sm">
-                        {{ item.visit_title }}
-                      </span>
-                      <span v-if="item.isAssignedTech" class="text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded text-emerald-600 bg-white border border-emerald-200 shadow-sm">
-                        Twój rejon
-                      </span>
-                    </div>
-                    <div class="text-[11px] font-medium text-slate-500 mt-1 flex items-center gap-1.5">
-                      <span v-if="item.qp" class="font-bold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/60">{{ item.qp }}</span>
-                      <span v-if="item.qp && item.client" class="text-slate-300">•</span>
-                      <span v-if="item.client" class="truncate max-w-[200px]">{{ item.client }}</span>
-                      <span v-if="item.tech && !item.isAssignedTech" class="text-slate-300">•</span>
-                      <span v-if="item.tech && !item.isAssignedTech" class="text-slate-400 italic">{{ item.tech }}</span>
-                    </div>
-                  </div>
-                </div>
-              </template>
+            <!-- Szybka zamiana kierunków ⇄ -->
+            <div class="col-span-12 sm:col-span-2 flex justify-center">
+              <button
+                type="button"
+                @click="swapTransferLocations"
+                class="h-[42px] w-full sm:w-11 rounded-xl border flex items-center justify-center font-black text-sm transition-colors cursor-pointer"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800' : 'bg-white border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-slate-50'"
+                title="Zamień źródło z celem"
+              >⇄</button>
+            </div>
 
-              <!-- STAN PUSTY / BRAK WYNIKÓW -->
-              <div v-else class="p-6 flex flex-col items-center justify-center text-center">
-                <div class="w-10 h-10 rounded-full bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-300 mb-2">
-                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <div class="col-span-12 sm:col-span-5">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Dokąd wysłać? *</label>
+              <select
+                v-model="form.to"
+                class="som-input w-full h-[42px] px-3 border rounded-xl text-xs font-bold focus:outline-none cursor-pointer"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+              >
+                <option v-for="loc in availableLocations" :key="loc.id" :value="loc.id" :disabled="loc.id === form.from">
+                  {{ loc.name }} ({{ getStockAtLocation(selectedPartObj, loc.id) }})
+                </option>
+              </select>
+            </div>
+
+            <div class="col-span-12 sm:col-span-5">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Sposób przekazania</label>
+              <select
+                v-model="form.shipping_type"
+                class="som-input w-full h-[42px] px-3 border rounded-xl text-xs font-bold focus:outline-none cursor-pointer"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+              >
+                <option value="Odbiór osobisty">Odbiór osobisty</option>
+                <option value="Wysyłka">Wysyłka (Kurier / Paczkomat)</option>
+              </select>
+            </div>
+
+            <div v-if="form.shipping_type === 'Wysyłka'" class="col-span-12 sm:col-span-7">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Numer listu przewozowego *</label>
+              <input
+                type="text"
+                v-model="form.tracking_number"
+                placeholder="Nr przesyłki kurierskiej..."
+                class="som-input w-full h-[42px] px-3.5 border rounded-xl text-xs font-bold font-mono focus:outline-none"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+              />
+            </div>
+          </div>
+
+          <!-- ========================================================== -->
+          <!-- ZAKŁADKA 2: DOSTAWA                                        -->
+          <!-- ========================================================== -->
+          <div v-show="form.type === 'DOSTAWA'" class="grid grid-cols-12 gap-4 animate-fadeIn">
+            <div class="col-span-12 sm:col-span-6">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Źródło / Dostawca</label>
+              <input
+                type="text"
+                v-model="form.source_supplier"
+                list="somSuppliersDatalist"
+                placeholder="np. Ekoenergetyka-Polska..."
+                class="som-input w-full h-[42px] px-3.5 border rounded-xl text-xs font-bold focus:outline-none"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+              />
+              <datalist id="somSuppliersDatalist">
+                <option v-for="sup in supplierSuggestions" :key="sup" :value="sup" />
+              </datalist>
+            </div>
+
+            <div class="col-span-12 sm:col-span-6">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Numer Faktury / WZ</label>
+              <input
+                type="text"
+                v-model="form.invoice"
+                placeholder="np. FV/2026/11/..."
+                class="som-input w-full h-[42px] px-3.5 border rounded-xl text-xs font-bold font-mono focus:outline-none"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+              />
+            </div>
+
+            <div class="col-span-12 sm:col-span-6">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Stan asortymentu</label>
+              <select
+                v-model="form.item_condition"
+                class="som-input w-full h-[42px] px-3 border rounded-xl text-xs font-bold focus:outline-none cursor-pointer"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+              >
+                <option value="Nowe">Nowe / Fabryczne</option>
+                <option value="Używane / Regenerowane">Używane / Regenerowane</option>
+              </select>
+            </div>
+
+            <div class="col-span-12 sm:col-span-6">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Magazyn Docelowy *</label>
+              <select
+                v-model="form.to"
+                class="som-input w-full h-[42px] px-3 border rounded-xl text-xs font-bold focus:outline-none cursor-pointer"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+              >
+                <option value="ZG">Centrala (Zielona Góra)</option>
+                <option value="WA">Filia (Warszawa)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- ========================================================== -->
+          <!-- ZAKŁADKA 3: ZUŻYCIE                                        -->
+          <!-- ========================================================== -->
+          <div v-show="form.type === 'ZUŻYCIE'" class="grid grid-cols-12 gap-4 animate-fadeIn">
+            <div class="col-span-12 sm:col-span-6">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Serwisant meldujący zużycie *</label>
+              <select
+                v-model="form.technician_id"
+                class="som-input w-full h-[42px] px-3 border rounded-xl text-xs font-bold focus:outline-none cursor-pointer"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+              >
+                <option value="" disabled>-- Wybierz serwisanta --</option>
+                <option v-for="t in store.techs" :key="t.id" :value="t.id">{{ t.name }}</option>
+              </select>
+            </div>
+
+            <div class="col-span-12 sm:col-span-6">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Z jakiego zasobu pobrano? *</label>
+              <select
+                v-model="form.from"
+                class="som-input w-full h-[42px] px-3 border rounded-xl text-xs font-bold focus:outline-none cursor-pointer"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+              >
+                <option v-for="loc in availableLocations" :key="loc.id" :value="loc.id">
+                  {{ loc.name }} ({{ getStockAtLocation(selectedPartObj, loc.id) }})
+                </option>
+              </select>
+            </div>
+
+            <!-- Wyszukiwarka zleceń i wizyt -->
+            <div class="col-span-12 relative" @click.stop>
+              <div class="flex justify-between items-center mb-1.5">
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400">Powiązane zlecenie i wizyta *</label>
+                <span v-if="allSuggestionsCount > 0" class="text-[10px] font-mono font-bold" :style="{ color: activeAccentHex }">
+                  Aktywnych zleceń: {{ allSuggestionsCount }}
+                </span>
+              </div>
+
+              <div class="relative">
+                <input
+                  type="text"
+                  v-model="form.ticket_number"
+                  @focus="isDropdownOpen = true"
+                  @input="isDropdownOpen = true"
+                  placeholder="Szukaj po nr zlecenia, QP lub kliencie..."
+                  class="som-input w-full h-[42px] pl-3.5 pr-9 border rounded-xl text-xs font-extrabold uppercase focus:outline-none transition-colors"
+                  :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
+                />
+                <button
+                  type="button"
+                  @click.stop="isDropdownOpen = !isDropdownOpen"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                >
+                  <svg class="w-4 h-4 transition-transform" :class="isDropdownOpen ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+              </div>
+
+              <div
+                v-if="isDropdownOpen"
+                class="absolute z-50 left-0 right-0 mt-1.5 max-h-56 overflow-y-auto border rounded-2xl shadow-2xl divide-y custom-scrollbar"
+                :class="isDark ? 'bg-slate-900 border-slate-700 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'"
+              >
+                <template v-if="filteredSuggestions.length > 0">
+                  <button
+                    v-for="item in filteredSuggestions"
+                    :key="item.key"
+                    type="button"
+                    @mousedown.prevent="selectTicket(item.value)"
+                    class="w-full p-3 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                    :class="isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-50'"
+                  >
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-xs font-mono font-black" :class="isDark ? 'text-white' : 'text-slate-800'">#{{ item.ticket_id }}</span>
+                        <span
+                          class="text-[9.5px] font-black uppercase px-2 py-0.5 rounded-md border"
+                          :style="{ backgroundColor: `${activeAccentHex}16`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
+                        >
+                          {{ item.visit_title }}
+                        </span>
+                        <span v-if="item.isAssignedTech" class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
+                          Przypisane
+                        </span>
+                      </div>
+                      <div class="text-[11px] font-semibold text-slate-400 mt-0.5 truncate">
+                        {{ [item.qp, item.client, !item.isAssignedTech ? item.tech : ''].filter(Boolean).join(' • ') }}
+                      </div>
+                    </div>
+                  </button>
+                </template>
+                <div v-else class="p-5 text-center text-xs font-bold text-slate-400">
+                  Brak pasujących zleceń na liście — możesz wpisać numer ręcznie powyżej.
                 </div>
-                <span class="text-xs font-bold text-slate-500">{{ allSuggestionsCount === 0 ? 'Brak otwartych zleceń w bazie.' : 'Nie znaleziono zlecenia.' }}</span>
-                <span class="text-[10px] text-slate-400 mt-1">Możesz wpisać numer ręcznie w polu powyżej.</span>
               </div>
             </div>
           </div>
-        </div>
 
-        <!-- WSPÓLNE: NOTATKA -->
-        <div class="w-full pt-2">
-          <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Dodatkowe Notatki</label>
-          <textarea v-model="form.notes" rows="2" placeholder="Opcjonalny komentarz do operacji..." class="w-full px-3 py-2 border border-slate-200 bg-white rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:border-[#58b347] resize-none"></textarea>
-        </div>
+          <!-- Notatka -->
+          <div>
+            <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Dodatkowe Notatki</label>
+            <textarea
+              v-model="form.notes"
+              rows="2"
+              placeholder="Opcjonalny komentarz do operacji magazynowej..."
+              class="som-input w-full p-3 border rounded-xl text-xs font-medium focus:outline-none resize-none"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-700'"
+            ></textarea>
+          </div>
 
-        <!-- STOPKA Z PRZYCISKAMI -->
-        <div class="flex gap-4 pt-3 border-t border-slate-200 mt-4">
-          <button type="button" @click="closeModal" class="flex-1 border border-slate-200 bg-white text-slate-700 font-bold py-3.5 rounded-xl text-xs hover:bg-slate-50 transition-colors shadow-sm">
+          <div v-if="errorMsg" class="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-bold text-rose-500">
+            {{ errorMsg }}
+          </div>
+        </form>
+
+        <!-- ============================================================ -->
+        <!-- STOPKA                                                       -->
+        <!-- ============================================================ -->
+        <div
+          class="px-6 py-4 border-t flex justify-end gap-3 shrink-0"
+          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
+        >
+          <button
+            type="button"
+            @click="closeModal"
+            class="px-6 py-2.5 border font-extrabold rounded-xl text-xs uppercase tracking-wider transition-colors cursor-pointer"
+            :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'"
+          >
             Anuluj
           </button>
-          <button type="submit" class="flex-1 text-white font-bold py-3.5 rounded-xl text-xs transition-colors shadow-sm bg-[#58b347] hover:bg-[#499b3a] shadow-[#58b347]/20">
+          <button
+            type="button"
+            :disabled="!form.part_sku || exceedsSourceStock"
+            @click="handleSubmit"
+            class="px-7 py-2.5 text-white font-black rounded-xl text-xs uppercase tracking-widest shadow-md transition-all cursor-pointer disabled:opacity-45 hover:brightness-95"
+            :style="{ backgroundColor: activeAccentHex }"
+          >
             Zatwierdź operację
           </button>
         </div>
-      </form>
+      </div>
     </div>
-  </div>
+  </Teleport>
 </template>
 
 <script setup>
 import { ref, watch, computed, onMounted, onUnmounted } from 'vue'
 import { useStorageStore } from '../stores/useStorageStore'
+import { useTicketsStore } from '../stores/useTicketsStore'
+import { useAuthStore } from '../stores/useAuthStore'
+import { useSettingsStore } from '../stores/useSettingsStore'
+import { useTheme } from '../composables/useTheme'
+import { useModalIntelligence } from '../composables/useModalIntelligence'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -238,7 +453,21 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['close', 'save'])
+
 const store = useStorageStore()
+const ticketsStore = useTicketsStore()
+const authStore = useAuthStore()
+const settingsStore = useSettingsStore()
+const { isDark, primaryColor } = useTheme()
+const { ensureReferenceData, unifiedTickets } = useModalIntelligence()
+
+const activeAccentHex = computed(() => {
+  if (!authStore.isDev) return '#58b347'
+  const c = primaryColor?.value || settingsStore.mainColor || '#58b347'
+  return /^#[0-9A-Fa-f]{6}$/.test(c) ? c : '#58b347'
+})
+
+const accentVars = computed(() => ({ '--som-accent': activeAccentHex.value }))
 
 const defaultForm = () => ({
   type: props.initialType || 'PRZESUNIĘCIE',
@@ -257,32 +486,131 @@ const defaultForm = () => ({
 })
 
 const form = ref(defaultForm())
+const partSearchText = ref('')
+const isPartListOpen = ref(false)
 const isDropdownOpen = ref(false)
-const ticketDropdownRef = ref(null)
+const errorMsg = ref('')
 
-const availableLocations = computed(() => {
-  let locs = [
-    { id: 'ZG', name: 'Magazyn Centralny (Zielona Góra)' },
-    { id: 'WA', name: 'Filia (Warszawa)' }
-  ];
-  if (store.techs) {
-    store.techs.forEach(t => {
-      locs.push({ id: t.id, name: `Auto serwisowe: ${t.name}` })
-    })
-  }
-  return locs;
+const closePopovers = () => {
+  isPartListOpen.value = false
+  isDropdownOpen.value = false
+}
+
+const selectedPartObj = computed(() => {
+  if (!form.value.part_sku) return null
+  const needle = String(form.value.part_sku).toLowerCase()
+  return (store.parts || []).find(p => String(p.id_sku || p.sku || '').toLowerCase() === needle) || null
 })
 
-// Przetwarzanie otwartych zleceń na podpowiedzi z numerami wizyt
+const filteredPartsList = computed(() => {
+  const q = partSearchText.value.toLowerCase().trim()
+  const all = store.parts || []
+  if (!q || (selectedPartObj.value && q.includes(String(form.value.part_sku).toLowerCase()))) {
+    return all.slice(0, 25)
+  }
+  return all
+    .filter(p => `${p.id_sku || p.sku || ''} ${p.name || ''} ${p.category || ''}`.toLowerCase().includes(q))
+    .slice(0, 25)
+})
+
+const pickPart = (p) => {
+  const sku = p.id_sku || p.sku || ''
+  form.value.part_sku = sku
+  partSearchText.value = `[${sku}] ${p.name}`
+  isPartListOpen.value = false
+  errorMsg.value = ''
+}
+
+const clearSelectedPart = () => {
+  form.value.part_sku = ''
+  partSearchText.value = ''
+  isPartListOpen.value = true
+}
+
+const availableLocations = computed(() => {
+  const locs = [
+    { id: 'ZG', name: 'Centrala (Zielona Góra)' },
+    { id: 'WA', name: 'Filia (Warszawa)' }
+  ]
+  ;(store.techs || []).forEach(t => {
+    locs.push({ id: t.id, name: `Auto: ${t.name}`, techName: t.name })
+  })
+  return locs
+})
+
+const getStockAtLocation = (part, locId) => {
+  if (!part || !locId) return 0
+  if (locId === 'ZG') return parseInt(part.zg_stock, 10) || 0
+  if (locId === 'WA') return parseInt(part.warsaw_stock, 10) || 0
+
+  const tech = (store.techs || []).find(t => String(t.id) === String(locId))
+  if (!tech?.name) return 0
+  const tLow = tech.name.toLowerCase().trim()
+  const colKey = Object.keys(part).find(k => k.toLowerCase().trim() === tLow)
+  return colKey ? (parseInt(part[colKey], 10) || 0) : 0
+}
+
+const currentSourceStock = computed(() =>
+  getStockAtLocation(selectedPartObj.value, form.value.from)
+)
+
+const exceedsSourceStock = computed(() => {
+  if (form.value.type === 'DOSTAWA' || !selectedPartObj.value) return false
+  return (Number(form.value.quantity) || 0) > currentSourceStock.value
+})
+
+const supplierSuggestions = computed(() => {
+  const set = new Set(['Ekoenergetyka-Polska', 'TME', 'Farnell', 'TIM S.A.', 'Würth'])
+  ;(store.parts || []).forEach(p => {
+    if (p.origin && String(p.origin).trim()) set.add(String(p.origin).trim())
+  })
+  return Array.from(set)
+})
+
+const swapTransferLocations = () => {
+  const tmp = form.value.from
+  form.value.from = form.value.to
+  form.value.to = tmp
+}
+
+const switchOperationType = (nextType) => {
+  form.value.type = nextType
+  errorMsg.value = ''
+  if (nextType === 'DOSTAWA' && !['ZG', 'WA'].includes(form.value.to)) {
+    form.value.to = 'ZG'
+  }
+}
+
+// Połączenie otwartych zleceń z Magazynu oraz bieżących zgłoszeń w pamięci RAM (0 ms)
 const ticketSuggestions = computed(() => {
-  const source = (props.openTickets && props.openTickets.length) ? props.openTickets : (store.openTickets || []);
-  let list = [];
+  const basePool = (props.openTickets && props.openTickets.length) ? props.openTickets : (store.openTickets || [])
+  const mergedTicketsMap = new Map()
 
-  const selectedTechObj = store.techs ? store.techs.find(t => t.id === form.value.technician_id) : null;
-  const selectedTechName = selectedTechObj ? selectedTechObj.name.toLowerCase() : '';
+  basePool.forEach(t => {
+    if (t?.id) mergedTicketsMap.set(String(t.id).toLowerCase(), t)
+  })
 
-  source.forEach(t => {
-    const isAssigned = selectedTechName && t.tech && t.tech.toLowerCase().includes(selectedTechName);
+  unifiedTickets.value.list.forEach(ut => {
+    const k = String(ut.code || '').toLowerCase()
+    const stLow = String(ut.status || '').toLowerCase()
+    const isClosed = stLow.includes('zamknięt') || stLow.includes('zakończ') || stLow.includes('anulow') || stLow.includes('closed')
+    if (k && !isClosed && !mergedTicketsMap.has(k)) {
+      mergedTicketsMap.set(k, {
+        id: ut.code,
+        qp: ut.qp,
+        client: ut.clientName,
+        tech: ut.raw?.technician_id || '',
+        visits: []
+      })
+    }
+  })
+
+  const selectedTechObj = (store.techs || []).find(t => String(t.id) === String(form.value.technician_id))
+  const selectedTechName = selectedTechObj ? selectedTechObj.name.toLowerCase() : ''
+  const list = []
+
+  mergedTicketsMap.forEach(t => {
+    const isAssigned = Boolean(selectedTechName && t.tech && String(t.tech).toLowerCase().includes(selectedTechName))
 
     if (t.visits && t.visits.length > 0) {
       t.visits.forEach(v => {
@@ -293,13 +621,11 @@ const ticketSuggestions = computed(() => {
           qp: t.qp,
           client: t.client,
           tech: v.tech || t.tech,
-          date: v.date,
           isAssignedTech: isAssigned,
           value: `${t.id} (Wizyta ${v.visit_number})`
-        });
-      });
-
-      const nextNum = t.visits.length + 1;
+        })
+      })
+      const nextNum = t.visits.length + 1
       list.push({
         key: `${t.id}_V${nextNum}_NEW`,
         ticket_id: t.id,
@@ -307,10 +633,9 @@ const ticketSuggestions = computed(() => {
         qp: t.qp,
         client: t.client,
         tech: t.tech,
-        date: '',
         isAssignedTech: isAssigned,
         value: `${t.id} (Wizyta ${nextNum})`
-      });
+      })
     } else {
       list.push({
         key: `${t.id}_V1`,
@@ -319,83 +644,131 @@ const ticketSuggestions = computed(() => {
         qp: t.qp,
         client: t.client,
         tech: t.tech,
-        date: '',
         isAssignedTech: isAssigned,
         value: `${t.id} (Wizyta 1)`
-      });
+      })
     }
-  });
+  })
 
-  list.sort((a, b) => {
-    if (a.isAssignedTech && !b.isAssignedTech) return -1;
-    if (!a.isAssignedTech && b.isAssignedTech) return 1;
-    return a.ticket_id.localeCompare(b.ticket_id);
-  });
-
-  return list;
+  return list.sort((a, b) => Number(b.isAssignedTech) - Number(a.isAssignedTech) || String(a.ticket_id).localeCompare(String(b.ticket_id)))
 })
 
 const allSuggestionsCount = computed(() => ticketSuggestions.value.length)
 
 const filteredSuggestions = computed(() => {
-  const query = String(form.value.ticket_number || '').trim().toLowerCase();
-  if (!query) return ticketSuggestions.value;
-  return ticketSuggestions.value.filter(s => {
-    return s.value.toLowerCase().includes(query) ||
-           (s.qp && s.qp.toLowerCase().includes(query)) ||
-           (s.client && s.client.toLowerCase().includes(query)) ||
-           (s.tech && s.tech.toLowerCase().includes(query));
-  });
+  const query = String(form.value.ticket_number || '').trim().toLowerCase()
+  if (!query) return ticketSuggestions.value.slice(0, 30)
+  return ticketSuggestions.value
+    .filter(s => `${s.value} ${s.qp || ''} ${s.client || ''} ${s.tech || ''}`.toLowerCase().includes(query))
+    .slice(0, 30)
 })
 
 const selectTicket = (val) => {
-  form.value.ticket_number = val;
-  isDropdownOpen.value = false;
+  form.value.ticket_number = val
+  isDropdownOpen.value = false
 }
-
-const handleClickOutside = (e) => {
-  if (ticketDropdownRef.value && !ticketDropdownRef.value.contains(e.target)) {
-    isDropdownOpen.value = false;
-  }
-}
-
-onMounted(() => {
-  window.addEventListener('click', handleClickOutside);
-})
-
-onUnmounted(() => {
-  window.removeEventListener('click', handleClickOutside);
-})
 
 watch(() => props.show, (newVal) => {
-  if (newVal) {
-    form.value = defaultForm();
-    isDropdownOpen.value = false;
-    
-    if (form.value.type === 'ZUŻYCIE' && form.value.from && form.value.from !== 'ZG' && form.value.from !== 'WA') {
-      form.value.technician_id = form.value.from;
-    }
+  if (!newVal) return
+  ensureReferenceData()
+  form.value = defaultForm()
+  errorMsg.value = ''
+  closePopovers()
+
+  if (form.value.part_sku && selectedPartObj.value) {
+    partSearchText.value = `[${form.value.part_sku}] ${selectedPartObj.value.name}`
+  } else {
+    partSearchText.value = form.value.part_sku || ''
+  }
+
+  if (form.value.type === 'ZUŻYCIE' && form.value.from && !['ZG', 'WA'].includes(form.value.from)) {
+    form.value.technician_id = form.value.from
   }
 })
 
 watch(() => form.value.technician_id, (newTech) => {
   if (form.value.type === 'ZUŻYCIE' && newTech) {
-    form.value.from = newTech;
+    form.value.from = newTech
   }
 })
 
-const closeModal = () => {
-  emit('close');
+const closeModal = () => emit('close')
+
+// Natychmiastowa aktualizacja katalogu części wewnątrz Zgłoszeń (0 ms dla DiagnoseModal)
+const syncDeltaToTicketsCatalog = () => {
+  const catPart = (ticketsStore.partsCatalog || []).find(
+    c => String(c.sku || '').toLowerCase() === String(form.value.part_sku).toLowerCase()
+  )
+  if (!catPart?.stocks) return
+  const qty = Number(form.value.quantity) || 0
+
+  const adjustLoc = (locId, delta) => {
+    if (locId === 'ZG') catPart.stocks.zg_stock = (Number(catPart.stocks.zg_stock) || 0) + delta
+    else if (locId === 'WA') catPart.stocks.warsaw_stock = (Number(catPart.stocks.warsaw_stock) || 0) + delta
+    else {
+      const tech = (store.techs || []).find(t => String(t.id) === String(locId))
+      if (tech?.name) {
+        const key = Object.keys(catPart.stocks).find(k => k.toLowerCase() === tech.name.toLowerCase()) || tech.name.toLowerCase()
+        catPart.stocks[key] = (Number(catPart.stocks[key]) || 0) + delta
+      }
+    }
+  }
+
+  if (form.value.type === 'DOSTAWA') adjustLoc(form.value.to, qty)
+  else if (form.value.type === 'PRZESUNIĘCIE') {
+    adjustLoc(form.value.from, -qty)
+    adjustLoc(form.value.to, qty)
+  } else if (form.value.type === 'ZUŻYCIE') {
+    adjustLoc(form.value.from, -qty)
+    catPart.used_total = (Number(catPart.used_total) || 0) + qty
+  }
 }
 
 const handleSubmit = () => {
-  emit('save', { ...form.value });
+  errorMsg.value = ''
+  if (!form.value.part_sku) {
+    errorMsg.value = 'Wybierz część lub pojazd z listy asortymentu.'
+    return
+  }
+  if ((Number(form.value.quantity) || 0) <= 0) {
+    errorMsg.value = 'Podaj prawidłową ilość większą od zera.'
+    return
+  }
+  if (exceedsSourceStock.value) {
+    errorMsg.value = `Brak wystarczającej ilości w wybranym źródle (dostępne: ${currentSourceStock.value}).`
+    return
+  }
+  if (form.value.type === 'PRZESUNIĘCIE' && form.value.from === form.value.to) {
+    errorMsg.value = 'Lokalizacja źródłowa i docelowa muszą być różne.'
+    return
+  }
+  if (form.value.type === 'ZUŻYCIE' && (!form.value.technician_id || !form.value.ticket_number.trim())) {
+    errorMsg.value = 'Wskaż serwisanta oraz powiązane zlecenie dla zużycia części.'
+    return
+  }
+
+  syncDeltaToTicketsCatalog()
+  emit('save', { ...form.value })
 }
+
+const handleKeydown = (e) => {
+  if (!props.show || e.key !== 'Escape') return
+  if (isPartListOpen.value || isDropdownOpen.value) {
+    closePopovers()
+    return
+  }
+  closeModal()
+}
+
+onMounted(() => window.addEventListener('keydown', handleKeydown))
+onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
 </script>
 
 <style scoped>
+.som-input:focus {
+  border-color: var(--som-accent);
+}
 .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
 .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 10px; }
-.custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(88, 179, 71, 0.8); }
 </style>

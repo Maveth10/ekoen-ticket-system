@@ -61,12 +61,15 @@
             {{ authError }}
           </div>
 
-          <button type="submit" :disabled="isLoading" class="mt-2 w-full flex items-center justify-center gap-2 px-6 py-4 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-[13px] font-black uppercase tracking-widest shadow-lg shadow-[#58b347]/20 transition-all active:scale-[0.98] disabled:opacity-70">
+          <button type="submit" :disabled="isLoading" class="mt-2 w-full flex items-center justify-center gap-2 px-6 py-4 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-[13px] font-black uppercase tracking-widest shadow-lg shadow-[#58b347]/20 transition-all active:scale-[0.98] disabled:opacity-70 cursor-pointer">
             <span v-if="!isLoading">Zaloguj się</span>
             <span v-else class="flex items-center gap-2">Weryfikacja...</span>
           </button>
         </form>
       </div>
+
+      <!-- Podpis Twórców pod oknem logowania -->
+      <SystemCredits variant="login" class="mt-6 relative z-10" />
     </div>
 
     <!-- ========================================== -->
@@ -74,8 +77,8 @@
     <!-- ========================================== -->
     <template v-if="isAuthenticated">
       
-      <!-- WIDOK A: PANEL WEWNĘTRZNY (PRACOWNICY EKOEN) -->
-      <template v-if="['ADMIN', 'MANAGER', 'DISPATCHER', 'TECHNICIAN', 'HOTLINE', 'AUDITOR', 'SUBCONTRACTOR', 'EMPLOYEE'].includes(userRole)">
+      <!-- WIDOK A: PANEL WEWNĘTRZNY (PRACOWNICY EKOEN + POZIOM 0 DEV) -->
+      <template v-if="['DEV', 'ADMIN', 'MANAGER', 'DISPATCHER', 'TECHNICIAN', 'HOTLINE', 'AUDITOR', 'SUBCONTRACTOR', 'EMPLOYEE'].includes(userRole)">
         <div class="flex h-full w-full relative">
           
           <!-- TRYB KLASYCZNY: Zawsze widoczny Sidebar z lewej -->
@@ -179,6 +182,7 @@ import { useTheme } from './composables/useTheme'
 
 // Importy komponentów pracownika
 import Sidebar from './components/sidebar/Sidebar.vue'
+import SystemCredits from './common/SystemCredits.vue'
 import CompactView from './components/sidebar/CompactView.vue' // <--- Zwróć uwagę, tutaj zaimportowany zgodnie ze strukturą
 import StorageView from './panels/storage/StorageView.vue'
 import TechniciansView from './panels/technicians/TechniciansView.vue'
@@ -264,6 +268,19 @@ const settingsStore = useSettingsStore()
 useTheme()
 settingsStore.loadSettings()
 
+// Twarda blokada: tylko Poziom 0 (DEV) może używać niestandardowego koloru i efektów akcentu
+const enforceDefaultGreenForNonDev = () => {
+  if (!authStore.isDev) {
+    if (String(settingsStore.mainColor || '').toLowerCase() !== '#58b347') {
+      settingsStore.mainColor = '#58b347'
+    }
+    if (settingsStore.colorEffect && settingsStore.colorEffect !== 'none') {
+      settingsStore.colorEffect = 'none'
+    }
+  }
+}
+enforceDefaultGreenForNonDev()
+
 if (uiMode.value === 'classic' && settingsStore.defaultPage && settingsStore.defaultPage !== 'dashboard') {
   currentActiveView.value = settingsStore.defaultPage === 'warehouse' ? 'storage' : settingsStore.defaultPage
 }
@@ -294,10 +311,11 @@ watch(
   }
 )
 
-// Aktualizacja trybu pulpitu po pobraniu profilu z chmury na nowym komputerze
+// Aktualizacja trybu pulpitu po pobraniu profilu z chmury + wymuszenie zielonego koloru dla ról poniżej DEV
 watch(
   () => settingsStore.cloudSyncVersion,
   () => {
+    enforceDefaultGreenForNonDev()
     const syncedMode = localStorage.getItem('ekoen_ui_mode')
     if (syncedMode && (syncedMode === 'classic' || syncedMode === 'modern')) {
       uiMode.value = syncedMode
@@ -354,17 +372,19 @@ function handleFormLogin() {
   } else {
     setTimeout(() => {
       isLoading.value = false
-      if (formEmail.value === 'test' && formPassword.value === 'test') {
+      if (formEmail.value === 'dev' && formPassword.value === 'dev') {
+        grantAccess({ email: 'dev@ekoen.pl', role: 'Dev', panels: '*', success: true })
+      } else if (formEmail.value === 'test' && formPassword.value === 'test') {
         grantAccess({ email: 'test@ekoen.pl', role: 'Admin', panels: '*', success: true })
       } else {
-        authError.value = 'W trybie testowym użyj: test / test'
+        authError.value = 'W trybie testowym użyj: dev / dev lub test / test'
       }
-    }, 800)
+    }, 500)
   }
 }
 
 function grantAccess(userData) {
-  const normalizedRole = (userData.role || 'EMPLOYEE').toUpperCase()
+  const normalizedRole = String(userData.role || 'EMPLOYEE').trim().toUpperCase()
   const resolvedEmail = userData.email || userData.username || ''
 
   let parsedSettings = {}
@@ -393,6 +413,7 @@ function grantAccess(userData) {
   if (parsedSettings && Object.keys(parsedSettings).length > 0) {
     settingsStore.hydrateAllFromCloud(parsedSettings)
   }
+  enforceDefaultGreenForNonDev()
   settingsStore.pullCloudSettings(resolvedEmail)
 
   isAuthenticated.value = true

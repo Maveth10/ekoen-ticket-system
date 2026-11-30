@@ -1,307 +1,821 @@
 <template>
-  <div v-if="show" @click.self="$emit('close')" class="fixed inset-0 z-[500] flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4 animate-fadeIn pt-20">
-    <div class="relative w-full max-w-[1400px]">
-      
-      <!-- KONTENER NA ZAKŁADKI WIZYT (WIZYTA I, II, III...) -->
-      <div class="absolute bottom-[calc(100%-1px)] left-8 flex items-end gap-1.5 overflow-x-auto overflow-y-hidden z-[30] pointer-events-auto max-w-[calc(100%-4rem)] ticket-custom-scrollbar">
-        <div 
-          v-for="(v, idx) in visits" 
-          :key="v.id" 
-          @click="switchVisit(v.id)" 
-          class="text-[11px] tracking-widest uppercase flex items-center justify-center relative transition-all"
-          :class="v.id === activeVisitId ? 'bg-white text-[#58b347] font-black z-[50] pt-4 pb-[16px] px-8 border-l border-t border-r border-slate-200 border-b-white translate-y-[2px] rounded-t-[16px]' : 'bg-slate-200/90 text-slate-500 font-bold z-[10] hover:bg-slate-300 hover:text-slate-700 cursor-pointer pt-3 pb-3 px-6 border border-slate-300/80 rounded-t-[16px]'"
-        >
-          WIZYTA {{ v.label }}
-          
-          <div 
-            v-if="v.id === activeVisitId && idx > 0" 
-            @click.stop="deleteVisit(v.id)" 
-            class="absolute top-1.5 right-1.5 w-4 h-4 flex items-center justify-center rounded-full bg-red-500 text-white hover:bg-red-600 hover:scale-110 transition-all shadow-sm cursor-pointer" 
-            title="Usuń wizytę"
+  <Teleport to="body">
+    <div
+      v-if="show"
+      @click.self="$emit('close')"
+      class="fixed inset-0 z-[2400] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-3 md:p-4 animate-fadeIn pt-16 md:pt-20 font-sans"
+      :style="accentVars"
+    >
+      <div class="relative w-full max-w-[1440px]" @click="closeSearchDropdown">
+
+        <!-- ============================================================== -->
+        <!-- KONTENER NA ZAKŁADKI WIZYT (WIZYTA I, II, III...)               -->
+        <!-- ============================================================== -->
+        <div class="absolute bottom-[calc(100%-1px)] left-6 md:left-8 flex items-end gap-1.5 overflow-x-auto overflow-y-hidden z-[30] pointer-events-auto max-w-[calc(100%-3rem)] ticket-custom-scrollbar">
+          <div
+            v-for="(v, idx) in visits"
+            :key="v.id"
+            @click="switchVisit(v.id)"
+            class="text-[11px] tracking-widest uppercase flex items-center justify-center relative transition-all select-none rounded-t-[16px]"
+            :class="v.id === activeVisitId
+              ? [
+                  'font-black z-[50] pt-3.5 pb-[15px] px-7 border-l border-t border-r translate-y-[1px]',
+                  isDark ? 'bg-slate-900 border-slate-800 border-b-slate-900' : 'bg-white border-slate-200 border-b-white'
+                ]
+              : [
+                  'font-bold z-[10] cursor-pointer pt-2.5 pb-2.5 px-5 border',
+                  isDark ? 'bg-slate-800/90 text-slate-400 border-slate-700 hover:bg-slate-800 hover:text-slate-200' : 'bg-slate-200/90 text-slate-500 border-slate-300/80 hover:bg-slate-300/80 hover:text-slate-700'
+                ]"
+            :style="v.id === activeVisitId ? { color: activeAccentHex } : {}"
           >
-            <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            <span>WIZYTA {{ v.label }}</span>
+            <span
+              v-if="v.parts && v.parts.length > 0"
+              class="ml-1.5 px-1.5 py-0.2 rounded-full text-[9px] font-mono font-black"
+              :style="v.id === activeVisitId
+                ? { backgroundColor: `${activeAccentHex}20`, color: activeAccentHex }
+                : { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)' }"
+            >
+              {{ v.parts.reduce((a, b) => a + (Number(b.qty) || 0), 0) }}
+            </span>
+
+            <button
+              v-if="v.id === activeVisitId && idx > 0"
+              type="button"
+              @click.stop="promptDeleteVisit(v.id)"
+              class="ml-2 -mr-2 w-4 h-4 flex items-center justify-center rounded-full bg-rose-500 text-white hover:bg-rose-600 hover:scale-110 transition-all shadow-2xs cursor-pointer"
+              title="Usuń wizytę"
+            >
+              <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
           </div>
-        </div>
 
-        <button @click="addVisit" class="pt-3 pb-3 px-6 rounded-t-[16px] border border-[#499b3a] text-[10px] font-black text-white bg-[#58b347] hover:bg-[#499b3a] transition-all cursor-pointer flex items-center justify-center gap-1.5 z-[10] ml-1 shrink-0">
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          DODAJ WIZYTĘ
-        </button>
-      </div>
-
-      <!-- GŁÓWNY KONTENER MODALA -->
-      <div class="bg-white rounded-[24px] w-full overflow-hidden flex flex-col max-h-[90vh] relative z-20 shadow-[0_0_40px_rgba(0,0,0,0.15)] border-t border-t-transparent border-l border-r border-b border-slate-200">
-
-        <!-- Nagłówek Modala -->
-        <div class="px-8 py-5 flex justify-between items-start bg-white shrink-0 relative z-30">
-          <div>
-            <h3 class="text-base font-black text-slate-800 tracking-tight flex items-center gap-2">
-              <svg class="w-5 h-5 text-[#58b347]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-              DIAGNOZA I CZĘŚCI
-            </h3>
-            <p class="text-[11px] font-bold text-slate-500 uppercase tracking-widest mt-0.5">{{ currentTicketCode }}</p>
-          </div>
-          <button @click="$emit('close')" class="text-slate-400 hover:text-red-500 transition-colors bg-white border border-slate-200 p-2 rounded-xl shadow-sm">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          <button
+            type="button"
+            @click="addVisit"
+            class="pt-2.5 pb-2.5 px-5 rounded-t-[16px] text-[10px] font-black text-white transition-all cursor-pointer flex items-center justify-center gap-1.5 z-[10] ml-1 shrink-0 hover:brightness-95 shadow-xs"
+            :style="{ backgroundColor: activeAccentHex }"
+          >
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>DODAJ WIZYTĘ</span>
           </button>
         </div>
 
-        <div class="w-full h-px bg-slate-100 shrink-0"></div>
-
-        <!-- Ciało Modala (Grid 3-kolumnowy) -->
-        <div class="flex-1 overflow-y-auto ticket-custom-scrollbar p-6 bg-[#f4f6f8]">
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start h-full">
-
-            <!-- KOLUMNA 1: Diagnoza i Notatki -->
-            <div class="flex flex-col gap-4">
-              <div class="bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden">
-                <button @click="accState.diag = !accState.diag" class="w-full px-5 py-4 bg-slate-50/80 hover:bg-slate-100/80 flex items-center justify-between border-b border-slate-100 transition-colors text-left">
-                  <span class="text-xs font-black uppercase tracking-widest text-slate-700 flex items-center gap-2">
-                    <svg class="w-4 h-4 text-[#58b347]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                    Diagnoza Usterki *
-                  </span>
-                  <svg class="w-4 h-4 text-slate-400 transition-transform duration-200" :class="accState.diag ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
-                </button>
-                <div v-show="accState.diag" class="p-4">
-                  <textarea v-model="activeVisit.diag" placeholder="Opisz dokładnie rozpoznaną usterkę..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs font-medium text-slate-700 focus:outline-none focus:border-[#58b347] transition-colors resize-none ticket-custom-scrollbar min-h-[140px]"></textarea>
-                </div>
+        <!-- ============================================================== -->
+        <!-- GŁÓWNY KONTENER MODALA                                         -->
+        <!-- ============================================================== -->
+        <div
+          class="rounded-[24px] w-full overflow-hidden flex flex-col max-h-[86vh] relative z-20 shadow-[0_20px_60px_rgba(0,0,0,0.25)] border transition-colors"
+          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+        >
+          <!-- Nagłówek Modala z automatycznym kontekstem stacji Ekoenergetyka -->
+          <div
+            class="px-6 md:px-8 py-4 flex justify-between items-start gap-4 shrink-0 relative z-30 border-b"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
+          >
+            <div class="flex items-start gap-3.5 min-w-0">
+              <div
+                class="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 mt-0.5"
+                :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
+              >
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
               </div>
 
-              <div class="bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden">
-                <button @click="accState.notes = !accState.notes" class="w-full px-5 py-4 bg-slate-50/80 hover:bg-slate-100/80 flex items-center justify-between border-b border-slate-100 transition-colors text-left">
-                  <span class="text-xs font-black uppercase tracking-widest text-slate-700 flex items-center gap-2">
-                    <svg class="w-4 h-4 text-[#58b347]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                    Komentarz Dodatkowy
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h3 class="text-base font-black tracking-tight uppercase" :class="isDark ? 'text-white' : 'text-slate-800'">
+                    Diagnoza i Części
+                  </h3>
+                  <span
+                    class="px-2 py-0.5 rounded-lg text-[11px] font-mono font-black border"
+                    :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 text-slate-700'"
+                  >
+                    #{{ currentTicketCode }}
                   </span>
-                  <svg class="w-4 h-4 text-slate-400 transition-transform duration-200" :class="accState.notes ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
-                </button>
-                <div v-show="accState.notes" class="p-4">
-                  <textarea v-model="activeVisit.notes" placeholder="Wprowadź dodatkowe uwagi..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs font-medium text-slate-700 focus:outline-none focus:border-[#58b347] transition-colors resize-none ticket-custom-scrollbar min-h-[120px]"></textarea>
+                  <span
+                    v-if="stationContext.qp"
+                    class="px-2 py-0.5 rounded-lg text-[11px] font-mono font-black border"
+                    :style="{ backgroundColor: `${activeAccentHex}15`, borderColor: `${activeAccentHex}38`, color: activeAccentHex }"
+                  >
+                    {{ stationContext.qp }}
+                  </span>
+                  <span
+                    v-if="stationContext.model"
+                    class="px-2 py-0.5 rounded-lg text-[10.5px] font-extrabold border"
+                    :class="isDark ? 'bg-slate-800/80 border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'"
+                  >
+                    {{ stationContext.model }}
+                  </span>
+                </div>
+
+                <div class="flex items-center gap-2 flex-wrap mt-1 text-[11px] font-semibold text-slate-400">
+                  <span v-if="stationContext.client || stationContext.location" class="truncate max-w-xl">
+                    {{ [stationContext.client, stationContext.location].filter(Boolean).join(' • ') }}
+                  </span>
+                  <button
+                    v-if="ticketFaultSummary"
+                    type="button"
+                    @click="showOriginalIssue = !showOriginalIssue"
+                    class="text-[10px] font-black uppercase tracking-wider underline cursor-pointer ml-1"
+                    :style="{ color: activeAccentHex }"
+                  >
+                    {{ showOriginalIssue ? 'Ukryj treść zgłoszenia' : 'Pokaż treść zgłoszenia' }}
+                  </button>
+                </div>
+
+                <div
+                  v-if="showOriginalIssue && ticketFaultSummary"
+                  class="mt-2.5 p-3 rounded-xl border text-xs font-medium leading-relaxed max-w-3xl max-h-24 overflow-y-auto ticket-custom-scrollbar"
+                  :class="isDark ? 'bg-slate-950/70 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200/80 text-slate-600'"
+                >
+                  {{ ticketFaultSummary }}
                 </div>
               </div>
             </div>
 
-            <!-- KOLUMNA 2: Lista Wybranych Części i Wyszukiwarka -->
-            <div class="flex flex-col gap-4 h-full">
-              <div class="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm h-full flex flex-col">
-                
-                <div class="flex flex-col gap-2.5 mb-4 border-b border-slate-100 pb-3">
-                  <div class="flex items-center justify-between">
-                    <h4 class="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                      Pobranie z Magazynu
-                    </h4>
-                    <div class="flex bg-slate-100 p-1 rounded-xl shadow-inner border border-slate-200/60 gap-1">
-                      <button type="button" @click="warehouseType = 'terenowy'" class="px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all" :class="warehouseType === 'terenowy' ? 'bg-white text-[#58b347] shadow-sm' : 'text-slate-400 hover:text-slate-600'">Terenowy</button>
-                      <button type="button" @click="warehouseType = 'zg_stock'" class="px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all" :class="warehouseType === 'zg_stock' ? 'bg-white text-[#58b347] shadow-sm' : 'text-slate-400 hover:text-slate-600'">Zielona Góra</button>
-                      <button type="button" @click="warehouseType = 'warsaw_stock'" class="px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all" :class="warehouseType === 'warsaw_stock' ? 'bg-white text-[#58b347] shadow-sm' : 'text-slate-400 hover:text-slate-600'">Warszawa</button>
-                    </div>
-                  </div>
+            <button
+              type="button"
+              @click="$emit('close')"
+              class="w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-rose-400' : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-rose-500 hover:bg-slate-100'"
+            >
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
 
-                  <!-- Wybór auta serwisanta dla magazynu terenowego -->
-                  <div v-if="warehouseType === 'terenowy'" class="flex items-center gap-2 bg-slate-50 border rounded-xl px-3 py-1.5" :class="selectedTechName ? 'border-slate-200' : 'border-amber-300 bg-amber-50/60'">
-                    <span class="text-[9px] font-black uppercase tracking-wider text-slate-500 shrink-0">Auto technika:</span>
-                    <select v-model="selectedTechName" class="w-full bg-transparent text-xs font-extrabold text-slate-800 outline-none">
-                      <option value="">-- Wybierz serwisanta --</option>
-                      <option v-for="tName in availableTechNames" :key="tName" :value="tName">{{ tName }}</option>
-                    </select>
+          <!-- Ciało Modala (Grid 3-kolumnowy) -->
+          <div
+            class="flex-1 overflow-y-auto ticket-custom-scrollbar p-5 md:p-6"
+            :class="isDark ? 'bg-[#0b1120]' : 'bg-[#f4f6f8]'"
+          >
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start h-full">
+
+              <!-- ======================================================== -->
+              <!-- KOLUMNA 1: Diagnoza Usterki + Szybkie frazy + Notatki    -->
+              <!-- ======================================================== -->
+              <div class="flex flex-col gap-4">
+                <div
+                  class="border rounded-2xl shadow-2xs overflow-hidden"
+                  :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+                >
+                  <button
+                    type="button"
+                    @click="accState.diag = !accState.diag"
+                    class="w-full px-5 py-3.5 flex items-center justify-between border-b transition-colors text-left cursor-pointer"
+                    :class="isDark ? 'bg-slate-950/40 hover:bg-slate-800/60 border-slate-800' : 'bg-slate-50/80 hover:bg-slate-100/80 border-slate-100'"
+                  >
+                    <span class="text-xs font-black uppercase tracking-widest flex items-center gap-2" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                      <svg class="w-4 h-4" :style="{ color: activeAccentHex }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                      <span>Diagnoza Usterki *</span>
+                    </span>
+                    <svg class="w-4 h-4 text-slate-400 transition-transform duration-200" :class="accState.diag ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+                  </button>
+
+                  <div v-show="accState.diag" class="p-4 space-y-3">
+                    <textarea
+                      v-model="activeVisit.diag"
+                      placeholder="Opisz rozpoznaną przyczynę usterki oraz wykonane czynności na stacji..."
+                      class="diag-input w-full border rounded-xl px-4 py-3 text-xs font-medium focus:outline-none transition-colors resize-none ticket-custom-scrollbar min-h-[150px]"
+                      :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-700'"
+                    ></textarea>
+
+                    <!-- Szybkie frazy diagnostyczne pod infrastrukturę Ekoenergetyka -->
+                    <div class="space-y-1.5">
+                      <div class="text-[9.5px] font-black uppercase tracking-widest text-slate-400">Szybkie frazy diagnostyczne</div>
+                      <div class="flex flex-wrap gap-1.5">
+                        <button
+                          v-for="phrase in QUICK_DIAG_SNIPPETS"
+                          :key="phrase.short"
+                          type="button"
+                          @click="appendDiagSnippet(phrase.full)"
+                          class="diag-chip px-2 py-1 rounded-lg border text-[10px] font-bold transition-colors cursor-pointer"
+                          :class="isDark ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'"
+                        >
+                          + {{ phrase.short }}
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
-                <div class="relative mb-4">
-                  <div class="relative">
-                     <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                <div
+                  class="border rounded-2xl shadow-2xs overflow-hidden"
+                  :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+                >
+                  <button
+                    type="button"
+                    @click="accState.notes = !accState.notes"
+                    class="w-full px-5 py-3.5 flex items-center justify-between border-b transition-colors text-left cursor-pointer"
+                    :class="isDark ? 'bg-slate-950/40 hover:bg-slate-800/60 border-slate-800' : 'bg-slate-50/80 hover:bg-slate-100/80 border-slate-100'"
+                  >
+                    <span class="text-xs font-black uppercase tracking-widest flex items-center gap-2" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                      <svg class="w-4 h-4" :style="{ color: activeAccentHex }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                      <span>Komentarz Dodatkowy</span>
+                    </span>
+                    <svg class="w-4 h-4 text-slate-400 transition-transform duration-200" :class="accState.notes ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+                  </button>
+                  <div v-show="accState.notes" class="p-4">
+                    <textarea
+                      v-model="activeVisit.notes"
+                      placeholder="Dodatkowe zalecenia, uwagi dla rozliczeń lub zapotrzebowanie na kolejną wizytę..."
+                      class="diag-input w-full border rounded-xl px-4 py-3 text-xs font-medium focus:outline-none transition-colors resize-none ticket-custom-scrollbar min-h-[110px]"
+                      :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-700'"
+                    ></textarea>
+                  </div>
+                </div>
+              </div>
+
+              <!-- ======================================================== -->
+              <!-- KOLUMNA 2: Pobranie z Magazynu + Zużyte Części           -->
+              <!-- ======================================================== -->
+              <div class="flex flex-col gap-4 h-full">
+                <div
+                  class="border rounded-2xl p-5 shadow-2xs h-full flex flex-col"
+                  :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+                >
+                  <div class="flex flex-col gap-2.5 mb-4 border-b pb-3" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                      <h4 class="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                        Pobranie z Magazynu
+                      </h4>
+                      <div
+                        class="flex p-1 rounded-xl border gap-1"
+                        :class="isDark ? 'bg-slate-950 border-slate-800' : 'bg-slate-100 border-slate-200/60'"
+                      >
+                        <button
+                          v-for="wh in WAREHOUSE_TABS"
+                          :key="wh.id"
+                          type="button"
+                          @click="warehouseType = wh.id; techMissingWarning = false"
+                          class="px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                          :class="warehouseType === wh.id
+                            ? (isDark ? 'bg-slate-800 shadow-xs' : 'bg-white shadow-xs')
+                            : 'text-slate-400 hover:text-slate-600'"
+                          :style="warehouseType === wh.id ? { color: activeAccentHex } : {}"
+                        >
+                          {{ wh.label }}
+                        </button>
+                      </div>
+                    </div>
+
+                    <!-- Wybór auta serwisanta dla magazynu terenowego -->
+                    <div
+                      v-if="warehouseType === 'terenowy'"
+                      class="flex items-center gap-2 border rounded-xl px-3 py-1.5 transition-colors"
+                      :class="selectedTechName
+                        ? (isDark ? 'bg-slate-950 border-slate-800' : 'bg-slate-50 border-slate-200')
+                        : 'border-amber-400 bg-amber-500/10'"
+                    >
+                      <span class="text-[9.5px] font-black uppercase tracking-wider text-slate-400 shrink-0">Auto technika:</span>
+                      <select
+                        v-model="selectedTechName"
+                        @change="techMissingWarning = false"
+                        class="w-full bg-transparent text-xs font-extrabold outline-none cursor-pointer"
+                        :class="isDark ? 'text-slate-100' : 'text-slate-800'"
+                      >
+                        <option value="">-- Wybierz serwisanta --</option>
+                        <option v-for="tName in availableTechNames" :key="tName" :value="tName">{{ tName }}</option>
+                      </select>
+                    </div>
+                    <p v-if="techMissingWarning" class="text-[10.5px] font-bold text-amber-500">
+                      Wybierz auto technika powyżej lub przełącz magazyn na Zieloną Górę / Warszawę.
+                    </p>
+                  </div>
+
+                  <!-- Wyszukiwarka części z podpowiedziami na żywo -->
+                  <div class="relative mb-4" @click.stop>
+                    <div class="relative">
+                      <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                     </div>
-                     <input type="text" v-model="partSearchQuery" @keydown.enter.prevent="addCustomPart(partSearchQuery)" placeholder="Szukaj części (Nazwa / SKU)..." class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2.5 text-xs font-bold text-slate-700 focus:outline-none focus:border-[#58b347]" />
-                  </div>
-                  
-                  <!-- Dropdown Wyszukiwarki Części -->
-                  <div v-if="partSearchResults.length > 0 || partSearchQuery.trim()" class="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-50 max-h-56 overflow-y-auto ticket-custom-scrollbar divide-y divide-slate-100">
-                    <div v-for="m in partSearchResults" :key="m.sku || m.name" @click="selectPart(m.name, m.sku)" class="p-2.5 hover:bg-slate-50 cursor-pointer flex items-center justify-between transition-colors group">
-                      <div class="flex flex-col min-w-0 pr-3">
-                        <span class="text-xs font-bold text-slate-700 truncate group-hover:text-green-600 transition-colors">{{ m.name }}</span>
-                        <span class="text-[9px] font-mono text-slate-400 font-bold">
-                          {{ m.sku || 'Brak indeksu' }} • Auto: {{ getStockBySource(m, 'terenowy') }} | ZG: {{ getStockBySource(m, 'zg_stock') }} | WAW: {{ getStockBySource(m, 'warsaw_stock') }}
+                      </div>
+                      <input
+                        type="text"
+                        v-model="partSearchQuery"
+                        @focus="isPartDropdownOpen = true"
+                        @input="isPartDropdownOpen = true"
+                        @keydown.enter.prevent="onPartSearchEnter"
+                        placeholder="Szukaj części (Nazwa lub SKU)..."
+                        class="diag-input w-full border rounded-xl pl-9 pr-8 py-2.5 text-xs font-bold focus:outline-none transition-colors"
+                        :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-700'"
+                      />
+                      <button
+                        v-if="partSearchQuery"
+                        type="button"
+                        @click="partSearchQuery = ''; isPartDropdownOpen = false"
+                        class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-black cursor-pointer"
+                      >✕</button>
+                    </div>
+
+                    <div
+                      v-if="isPartDropdownOpen && (partSearchResults.length > 0 || partSearchQuery.trim())"
+                      class="absolute top-full left-0 right-0 mt-1 border rounded-2xl shadow-2xl z-50 max-h-60 overflow-y-auto ticket-custom-scrollbar divide-y"
+                      :class="isDark ? 'bg-slate-900 border-slate-700 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'"
+                    >
+                      <div
+                        v-for="m in partSearchResults"
+                        :key="m.sku || m.name"
+                        @click="selectPart(m.name, m.sku)"
+                        class="p-2.5 cursor-pointer flex items-center justify-between transition-colors group"
+                        :class="isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-50'"
+                      >
+                        <div class="flex flex-col min-w-0 pr-3">
+                          <span class="text-xs font-bold truncate transition-colors" :class="isDark ? 'text-slate-100' : 'text-slate-700'">{{ m.name }}</span>
+                          <span class="text-[9.5px] font-mono text-slate-400 font-bold">
+                            {{ m.sku || 'Brak SKU' }} • Auto: {{ getStockBySource(m, 'terenowy') }} | ZG: {{ getStockBySource(m, 'zg_stock') }} | WAW: {{ getStockBySource(m, 'warsaw_stock') }}
+                          </span>
+                        </div>
+                        <div
+                          class="text-[10px] font-black uppercase tracking-wider px-2 py-1 rounded-lg border shrink-0"
+                          :style="getStock(m) > 0
+                            ? { color: activeAccentHex, backgroundColor: `${activeAccentHex}15`, borderColor: `${activeAccentHex}38` }
+                            : {}"
+                          :class="getStock(m) > 0 ? '' : 'text-rose-500 bg-rose-500/10 border-rose-500/30'"
+                        >
+                          Stan: {{ getStock(m) }}
+                        </div>
+                      </div>
+
+                      <button
+                        v-if="partSearchQuery.trim()"
+                        type="button"
+                        @click="addCustomPart(partSearchQuery)"
+                        class="w-full p-3 cursor-pointer flex items-center justify-center transition-colors border-t sticky bottom-0 z-10"
+                        :class="isDark ? 'bg-slate-950 hover:bg-slate-800 border-slate-800' : 'bg-slate-50 hover:bg-slate-100 border-slate-200'"
+                        :style="{ color: activeAccentHex }"
+                      >
+                        <span class="text-[10px] font-black uppercase tracking-widest flex items-center gap-2">
+                          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                          <span>DODAJ SPOZA LISTY: "{{ partSearchQuery.trim() }}"</span>
                         </span>
-                      </div>
-                      <div class="text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded-lg border shrink-0" :class="getStock(m) > 0 ? 'text-[#58b347] bg-[#f0f7f1] border-[#58b347]/30' : 'text-red-500 bg-red-50 border-red-200'">
-                        Stan: {{ getStock(m) }}
-                      </div>
-                    </div>
-                    <div @click="addCustomPart(partSearchQuery)" class="p-3 bg-green-50 hover:bg-green-100 cursor-pointer flex items-center justify-center transition-colors border-t border-green-200 sticky bottom-0 z-10">
-                      <span class="text-[10px] font-black text-green-700 uppercase tracking-widest flex items-center gap-2">
-                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                        DODAJ SPOZA LISTY: "{{ partSearchQuery }}"
-                      </span>
+                      </button>
                     </div>
                   </div>
-                </div>
 
-                <div class="flex-1 border border-slate-200 rounded-xl overflow-hidden flex flex-col bg-slate-50/50">
-                   <div class="bg-slate-100/80 border-b border-slate-200 px-3 py-2 text-[9px] font-black uppercase tracking-widest text-slate-500 flex justify-between">
-                     <span>Części zużyte (DLA TEJ WIZYTY)</span>
-                     <span>{{ activeVisit.parts ? activeVisit.parts.reduce((a,b) => a + b.qty, 0) : 0 }} szt.</span>
-                   </div>
-                   <div class="flex-1 overflow-y-auto p-2 space-y-2 ticket-custom-scrollbar min-h-[200px]">
-                     <div v-if="!activeVisit.parts || activeVisit.parts.length === 0" class="text-center text-xs font-bold text-slate-400 py-8 uppercase tracking-widest">Brak części na liście.</div>
-                     <div v-else v-for="(p, idx) in activeVisit.parts" :key="idx" class="flex items-center justify-between bg-white border border-slate-200 rounded-xl p-2.5 shadow-sm">
-                       <div class="flex flex-col min-w-0 pr-2">
-                         <span class="text-xs font-bold text-slate-800 truncate" :title="p.name">{{ p.name }}</span>
-                         <div class="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                           <span v-if="p.sku && !String(p.sku).startsWith('NEW-')" class="text-[9px] font-mono text-slate-400">{{ p.sku }}</span>
-                           <span class="text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
-                             {{ formatSourceBadge(p) }}
-                           </span>
-                         </div>
-                       </div>
-                       <div class="flex items-center gap-2 shrink-0">
-                         <div class="flex items-center bg-slate-100 rounded-lg border border-slate-200">
-                           <button type="button" @click="updatePartQty(idx, -1)" class="px-2 py-0.5 text-xs font-black text-slate-500 hover:text-red-500">-</button>
-                           <span class="px-2 text-xs font-black text-[#58b347]">{{ p.qty }}</span>
-                           <button type="button" @click="updatePartQty(idx, 1)" class="px-2 py-0.5 text-xs font-black text-slate-500 hover:text-[#58b347]">+</button>
-                         </div>
-                         <button type="button" @click="removePart(idx)" class="text-slate-300 hover:text-red-500 transition-colors p-1">
-                           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                         </button>
-                       </div>
-                     </div>
-                   </div>
-                </div>
+                  <!-- Lista zużytych części w aktywnej wizycie -->
+                  <div
+                    class="flex-1 border rounded-xl overflow-hidden flex flex-col"
+                    :class="isDark ? 'border-slate-800 bg-slate-950/50' : 'border-slate-200 bg-slate-50/50'"
+                  >
+                    <div
+                      class="border-b px-3.5 py-2 text-[9.5px] font-black uppercase tracking-widest text-slate-400 flex justify-between"
+                      :class="isDark ? 'bg-slate-950 border-slate-800' : 'bg-slate-100/80 border-slate-200'"
+                    >
+                      <span>Części zużyte (Wizyta {{ activeVisit.label || 'I' }})</span>
+                      <span :style="{ color: activeAccentHex }">{{ activeVisit.parts ? activeVisit.parts.reduce((a, b) => a + b.qty, 0) : 0 }} szt.</span>
+                    </div>
 
-              </div>
-            </div>
+                    <div class="flex-1 overflow-y-auto p-2.5 space-y-2 ticket-custom-scrollbar min-h-[210px]">
+                      <div v-if="!activeVisit.parts || activeVisit.parts.length === 0" class="text-center text-xs font-bold text-slate-400 py-10 uppercase tracking-widest">
+                        Brak części na liście.
+                      </div>
 
-            <!-- KOLUMNA 3: Kafelki/Akordeony Magazynowe -->
-            <div class="flex flex-col h-full bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden flex-1">
-                <div class="p-4 border-b border-slate-100 bg-[#f0f7f1] shrink-0">
-                    <h4 class="text-[10px] font-black uppercase tracking-widest text-[#499b3a] flex items-center gap-2">
-                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
-                        Wybierz z katalogu stacji
-                    </h4>
-                </div>
-                
-                <div class="flex-1 overflow-y-auto p-3 flex flex-col gap-2 ticket-custom-scrollbar">
-                  <div v-if="Object.keys(groupedCatalog).length === 0" class="text-center text-xs font-bold text-slate-400 py-8 uppercase tracking-widest">
-                    Brak pozycji w katalogu sys_parts.
-                  </div>
-                  <div v-for="(parts, cat) in groupedCatalog" :key="cat" class="border border-[#58b347]/30 rounded-xl overflow-hidden bg-white shadow-sm">
-                    <button type="button" @click="toggleCat(cat)" class="w-full px-3 py-2.5 bg-[#eaf5e9] hover:bg-[#dceddb] flex items-center justify-between transition-colors text-left border-b border-[#58b347]/20">
-                      <span class="text-[10px] font-black uppercase tracking-widest text-[#388e3c]">{{ cat }}</span>
-                      <svg class="w-4 h-4 text-[#58b347] transition-transform duration-200" :class="expandedCats[cat] ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
-                    </button>
-                    <div v-show="expandedCats[cat]" class="flex flex-col bg-white divide-y divide-slate-100">
-                      <div v-for="m in parts" :key="m.sku || m.name" @click="addPartToList(m.name, 1, m.sku)" class="p-2 border-b border-slate-100 hover:bg-[#f0f7f1] cursor-pointer flex items-center justify-between transition-colors group">
+                      <div
+                        v-else
+                        v-for="(p, idx) in activeVisit.parts"
+                        :key="idx"
+                        class="flex items-center justify-between border rounded-xl p-2.5 shadow-2xs"
+                        :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+                      >
                         <div class="flex flex-col min-w-0 pr-2">
-                          <span class="text-[10px] font-bold text-slate-700 truncate group-hover:text-[#58b347] transition-colors">{{ m.name }}</span>
+                          <span class="text-xs font-bold truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'" :title="p.name">{{ p.name }}</span>
+                          <div class="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                            <span v-if="p.sku && !String(p.sku).startsWith('NEW-')" class="text-[9.5px] font-mono text-slate-400">{{ p.sku }}</span>
+                            <span
+                              class="text-[8.5px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded border"
+                              :class="isDark ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-200'"
+                            >
+                              {{ formatSourceBadge(p) }}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div class="flex items-center gap-2 shrink-0">
+                          <div
+                            class="flex items-center rounded-lg border"
+                            :class="isDark ? 'bg-slate-950 border-slate-700' : 'bg-slate-100 border-slate-200'"
+                          >
+                            <button type="button" @click="updatePartQty(idx, -1)" class="px-2 py-0.5 text-xs font-black text-slate-400 hover:text-rose-500 cursor-pointer">-</button>
+                            <span class="px-2 text-xs font-black font-mono" :style="{ color: activeAccentHex }">{{ p.qty }}</span>
+                            <button type="button" @click="updatePartQty(idx, 1)" class="px-2 py-0.5 text-xs font-black text-slate-400 hover:text-emerald-500 cursor-pointer">+</button>
+                          </div>
+                          <button type="button" @click="removePart(idx)" class="text-slate-400 hover:text-rose-500 transition-colors p-1 cursor-pointer">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                </div>
+              </div>
+
+              <!-- ======================================================== -->
+              <!-- KOLUMNA 3: Katalog Części Stacji z szybkim filtrem       -->
+              <!-- ======================================================== -->
+              <div
+                class="flex flex-col h-full border rounded-2xl shadow-2xs overflow-hidden flex-1"
+                :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+              >
+                <div
+                  class="p-4 border-b shrink-0 space-y-2.5"
+                  :style="{ backgroundColor: `${activeAccentHex}12` }"
+                  :class="isDark ? 'border-slate-800' : 'border-slate-100'"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <h4 class="text-[10px] font-black uppercase tracking-widest flex items-center gap-2" :style="{ color: activeAccentHex }">
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+                      <span>Wybierz z katalogu stacji</span>
+                    </h4>
+                    <span class="text-[10px] font-mono font-bold text-slate-400">{{ unifiedCatalogList.length }} poz.</span>
+                  </div>
+
+                  <input
+                    v-model="catalogQuickFilter"
+                    type="text"
+                    placeholder="Filtruj kategorie i części..."
+                    class="diag-input w-full h-8 px-3 rounded-xl border text-xs font-bold focus:outline-none transition-colors"
+                    :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-700'"
+                  />
+                </div>
+
+                <div class="flex-1 overflow-y-auto p-3 flex flex-col gap-2 ticket-custom-scrollbar max-h-[430px]">
+                  <div v-if="Object.keys(groupedCatalog).length === 0" class="text-center text-xs font-bold text-slate-400 py-8 uppercase tracking-widest">
+                    Brak pasujących części w katalogu.
+                  </div>
+
+                  <div
+                    v-for="(parts, cat) in groupedCatalog"
+                    :key="cat"
+                    class="border rounded-xl overflow-hidden shadow-2xs"
+                    :style="{ borderColor: `${activeAccentHex}35` }"
+                    :class="isDark ? 'bg-slate-900' : 'bg-white'"
+                  >
+                    <button
+                      type="button"
+                      @click="toggleCat(cat)"
+                      class="w-full px-3.5 py-2.5 flex items-center justify-between transition-colors text-left border-b cursor-pointer"
+                      :style="{ backgroundColor: `${activeAccentHex}14`, borderColor: `${activeAccentHex}22` }"
+                    >
+                      <span class="text-[10px] font-black uppercase tracking-widest truncate pr-2" :style="{ color: activeAccentHex }">
+                        {{ cat }} ({{ parts.length }})
+                      </span>
+                      <svg
+                        class="w-4 h-4 shrink-0 transition-transform duration-200"
+                        :style="{ color: activeAccentHex }"
+                        :class="(expandedCats[cat] || catalogQuickFilter.trim()) ? 'rotate-180' : ''"
+                        viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                      ><polyline points="6 9 12 15 18 9"/></svg>
+                    </button>
+
+                    <div
+                      v-show="expandedCats[cat] || Boolean(catalogQuickFilter.trim())"
+                      class="flex flex-col divide-y"
+                      :class="isDark ? 'bg-slate-900 divide-slate-800' : 'bg-white divide-slate-100'"
+                    >
+                      <div
+                        v-for="m in parts"
+                        :key="m.sku || m.name"
+                        @click="addPartToList(m.name, 1, m.sku)"
+                        class="p-2.5 cursor-pointer flex items-center justify-between transition-colors group"
+                        :class="isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-50'"
+                      >
+                        <div class="flex flex-col min-w-0 pr-2">
+                          <span class="text-[11px] font-bold truncate transition-colors" :class="isDark ? 'text-slate-200' : 'text-slate-700'">{{ m.name }}</span>
                           <span class="text-[9px] font-mono text-slate-400">
                             {{ m.sku || '-' }} • A:{{ getStockBySource(m, 'terenowy') }} | ZG:{{ getStockBySource(m, 'zg_stock') }} | WAW:{{ getStockBySource(m, 'warsaw_stock') }}
                           </span>
                         </div>
-                        <span class="text-[9px] font-black px-1.5 py-0.5 rounded border shrink-0" :class="getStock(m) > 0 ? 'text-[#58b347] bg-[#f0f7f1] border-[#58b347]/30' : 'text-red-500 bg-red-50 border-red-200'">{{ getStock(m) }}</span>
+                        <span
+                          class="text-[9.5px] font-mono font-black px-1.5 py-0.5 rounded border shrink-0"
+                          :style="getStock(m) > 0
+                            ? { color: activeAccentHex, backgroundColor: `${activeAccentHex}15`, borderColor: `${activeAccentHex}38` }
+                            : {}"
+                          :class="getStock(m) > 0 ? '' : 'text-rose-500 bg-rose-500/10 border-rose-500/30'"
+                        >
+                          {{ getStock(m) }}
+                        </span>
                       </div>
                     </div>
                   </div>
                 </div>
+              </div>
+
             </div>
-
           </div>
-        </div>
 
-        <!-- Stopka Modala -->
-        <div class="p-6 border-t border-slate-200 bg-white shrink-0 flex items-center justify-between rounded-b-[24px] relative z-20">
-          <button type="button" @click="proceedToSettlement" class="bg-amber-50 text-amber-600 border border-amber-200 font-black py-3 px-6 rounded-xl text-xs uppercase tracking-widest hover:bg-amber-500 hover:text-white transition-all shadow-sm flex items-center gap-2 group">
-            <svg class="w-4 h-4 group-hover:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12h4l2-9 5 18 3-10 4 3"/><path d="M22 12h-2"/></svg>
-            WSTĘPNE ROZLICZENIE
-          </button>
-
-          <div class="flex gap-3">
-            <button type="button" @click="$emit('close')" class="bg-slate-50 border border-slate-200 text-slate-600 font-extrabold py-3.5 px-8 rounded-xl text-xs uppercase tracking-widest hover:bg-slate-100 transition-colors shadow-sm">Anuluj</button>
-            <button type="button" @click="save" class="bg-[#58b347] text-white font-black py-3.5 px-8 rounded-xl text-xs uppercase tracking-widest hover:bg-[#499b3a] transition-all shadow-md shadow-[#58b347]/20 flex items-center gap-2">
-              ZAPISZ DIAGNOZĘ
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+          <!-- Stopka Modala -->
+          <div
+            class="px-6 md:px-8 py-4 border-t shrink-0 flex items-center justify-between flex-wrap gap-3 relative z-20"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          >
+            <button
+              type="button"
+              @click="proceedToSettlement"
+              class="border font-black py-2.5 px-5 rounded-xl text-xs uppercase tracking-widest transition-all shadow-2xs flex items-center gap-2 group cursor-pointer"
+              :class="isDark
+                ? 'bg-amber-500/15 text-amber-300 border-amber-500/35 hover:bg-amber-500 hover:text-white'
+                : 'bg-amber-50 text-amber-600 border-amber-200 hover:bg-amber-500 hover:text-white'"
+            >
+              <svg class="w-4 h-4 group-hover:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12h4l2-9 5 18 3-10 4 3"/><path d="M22 12h-2"/></svg>
+              <span>Wstępne Rozliczenie</span>
             </button>
-          </div>
-        </div>
 
+            <div class="flex gap-3 ml-auto">
+              <button
+                type="button"
+                @click="$emit('close')"
+                class="border font-extrabold py-2.5 px-6 rounded-xl text-xs uppercase tracking-widest transition-colors cursor-pointer"
+                :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'"
+              >
+                Anuluj
+              </button>
+              <button
+                type="button"
+                @click="save"
+                class="text-white font-black py-2.5 px-7 rounded-xl text-xs uppercase tracking-widest transition-all shadow-md flex items-center gap-2 cursor-pointer hover:brightness-95"
+                :style="{ backgroundColor: activeAccentHex }"
+              >
+                <span>Zapisz Diagnozę</span>
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+            </div>
+          </div>
+
+        </div>
       </div>
+
+      <!-- Modal potwierdzenia usunięcia zakładki wizyty -->
+      <ConfirmModal
+        :show="confirmDeleteVisitModal.show"
+        message="Czy na pewno chcesz usunąć wybraną wizytę wraz z przypisaną do niej listą części?"
+        @cancel="confirmDeleteVisitModal.show = false"
+        @confirm="confirmDeleteVisitNow"
+      />
     </div>
-  </div>
+  </Teleport>
 </template>
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useTicketsStore } from '../stores/useTicketsStore'
 import { useBillingsStore } from '../stores/useBillingsStore'
+import { useStorageStore } from '../stores/useStorageStore'
+import { useScheduleStore } from '../stores/useScheduleStore'
+import { useTechniciansStore } from '../stores/useTechniciansStore'
+import { useMapStore } from '../stores/useMapStore'
+import { useAuthStore } from '../stores/useAuthStore'
+import { useSettingsStore } from '../stores/useSettingsStore'
+import { useTheme } from '../composables/useTheme'
+import { useModalIntelligence, normalizeShortQp } from '../composables/useModalIntelligence'
+import ConfirmModal from '../common/ConfirmModal.vue'
+
+const WAREHOUSE_TABS = [
+  { id: 'terenowy', label: 'Terenowy' },
+  { id: 'zg_stock', label: 'Zielona Góra' },
+  { id: 'warsaw_stock', label: 'Warszawa' }
+]
+
+const QUICK_DIAG_SNIPPETS = [
+  { short: 'Przewód / wtyczka CCS2', full: 'Stwierdzono uszkodzenie mechaniczne / termiczne złącza CCS2 — zakwalifikowano do wymiany.' },
+  { short: 'Moduł mocy DC', full: 'Wykryto błąd modułu mocy DC w sekcji prostownikowej — wykonano diagnostykę i weryfikację adresacji CAN.' },
+  { short: 'Komunikacja PLC / EVCC', full: 'Błąd komunikacji sesji ładowania (PLC / kontroler EVCC) — wykonano restart, weryfikację okablowania CP/PP i testy.' },
+  { short: 'Zabezpieczenie RCD / MCB', full: 'Zadziałanie zabezpieczenia nadprądowego / różnicowoprądowego — zweryfikowano rezystancję izolacji i przywrócono zasilanie.' },
+  { short: 'Stycznik DC / AC', full: 'Weryfikacja toru siłowego oraz pracy styczników — skontrolowano styki pomocnicze i momenty dokręcenia.' },
+  { short: 'Test ładowania OK', full: 'Po wykonanych pracach przeprowadzono pełny test sesji ładowania — stacja sprawna i dostępna w systemie.' }
+]
+
+const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
 
 const props = defineProps({
   show: Boolean,
-  ticketId: [String, Number]
+  ticketId: [String, Number],
+  ticket: { type: Object, default: null }
 })
 
 const emit = defineEmits(['close', 'save', 'open-settlement'])
+
 const store = useTicketsStore()
 const billingsStore = useBillingsStore()
+const storageStore = useStorageStore()
+const scheduleStore = useScheduleStore()
+const techniciansStore = useTechniciansStore()
+const mapStore = useMapStore()
+const authStore = useAuthStore()
+const settingsStore = useSettingsStore()
+const { isDark, primaryColor } = useTheme()
+const { ensureReferenceData, findStationByQp } = useModalIntelligence()
 
-const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
+const activeAccentHex = computed(() => {
+  if (!authStore.isDev) return '#58b347'
+  const c = primaryColor?.value || settingsStore.mainColor || '#58b347'
+  return /^#[0-9A-Fa-f]{6}$/.test(c) ? c : '#58b347'
+})
+
+const accentVars = computed(() => ({
+  '--diag-accent': activeAccentHex.value,
+  '--diag-accent-soft': `${activeAccentHex.value}16`
+}))
 
 const visits = ref([])
 const initialPartsSnapshot = ref([])
 const activeVisitId = ref(null)
 const warehouseType = ref('terenowy')
 const selectedTechName = ref('')
+const techMissingWarning = ref(false)
 const partSearchQuery = ref('')
+const isPartDropdownOpen = ref(false)
+const catalogQuickFilter = ref('')
 const expandedCats = ref({})
+const showOriginalIssue = ref(false)
 const accState = ref({ diag: true, notes: false })
+const confirmDeleteVisitModal = ref({ show: false, visitId: null })
 
-const handleKeydown = (e) => {
-  if (props.show && e.key === 'Escape') emit('close')
+const closeSearchDropdown = () => {
+  isPartDropdownOpen.value = false
 }
 
-onMounted(() => { window.addEventListener('keydown', handleKeydown) })
-onUnmounted(() => { window.removeEventListener('keydown', handleKeydown) })
-
-const availableTechNames = computed(() => {
-  const names = (store.techList || [])
-    .map(t => (typeof t === 'string' ? t : t?.name))
-    .filter(Boolean)
-  if (currentTicket.value?.technician_id && !names.includes(currentTicket.value.technician_id)) {
-    names.unshift(currentTicket.value.technician_id)
+const handleKeydown = (e) => {
+  if (!props.show) return
+  if (e.key === 'Escape') {
+    if (confirmDeleteVisitModal.value.show) {
+      confirmDeleteVisitModal.value.show = false
+      return
+    }
+    if (isPartDropdownOpen.value) {
+      isPartDropdownOpen.value = false
+      return
+    }
+    emit('close')
   }
-  return names
+}
+
+onMounted(() => window.addEventListener('keydown', handleKeydown))
+onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
+
+// Tłumaczenie ewentualnego UUID technika na pełne imię i nazwisko
+const allKnownTechs = computed(() => {
+  const mapById = new Map()
+  const namesSet = new Set()
+
+  const addTech = (t) => {
+    if (!t) return
+    if (typeof t === 'string') {
+      const clean = t.trim()
+      if (clean && !/^[0-9a-f-]{24,}$/i.test(clean)) namesSet.add(clean)
+      return
+    }
+    const nm = String(t.name || '').trim()
+    if (nm) {
+      namesSet.add(nm)
+      if (t.id) mapById.set(String(t.id).toLowerCase(), nm)
+    }
+  }
+
+  ;(store.techList || []).forEach(addTech)
+  ;(techniciansStore.technicians || []).forEach(addTech)
+  ;(mapStore.techs || []).forEach(addTech)
+  ;(scheduleStore.techList || []).forEach(addTech)
+
+  return {
+    names: Array.from(namesSet).sort((a, b) => a.localeCompare(b, 'pl')),
+    mapById
+  }
 })
 
-const currentTicket = computed(() => {
-  if (!props.ticketId) return null
-  const reqId = String(props.ticketId).toLowerCase().trim()
-  
-  let t = store.tickets.find(x => 
-    String(x.id).toLowerCase().trim() === reqId ||
-    String(x.ticket_code || '').toLowerCase().trim() === reqId ||
-    String(x.ticket_number || '').toLowerCase().trim() === reqId
-  )
+const resolveTechHumanName = (rawTech) => {
+  const s = String(rawTech || '').trim()
+  if (!s) return ''
+  const hit = allKnownTechs.value.mapById.get(s.toLowerCase())
+  if (hit) return hit
+  return /^[0-9a-f-]{24,}$/i.test(s) ? '' : s
+}
 
-  if (!t && billingsStore.billings) {
-    t = billingsStore.billings.find(x => 
-      String(x.id).toLowerCase().trim() === reqId || 
-      String(x.ticket_id || '').toLowerCase().trim() === reqId
-    )
+const currentTicket = computed(() => {
+  if (props.ticket && (!props.ticketId || String(props.ticket.id) === String(props.ticketId))) {
+    return props.ticket
   }
-  return t
+  if (!props.ticketId) return null
+  const reqId = String(props.ticketId).replace(/^#/, '').toLowerCase().trim()
+
+  const pools = [
+    store.tickets || [],
+    scheduleStore.tickets || [],
+    billingsStore.billings || []
+  ]
+
+  for (const pool of pools) {
+    const found = pool.find(x =>
+      [x.id, x.ticket_code, x.ticket_number, x.ekoen_code, x.ticket_id, x.t_id, x.t_code]
+        .filter(Boolean)
+        .some(code => String(code).replace(/^#/, '').toLowerCase().trim() === reqId)
+    )
+    if (found) return found
+  }
+  return null
 })
 
 const currentTicketCode = computed(() => {
-  if (!currentTicket.value) return 'AX-0000'
-  return currentTicket.value.ekoen_code || currentTicket.value.ticket_code || currentTicket.value.ticket_number || currentTicket.value.id
+  const t = currentTicket.value
+  if (!t) return props.ticketId || '-'
+  return String(t.ekoen_code || t.ticket_code || t.ticket_number || t.ticket_id || t.id || '-').replace(/^#/, '')
 })
 
-const activeVisit = computed(() => {
-  return visits.value.find(v => v.id === activeVisitId.value) || { diag: '', notes: '', parts: [] }
+// Kontekst stacji Ekoenergetyka i klienta pobierany w 0 ms z useModalIntelligence
+const stationContext = computed(() => {
+  const t = currentTicket.value || {}
+  const qp = normalizeShortQp(t.qp_id || t.station_id || t.qp || t.t_qp)
+  const st = qp ? findStationByQp(qp) : null
+  const modelRaw = String(st?.model && st.model !== '-' ? st.model : (t.product || '')).trim()
+  const client = String(t.client || t.contact_name || st?.clientName || '').trim()
+  const location = [t.city, t.address || t.street].filter(Boolean).join(', ') || st?.location || ''
+
+  return { qp, model: modelRaw, client, location }
+})
+
+const ticketFaultSummary = computed(() => {
+  const t = currentTicket.value
+  if (!t) return ''
+  return [t.title || t.subject, t.description].filter(Boolean).join(' — ')
+})
+
+const availableTechNames = computed(() => {
+  const list = [...allKnownTechs.value.names]
+  const ticketTech = resolveTechHumanName(currentTicket.value?.technician_id || currentTicket.value?.technician)
+  if (ticketTech && !list.includes(ticketTech)) list.unshift(ticketTech)
+  return list
+})
+
+const activeVisit = computed(() =>
+  visits.value.find(v => v.id === activeVisitId.value) || { diag: '', notes: '', parts: [] }
+)
+
+const appendDiagSnippet = (text) => {
+  const cur = String(activeVisit.value.diag || '').trim()
+  if (cur.includes(text)) return
+  activeVisit.value.diag = cur ? `${cur}\n${text}` : text
+}
+
+// Żywy katalog części łączący store.partsCatalog oraz storageStore.parts (0 ms widoczności zmian z Magazynu)
+const IGNORE_STOCK_COLS = new Set([
+  'id_sku', 'sku', 'id', 'name', 'category', 'unit', 'price', 'origin', 'invoice',
+  'used_stock', 'min_stock', 'serial_number', 'vehicle_plate', 'vehicle_type',
+  'service_status', 'inspection_date', 'insurance_date', 'is_muted',
+  'mobile_muted', 'notes', 'created_at'
+])
+
+const unifiedCatalogList = computed(() => {
+  const byKey = new Map()
+
+  ;(store.partsCatalog || []).forEach(p => {
+    const key = String(p.sku || p.name || '').toLowerCase().trim()
+    if (!key) return
+    byKey.set(key, {
+      sku: p.sku || '',
+      name: p.name || '',
+      category: p.category || '',
+      used_total: Number(p.used_total) || 0,
+      stocks: { ...(p.stocks || {}) }
+    })
+  })
+
+  ;(storageStore.parts || []).forEach(sp => {
+    if (sp.vehicle_plate) return
+    const sku = String(sp.id_sku || sp.sku || '').trim()
+    const name = String(sp.name || '').trim()
+    const key = (sku || name).toLowerCase()
+    if (!key) return
+
+    const stocks = {}
+    Object.keys(sp).forEach(col => {
+      const low = col.toLowerCase().trim()
+      if (!IGNORE_STOCK_COLS.has(low)) {
+        stocks[low] = parseFloat(sp[col]) || 0
+      }
+    })
+
+    const existing = byKey.get(key)
+    if (existing) {
+      existing.name = name || existing.name
+      existing.category = sp.category || existing.category
+      existing.stocks = { ...existing.stocks, ...stocks }
+    } else {
+      byKey.set(key, {
+        sku,
+        name: name || sku,
+        category: sp.category || 'INNE',
+        used_total: parseFloat(sp.used_stock) || 0,
+        stocks
+      })
+    }
+  })
+
+  return Array.from(byKey.values())
 })
 
 const findSkuByName = (partName) => {
   if (!partName) return ''
   const low = partName.toLowerCase().trim()
-  const found = (store.partsCatalog || []).find(p => String(p.name || '').toLowerCase().trim() === low)
+  const found = unifiedCatalogList.value.find(p => String(p.name || '').toLowerCase().trim() === low)
   return found?.sku || ''
 }
 
@@ -320,7 +834,6 @@ const parsePartsBlock = (pContent, fallbackTech) => {
   if (!pContent || !pContent.trim()) return []
   const result = []
 
-  // Dzielimy po nowej linii lub po przecinku występującym WYŁĄCZNIE po ilości "xLiczba" (chroni nazwy typu "7,5M")
   const rawItems = pContent
     .split(/\n|,\s*(?=(?:\[[^\]]+\]\s*)?.+?\s+x\d+\b)/)
     .map(s => s.replace(/^[•\-*]\s*/, '').trim())
@@ -409,22 +922,44 @@ const flattenVisitsParts = (visitsArr) => {
   return flat
 }
 
-watch(() => props.show, (isOpen) => {
-  if (isOpen && currentTicket.value) {
-    const defaultTech = String(currentTicket.value.technician_id || '').trim()
-    selectedTechName.value = defaultTech
-    warehouseType.value = defaultTech ? 'terenowy' : 'zg_stock'
-    partSearchQuery.value = ''
+// Wykrywanie serwisanta także z zaplanowanej wizyty w Harmonogramie, jeśli pole na zgłoszeniu jest puste
+const detectFallbackTechFromSchedule = () => {
+  const codeLow = String(currentTicketCode.value || '').toLowerCase()
+  if (!codeLow || codeLow === '-') return ''
+  const hit = (scheduleStore.events || []).find(ev =>
+    String(ev.ticket_id || '').replace(/^#/, '').toLowerCase() === codeLow &&
+    String(ev.event_type || '').toLowerCase() !== 'absence'
+  )
+  return hit ? resolveTechHumanName(hit.technician_id) : ''
+}
 
-    visits.value = parseVisitsText(
-      currentTicket.value.raw_diagnoza,
-      currentTicket.value.notes,
-      currentTicket.value.parts_str,
-      defaultTech
-    )
-    initialPartsSnapshot.value = JSON.parse(JSON.stringify(flattenVisitsParts(visits.value)))
-    activeVisitId.value = visits.value[0].id
-    accState.value.notes = !!activeVisit.value.notes
+watch(() => [props.show, props.ticketId], ([isOpen]) => {
+  if (!isOpen) return
+  ensureReferenceData()
+  if (!storageStore.parts?.length && storageStore.fetchStorageData) {
+    storageStore.fetchStorageData(true)
+  }
+
+  techMissingWarning.value = false
+  partSearchQuery.value = ''
+  catalogQuickFilter.value = ''
+  isPartDropdownOpen.value = false
+  showOriginalIssue.value = false
+
+  const t = currentTicket.value || {}
+  const defaultTech =
+    resolveTechHumanName(t.technician_id || t.technician || t.tech) ||
+    detectFallbackTechFromSchedule()
+
+  selectedTechName.value = defaultTech
+  warehouseType.value = defaultTech ? 'terenowy' : 'zg_stock'
+
+  visits.value = parseVisitsText(t.raw_diagnoza, t.notes, t.parts_str, defaultTech)
+  initialPartsSnapshot.value = JSON.parse(JSON.stringify(flattenVisitsParts(visits.value)))
+  activeVisitId.value = visits.value[0]?.id || null
+  accState.value = {
+    diag: true,
+    notes: Boolean(activeVisit.value.notes)
   }
 })
 
@@ -432,29 +967,37 @@ const switchVisit = (id) => { activeVisitId.value = id }
 
 const addVisit = () => {
   const nextIdx = visits.value.length
-  const label = ROMAN_NUMERALS[nextIdx] || (nextIdx + 1).toString()
+  const label = ROMAN_NUMERALS[nextIdx] || String(nextIdx + 1)
   const newV = { id: Date.now(), label, diag: '', notes: '', parts: [] }
   visits.value.push(newV)
   activeVisitId.value = newV.id
 }
 
-const deleteVisit = (id) => {
+const promptDeleteVisit = (id) => {
+  confirmDeleteVisitModal.value = { show: true, visitId: id }
+}
+
+const confirmDeleteVisitNow = () => {
+  const id = confirmDeleteVisitModal.value.visitId
+  confirmDeleteVisitModal.value = { show: false, visitId: null }
   const idx = visits.value.findIndex(v => v.id === id)
   if (idx <= 0) return
-  if (!confirm('Czy na pewno chcesz usunąć tę wizytę?')) return
 
   visits.value.splice(idx, 1)
   visits.value.forEach((v, index) => {
-    v.label = ROMAN_NUMERALS[index] || (index + 1).toString()
+    v.label = ROMAN_NUMERALS[index] || String(index + 1)
   })
   activeVisitId.value = visits.value[visits.value.length - 1].id
 }
 
 const groupedCatalog = computed(() => {
+  const q = catalogQuickFilter.value.toLowerCase().trim()
   const groups = {}
-  ;(store.partsCatalog || []).forEach(p => {
+
+  unifiedCatalogList.value.forEach(p => {
     let cat = p.category ? p.category.replace(/\s*\([^)]*\)/g, '').trim() : 'INNE'
     if (!cat) cat = 'INNE'
+    if (q && !`${cat} ${p.name} ${p.sku}`.toLowerCase().includes(q)) return
     if (!groups[cat]) groups[cat] = []
     groups[cat].push(p)
   })
@@ -468,7 +1011,7 @@ const getStockBySource = (part, sourceType) => {
   if (sourceType === 'zg_stock') return part.stocks.zg_stock ?? part.stocks.main_stock ?? 0
   if (sourceType === 'warsaw_stock' || sourceType === 'wa_stock') return part.stocks.warsaw_stock ?? part.stocks.wa_stock ?? 0
 
-  const techName = String(selectedTechName.value || currentTicket.value?.technician_id || '').toLowerCase().trim()
+  const techName = String(selectedTechName.value || resolveTechHumanName(currentTicket.value?.technician_id) || '').toLowerCase().trim()
   if (!techName) return 0
   const keys = Object.keys(part.stocks)
   const exactKey = keys.find(k => k.toLowerCase().trim() === techName)
@@ -482,14 +1025,27 @@ const getStock = (part) => getStockBySource(part, warehouseType.value)
 const partSearchResults = computed(() => {
   const q = partSearchQuery.value.toLowerCase().trim()
   if (!q) return []
-  return (store.partsCatalog || []).filter(p => 
-    String(p.name || '').toLowerCase().includes(q) || (p.sku && String(p.sku).toLowerCase().includes(q))
-  ).slice(0, 20)
+  return unifiedCatalogList.value
+    .filter(p => String(p.name || '').toLowerCase().includes(q) || String(p.sku || '').toLowerCase().includes(q))
+    .slice(0, 20)
 })
 
+const onPartSearchEnter = () => {
+  const q = partSearchQuery.value.trim()
+  if (!q) return
+  const exactSku = partSearchResults.value.find(p => String(p.sku || '').toLowerCase() === q.toLowerCase())
+  if (exactSku) {
+    selectPart(exactSku.name, exactSku.sku)
+    return
+  }
+  addCustomPart(q)
+}
+
 const selectPart = (name, sku) => {
-  addPartToList(name, 1, sku)
-  partSearchQuery.value = ''
+  if (addPartToList(name, 1, sku)) {
+    partSearchQuery.value = ''
+    isPartDropdownOpen.value = false
+  }
 }
 
 const addCustomPart = (name) => {
@@ -499,9 +1055,10 @@ const addCustomPart = (name) => {
 
 const addPartToList = (name, qty, sku = '') => {
   if (warehouseType.value === 'terenowy' && !selectedTechName.value) {
-    alert('Wybierz serwisanta (Auto technika) dla magazynu terenowego lub przełącz źródło na Zieloną Górę / Warszawę.')
-    return
+    techMissingWarning.value = true
+    return false
   }
+  techMissingWarning.value = false
 
   const v = activeVisit.value
   if (!v.parts) v.parts = []
@@ -518,6 +1075,7 @@ const addPartToList = (name, qty, sku = '') => {
 
   if (existing) existing.qty += qty
   else v.parts.push({ name, qty, sku, warehouse: curWh, tech: curTech })
+  return true
 }
 
 const updatePartQty = (idx, delta) => {
@@ -527,7 +1085,9 @@ const updatePartQty = (idx, delta) => {
   if (v.parts[idx].qty <= 0) v.parts.splice(idx, 1)
 }
 
-const removePart = (idx) => { activeVisit.value.parts.splice(idx, 1) }
+const removePart = (idx) => {
+  activeVisit.value.parts?.splice(idx, 1)
+}
 
 const formatSourceBadge = (p) => {
   if (p.warehouse === 'zg_stock') return 'ZG'
@@ -575,26 +1135,87 @@ const computePartsDeltaOperations = () => {
   return ops
 }
 
-const applyLocalCatalogDelta = (ops) => {
-  if (!ops || ops.length === 0 || !store.partsCatalog) return
-  ops.forEach(op => {
-    const part = store.partsCatalog.find(p =>
-      (op.sku && !String(op.sku).startsWith('NEW-') && String(p.sku || '').toLowerCase() === String(op.sku).toLowerCase()) ||
-      String(p.name || '').toLowerCase() === String(op.name || '').toLowerCase()
-    )
-    if (!part || !part.stocks) return
+// Natychmiastowa (0 ms) aktualizacja stanów części zarówno w ticketsStore, jak i w głównym Magazynie (storageStore)
+const applyInstantCrossStoreInventoryDelta = (ops) => {
+  if (!ops || ops.length === 0) return
 
-    if (op.warehouse === 'zg_stock') {
-      part.stocks.zg_stock = (parseFloat(part.stocks.zg_stock) || 0) - op.delta
-    } else if (op.warehouse === 'warsaw_stock' || op.warehouse === 'wa_stock') {
-      part.stocks.warsaw_stock = (parseFloat(part.stocks.warsaw_stock) || 0) - op.delta
-    } else if (op.tech) {
-      const tLow = op.tech.toLowerCase().trim()
-      const key = Object.keys(part.stocks).find(k => k.toLowerCase().trim() === tLow || k.toLowerCase().includes(tLow))
-      if (key) part.stocks[key] = (parseFloat(part.stocks[key]) || 0) - op.delta
+  ops.forEach(op => {
+    const isRealSku = op.sku && !String(op.sku).startsWith('NEW-')
+    const skuLow = String(op.sku || '').toLowerCase()
+    const nameLow = String(op.name || '').toLowerCase()
+
+    // 1. Katalog wewnątrz Zgłoszeń
+    const catHit = (store.partsCatalog || []).find(p =>
+      (isRealSku && String(p.sku || '').toLowerCase() === skuLow) ||
+      String(p.name || '').toLowerCase() === nameLow
+    )
+    if (catHit?.stocks) {
+      if (op.warehouse === 'zg_stock') catHit.stocks.zg_stock = (parseFloat(catHit.stocks.zg_stock) || 0) - op.delta
+      else if (op.warehouse === 'warsaw_stock' || op.warehouse === 'wa_stock') catHit.stocks.warsaw_stock = (parseFloat(catHit.stocks.warsaw_stock) || 0) - op.delta
+      else if (op.tech) {
+        const tLow = op.tech.toLowerCase().trim()
+        const key = Object.keys(catHit.stocks).find(k => k.toLowerCase().trim() === tLow || k.toLowerCase().includes(tLow))
+        if (key) catHit.stocks[key] = (parseFloat(catHit.stocks[key]) || 0) - op.delta
+      }
+      catHit.used_total = Math.max(0, (parseFloat(catHit.used_total) || 0) + op.delta)
     }
-    part.used_total = Math.max(0, (parseFloat(part.used_total) || 0) + op.delta)
+
+    // 2. Główny Magazyn (storageStore.parts + optymistyczny wpis w logach)
+    const storageHit = (storageStore.parts || []).find(sp =>
+      (isRealSku && String(sp.id_sku || sp.sku || '').toLowerCase() === skuLow) ||
+      String(sp.name || '').toLowerCase() === nameLow
+    )
+    if (storageHit) {
+      if (op.warehouse === 'zg_stock') storageHit.zg_stock = (parseFloat(storageHit.zg_stock) || 0) - op.delta
+      else if (op.warehouse === 'warsaw_stock' || op.warehouse === 'wa_stock') storageHit.warsaw_stock = (parseFloat(storageHit.warsaw_stock) || 0) - op.delta
+      else if (op.tech) {
+        const tLow = op.tech.toLowerCase().trim()
+        const colKey = Object.keys(storageHit).find(k => k.toLowerCase().trim() === tLow || k.toLowerCase().includes(tLow))
+        if (colKey) storageHit[colKey] = (parseFloat(storageHit[colKey]) || 0) - op.delta
+      }
+      storageHit.used_stock = Math.max(0, (parseFloat(storageHit.used_stock) || 0) + op.delta)
+    }
+
+    if (Array.isArray(storageStore.logs)) {
+      storageStore.logs.unshift({
+        id: 'LOG_TMP_' + Date.now() + Math.random(),
+        date: new Date().toISOString(),
+        operation_type: op.delta > 0 ? 'ZUŻYCIE' : 'KOREKTA ZUŻYCIA',
+        part_sku: isRealSku ? op.sku : op.name,
+        quantity: Math.abs(op.delta),
+        technician_id: op.warehouse === 'zg_stock' ? 'ZG' : (op.warehouse === 'warsaw_stock' ? 'WA' : (op.tech || 'TEREN')),
+        ticket_id: String(currentTicketCode.value || ''),
+        notes: `${op.delta > 0 ? 'Zużyto na zleceniu:' : 'Korekta na zleceniu:'} ${currentTicketCode.value} | Część: ${op.name}`
+      })
+    }
   })
+}
+
+// Natychmiastowe odświeżenie pól diagnozy i części na rekordzie zgłoszenia we wszystkich otwartych widokach (0 ms)
+const patchTicketAcrossStores = (updatedFields) => {
+  const codeLow = String(currentTicketCode.value || '').toLowerCase()
+  const rawIdLow = String(currentTicket.value?.id || '').toLowerCase()
+
+  const patchInArray = (arr) => {
+    if (!Array.isArray(arr)) return
+    arr.forEach(item => {
+      const hit = [item.id, item.ticket_code, item.ticket_number, item.ekoen_code, item.ticket_id, item.t_id, item.t_code]
+        .filter(Boolean)
+        .some(c => {
+          const norm = String(c).replace(/^#/, '').toLowerCase()
+          return (codeLow && norm === codeLow) || (rawIdLow && norm === rawIdLow)
+        })
+      if (hit) {
+        item.raw_diagnoza = updatedFields.raw_diagnoza
+        item.notes = updatedFields.notes
+        item.parts_str = updatedFields.parts_str
+      }
+    })
+  }
+
+  patchInArray(store.tickets)
+  patchInArray(scheduleStore.tickets)
+  patchInArray(billingsStore.billings)
 }
 
 const buildUpdatedTicket = () => {
@@ -612,19 +1233,23 @@ const buildUpdatedTicket = () => {
   })
 
   const partsOps = computePartsDeltaOperations()
-  applyLocalCatalogDelta(partsOps)
+  applyInstantCrossStoreInventoryDelta(partsOps)
   initialPartsSnapshot.value = JSON.parse(JSON.stringify(flattenVisitsParts(visits.value)))
 
-  return {
-    ...currentTicket.value,
+  const updatedTicket = {
+    ...(currentTicket.value || { id: props.ticketId }),
+    qp_id: stationContext.value.qp || currentTicket.value?.qp_id || '',
     raw_diagnoza: combinedDiag.trim(),
     notes: combinedNotes.trim(),
     parts_str: combinedPartsStrParts.join('\n\n'),
     warehouse_type: warehouseType.value,
-    diagnose_tech: selectedTechName.value || currentTicket.value?.technician_id || '',
+    diagnose_tech: selectedTechName.value || resolveTechHumanName(currentTicket.value?.technician_id) || '',
     parts_operations: partsOps,
     from_diagnose: true
   }
+
+  patchTicketAcrossStores(updatedTicket)
+  return updatedTicket
 }
 
 const save = () => {
@@ -639,13 +1264,21 @@ const proceedToSettlement = () => {
   emit('close')
   setTimeout(() => {
     emit('open-settlement', updatedTicket)
-  }, 100)
+  }, 80)
 }
 </script>
 
 <style scoped>
+.diag-input:focus {
+  border-color: var(--diag-accent);
+}
+.diag-chip:hover {
+  border-color: var(--diag-accent);
+  background-color: var(--diag-accent-soft);
+  color: var(--diag-accent);
+}
 .ticket-custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
 .ticket-custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .ticket-custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 10px; }
-.ticket-custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(88, 179, 71, 0.8); }
+.ticket-custom-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--diag-accent); }
 </style>

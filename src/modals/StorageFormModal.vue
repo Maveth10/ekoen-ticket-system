@@ -1,273 +1,379 @@
 <template>
-  <div v-if="show" class="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 animate-fadeIn" @click.self="closeModal">
-  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-5xl overflow-visible border border-slate-200 animate-slideUp">      
-      <!-- NAGŁÓWEK -->
-      <div class="px-6 py-5 border-b border-slate-100 flex justify-between items-center bg-white rounded-t-2xl">
-        <h3 class="text-sm font-extrabold text-slate-800 uppercase tracking-widest">
-          {{ isEditing ? 'Edycja kartoteki' : 'Nowy asortyment / Pojazd' }}
-        </h3>
-        <button @click="closeModal" class="text-slate-400 hover:text-slate-700 transition-colors p-1">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
-      </div>
-
-      <!-- CIAŁO FORMULARZA -->
-      <form @submit.prevent="handleSubmit" class="p-6 space-y-5 bg-slate-50/30 max-h-[85vh] overflow-y-auto custom-scrollbar rounded-b-2xl">        
-        <div class="grid grid-cols-12 gap-5">
-          <!-- Wiersz 1: Kategoria, SKU, Nazwa -->
-          
-          <!-- CUSTOM DROPDOWN: KATEGORIA -->
-          <div class="col-span-12 sm:col-span-4 flex flex-col justify-end relative" ref="categoryDropdownRef">
-            <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Kategoria asortymentu</label>
-            <div 
-              @click="isCategoryDropdownOpen = !isCategoryDropdownOpen"
-              class="w-full px-4 py-2.5 border bg-white rounded-xl text-[13px] font-bold text-[#58b347] transition-all shadow-sm cursor-pointer flex justify-between items-center select-none"
-              :class="isCategoryDropdownOpen ? 'border-[#58b347] ring-1 ring-[#58b347]/30' : 'border-slate-200 hover:border-slate-300'"
+  <Teleport to="body">
+    <div
+      v-if="show"
+      class="fixed inset-0 z-[2200] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-4 animate-fadeIn font-sans"
+      :style="accentVars"
+      @click.self="closeModal"
+    >
+      <div
+        class="rounded-3xl shadow-2xl w-full max-w-4xl overflow-hidden border flex flex-col max-h-[92vh] transition-colors"
+        :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+      >
+        <!-- ============================================================ -->
+        <!-- NAGŁÓWEK                                                     -->
+        <!-- ============================================================ -->
+        <div
+          class="px-6 py-4 border-b flex justify-between items-center shrink-0"
+          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
+        >
+          <div class="flex items-center gap-3">
+            <div
+              class="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
+              :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
             >
-              <span>{{ form.category }}</span>
-              <svg class="w-4 h-4 text-[#58b347] transition-transform duration-200" :class="{ 'rotate-180': isCategoryDropdownOpen }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
             </div>
-            
-            <div 
-              v-show="isCategoryDropdownOpen" 
-              class="absolute top-full left-0 right-0 mt-2 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden divide-y divide-slate-100"
-            >
-              <div 
-                v-for="cat in ['Części zamienne', 'Pojazdy', 'Materiały eksploatacyjne', 'Narzędzia', 'Materiały biurowe', 'Inne']" 
-                :key="cat"
-                @click="selectCategory(cat)"
-                class="px-4 py-3 text-[13px] font-bold cursor-pointer transition-colors"
-                :class="form.category === cat ? 'bg-[#58b347]/10 text-[#58b347]' : 'text-slate-600 hover:bg-slate-50'"
+            <div>
+              <h3 class="text-sm font-black uppercase tracking-widest" :class="isDark ? 'text-white' : 'text-slate-800'">
+                {{ isEditing ? 'Edycja Kartoteki Magazynowej' : 'Nowy Asortyment / Pojazd Floty' }}
+              </h3>
+              <p class="text-[11px] font-semibold text-slate-400 mt-0.5">
+                Pozycja natychmiast dostępna w Magazynie, Diagnozie zgłoszeń i Wycenach CPQ
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            @click="closeModal"
+            class="w-8 h-8 rounded-xl border flex items-center justify-center transition-colors cursor-pointer"
+            :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-100'"
+          >✕</button>
+        </div>
+
+        <!-- ============================================================ -->
+        <!-- CIAŁO FORMULARZA                                             -->
+        <!-- ============================================================ -->
+        <form
+          @submit.prevent="handleSubmit"
+          class="p-6 space-y-5 overflow-y-auto custom-scrollbar flex-1"
+          :class="isDark ? 'bg-[#0b1120]/60' : 'bg-[#f8fafc]'"
+        >
+          <!-- Datalisty podpowiedzi Ekoenergetyka -->
+          <datalist id="simPartNamesList">
+            <option v-for="n in nameSuggestions" :key="n" :value="n" />
+          </datalist>
+          <datalist id="simOriginsList">
+            <option v-for="o in originSuggestions" :key="o" :value="o" />
+          </datalist>
+
+          <div class="grid grid-cols-12 gap-4">
+
+            <!-- Kategoria -->
+            <div class="col-span-12 sm:col-span-4">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Kategoria asortymentu</label>
+              <select
+                v-model="form.category"
+                class="sim-input w-full h-[42px] px-3.5 border rounded-xl text-xs font-extrabold focus:outline-none cursor-pointer"
+                :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
+                :style="{ color: activeAccentHex }"
               >
-                {{ cat }}
-              </div>
-            </div>
-          </div>
-
-          <!-- SKU / INDEX -->
-          <div class="col-span-12 sm:col-span-3 flex flex-col justify-end">
-            <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">SKU / Index *</label>
-            <input 
-              v-model="form.sku" 
-              required 
-              @input="form.sku = form.sku.toUpperCase()"
-              class="w-full h-[42px] px-4 border border-slate-200 bg-white rounded-xl text-[13px] font-mono font-bold uppercase focus:outline-none focus:border-[#58b347] focus:ring-1 focus:ring-[#58b347]/30 transition-all shadow-sm" 
-            />
-          </div>
-          
-          <!-- NAZWA / MODEL -->
-          <div class="col-span-12 sm:col-span-5 flex flex-col justify-end">
-            <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Nazwa / Model *</label>
-            <input 
-              v-model="form.name" 
-              required 
-              class="w-full h-[42px] px-4 border border-slate-200 bg-white rounded-xl text-[13px] font-bold text-slate-800 focus:outline-none focus:border-[#58b347] focus:ring-1 focus:ring-[#58b347]/30 transition-all shadow-sm" 
-            />
-          </div>
-
-          <!-- Wiersz 2 (Opcjonalny - Pojazdy / Narzędzia) -->
-          <div v-if="form.category === 'Pojazdy' || form.category === 'Narzędzia'" class="col-span-12 grid grid-cols-12 gap-5 p-5 bg-slate-50 border border-slate-100 rounded-xl shadow-inner animate-fadeIn mt-2">
-            
-            <div :class="form.category === 'Pojazdy' ? 'col-span-12 sm:col-span-3' : 'col-span-12 sm:col-span-4'">
-              <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">
-                {{ form.category === 'Pojazdy' ? 'Nr Rejestracyjny' : 'Nr seryjny (S/N)' }}
-              </label>
-              <input 
-                v-model="dynamicIdentifier" 
-                @input="dynamicIdentifier = $event.target.value.toUpperCase()"
-                placeholder="OPCJONALNIE..." 
-                class="w-full h-[42px] px-4 border border-slate-200 bg-white rounded-xl text-[13px] font-mono font-bold uppercase focus:outline-none focus:border-[#58b347] focus:ring-1 focus:ring-[#58b347]/30 transition-all shadow-sm placeholder-slate-300" 
-              />
-            </div>
-
-            <div v-if="form.category === 'Pojazdy'" class="col-span-12 sm:col-span-3 relative" ref="vehicleDropdownRef">
-              <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Typ nadwozia</label>
-              <div 
-                @click="isVehicleDropdownOpen = !isVehicleDropdownOpen"
-                class="w-full h-[42px] px-4 border border-slate-200 bg-white rounded-xl text-[13px] font-bold text-slate-800 transition-all shadow-sm cursor-pointer flex justify-between items-center select-none hover:border-slate-300"
-              >
-                <span>{{ form.vehicle_type }}</span>
-                <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
-              </div>
-              <div v-show="isVehicleDropdownOpen" class="absolute top-full left-0 right-0 mt-2 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden divide-y divide-slate-100">
-                <div v-for="vt in ['Van / Bus', 'Osobowy', 'Kombi', 'Podnośnik koszowy', 'Inne']" :key="vt" @click="selectVehicleType(vt)" class="px-4 py-3 text-[13px] font-bold cursor-pointer text-slate-600 hover:bg-slate-50">
-                  {{ vt }}
-                </div>
-              </div>
-            </div>
-
-            <div :class="form.category === 'Pojazdy' ? 'col-span-12 sm:col-span-2' : 'col-span-12 sm:col-span-4'">
-              <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Status</label>
-              <select v-model="form.service_status" class="w-full h-[42px] px-3 border border-slate-200 bg-white rounded-xl text-[13px] font-bold text-slate-800 focus:outline-none focus:border-[#58b347] focus:ring-1 focus:ring-[#58b347]/30 transition-all shadow-sm cursor-pointer">
-                <option value="Sprawny">Sprawny</option>
-                <option value="W serwisie">W serwisie</option>
-                <option value="Uszkodzony">Uszkodzony</option>
+                <option v-for="cat in CATEGORIES" :key="cat" :value="cat">{{ cat }}</option>
               </select>
             </div>
 
-            <div :class="form.category === 'Pojazdy' ? 'col-span-12 sm:col-span-2' : 'col-span-12 sm:col-span-4'">
-              <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">
-                {{ form.category === 'Pojazdy' ? 'Data Przeglądu' : 'Kalibracja' }}
-              </label>
-              <input type="date" v-model="form.inspection_date" class="w-full h-[42px] px-3 border border-slate-200 bg-white rounded-xl text-[11px] font-bold text-slate-800 focus:outline-none focus:border-[#58b347] focus:ring-1 focus:ring-[#58b347]/30 transition-all shadow-sm" />
+            <!-- SKU / Index + Auto-generator -->
+            <div class="col-span-12 sm:col-span-3">
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400">SKU / Index *</label>
+                <button
+                  v-if="!isEditing"
+                  type="button"
+                  @click="generateAutoSku"
+                  class="text-[9.5px] font-black uppercase tracking-wider cursor-pointer hover:underline"
+                  :style="{ color: activeAccentHex }"
+                >
+                  Generuj
+                </button>
+              </div>
+              <input
+                v-model="form.sku"
+                required
+                @input="form.sku = form.sku.toUpperCase()"
+                placeholder="np. EEP-CCS2-250"
+                class="sim-input w-full h-[42px] px-3.5 border rounded-xl text-xs font-mono font-black uppercase focus:outline-none transition-colors"
+                :class="[
+                  isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800',
+                  duplicateSkuHit ? '!border-amber-500' : ''
+                ]"
+              />
+              <div v-if="duplicateSkuHit" class="text-[10px] font-bold text-amber-500 mt-1 truncate">
+                Istnieje: {{ duplicateSkuHit.name }} (nadpisze wpis)
+              </div>
             </div>
 
-            <div v-if="form.category === 'Pojazdy'" class="col-span-12 sm:col-span-2">
-              <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Polisa OC/AC</label>
-              <input type="date" v-model="form.insurance_date" class="w-full h-[42px] px-3 border border-slate-200 bg-white rounded-xl text-[11px] font-bold text-slate-800 focus:outline-none focus:border-[#58b347] focus:ring-1 focus:ring-[#58b347]/30 transition-all shadow-sm" />
+            <!-- Nazwa / Model -->
+            <div class="col-span-12 sm:col-span-5">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Nazwa / Model *</label>
+              <input
+                v-model="form.name"
+                list="simPartNamesList"
+                required
+                :placeholder="isVehicleCategory ? 'np. Renault Trafic Serwis' : 'np. Przewód ładowania CCS2 250A 5m (Axon Easy)'"
+                class="sim-input w-full h-[42px] px-3.5 border rounded-xl text-xs font-extrabold focus:outline-none transition-colors"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
+              />
             </div>
 
-          </div>
-
-          <!-- Wiersz 3: J.M, Magazyn, Uwagi -->
-          
-          <!-- Wiersz 3: Logistyka i Zakup -->
-          
-          <!-- CUSTOM DROPDOWN: J.M. -->
-          <div class="col-span-12 sm:col-span-2 flex flex-col justify-end relative" ref="unitDropdownRef">
-            <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">J.M.</label>
-            <div 
-              @click="!isVehicleCategory ? isUnitDropdownOpen = !isUnitDropdownOpen : null"
-              class="w-full h-[42px] px-4 border bg-white rounded-xl text-[13px] font-bold transition-all shadow-sm flex justify-between items-center select-none"
-              :class="[
-                isUnitDropdownOpen ? 'border-slate-300 ring-1 ring-slate-200' : 'border-slate-200',
-                isVehicleCategory ? 'bg-slate-50 text-slate-400 opacity-70 cursor-not-allowed' : 'text-slate-800 cursor-pointer hover:border-slate-300'
-              ]"
+            <!-- Sekcja warunkowa: Pojazdy i Narzędzia pomiarowe -->
+            <div
+              v-if="form.category === 'Pojazdy' || form.category === 'Narzędzia'"
+              class="col-span-12 grid grid-cols-12 gap-4 p-4 border rounded-2xl animate-fadeIn"
+              :class="isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200/80'"
             >
-              <span>{{ form.unit }}</span>
-              <svg v-if="!isVehicleCategory" class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+              <div :class="isVehicleCategory ? 'col-span-12 sm:col-span-3' : 'col-span-12 sm:col-span-4'">
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
+                  {{ isVehicleCategory ? 'Nr Rejestracyjny' : 'Nr seryjny (S/N)' }}
+                </label>
+                <input
+                  v-model="dynamicIdentifier"
+                  @input="dynamicIdentifier = $event.target.value.toUpperCase()"
+                  :placeholder="isVehicleCategory ? 'np. FZ 12345' : 'np. SN-994021'"
+                  class="sim-input w-full h-[40px] px-3.5 border rounded-xl text-xs font-mono font-black uppercase focus:outline-none"
+                  :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
+                />
+              </div>
+
+              <div v-if="isVehicleCategory" class="col-span-12 sm:col-span-3">
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Typ nadwozia</label>
+                <select
+                  v-model="form.vehicle_type"
+                  class="sim-input w-full h-[40px] px-3 border rounded-xl text-xs font-bold focus:outline-none cursor-pointer"
+                  :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                >
+                  <option v-for="vt in ['Van / Bus', 'Osobowy', 'Kombi', 'Podnośnik koszowy', 'Inne']" :key="vt" :value="vt">{{ vt }}</option>
+                </select>
+              </div>
+
+              <div :class="isVehicleCategory ? 'col-span-12 sm:col-span-2' : 'col-span-12 sm:col-span-4'">
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Status</label>
+                <select
+                  v-model="form.service_status"
+                  class="sim-input w-full h-[40px] px-3 border rounded-xl text-xs font-bold focus:outline-none cursor-pointer"
+                  :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                >
+                  <option value="Sprawny">Sprawny</option>
+                  <option value="W serwisie">W serwisie</option>
+                  <option value="Uszkodzony">Uszkodzony</option>
+                </select>
+              </div>
+
+              <div :class="isVehicleCategory ? 'col-span-12 sm:col-span-2' : 'col-span-12 sm:col-span-4'">
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
+                  {{ isVehicleCategory ? 'Przegląd tech.' : 'Wzorcowanie / Kalibr.' }}
+                </label>
+                <input
+                  type="date"
+                  v-model="form.inspection_date"
+                  class="sim-input w-full h-[40px] px-2.5 border rounded-xl text-xs font-bold focus:outline-none"
+                  :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                />
+              </div>
+
+              <div v-if="isVehicleCategory" class="col-span-12 sm:col-span-2">
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Polisa OC/AC</label>
+                <input
+                  type="date"
+                  v-model="form.insurance_date"
+                  class="sim-input w-full h-[40px] px-2.5 border rounded-xl text-xs font-bold focus:outline-none"
+                  :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                />
+              </div>
             </div>
-            
-            <div 
-              v-show="isUnitDropdownOpen && !isVehicleCategory" 
-              class="absolute top-full left-0 right-0 mt-2 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden divide-y divide-slate-100"
-            >
-              <div 
-                v-for="u in ['szt.', 'mb', 'kpl.']" 
-                :key="u"
-                @click="selectUnit(u)"
-                class="px-4 py-3 text-[13px] font-bold cursor-pointer transition-colors"
-                :class="form.unit === u ? 'bg-slate-100 text-slate-800' : 'text-slate-600 hover:bg-slate-50'"
+
+            <!-- J.M., Cena netto, Dostawca, Faktura -->
+            <div class="col-span-6 sm:col-span-2">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">J.M.</label>
+              <select
+                v-model="form.unit"
+                :disabled="isVehicleCategory"
+                class="sim-input w-full h-[42px] px-3 border rounded-xl text-xs font-bold focus:outline-none cursor-pointer disabled:opacity-50"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
               >
-                {{ u }}
-              </div>
+                <option value="szt.">szt.</option>
+                <option value="mb">mb</option>
+                <option value="kpl.">kpl.</option>
+                <option value="op.">op.</option>
+              </select>
             </div>
-          </div>
 
-          <!-- CENA -->
-          <div class="col-span-12 sm:col-span-2 flex flex-col justify-end">
-            <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Cena netto</label>
-            <input 
-              type="number" 
-              step="0.01"
-              v-model="form.price"
-              placeholder="0.00"
-              class="w-full h-[42px] px-3 border border-slate-200 bg-white rounded-xl text-[13px] font-bold text-slate-800 focus:outline-none focus:border-[#58b347] focus:ring-1 focus:ring-[#58b347]/30 transition-all shadow-sm" 
-            />
-          </div>
-
-          <!-- POCHODZENIE / DOSTAWCA -->
-          <div class="col-span-12 sm:col-span-4 flex flex-col justify-end">
-            <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Dostawca / Pochodzenie</label>
-            <input 
-              type="text" 
-              v-model="form.origin" 
-              placeholder="Np. Hurtownia, Producent..."
-              class="w-full h-[42px] px-4 border border-slate-200 bg-white rounded-xl text-[13px] font-bold text-slate-800 focus:outline-none focus:border-[#58b347] focus:ring-1 focus:ring-[#58b347]/30 transition-all shadow-sm" 
-            />
-          </div>
-
-          <!-- FAKTURA -->
-          <div class="col-span-12 sm:col-span-4 flex flex-col justify-end">
-            <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Numer Faktury / WZ</label>
-            <input 
-              type="text" 
-              v-model="form.invoice" 
-              placeholder="Opcjonalnie..."
-              class="w-full h-[42px] px-4 border border-slate-200 bg-white rounded-xl text-[13px] font-bold text-slate-800 focus:outline-none focus:border-[#58b347] focus:ring-1 focus:ring-[#58b347]/30 transition-all shadow-sm" 
-            />
-          </div>
-
-          <!-- Wiersz 4: Magazyn, Uwagi -->
-          
-          <!-- MAGAZYN ZG / WA -->
-          <div class="col-span-12 sm:col-span-3 flex flex-col justify-end mt-1">
-            <div class="flex justify-between items-center mb-1.5 pr-1">
-              <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500">Magazyn</label>
-              <!-- Zoptymalizowany, wyrównany przełącznik -->
-              <div class="flex bg-slate-100 rounded p-0.5 border border-slate-200/80 shadow-inner">
-                <button 
-                  type="button" 
-                  @click="activeWarehouse = 'ZG'" 
-                  :class="activeWarehouse === 'ZG' ? 'bg-white shadow-sm text-[#58b347]' : 'text-slate-400 hover:text-slate-600'" 
-                  class="px-2 py-0.5 rounded-sm text-[9px] font-extrabold transition-all"
-                >ZG</button>
-                <button 
-                  type="button" 
-                  @click="activeWarehouse = 'WA'" 
-                  :class="activeWarehouse === 'WA' ? 'bg-white shadow-sm text-[#58b347]' : 'text-slate-400 hover:text-slate-600'" 
-                  class="px-2 py-0.5 rounded-sm text-[9px] font-extrabold transition-all"
-                >WA</button>
-              </div>
-            </div>
-            
-            <div class="relative">
-              <input 
-                v-if="activeWarehouse === 'ZG'"
-                type="number" 
-                v-model.number="form.zg_stock"
-                :disabled="isUniqueItem"
-                :min="isUniqueItem ? 1 : 0"
-                :max="isUniqueItem ? 1 : null"
-                required
-                class="w-full h-[42px] px-4 border border-slate-200 bg-white rounded-xl text-[14px] font-black focus:outline-none focus:border-[#58b347] focus:ring-1 focus:ring-[#58b347]/30 transition-all shadow-sm text-center"
-                :class="isUniqueItem ? 'text-slate-400 opacity-60 cursor-not-allowed bg-slate-50' : 'text-slate-900'"
+            <div class="col-span-6 sm:col-span-3">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Cena jedn. netto (PLN)</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                v-model="form.price"
+                placeholder="0.00"
+                class="sim-input w-full h-[42px] px-3.5 border rounded-xl text-xs font-black font-mono text-right focus:outline-none"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
               />
-              <input 
-                v-else
-                type="number" 
-                v-model.number="form.warsaw_stock"
-                :disabled="isUniqueItem"
-                :min="isUniqueItem ? 1 : 0"
-                :max="isUniqueItem ? 1 : null"
-                required
-                class="w-full h-[42px] px-4 border border-slate-200 bg-white rounded-xl text-[14px] font-black focus:outline-none focus:border-[#58b347] focus:ring-1 focus:ring-[#58b347]/30 transition-all shadow-sm text-center"
-                :class="isUniqueItem ? 'text-slate-400 opacity-60 cursor-not-allowed bg-slate-50' : 'text-slate-900'"
-              />
-              <div v-if="isUniqueItem" class="absolute top-1/2 left-3 -translate-y-1/2 w-2 h-2 rounded-full bg-orange-400 animate-pulse" title="Blokada na 1 szt. ze względu na unikalny numer"></div>
             </div>
-          </div>
 
-          <!-- UWAGI / NOTATKI -->
-          <div class="col-span-12 sm:col-span-9 flex flex-col justify-end mt-1">
-            <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Uwagi / Notatki</label>
-            <input 
-              type="text"
-              v-model="form.notes"
-              placeholder="Opcjonalne informacje o sprzęcie..."
-              class="w-full h-[42px] px-4 border border-slate-200 bg-white rounded-xl text-[13px] font-medium text-slate-700 focus:outline-none focus:border-[#58b347] focus:ring-1 focus:ring-[#58b347]/30 transition-all shadow-sm" 
-            />
-          </div>
+            <div class="col-span-12 sm:col-span-4">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Dostawca / Producent</label>
+              <input
+                type="text"
+                v-model="form.origin"
+                list="simOriginsList"
+                placeholder="np. Ekoenergetyka-Polska"
+                class="sim-input w-full h-[42px] px-3.5 border rounded-xl text-xs font-bold focus:outline-none"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+              />
+            </div>
 
-        </div>
-        
-        <!-- STOPKA Z PRZYCISKAMI -->
-        <div class="flex gap-4 pt-4 border-t border-slate-200 mt-5">
-          <button type="button" @click="closeModal" class="flex-1 border border-slate-200 bg-white text-slate-700 font-bold py-3.5 rounded-xl text-[13px] hover:bg-slate-50 transition-colors shadow-sm">
+            <div class="col-span-12 sm:col-span-3">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Nr Faktury / WZ</label>
+              <input
+                type="text"
+                v-model="form.invoice"
+                placeholder="Opcjonalnie..."
+                class="sim-input w-full h-[42px] px-3.5 border rounded-xl text-xs font-bold font-mono focus:outline-none"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+              />
+            </div>
+
+            <!-- Stany magazynowe ZG + WAW jednocześnie (lub lokalizacja 1 szt. dla unikalnego S/N / Pojazdu) -->
+            <template v-if="isUniqueItem">
+              <div class="col-span-12 sm:col-span-4">
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Baza przypisania (1 szt.)</label>
+                <div
+                  class="grid grid-cols-2 p-1 rounded-xl border h-[42px]"
+                  :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
+                >
+                  <button
+                    type="button"
+                    @click="activeWarehouse = 'ZG'"
+                    class="rounded-lg text-xs font-black transition-all cursor-pointer"
+                    :style="activeWarehouse === 'ZG' ? { backgroundColor: activeAccentHex, color: '#ffffff' } : {}"
+                    :class="activeWarehouse === 'ZG' ? '' : 'text-slate-400'"
+                  >Zielona Góra</button>
+                  <button
+                    type="button"
+                    @click="activeWarehouse = 'WA'"
+                    class="rounded-lg text-xs font-black transition-all cursor-pointer"
+                    :style="activeWarehouse === 'WA' ? { backgroundColor: activeAccentHex, color: '#ffffff' } : {}"
+                    :class="activeWarehouse === 'WA' ? '' : 'text-slate-400'"
+                  >Warszawa</button>
+                </div>
+              </div>
+            </template>
+
+            <template v-else>
+              <div class="col-span-4 sm:col-span-2">
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Stan ZG</label>
+                <input
+                  type="number"
+                  min="0"
+                  v-model.number="form.zg_stock"
+                  required
+                  class="sim-input w-full h-[42px] px-2 border rounded-xl text-sm font-black font-mono text-center focus:outline-none"
+                  :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                />
+              </div>
+
+              <div class="col-span-4 sm:col-span-2">
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Stan WAW</label>
+                <input
+                  type="number"
+                  min="0"
+                  v-model.number="form.warsaw_stock"
+                  required
+                  class="sim-input w-full h-[42px] px-2 border rounded-xl text-sm font-black font-mono text-center focus:outline-none"
+                  :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                />
+              </div>
+
+              <div class="col-span-4 sm:col-span-2">
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Próg min.</label>
+                <input
+                  type="number"
+                  min="0"
+                  v-model.number="form.min_stock"
+                  class="sim-input w-full h-[42px] px-2 border rounded-xl text-xs font-black font-mono text-center focus:outline-none"
+                  :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+                />
+              </div>
+            </template>
+
+            <!-- Uwagi / Notatki -->
+            <div :class="isUniqueItem ? 'col-span-12 sm:col-span-8' : 'col-span-12 sm:col-span-6'">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Uwagi / Kompatybilność</label>
+              <input
+                type="text"
+                v-model="form.notes"
+                placeholder="np. Kompatybilne z Axon Easy 120/180, Axon Side DLBS..."
+                class="sim-input w-full h-[42px] px-3.5 border rounded-xl text-xs font-medium focus:outline-none"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
+              />
+            </div>
+
+          </div>
+        </form>
+
+        <!-- ============================================================ -->
+        <!-- STOPKA                                                       -->
+        <!-- ============================================================ -->
+        <div
+          class="px-6 py-4 border-t flex justify-end gap-3 shrink-0"
+          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
+        >
+          <button
+            type="button"
+            @click="closeModal"
+            class="px-6 py-2.5 border font-extrabold rounded-xl text-xs uppercase tracking-wider transition-colors cursor-pointer"
+            :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'"
+          >
             Anuluj
           </button>
-          <button type="submit" class="flex-1 bg-[#58b347] text-white font-bold py-3.5 rounded-xl text-[13px] hover:bg-[#499b3a] transition-colors shadow-sm shadow-[#58b347]/20">
-            Zapisz pozycję
+          <button
+            type="button"
+            :disabled="!form.sku.trim() || !form.name.trim()"
+            @click="handleSubmit"
+            class="px-7 py-2.5 text-white font-black rounded-xl text-xs uppercase tracking-widest shadow-md transition-all cursor-pointer disabled:opacity-45 hover:brightness-95"
+            :style="{ backgroundColor: activeAccentHex }"
+          >
+            {{ isEditing ? 'Zapisz zmiany' : 'Dodaj pozycję' }}
           </button>
         </div>
-        
-      </form>
+      </div>
     </div>
-  </div>
+  </Teleport>
 </template>
 
 <script setup>
 import { ref, watch, computed, onMounted, onUnmounted } from 'vue'
+import { useStorageStore } from '../stores/useStorageStore'
+import { useTicketsStore } from '../stores/useTicketsStore'
+import { useOffersStore } from '../stores/useOffersStore'
+import { useAuthStore } from '../stores/useAuthStore'
+import { useSettingsStore } from '../stores/useSettingsStore'
+import { useTheme } from '../composables/useTheme'
+
+const CATEGORIES = [
+  'Części zamienne',
+  'Pojazdy',
+  'Materiały eksploatacyjne',
+  'Narzędzia',
+  'Materiały biurowe',
+  'Inne'
+]
+
+const EKO_PART_NAME_SUGGESTIONS = [
+  'Przewód ładowania CCS2 250A 5m (Axon Easy)',
+  'Przewód ładowania CCS2 350A chłodzony (SAT / Axon Side)',
+  'Moduł mocy DC 30kW Ekoenergetyka',
+  'Moduł mocy DC 40kW Ekoenergetyka',
+  'Sterownik komunikacji PLC / EVCC',
+  'Stycznik główny DC 500A',
+  'Wyłącznik różnicowoprądowy RCD Typ B',
+  'Czytnik kart RFID Mifare',
+  'Panel dotykowy HMI stacji ładowania',
+  'Filtr wentylacji szafy prostownikowej (kpl.)',
+  'Zasilacz buforowy 24V DC',
+  'Modem komunikacyjny LTE / Router przemysłowy'
+]
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -277,22 +383,40 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'save'])
 
+const storageStore = useStorageStore()
+const ticketsStore = useTicketsStore()
+const offersStore = useOffersStore()
+const authStore = useAuthStore()
+const settingsStore = useSettingsStore()
+const { isDark, primaryColor } = useTheme()
+
+const activeAccentHex = computed(() => {
+  if (!authStore.isDev) return '#58b347'
+  const c = primaryColor?.value || settingsStore.mainColor || '#58b347'
+  return /^#[0-9A-Fa-f]{6}$/.test(c) ? c : '#58b347'
+})
+
+const accentVars = computed(() => ({ '--sim-accent': activeAccentHex.value }))
+
 const activeWarehouse = ref('ZG')
 
 const defaultForm = () => ({
+  id: '',
   sku: '',
+  id_sku: '',
   name: '',
   category: 'Części zamienne',
   unit: 'szt.',
-  price: '',       // DODANE POLE
-  origin: '',      // DODANE POLE
-  invoice: '',     // DODANE POLE
+  price: '',
+  origin: '',
+  invoice: '',
   zg_stock: 0,
   warsaw_stock: 0,
+  used_stock: 0,
   min_stock: 3,
   serial_number: '',
   vehicle_plate: '',
-  vehicle_type: 'Osobowy',
+  vehicle_type: 'Van / Bus',
   service_status: 'Sprawny',
   inspection_date: '',
   insurance_date: '',
@@ -302,174 +426,198 @@ const defaultForm = () => ({
 })
 
 const form = ref(defaultForm())
-
-// Custom Dropdowns State
-const isCategoryDropdownOpen = ref(false)
-const categoryDropdownRef = ref(null)
-
-const isUnitDropdownOpen = ref(false)
-const unitDropdownRef = ref(null)
-
-const isVehicleDropdownOpen = ref(false)
-const vehicleDropdownRef = ref(null)
-
-// Computed helpers
 const isVehicleCategory = computed(() => form.value.category === 'Pojazdy')
 
 const dynamicIdentifier = computed({
-  get() {
-    return form.value.category === 'Pojazdy' ? form.value.vehicle_plate : form.value.serial_number;
-  },
-  set(val) {
-    if (form.value.category === 'Pojazdy') {
-      form.value.vehicle_plate = val;
-      form.value.serial_number = '';
+  get: () => (isVehicleCategory.value ? form.value.vehicle_plate : form.value.serial_number),
+  set: (val) => {
+    if (isVehicleCategory.value) {
+      form.value.vehicle_plate = val
+      form.value.serial_number = ''
     } else {
-      form.value.serial_number = val;
-      form.value.vehicle_plate = '';
+      form.value.serial_number = val
+      form.value.vehicle_plate = ''
     }
   }
 })
 
 const isUniqueItem = computed(() => {
-  const cat = form.value.category;
-  const val = dynamicIdentifier.value;
-  return (cat === 'Pojazdy' || cat === 'Narzędzia') && val && String(val).trim().length > 0;
+  const cat = form.value.category
+  const val = dynamicIdentifier.value
+  return (cat === 'Pojazdy' || cat === 'Narzędzia') && val && String(val).trim().length > 0
 })
 
-// Methods for custom dropdowns
-const selectCategory = (cat) => {
-  form.value.category = cat;
-  isCategoryDropdownOpen.value = false;
-}
-
-const selectUnit = (u) => {
-  form.value.unit = u;
-  isUnitDropdownOpen.value = false;
-}
-
-const selectVehicleType = (vt) => {
-  form.value.vehicle_type = vt;
-  isVehicleDropdownOpen.value = false;
-}
-
-// Click outside logic
-const handleClickOutside = (e) => {
-  if (categoryDropdownRef.value && !categoryDropdownRef.value.contains(e.target)) {
-    isCategoryDropdownOpen.value = false;
-  }
-  if (unitDropdownRef.value && !unitDropdownRef.value.contains(e.target)) {
-    isUnitDropdownOpen.value = false;
-  }
-  if (vehicleDropdownRef.value && !vehicleDropdownRef.value.contains(e.target)) {
-    isVehicleDropdownOpen.value = false;
-  }
-}
-
-onMounted(() => {
-  window.addEventListener('click', handleClickOutside);
+const duplicateSkuHit = computed(() => {
+  if (props.isEditing || !form.value.sku.trim()) return null
+  const needle = form.value.sku.trim().toLowerCase()
+  return (storageStore.parts || []).find(p => String(p.id_sku || p.sku || '').toLowerCase() === needle) || null
 })
 
-onUnmounted(() => {
-  window.removeEventListener('click', handleClickOutside);
-})
-
-// Watchers
-watch(isUniqueItem, (newVal) => {
-  if (newVal) {
-    if (activeWarehouse.value === 'ZG') {
-      form.value.zg_stock = 1;
-      form.value.warsaw_stock = 0;
-    } else {
-      form.value.warsaw_stock = 1;
-      form.value.zg_stock = 0;
-    }
+const nameSuggestions = computed(() => {
+  if (isVehicleCategory.value) {
+    return ['Renault Trafic Serwis', 'Volkswagen Crafter Serwis', 'Toyota Proace City', 'Skoda Octavia Combi', 'Ford Transit Custom']
   }
+  if (form.value.category === 'Narzędzia') {
+    return ['Miernik instalacji Sonel MPI-540', 'Tester stacji EV Sonel EVSE-01', 'Kamera termowizyjna FLIR', 'Klucz dynamometryczny izolowany VDE']
+  }
+  return EKO_PART_NAME_SUGGESTIONS
 })
 
-watch(activeWarehouse, (newVal) => {
-  if (isUniqueItem.value) {
-    if (newVal === 'ZG') {
-      form.value.zg_stock = 1;
-      form.value.warsaw_stock = 0;
-    } else {
-      form.value.warsaw_stock = 1;
-      form.value.zg_stock = 0;
-    }
+const originSuggestions = computed(() => {
+  const set = new Set(['Ekoenergetyka-Polska', 'Magazyn Centralny ZG', 'TME', 'Farnell', 'Sonel', 'TIM S.A.'])
+  ;(storageStore.parts || []).forEach(p => {
+    if (p.origin && String(p.origin).trim()) set.add(String(p.origin).trim())
+  })
+  return Array.from(set)
+})
+
+const generateAutoSku = () => {
+  const prefixMap = {
+    'Części zamienne': 'EEP',
+    Pojazdy: 'VEH',
+    'Materiały eksploatacyjne': 'EKS',
+    Narzędzia: 'NAR',
+    'Materiały biurowe': 'BIU',
+    Inne: 'MAG'
+  }
+  const pref = prefixMap[form.value.category] || 'PRT'
+  const count = (storageStore.parts || []).length + 1
+  const suffix = String(count).padStart(3, '0')
+  let candidate = `${pref}-${suffix}`
+  const existingSet = new Set((storageStore.parts || []).map(p => String(p.id_sku || p.sku || '').toUpperCase()))
+  if (existingSet.has(candidate)) {
+    candidate = `${pref}-${Date.now().toString().slice(-4)}`
+  }
+  form.value.sku = candidate
+}
+
+watch([isUniqueItem, activeWarehouse], ([unique, wh]) => {
+  if (unique) {
+    form.value.zg_stock = wh === 'ZG' ? 1 : 0
+    form.value.warsaw_stock = wh === 'WA' ? 1 : 0
   }
 })
 
 watch(() => form.value.category, (newCat) => {
   if (newCat === 'Pojazdy') {
-    form.value.unit = 'szt.';
-    if (!form.value.service_status) form.value.service_status = 'Sprawny';
-  } else if (newCat === 'Narzędzia') {
-    if (!form.value.service_status) form.value.service_status = 'Sprawny';
+    form.value.unit = 'szt.'
+    if (!form.value.service_status) form.value.service_status = 'Sprawny'
+  } else if (newCat === 'Narzędzia' && !form.value.service_status) {
+    form.value.service_status = 'Sprawny'
   }
 })
 
 watch(() => props.show, (newVal) => {
-  if (newVal) {
-    isCategoryDropdownOpen.value = false;
-    isUnitDropdownOpen.value = false;
-    isVehicleDropdownOpen.value = false;
-    
-    if (props.isEditing && props.initialData) {
-      form.value = { ...defaultForm(), ...props.initialData }
-      if (form.value.warsaw_stock > 0 && form.value.zg_stock === 0) {
-        activeWarehouse.value = 'WA'
-      } else {
-        activeWarehouse.value = 'ZG'
-      }
-    } else {
-      form.value = defaultForm()
-      activeWarehouse.value = 'ZG'
+  if (!newVal) return
+  if (props.isEditing && props.initialData) {
+    const d = props.initialData
+    const resolvedSku = d.id_sku || d.sku || ''
+    form.value = {
+      ...defaultForm(),
+      ...d,
+      sku: resolvedSku,
+      id_sku: resolvedSku,
+      zg_stock: Number(d.zg_stock) || 0,
+      warsaw_stock: Number(d.warsaw_stock) || 0,
+      min_stock: d.min_stock !== undefined && d.min_stock !== '' ? Number(d.min_stock) : 3
     }
+    activeWarehouse.value = (form.value.warsaw_stock > 0 && form.value.zg_stock === 0) ? 'WA' : 'ZG'
+  } else {
+    form.value = defaultForm()
+    activeWarehouse.value = 'ZG'
   }
 })
 
-const closeModal = () => {
-  emit('close')
+const closeModal = () => emit('close')
+
+// Natychmiastowe rozpropagowanie nowej/edytowanej części do Diagnozy i Ofert CPQ (0 ms)
+const broadcastPartToCrossStores = (payload) => {
+  if (payload.vehicle_plate) return
+
+  // 1. Katalog w Zgłoszeniach (DiagnoseModal)
+  if (Array.isArray(ticketsStore.partsCatalog)) {
+    const idx = ticketsStore.partsCatalog.findIndex(p => String(p.sku || '').toLowerCase() === payload.id_sku.toLowerCase())
+    const entry = {
+      sku: payload.id_sku,
+      name: payload.name,
+      category: payload.category,
+      used_total: Number(payload.used_stock) || 0,
+      stocks: {
+        ...(idx > -1 ? ticketsStore.partsCatalog[idx].stocks : {}),
+        zg_stock: Number(payload.zg_stock) || 0,
+        warsaw_stock: Number(payload.warsaw_stock) || 0
+      }
+    }
+    if (idx > -1) ticketsStore.partsCatalog[idx] = entry
+    else ticketsStore.partsCatalog.unshift(entry)
+  }
+
+  // 2. Części magazynowe w Kreatorze Ofert CPQ (OffersCreatorModal)
+  if (Array.isArray(offersStore.warehouseParts)) {
+    const wIdx = offersStore.warehouseParts.findIndex(w => String(w.code || '').toLowerCase() === payload.id_sku.toLowerCase())
+    const whEntry = {
+      id: `WH_${payload.id_sku}`,
+      item_type: 'WAREHOUSE_PART',
+      code: payload.id_sku,
+      name: payload.name,
+      category: payload.category,
+      unit_price_pln: parseFloat(String(payload.price || '0').replace(',', '.')) || 0
+    }
+    if (wIdx > -1) offersStore.warehouseParts[wIdx] = whEntry
+    else offersStore.warehouseParts.unshift(whEntry)
+  }
 }
 
 const handleSubmit = () => {
-  const payload = { ...form.value }
-  
+  const cleanSku = form.value.sku.trim().toUpperCase()
+  const cleanName = form.value.name.trim()
+  if (!cleanSku || !cleanName) return
+
+  const payload = {
+    ...form.value,
+    sku: cleanSku,
+    id_sku: cleanSku,
+    name: cleanName
+  }
+
   if (!['Pojazdy', 'Narzędzia'].includes(payload.category)) {
-    payload.inspection_date = '';
-    payload.insurance_date = '';
-    payload.service_status = '';
-    payload.vehicle_type = '';
-    payload.vehicle_plate = '';
-    payload.serial_number = '';
+    payload.inspection_date = ''
+    payload.insurance_date = ''
+    payload.service_status = ''
+    payload.vehicle_type = ''
+    payload.vehicle_plate = ''
+    payload.serial_number = ''
   } else if (payload.category === 'Narzędzia') {
-    payload.insurance_date = '';
-    payload.vehicle_type = '';
-    payload.vehicle_plate = '';
+    payload.insurance_date = ''
+    payload.vehicle_type = ''
+    payload.vehicle_plate = ''
   } else if (payload.category === 'Pojazdy') {
-    payload.serial_number = '';
-    payload.unit = 'szt.';
+    payload.serial_number = ''
+    payload.unit = 'szt.'
   }
 
   if ((payload.category === 'Pojazdy' && payload.vehicle_plate) || (payload.category === 'Narzędzia' && payload.serial_number)) {
-    if (activeWarehouse.value === 'ZG') {
-      payload.zg_stock = 1;
-      payload.warsaw_stock = 0;
-    } else {
-      payload.warsaw_stock = 1;
-      payload.zg_stock = 0;
-    }
+    payload.zg_stock = activeWarehouse.value === 'ZG' ? 1 : 0
+    payload.warsaw_stock = activeWarehouse.value === 'WA' ? 1 : 0
   }
 
-  if (!payload.id_sku && payload.sku) payload.id_sku = payload.sku;
-
+  broadcastPartToCrossStores(payload)
   emit('save', payload)
 }
+
+const handleKeydown = (e) => {
+  if (props.show && e.key === 'Escape') closeModal()
+}
+
+onMounted(() => window.addEventListener('keydown', handleKeydown))
+onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
 </script>
 
 <style scoped>
+.sim-input:focus {
+  border-color: var(--sim-accent);
+}
 .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
 .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 10px; }
-.custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(88, 179, 71, 0.8); }
 </style>

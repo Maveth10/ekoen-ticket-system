@@ -20,6 +20,8 @@
           <span v-html="tab.icon" class="w-5 h-5 shrink-0" :class="activeTab === tab.id ? 'text-[#58b347]' : 'text-slate-400'"></span>
           {{ tab.name }}
         </button>
+
+        <SystemCredits variant="card" class="mt-auto" />
       </div>
 
       <!-- PRAWA STRONA -->
@@ -65,11 +67,11 @@
               </div>
             </div>
 
-            <!-- SEKCJA: MOTYW (JASNY / CIEMNY / AUTO) ORAZ KOLOR GŁÓWNY SYSTEMU -->
+            <!-- SEKCJA: MOTYW (JASNY / CIEMNY / AUTO) — KOLOR I EFEKTY WIDOCZNE WYŁĄCZNIE DLA POZIOMU 0 (DEV) -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
               <!-- LEWA KARTA: TRYB WYGLĄDU + REGUŁA AUTOMATYCZNA -->
-              <div class="lg:col-span-6 bg-slate-50 p-5 rounded-2xl border border-slate-200 flex flex-col justify-between gap-4">
+              <div :class="authStore.isDev ? 'lg:col-span-6' : 'lg:col-span-12'" class="bg-slate-50 p-5 rounded-2xl border border-slate-200 flex flex-col justify-between gap-4">
                 <div>
                   <div class="flex items-center justify-between gap-2 mb-3">
                     <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500">Tryb Wyglądu Aplikacji</label>
@@ -161,10 +163,10 @@
                 </div>
               </div>
 
-              <!-- PRAWA KARTA: PALETA KOLORÓW AKCENTU + PRÓBNIK HEX + EFEKTY -->
-              <div class="lg:col-span-6 bg-slate-50 p-5 rounded-2xl border border-slate-200 flex flex-col justify-between gap-4">
+              <!-- PRAWA KARTA: PALETA KOLORÓW AKCENTU + PRÓBNIK HEX + EFEKTY (WIDOCZNA WYŁĄCZNIE DLA DEV L0) -->
+              <div v-if="authStore.isDev" class="lg:col-span-6 bg-slate-50 p-5 rounded-2xl border border-slate-200 flex flex-col justify-between gap-4">
                 <div class="space-y-3">
-                  <div class="flex items-center justify-between">
+                  <div class="flex items-center justify-between gap-2">
                     <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500">Kolor Główny Systemu (Akcent)</label>
                     <button
                       v-if="store.mainColor.toLowerCase() !== '#58b347'"
@@ -446,24 +448,29 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import { useAuthStore } from '../../stores/useAuthStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useScheduleLayout } from '../../composables/useCalendar'
 import { useTheme } from '../../composables/useTheme'
+import SystemCredits from '../../common/SystemCredits.vue'
 
 const PANEL_VIEWS_STORAGE_KEY = 'ekoen_panel_views'
 
 const emit = defineEmits(['toggle-ui'])
 
+const authStore = useAuthStore()
 const store = useSettingsStore()
 const { scheduleLayoutMode, setScheduleLayoutMode } = useScheduleLayout()
 const { isDark, systemPrefersDark, presets: colorPresets } = useTheme()
 
 const selectPresetColor = (hex) => {
+  if (!authStore.isDev) return
   store.mainColor = hex
   store.saveSettings()
 }
 
 const onManualHexChange = () => {
+  if (!authStore.isDev) return
   let val = String(store.mainColor || '').trim()
   if (val && !val.startsWith('#')) val = '#' + val
   if (/^#[0-9A-Fa-f]{6}$/.test(val)) {
@@ -509,6 +516,10 @@ const savePanelView = (panelKey, mode) => {
 
 onMounted(() => {
   store.loadSettings()
+  if (!authStore.isDev) {
+    store.mainColor = '#58b347'
+    store.colorEffect = 'none'
+  }
 
   const savedMode = localStorage.getItem('ekoen_ui_mode')
   if (savedMode) {

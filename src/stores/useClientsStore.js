@@ -1,5 +1,11 @@
 import { defineStore } from 'pinia'
 import { shallowRef, ref } from 'vue'
+import { useSettingsStore } from './useSettingsStore'
+import { useMapStore } from './useMapStore'
+import { useStationsStore } from './useStationsStore'
+import { useOffersStore } from './useOffersStore'
+import { useTicketsStore } from './useTicketsStore'
+import { enqueueSyncTask } from '../composables/useModalIntelligence'
 
 const ICONS = {
   users: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>',
@@ -10,7 +16,7 @@ const ICONS = {
   activeTickets: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
 }
 
-const defaultTabs = [
+const getDefaultTabs = () => [
   { id: 'ALL', name: 'WSZYSCY', filter: 'ALL', color: '#58b347', icon: ICONS.users, customQueries: [] },
   { id: 'ACTIVE_TICKETS', name: 'AKTYWNE ZGŁOSZENIA', filter: 'ACTIVE_TICKETS', color: '#ef4444', icon: ICONS.activeTickets, customQueries: [] },
   { id: 'VIP', name: 'KLIENCI VIP (SLA < 48H)', filter: 'VIP', color: '#8b5cf6', icon: ICONS.vip, customQueries: [] },
@@ -19,185 +25,373 @@ const defaultTabs = [
   { id: 'NO_STATIONS', name: 'BRAK STACJI', filter: 'NO_STATIONS', color: '#64748b', icon: ICONS.noStation, customQueries: [] }
 ]
 
+const CACHE_KEY = 'CACHE_CLIENTS_DATA'
+const TABS_STORAGE_KEY = 'ekoen_clients_tabs'
+
+const isGasAvailable = () => typeof google !== 'undefined' && Boolean(google.script?.run)
+
+const runGasCall = (fnName, ...args) =>
+  new Promise((resolve, reject) => {
+    google.script.run
+      .withSuccessHandler(res => {
+        if (typeof res === 'string') {
+          try { resolve(JSON.parse(res)) } catch (_) { resolve(res) }
+        } else {
+          resolve(res)
+        }
+      })
+      .withFailureHandler(err => reject(err))
+      [fnName](...args)
+  })
+
+const generateUUID = () =>
+  'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const r = (Math.random() * 16) | 0
+    const v = c === 'x' ? r : (r & 0x3) | 0x8
+    return v.toString(16)
+  })
+
 export const useClientsStore = defineStore('clients', () => {
   const clients = shallowRef([])
   const stations = shallowRef([])
   const isLoading = ref(false)
   const error = ref(null)
 
-  // <--- ZMIANA: Tablica zamiast stringa
-  const activeTabs = ref(['ALL']) 
-  const kpiTabs = ref([...defaultTabs])
+  const activeTabs = ref(['ALL'])
+  const kpiTabs = ref(getDefaultTabs())
   const expandedIds = ref([])
   const searchQueriesMain = ref([{ id: 'm_' + Date.now(), logic: 'AND', text: '' }])
 
-  const saveTabsConfiguration = () => {
-    const configToSave = JSON.parse(JSON.stringify(kpiTabs.value))
-    localStorage.setItem('ekoen_clients_tabs', JSON.stringify(configToSave))
+  let inflightFetch = null
+  let activeWrites = 0
 
-    if (typeof google !== 'undefined' && google.script) {
-      google.script.run
-        .withFailureHandler((err) => console.error("Błąd zapisu zakładek w chmurze:", err))
-        .saveUserSettings('CURRENT_USER', { clientsTabs: configToSave })
+  const loadTabsConfiguration = () => {
+    try {
+      const savedRaw = localStorage.getItem(TABS_STORAGE_KEY)
+      if (!savedRaw) {
+        kpiTabs.value = getDefaultTabs()
+        return
+      }
+      const saved = JSON.parse(savedRaw)
+      if (Array.isArray(saved) && saved.length > 0) {
+        const defaults = getDefaultTabs()
+        const merged = saved.map(tab => {
+          const def = defaults.find(d => d.id === tab.id)
+          if (def && def.filter !== 'CUSTOM') {
+            return { ...tab, filter: def.filter, icon: tab.icon || def.icon }
+          }
+          return tab
+        })
+        defaults.forEach(dTab => {
+          if (!merged.some(s => s.id === dTab.id)) merged.push(dTab)
+        })
+        kpiTabs.value = merged
+      } else {
+        kpiTabs.value = getDefaultTabs()
+      }
+    } catch (_) {
+      kpiTabs.value = getDefaultTabs()
     }
   }
 
-  const loadTabsConfiguration = () => {
-    const saved = localStorage.getItem('ekoen_clients_tabs')
-    if (saved) {
-      try {
-        kpiTabs.value = JSON.parse(saved)
-      } catch (e) {
-        console.error("Błąd wczytywania zakładek", e)
-      }
-    }
+  const saveTabsConfiguration = () => {
+    try {
+      const configToSave = JSON.parse(JSON.stringify(kpiTabs.value))
+      localStorage.setItem(TABS_STORAGE_KEY, JSON.stringify(configToSave))
+
+      const settingsStore = useSettingsStore()
+      settingsStore.syncModuleState('clientsTabs', configToSave, TABS_STORAGE_KEY)
+    } catch (_) {}
   }
 
   loadTabsConfiguration()
 
-  const fetchClientsData = () => {
-    if (isLoading.value) return
-    isLoading.value = true
+  const persistQuickCache = () => {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({
+        clients: clients.value,
+        stations: stations.value.slice(0, 1200)
+      }))
+    } catch (_) {}
+  }
+
+  // Rozgłaszanie aktualnej listy klientów do sąsiednich modułów (0 ms)
+  const syncClientsToOtherStores = (nextClients) => {
+    try {
+      const mapStore = useMapStore()
+      const stationsStore = useStationsStore()
+      const offersStore = useOffersStore()
+
+      if (Array.isArray(mapStore.clients)) mapStore.clients = [...nextClients]
+      if (Array.isArray(stationsStore.clients)) stationsStore.clients = [...nextClients]
+      if (Array.isArray(offersStore.clients)) offersStore.clients = [...nextClients]
+    } catch (_) {}
+  }
+
+  const fetchClientsData = async (silent = false) => {
+    loadTabsConfiguration()
     error.value = null
 
-    if (typeof google === 'undefined' || !google.script || !google.script.run) {
-      console.warn("Brak dostępu do google.script.run w fetchClientsData - środowisko lokalne.");
+    // 1. Natychmiastowy odczyt z pamięci MapStore / StationsStore lub Cache (0 ms)
+    if (clients.value.length === 0) {
+      try {
+        const mapStore = useMapStore()
+        const stationsStore = useStationsStore()
+
+        if (mapStore.clients?.length > 0) clients.value = [...mapStore.clients]
+        else if (stationsStore.clients?.length > 0) clients.value = [...stationsStore.clients]
+
+        if (mapStore.stations?.length > 0) stations.value = [...mapStore.stations]
+        else if (stationsStore.stations?.length > 0) stations.value = [...stationsStore.stations]
+
+        const cachedRaw = localStorage.getItem(CACHE_KEY)
+        if (cachedRaw) {
+          const parsed = JSON.parse(cachedRaw)
+          if (clients.value.length === 0 && parsed.clients?.length) clients.value = parsed.clients
+          if (stations.value.length === 0 && parsed.stations?.length) stations.value = parsed.stations
+        }
+      } catch (_) {}
+    }
+
+    if (clients.value.length === 0 && !silent) {
+      isLoading.value = true
+    } else {
+      isLoading.value = false
+    }
+
+    if (!isGasAvailable()) {
       isLoading.value = false
       return
     }
 
-    google.script.run
-      .withSuccessHandler((response) => {
-        try {
-          const res = typeof response === 'string' ? JSON.parse(response) : response
-          if (res && res.success) {
-            clients.value = res.data?.clients || res.clients || []
-            stations.value = res.data?.stations || res.stations || []
-          } else {
-            error.value = "Odpowiedź serwera nie zawiera danych."
+    if (silent && activeWrites > 0) return
+    if (inflightFetch) return inflightFetch
+
+    // 2. Pobranie świeżych danych w tle
+    inflightFetch = (async () => {
+      try {
+        const res = await runGasCall('getClientsData')
+        if (res && res.success) {
+          if (activeWrites === 0) {
+            clients.value = (res.data?.clients || res.clients || []).filter(Boolean)
+            syncClientsToOtherStores(clients.value)
           }
-        } catch(e) {
-          error.value = "Błąd parsowania danych."
-          console.error(e)
-        } finally {
-          isLoading.value = false
+          stations.value = (res.data?.stations || res.stations || []).filter(Boolean)
+          persistQuickCache()
+        } else if (!clients.value.length) {
+          error.value = res?.error || 'Odpowiedź serwera nie zawiera danych.'
         }
-      })
-      .withFailureHandler((err) => {
-        error.value = err.message || "Błąd sieci."
+      } catch (err) {
+        if (!clients.value.length) {
+          error.value = err?.message || 'Błąd połączenia z bazą.'
+        }
+        console.error('[useClientsStore] Błąd pobierania klientów:', err)
+      } finally {
         isLoading.value = false
-      })
-      .getClientsData()
+        inflightFetch = null
+      }
+    })()
+
+    return inflightFetch
   }
 
+  // Optymistyczny zapis ze stałym UUID na frontendzie i w Google Sheets (0 ms + kolejka FIFO)
   const saveClientToBase = (payload) => {
-    const isEdit = !!payload.id
-    const tempId = payload.id || ('client_' + Date.now())
-    const clientRecord = { ...payload, id: tempId }
+    if (!payload?.name) return
 
-    if (isEdit) {
-      const idx = clients.value.findIndex(c => String(c.id) === String(payload.id))
-      if (idx !== -1) {
-        const updated = [...clients.value]
-        updated[idx] = { ...updated[idx], ...clientRecord }
-        clients.value = updated
+    const rawId = String(payload.id || '').trim()
+    const isTempId = !rawId || rawId.startsWith('CLI_TMP_') || rawId.startsWith('client_')
+    const stableId = isTempId ? generateUUID() : rawId
+    const cleanNameLow = String(payload.name || '').trim().toLowerCase()
+    const resolvedColor = payload.color_hex || payload.color || '#58b347'
+
+    const clientRecord = {
+      ...payload,
+      id: stableId,
+      name: String(payload.name).trim(),
+      color: resolvedColor,
+      color_hex: resolvedColor,
+      created_at: payload.created_at || new Date().toISOString()
+    }
+
+    const prevClients = [...clients.value]
+    const nextList = [...clients.value]
+
+    const existingIdx = nextList.findIndex(c =>
+      (c.id && String(c.id) === stableId) ||
+      (rawId && String(c.id) === rawId) ||
+      (isTempId && String(c.id || '').startsWith('CLI_TMP_') && String(c.name || '').trim().toLowerCase() === cleanNameLow)
+    )
+
+    if (existingIdx > -1) {
+      nextList[existingIdx] = { ...nextList[existingIdx], ...clientRecord }
+    } else {
+      nextList.unshift(clientRecord)
+    }
+
+    clients.value = nextList
+    persistQuickCache()
+    syncClientsToOtherStores(nextList)
+
+    if (!isGasAvailable()) return
+
+    const plainPayload = JSON.parse(JSON.stringify(clientRecord))
+    activeWrites++
+    enqueueSyncTask('clients', () => runGasCall('saveClientToBase', plainPayload), {
+      onRollback: () => {
+        clients.value = prevClients
+        persistQuickCache()
+        syncClientsToOtherStores(prevClients)
       }
-    } else {
-      clients.value = [clientRecord, ...clients.value]
-    }
-
-    if (typeof google !== 'undefined' && google.script) {
-      google.script.run
-        .withSuccessHandler((response) => {
-          if (!isEdit && response && response.id) {
-            const idx = clients.value.findIndex(c => c.id === tempId)
-            if (idx !== -1) {
-              const updated = [...clients.value]
-              updated[idx].id = response.id
-              clients.value = updated
-            }
-          }
-        })
-        .withFailureHandler((err) => {
-          console.error("Błąd zapisu klienta w arkuszu:", err)
-          alert("Błąd zapisu w Google Sheets: " + err.message)
-        })
-        .saveClientToBase(payload)
-    } else {
-      console.log("[MOCK] Zapisano klienta w pamięci lokalnej:", clientRecord)
-    }
+    }).finally(() => {
+      activeWrites = Math.max(0, activeWrites - 1)
+    })
   }
 
   const deleteClientFromBase = (id) => {
-    clients.value = clients.value.filter(c => String(c.id) !== String(id))
+    const targetId = String(id || '').trim()
+    if (!targetId) return
 
-    if (typeof google !== 'undefined' && google.script) {
-      google.script.run
-        .withFailureHandler((err) => {
-          console.error("Błąd usuwania klienta:", err)
-          alert("Błąd usuwania w Google Sheets: " + err.message)
-        })
-        .deleteClientFromBase(id)
-    } else {
-      console.log("[MOCK] Klient usunięty lokalnie. ID:", id)
-    }
+    const prevClients = [...clients.value]
+    const nextList = clients.value.filter(c => String(c.id) !== targetId)
+    clients.value = nextList
+    expandedIds.value = expandedIds.value.filter(eid => String(eid) !== targetId)
+
+    persistQuickCache()
+    syncClientsToOtherStores(nextList)
+
+    if (!isGasAvailable()) return
+
+    activeWrites++
+    enqueueSyncTask('clients', () => runGasCall('deleteClientFromBase', targetId), {
+      onRollback: () => {
+        clients.value = prevClients
+        persistQuickCache()
+        syncClientsToOtherStores(prevClients)
+      }
+    }).finally(() => {
+      activeWrites = Math.max(0, activeWrites - 1)
+    })
   }
 
+  // Natychmiastowe (0 ms) scalenie duplikatów firmy we wszystkich modułach + kolejka FIFO w tle
   const mergeClients = async (sourceClient, targetClient) => {
     if (!sourceClient || !targetClient) {
       return { success: false, error: 'Brak danych klienta źródłowego lub docelowego.' }
     }
     const srcName = String(sourceClient.name || '').trim()
     const tgtName = String(targetClient.name || '').trim()
+    const oldId = String(sourceClient.id || '').trim()
+    const tgtId = String(targetClient.id || '').trim()
+
     if (!srcName || !tgtName || srcName.toLowerCase() === tgtName.toLowerCase()) {
       return { success: false, error: 'Wybierz dwie różne nazwy firmy.' }
     }
 
-    const applyLocalMerge = () => {
-      const oldId = String(sourceClient.id || '')
-      const tgtId = String(targetClient.id || '')
+    const prevClients = [...clients.value]
+    const prevStations = [...stations.value]
 
-      stations.value = stations.value.map(st => {
-        const sid = String(st.client_id || st.clientId || '').trim().toLowerCase()
-        if (sid === srcName.toLowerCase() || (oldId && sid === oldId.toLowerCase())) {
-          return { ...st, client_id: tgtId || tgtName }
+    const matchesSource = (val) => {
+      const vLow = String(val || '').trim().toLowerCase()
+      return vLow === srcName.toLowerCase() || (oldId && vLow === oldId.toLowerCase())
+    }
+
+    // 1. Natychmiastowa podmiana w pamięci (0 ms)
+    stations.value = stations.value.map(st =>
+      matchesSource(st.client_id || st.clientId || st.client_name)
+        ? { ...st, client_id: tgtId || tgtName, client_name: tgtName }
+        : st
+    )
+
+    clients.value = clients.value.filter(
+      c => String(c.id) !== oldId && String(c.name || '').trim().toLowerCase() !== srcName.toLowerCase()
+    )
+    expandedIds.value = expandedIds.value.filter(eid => String(eid) !== oldId)
+
+    persistQuickCache()
+    syncClientsToOtherStores(clients.value)
+
+    // Aktualizacja stacji, ofert i zgłoszeń w pozostałych otwartych store'ach
+    try {
+      const mapStore = useMapStore()
+      if (Array.isArray(mapStore.stations)) {
+        mapStore.stations = mapStore.stations.map(st =>
+          matchesSource(st.client_id || st.client_name) ? { ...st, client_id: tgtId || tgtName, client_name: tgtName } : st
+        )
+      }
+      const stationsStore = useStationsStore()
+      if (Array.isArray(stationsStore.stations)) {
+        stationsStore.stations = stationsStore.stations.map(st =>
+          matchesSource(st.client_id || st.client_name) ? { ...st, client_id: tgtId || tgtName, client_name: tgtName } : st
+        )
+      }
+      const offersStore = useOffersStore()
+      if (Array.isArray(offersStore.offers)) {
+        offersStore.offers.forEach(o => {
+          if (matchesSource(o.client_name) || matchesSource(o.client_id)) {
+            o.client_name = tgtName
+            if (tgtId) o.client_id = tgtId
+          }
+        })
+      }
+      const ticketsStore = useTicketsStore()
+      if (Array.isArray(ticketsStore.tickets)) {
+        ticketsStore.tickets.forEach(t => {
+          if (matchesSource(t.client)) t.client = tgtName
+        })
+      }
+    } catch (_) {}
+
+    const summaryMsg = `Scalono "${srcName}" → "${tgtName}".`
+    if (!isGasAvailable()) {
+      return { success: true, message: summaryMsg }
+    }
+
+    // 2. Kolejkowany zapis w Arkuszu Google w tle
+    activeWrites++
+    enqueueSyncTask(
+      'clients',
+      () => runGasCall('mergeClientsInBase', oldId, srcName, tgtId, tgtName),
+      {
+        onRollback: () => {
+          clients.value = prevClients
+          stations.value = prevStations
+          persistQuickCache()
+          syncClientsToOtherStores(prevClients)
         }
-        return st
-      })
+      }
+    ).finally(() => {
+      activeWrites = Math.max(0, activeWrites - 1)
+      if (activeWrites === 0) fetchClientsData(true)
+    })
 
-      clients.value = clients.value.filter(c => String(c.id) !== oldId && String(c.name || '').trim().toLowerCase() !== srcName.toLowerCase())
-      expandedIds.value = expandedIds.value.filter(eid => String(eid) !== oldId)
+    return { success: true, message: summaryMsg }
+  }
+
+  const syncClientsFromStations = async () => {
+    if (!isGasAvailable()) return 0
+    const addedCount = await runGasCall('syncClientsFromStations')
+    if (Number(addedCount) > 0) {
+      await fetchClientsData(true)
     }
-
-    if (typeof google !== 'undefined' && google.script && google.script.run) {
-      return await new Promise((resolve) => {
-        google.script.run
-          .withSuccessHandler((resStr) => {
-            let res = resStr
-            if (typeof resStr === 'string') {
-              try { res = JSON.parse(resStr) } catch (e) { res = { success: false, error: resStr } }
-            }
-            if (res && res.success) {
-              applyLocalMerge()
-              fetchClientsData()
-            }
-            resolve(res || { success: false, error: 'Brak odpowiedzi serwera.' })
-          })
-          .withFailureHandler((err) => {
-            resolve({ success: false, error: err?.message || String(err) })
-          })
-          .mergeClientsInBase(sourceClient.id || '', srcName, targetClient.id || '', tgtName)
-      })
-    }
-
-    applyLocalMerge()
-    return { success: true, message: `Scalono "${srcName}" → "${tgtName}" (tryb lokalny).` }
+    return Number(addedCount) || 0
   }
 
   return {
-    clients, stations, isLoading, error,
-    activeTabs, kpiTabs, expandedIds, searchQueriesMain,
-    fetchClientsData, saveClientToBase, deleteClientFromBase,
-    mergeClients, saveTabsConfiguration
+    clients,
+    stations,
+    isLoading,
+    error,
+    activeTabs,
+    kpiTabs,
+    expandedIds,
+    searchQueriesMain,
+    loadTabsConfiguration,
+    saveTabsConfiguration,
+    fetchClientsData,
+    saveClientToBase,
+    deleteClientFromBase,
+    mergeClients,
+    syncClientsFromStations
   }
 })

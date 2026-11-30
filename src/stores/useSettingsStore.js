@@ -7,6 +7,7 @@ let pendingCloudPatch = {}
 let isHydratingFromCloud = false
 
 const LOCAL_MIRROR_KEYS = {
+  bentoLayout: 'ekoen_bento_layout',
   logisticsUi: 'EKOEN_LOGISTICS_UI',
   analyticsUi: 'EKOEN_ANALYTICS_UI',
   offersUi: 'EKOEN_OFFERS_UI',

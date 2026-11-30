@@ -1,493 +1,798 @@
 <template>
-  <div v-if="show" @click.self="$emit('close')" class="fixed inset-0 z-[500] flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4 animate-fadeIn pt-20">
-    <div class="relative w-full max-w-6xl">
-      
-      <!-- KONTENER NA ZAKŁADKI WIZYT -->
-      <div class="absolute bottom-[calc(100%-1px)] left-8 flex items-end gap-1.5 overflow-x-auto overflow-y-hidden z-[30] pointer-events-auto max-w-[calc(100%-4rem)] ticket-custom-scrollbar">
-        <div v-for="(v, idx) in visits" :key="v.id" @click="switchVisit(v.id)" 
-             class="text-[11px] tracking-widest uppercase flex items-center justify-center relative transition-all"
-             :class="v.id === activeVisitId ? 'bg-white text-[#58b347] font-black z-[50] pt-4 pb-[16px] px-8 border-l border-t border-r border-slate-200 border-b-white translate-y-[2px] rounded-t-[16px]' : 'bg-slate-200/90 text-slate-500 font-bold z-[10] hover:bg-slate-300 hover:text-slate-700 cursor-pointer pt-3 pb-3 px-6 border border-slate-300/80 rounded-t-[16px]'">
-          
-          WIZYTA {{ v.label }}
-          
-          <div v-if="v.id === activeVisitId && idx > 0" @click.stop="deleteVisit(v.id)" class="absolute top-1.5 right-1.5 w-4 h-4 flex items-center justify-center rounded-full bg-red-500 text-white hover:bg-red-600 hover:scale-110 transition-all shadow-sm cursor-pointer" title="Usuń wizytę">
-            <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </div>
-        </div>
+  <Teleport to="body">
+    <div
+      v-if="show"
+      @click.self="$emit('close')"
+      class="fixed inset-0 z-[2500] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-3 md:p-4 animate-fadeIn pt-16 md:pt-20 font-sans"
+      :style="accentVars"
+    >
+      <div class="relative w-full max-w-[1360px]">
 
-        <button @click="addVisit" class="pt-3 pb-3 px-6 rounded-t-[16px] border border-[#499b3a] text-[10px] font-black text-white bg-[#58b347] hover:bg-[#499b3a] transition-all cursor-pointer flex items-center justify-center gap-1.5 z-[10] ml-1 shrink-0">
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          DODAJ WIZYTĘ
-        </button>
-      </div>
+        <!-- ============================================================== -->
+        <!-- ZAKŁADKI WIZYT (WIZYTA I, II, III...)                          -->
+        <!-- ============================================================== -->
+        <div class="absolute bottom-[calc(100%-1px)] left-6 md:left-8 flex items-end gap-1.5 overflow-x-auto overflow-y-hidden z-[30] pointer-events-auto max-w-[calc(100%-3rem)] ticket-custom-scrollbar">
+          <div
+            v-for="(v, idx) in visits"
+            :key="v.id"
+            @click="switchVisit(v.id)"
+            class="text-[11px] tracking-widest uppercase flex items-center justify-center relative transition-all select-none rounded-t-[16px]"
+            :class="v.id === activeVisitId
+              ? [
+                  'font-black z-[50] pt-3.5 pb-[15px] px-7 border-l border-t border-r translate-y-[1px]',
+                  isDark ? 'bg-slate-900 border-slate-800 border-b-slate-900' : 'bg-white border-slate-200 border-b-white'
+                ]
+              : [
+                  'font-bold z-[10] cursor-pointer pt-2.5 pb-2.5 px-5 border',
+                  isDark ? 'bg-slate-800/90 text-slate-400 border-slate-700 hover:bg-slate-800 hover:text-slate-200' : 'bg-slate-200/90 text-slate-500 border-slate-300/80 hover:bg-slate-300/80 hover:text-slate-700'
+                ]"
+            :style="v.id === activeVisitId ? { color: activeAccentHex } : {}"
+          >
+            <span>WIZYTA {{ v.label }}</span>
 
-      <!-- GŁÓWNY KONTENER MODALA -->
-      <div class="bg-white rounded-[24px] rounded-tl-none w-full overflow-hidden flex flex-col max-h-[90vh] relative z-20 shadow-[0_0_40px_rgba(0,0,0,0.15)] border-t border-t-transparent border-l border-r border-b border-slate-200">
-
-        <!-- Nagłówek Modala -->
-        <div class="px-8 py-5 border-b border-slate-100 flex justify-between items-center bg-white shrink-0 relative z-30">
-          <div>
-            <h3 class="text-base font-black text-slate-800 tracking-tight flex items-center gap-2">
-              <svg class="w-5 h-5 text-[#58b347]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-              ROZLICZENIE ZGŁOSZENIA (ROZBITE NA WIZYTY)
-            </h3>
-            <p class="text-[11px] font-bold text-slate-500 uppercase tracking-widest mt-0.5">{{ currentTicketDisplayId }}</p>
-          </div>
-          <div class="flex items-center gap-3 flex-wrap">
-            <!-- Skrót do wygenerowanego Raportu PDF -->
-            <a
-              v-if="activeReportUrl"
-              :href="activeReportUrl"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 shadow-sm transition-colors"
-              title="Otwórz wygenerowany raport serwisowy PDF w nowej karcie"
+            <button
+              v-if="v.id === activeVisitId && idx > 0"
+              type="button"
+              @click.stop="promptDeleteVisit(v.id)"
+              class="ml-2 -mr-2 w-4 h-4 flex items-center justify-center rounded-full bg-rose-500 text-white hover:bg-rose-600 hover:scale-110 transition-all shadow-2xs cursor-pointer"
+              title="Usuń wizytę"
             >
-              <span>Raport PDF ↗</span>
-            </a>
-
-            <!-- Przełącznik trybu rozliczenia: EEP (EUR) vs EKOEN (PLN) -->
-            <div class="flex bg-slate-100 p-1 rounded-xl border border-slate-200">
-              <button
-                type="button"
-                @click="settlementMode = 'EEP'"
-                class="px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
-                :class="settlementMode === 'EEP' ? 'bg-[#58b347] text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'"
-              >
-                EEP (EUR)
-              </button>
-              <button
-                type="button"
-                @click="settlementMode = 'EKOEN'"
-                class="px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
-                :class="settlementMode === 'EKOEN' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'"
-              >
-                EKOEN (PLN)
-              </button>
-            </div>
-
-            <div class="bg-[#eaf5e9] text-[#499b3a] border border-[#58b347]/30 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 shadow-sm">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h12"/><path d="M4 14h9"/><path d="M19 6a7.7 7.7 0 0 0-5.2-2A7.9 7.9 0 0 0 6 12c0 4.4 3.5 8 7.8 8 2 0 3.8-.8 5.2-2"/></svg>
-              1 EUR = <span>{{ (Number(nbpRate) || 4.30).toFixed(4) }}</span> PLN
-            </div>
-            <button @click="$emit('close')" class="text-slate-400 hover:text-red-500 transition-colors bg-white border border-slate-200 p-2 rounded-xl shadow-sm">
-              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
           </div>
+
+          <button
+            type="button"
+            @click="addVisit"
+            class="pt-2.5 pb-2.5 px-5 rounded-t-[16px] text-[10px] font-black text-white transition-all cursor-pointer flex items-center justify-center gap-1.5 z-[10] ml-1 shrink-0 hover:brightness-95 shadow-xs"
+            :style="{ backgroundColor: activeAccentHex }"
+          >
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>DODAJ WIZYTĘ</span>
+          </button>
         </div>
 
-        <!-- Ciało Modala (Grid) -->
-        <div class="flex-1 overflow-y-auto ticket-custom-scrollbar p-8 bg-[#f4f6f8]">
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            
-            <!-- LEWA KOLUMNA: Informacje & Notatki -->
-            <div class="lg:col-span-4 flex flex-col gap-5">
-              
-              <div class="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm">
-                <h4 class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-4 border-b border-slate-100 pb-2">Dane Stacji i Klienta</h4>
-                <div class="space-y-4">
-                  <div class="grid grid-cols-2 gap-4">
-                    <div>
-                      <span class="block text-[9px] font-bold uppercase tracking-widest text-slate-400">ID / Stacja</span>
-                      <span class="block text-[14px] font-black text-slate-800">{{ currentTicket?.qp || currentTicket?.qp_id || currentTicket?.station_id || 'Brak stacji' }}</span>
-                    </div>
-                    <div>
-                      <span class="block text-[9px] font-bold uppercase tracking-widest text-slate-400">Kraj (Lokalizacja)</span>
-                      <span class="block text-[12px] font-black text-[#58b347]">{{ currentTicket?.country || currentTicket?.city || 'Brak danych' }}</span>
-                    </div>
-                  </div>
-                  <div class="grid grid-cols-2 gap-4">
-                    <div>
-                      <span class="block text-[9px] font-bold uppercase tracking-widest text-slate-400">Produkt</span>
-                      <span class="block text-[11px] font-bold text-slate-600">{{ currentTicket?.product || currentTicket?.manufacturer || '-' }}</span>
-                    </div>
-                    <div>
-                      <span class="block text-[9px] font-bold uppercase tracking-widest text-slate-400">Klient</span>
-                      <span class="block text-[11px] font-bold text-slate-600 truncate" :title="currentTicket?.client">{{ currentTicket?.client || '-' }}</span>
-                    </div>
-                  </div>
-                </div>
+        <!-- ============================================================== -->
+        <!-- GŁÓWNY KONTENER MODALA                                         -->
+        <!-- ============================================================== -->
+        <div
+          class="rounded-[24px] w-full overflow-hidden flex flex-col max-h-[86vh] relative z-20 shadow-[0_20px_60px_rgba(0,0,0,0.25)] border transition-colors"
+          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+        >
+          <!-- Nagłówek -->
+          <div
+            class="px-6 md:px-8 py-4 border-b flex justify-between items-center gap-4 flex-wrap shrink-0 relative z-30"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
+          >
+            <div class="flex items-center gap-3.5 min-w-0">
+              <div
+                class="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
+                :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
+              >
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
               </div>
-
-              <div class="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm space-y-4">
-                <h4 class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 border-b border-slate-100 pb-2 flex items-center justify-between">
-                  Parametry dla tej wizyty
-                  <span class="text-[#58b347]">WIZYTA {{ activeVisit.label }}</span>
-                </h4>
-                
-                <div>
-                  <label class="block text-[10px] font-black uppercase tracking-widest text-[#58b347] mb-1.5">Płatnik / Do rozliczenia</label>
-                  <input type="text" v-model="activeVisit.client" placeholder="Wpisz na kogo wystawić rozliczenie..." class="w-full bg-[#eaf5e9] border border-[#58b347]/30 rounded-xl px-3 py-2 text-xs font-bold text-[#499b3a] focus:outline-none focus:ring-2 focus:ring-[#58b347]/30 transition-colors" />
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h3 class="text-sm md:text-base font-black tracking-tight uppercase" :class="isDark ? 'text-white' : 'text-slate-800'">
+                    Rozliczenie Zlecenia
+                  </h3>
+                  <span
+                    class="px-2.5 py-0.5 rounded-lg text-[11px] font-mono font-black border"
+                    :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 text-slate-700'"
+                  >
+                    #{{ currentTicketDisplayId }}
+                  </span>
+                  <span
+                    v-if="stationMeta.qp"
+                    class="px-2 py-0.5 rounded-lg text-[11px] font-mono font-black border"
+                    :style="{ backgroundColor: `${activeAccentHex}15`, borderColor: `${activeAccentHex}38`, color: activeAccentHex }"
+                  >
+                    {{ stationMeta.qp }}
+                  </span>
                 </div>
-
-                <div v-if="settlementMode === 'EEP'">
-                  <label class="block text-[10px] font-black uppercase tracking-widest text-blue-600 mb-1.5">Region (Wpływa na stawki)</label>
-                  <select v-model.number="activeVisit.region" @change="recalculateRegionRates" class="w-full bg-blue-50 border border-blue-200 rounded-xl px-3 py-2 text-xs font-bold text-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 transition-colors cursor-pointer appearance-none bg-[url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2220%22%20height%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M5%208l5%205%205-5%22%20stroke%3D%22%232563eb%22%20stroke-width%3D%222%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E')] bg-no-repeat bg-[position:right_12px_center] pr-10">
-                    <option value="1">Region 1 (m.in. AT, DE, FR, NL)</option>
-                    <option value="2">Region 2 (m.in. PL, CZ, SK, RO)</option>
-                    <option value="3">Region 3 (m.in. CH, LU)</option>
-                    <option value="4">Region 4 (m.in. DK, FI, SE, NO)</option>
-                  </select>
-                </div>
-                <div v-else>
-                  <label class="block text-[10px] font-black uppercase tracking-widest text-sky-700 mb-1.5">Numer oferty OES / Zlecenia EKOEN</label>
-                  <input
-                    type="text"
-                    v-model="activeVisit.offer_number"
-                    placeholder="np. OES/045/2026 lub EE_014"
-                    class="w-full bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 text-xs font-black font-mono text-sky-900 focus:outline-none focus:border-sky-500 transition-colors"
-                  />
-                </div>
-
-                <div>
-                  <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Przypisany Serwisant</label>
-                  <select v-model="activeVisit.tech" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:border-[#58b347] focus:bg-white transition-colors cursor-pointer appearance-none bg-[url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2220%22%20height%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M5%208l5%205%205-5%22%20stroke%3D%22%2394a3b8%22%20stroke-width%3D%222%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E')] bg-no-repeat bg-[position:right_12px_center] pr-10">
-                    <option value="">-- Wybierz Serwisanta --</option>
-                    <option v-for="t in availableTechs" :key="t" :value="t">{{ t }}</option>
-                  </select>
-                </div>
-
-                <div class="grid grid-cols-2 gap-3">
-                  <div>
-                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Data Wizyty</label>
-                    <input type="date" v-model="activeVisit.date" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:border-[#58b347] focus:bg-white transition-colors cursor-pointer" />
-                  </div>
-                  <div>
-                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Typ Realizacji</label>
-                    <select v-model="activeVisit.type" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:border-[#58b347] focus:bg-white transition-colors cursor-pointer appearance-none bg-[url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2220%22%20height%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M5%208l5%205%205-5%22%20stroke%3D%22%2394a3b8%22%20stroke-width%3D%222%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E')] bg-no-repeat bg-[position:right_12px_center] pr-8">
-                      <option value="Awaryjne">Awaryjne</option>
-                      <option value="Planowane">Planowane</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Wynik wizyty</label>
-                  <select v-model="activeVisit.status_fixed" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:border-[#58b347] focus:bg-white transition-colors cursor-pointer appearance-none bg-[url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2220%22%20height%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M5%208l5%205%205-5%22%20stroke%3D%22%2394a3b8%22%20stroke-width%3D%222%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E')] bg-no-repeat bg-[position:right_12px_center] pr-10">
-                    <option value="TAK">Stacja Naprawiona</option>
-                    <option value="NIE">Nienaprawiona</option>
-                    <option value="PRZEGLĄD">Przegląd / Maintenance</option>
-                  </select>
-
-                  <label class="flex items-center gap-2 mt-3 cursor-pointer group select-none">
-                    <div class="relative flex items-center justify-center w-4 h-4 shrink-0">
-                      <input type="checkbox" v-model="activeVisit.status_revisit" class="peer sr-only" />
-                      <div class="w-4 h-4 border-2 border-slate-300 rounded bg-white peer-checked:bg-amber-500 peer-checked:border-amber-500 transition-all flex items-center justify-center shadow-sm">
-                         <svg class="w-3.5 h-3.5 text-white opacity-0 peer-checked:opacity-100 transition-opacity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                      </div>
-                    </div>
-                    <span class="text-[10px] font-black uppercase tracking-widest text-slate-500 group-hover:text-amber-600 transition-colors mt-0.5">Wymagana ponowna wizyta</span>
-                  </label>
-                </div>
-
-                <div>
-                  <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Komentarz (Widoczny na fakturze)</label>
-                  <textarea v-model="activeVisit.notes" rows="4" placeholder="Wpisz czynności, błędy lub powody niedokończenia naprawy..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:border-[#58b347] focus:bg-white transition-colors resize-none ticket-custom-scrollbar"></textarea>
-                </div>
+                <p class="text-[11px] font-semibold text-slate-400 mt-0.5 truncate">
+                  {{ [stationMeta.model, stationMeta.client, stationMeta.country].filter(Boolean).join(' • ') }}
+                </p>
               </div>
             </div>
 
-            <!-- PRAWA KOLUMNA: Kalkulator Kosztów -->
-            <div class="lg:col-span-8 flex flex-col gap-5">
-              <template v-if="settlementMode === 'EEP'">
-              <!-- System Usług z Wyszukiwarką i Wielo-Cennikami -->
-              <div class="bg-white border border-slate-200/80 rounded-2xl shadow-sm flex flex-col overflow-hidden">
-                <div class="px-6 py-4 border-b border-slate-100 bg-slate-50/50 flex flex-col gap-3">
-                  <h4 class="text-[11px] font-black uppercase tracking-widest text-slate-700 flex items-center gap-2">
-                    <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-                    Wykonane Usługi (Wybór z Cenników)
-                  </h4>
-                  
-                  <div class="flex gap-3">
-                    <select v-model="selectedPricelistId" class="w-1/2 bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold text-slate-700 focus:outline-none focus:border-[#58b347] transition-colors cursor-pointer appearance-none bg-[url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2220%22%20height%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M5%208l5%205%205-5%22%20stroke%3D%22%2394a3b8%22%20stroke-width%3D%222%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E')] bg-no-repeat bg-[position:right_16px_center] pr-10 shadow-sm shrink-0">
-                      <option value="">-- Wybierz Cennik --</option>
-                      <option v-for="pl in availablePricelists" :key="pl" :value="pl">{{ pl }}</option>
-                    </select>
-                    <button @click="addPricelistBlock" class="bg-[#eaf5e9] text-[#499b3a] border border-[#58b347]/30 hover:bg-[#58b347] hover:text-white font-extrabold px-4 py-2.5 rounded-xl text-xs uppercase tracking-widest transition-all shadow-sm shrink-0">
-                      + Dodaj Cennik do wizyty
-                    </button>
-                  </div>
-                  
-                  <div class="relative flex items-center bg-white border border-slate-200 rounded-xl overflow-hidden focus-within:border-[#58b347] transition-colors shadow-sm">
-                    <div class="flex items-center justify-center pl-3 w-8 h-full shrink-0 text-slate-400"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></div>
-                    <input type="text" v-model="serviceSearchQuery" placeholder="Wpisz nazwę usługi lub L.p. aby przefiltrować rozwinięty cennik..." class="w-full pl-2 pr-3 py-2 text-xs font-bold text-slate-700 focus:outline-none bg-transparent" />
-                  </div>
-                  
-                  <div class="flex items-center gap-2 mt-2 pt-3 border-t border-slate-100">
-                    <input type="text" v-model="customServiceName" @keydown.enter="addCustomService" placeholder="Nazwa usługi spoza cennika..." class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:border-blue-500 shadow-sm" />
-                    <input type="number" v-model.number="customServicePrice" @keydown.enter="addCustomService" placeholder="Kwota (€)" class="w-24 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-black text-center text-slate-700 focus:outline-none focus:border-blue-500 shadow-sm shrink-0" />
-                    <button @click="addCustomService" class="bg-blue-50 text-blue-600 border border-blue-200 hover:bg-blue-100 font-black px-4 py-2 rounded-xl text-[10px] uppercase tracking-widest transition-all shadow-sm shrink-0">Dodaj</button>
-                  </div>
-                </div>
-                
-                <div class="p-5 bg-white min-h-[220px] ticket-custom-scrollbar overflow-y-auto max-h-[380px]">
-                  <div class="flex flex-col gap-2">
-                    <div v-if="activeVisit.pricelists && activeVisit.pricelists.length === 0" class="text-center text-xs font-bold text-slate-400 py-6 uppercase tracking-widest">Wybierz cennik z listy i dodaj go klikając przycisk.</div>
-                    
-                    <!-- Akordeony Cenników -->
-                    <div v-for="plName in activeVisit.pricelists" :key="plName" class="flex flex-col border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm transition-all mb-2">
-                      <div @click="togglePricelistAccordion(plName)" class="flex items-center justify-between p-3.5 bg-slate-50 hover:bg-slate-100 border-b border-slate-100 cursor-pointer select-none transition-colors">
-                        <h5 class="text-[11px] font-black uppercase tracking-widest flex items-center gap-2 transition-colors" :class="expandedPricelist === plName ? 'text-[#58b347]' : 'text-slate-800'">
-                          <svg class="w-4 h-4 transition-transform duration-300" :class="[expandedPricelist === plName ? 'text-[#58b347] rotate-180' : 'text-slate-400']" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="6 9 12 15 18 9"/></svg>
-                          {{ plName }}
-                        </h5>
-                        <button @click.stop="removePricelistBlock(plName)" class="text-slate-300 hover:text-red-500 transition-colors flex items-center gap-1 text-[9px] font-black uppercase tracking-widest shrink-0">
-                          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg> Usuń Grupę
-                        </button>
-                      </div>
-                      
-                      <div v-show="expandedPricelist === plName" class="flex flex-col gap-2 p-3 bg-white">
-                        <template v-for="item in getFilteredItems(plName)" :key="item.id">
-                          <label class="flex items-center gap-4 p-3 border rounded-xl cursor-pointer hover:border-[#58b347]/50 transition-all group select-none" :class="isServiceSelected(item.id) ? 'border-[#58b347] bg-[#58b347]/5' : 'border-slate-200 bg-white'">
-                            <div class="relative flex items-center justify-center w-5 h-5 shrink-0 ml-1">
-                              <input type="checkbox" :checked="isServiceSelected(item.id)" @change="toggleService(item, $event)" class="peer sr-only" />
-                              <div class="w-5 h-5 border-2 border-slate-300 rounded bg-white peer-checked:bg-[#58b347] peer-checked:border-[#58b347] transition-all flex items-center justify-center shadow-sm">
-                                <svg class="w-3.5 h-3.5 text-white opacity-0 peer-checked:opacity-100 transition-opacity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                              </div>
-                            </div>
-                            <div class="flex-1 flex flex-col min-w-0">
-                              <span class="text-xs font-bold text-slate-700 group-hover:text-slate-900 transition-colors truncate" :title="item.displayName">{{ item.displayName }}</span>
-                            </div>
-                            <div v-if="item.time" class="text-[10px] text-slate-500 font-bold bg-slate-50 px-2 py-1 rounded-md border border-slate-200 flex items-center gap-1.5 shrink-0">
-                              <svg class="w-3.5 h-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> {{ item.time }} h
-                            </div>
-                            <div class="text-[13px] font-black text-[#58b347] w-14 text-right shrink-0">€{{ (Number(item.price) || 0).toFixed(2) }}</div>
-                          </label>
-                        </template>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+            <div class="flex items-center gap-2.5 flex-wrap ml-auto">
+              <a
+                v-if="activeReportUrl"
+                :href="activeReportUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 border border-rose-500/30 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-colors"
+                title="Otwórz wygenerowany raport PDF"
+              >
+                <span>Raport PDF ↗</span>
+              </a>
+
+              <!-- Przełącznik trybu rozliczenia: EEP (EUR) vs EKOEN (PLN) -->
+              <div
+                class="flex p-1 rounded-xl border"
+                :class="isDark ? 'bg-slate-950 border-slate-800' : 'bg-slate-100 border-slate-200'"
+              >
+                <button
+                  type="button"
+                  @click="settlementMode = 'EEP'"
+                  class="px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                  :style="settlementMode === 'EEP' ? { backgroundColor: activeAccentHex, color: '#ffffff' } : {}"
+                  :class="settlementMode === 'EEP' ? 'shadow-xs' : 'text-slate-400 hover:text-slate-600'"
+                >
+                  EEP (EUR)
+                </button>
+                <button
+                  type="button"
+                  @click="settlementMode = 'EKOEN'"
+                  class="px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                  :class="settlementMode === 'EKOEN' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-400 hover:text-slate-600'"
+                >
+                  EKOEN (PLN)
+                </button>
               </div>
 
-              <!-- Robocizna i Dojazd -->
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                
-                <!-- Robocizna (Niestandardowe RBH) -->
-                <div class="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm">
-                  <h4 class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-4 flex items-center gap-1.5">
-                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Dodatkowe Godziny (RBH)
-                  </h4>
-                  <div class="flex items-center gap-3">
-                    <div class="flex-1">
-                      <label class="block text-[9px] font-bold uppercase text-slate-400 mb-1">Ilość Godzin</label>
-                      <input type="number" v-model.number="activeVisit.rbg_qty" min="0" step="0.5" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-black text-center text-slate-800 focus:outline-none focus:border-[#58b347] transition-colors" />
-                    </div>
-                    <div class="text-slate-300 font-black mt-5">x</div>
-                    <div class="flex-1">
-                      <label class="block text-[9px] font-bold uppercase text-slate-400 mb-1">Stawka (€)</label>
-                      <input type="number" v-model.number="activeVisit.rbg_rate" min="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-black text-center text-slate-800 focus:outline-none focus:border-[#58b347] transition-colors" />
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Dojazd -->
-                <div class="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm">
-                  <div class="flex items-center justify-between mb-4">
-                    <h4 class="text-[10px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-1.5">
-                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 18H3c-.6 0-1-.4-1-1V7c0-.6.4-1 1-1h10c.6 0 1 .4 1 1v11"/><path d="M14 9h4l4 4v5h-3"/><circle cx="7.5" cy="18" r="2.5"/><circle cx="17.5" cy="18" r="2.5"/></svg> Rozliczenie Dojazdu
-                    </h4>
-                    <div class="flex bg-slate-100 p-1 rounded-xl shadow-inner border border-slate-200/60">
-                      <button @click="activeVisit.travel_type = 'ryczalt'" class="px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all" :class="activeVisit.travel_type === 'ryczalt' ? 'bg-white text-[#58b347] shadow-sm' : 'text-slate-400 hover:text-slate-600'">Ryczałt</button>
-                      <button @click="activeVisit.travel_type = 'km'" class="px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all" :class="activeVisit.travel_type === 'km' ? 'bg-white text-[#58b347] shadow-sm' : 'text-slate-400 hover:text-slate-600'">Kilometry</button>
-                    </div>
-                  </div>
-                  
-                  <div v-if="activeVisit.travel_type === 'ryczalt'" class="flex items-center gap-3">
-                    <div class="w-full">
-                      <label class="block text-[9px] font-bold uppercase text-slate-400 mb-1">Kwota Ryczałtu (€)</label>
-                      <input type="number" v-model.number="activeVisit.travel_flat" min="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-black text-center text-slate-800 focus:outline-none focus:border-[#58b347] transition-colors" />
-                    </div>
-                  </div>
-
-                  <div v-else class="flex items-center gap-3">
-                    <div class="flex-1">
-                      <label class="block text-[9px] font-bold uppercase text-slate-400 mb-1">Kilometry</label>
-                      <input type="number" v-model.number="activeVisit.travel_km" min="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-black text-center text-slate-800 focus:outline-none focus:border-[#58b347] transition-colors" />
-                    </div>
-                    <div class="text-slate-300 font-black mt-5">x</div>
-                    <div class="flex-1">
-                      <label class="block text-[9px] font-bold uppercase text-slate-400 mb-1">Stawka/KM (€)</label>
-                      <input type="number" v-model.number="activeVisit.travel_rate" min="0" step="0.1" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-black text-center text-slate-800 focus:outline-none focus:border-[#58b347] transition-colors" />
-                    </div>
-                  </div>
-                </div>
-
+              <div
+                class="px-3 py-1.5 rounded-xl border text-[10px] font-mono font-black uppercase tracking-wider flex items-center gap-1.5"
+                :style="{ backgroundColor: `${activeAccentHex}12`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
+              >
+                <span>1 EUR = {{ (Number(nbpRate) || 4.30).toFixed(4) }} PLN</span>
               </div>
 
-              <!-- Dodatkowy koszt własny zlecenia EEP (materiały / podwykonawca) -->
-              <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm flex items-center justify-between gap-4">
-                <div>
-                  <h4 class="text-[10px] font-black uppercase tracking-widest text-rose-600">Dodatkowy koszt własny zlecenia (EUR)</h4>
-                  <p class="text-[10px] font-semibold text-slate-400 mt-0.5">Koszt materiałów lub zakupu zewnętrznego na tej wizycie (ewidencja kosztów).</p>
-                </div>
-                <input
-                  type="number"
-                  v-model.number="activeVisit.order_cost_eur"
-                  min="0"
-                  step="0.01"
-                  placeholder="0.00"
-                  class="w-36 bg-rose-50/40 border border-rose-200 rounded-xl px-3 py-2 text-sm font-black font-mono text-right text-rose-700 focus:outline-none focus:border-rose-400"
-                />
-              </div>
-              </template>
+              <button
+                type="button"
+                @click="$emit('close')"
+                class="w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer"
+                :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-rose-400' : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-rose-500 hover:bg-slate-100'"
+              >✕</button>
+            </div>
+          </div>
 
-              <!-- KALKULATOR ROZLICZENIA WŁASNEGO EKOEN (PLN) -->
-              <div v-else class="flex flex-col gap-5">
-                <div class="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-sm space-y-5">
-                  <div class="border-b border-slate-100 pb-3 flex items-center justify-between">
-                    <div>
-                      <h4 class="text-xs font-black uppercase tracking-widest text-sky-700">Rozliczenie Komercyjne / Wewnętrzne EKOEN (PLN)</h4>
-                      <p class="text-[10.5px] font-semibold text-slate-400 mt-0.5">Dane finansowe i logistyczne wizyty pod zestawienia dla księgowości.</p>
-                    </div>
-                    <span class="px-3 py-1 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-black uppercase">
-                      Wizyta {{ activeVisit.label }}
+          <!-- Ciało Modala -->
+          <div
+            class="flex-1 overflow-y-auto ticket-custom-scrollbar p-5 md:p-6"
+            :class="isDark ? 'bg-[#0b1120]' : 'bg-[#f4f6f8]'"
+          >
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+              <!-- ======================================================== -->
+              <!-- LEWA KOLUMNA: Parametry Wizyty i Komentarz               -->
+              <!-- ======================================================== -->
+              <div class="lg:col-span-4 flex flex-col gap-4">
+                <div
+                  class="border rounded-2xl p-5 shadow-2xs space-y-4"
+                  :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+                >
+                  <div class="flex items-center justify-between border-b pb-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+                    <h4 class="text-[10px] font-black uppercase tracking-widest text-slate-400">Parametry wizyty</h4>
+                    <span class="text-[10px] font-black uppercase tracking-widest" :style="{ color: activeAccentHex }">
+                      WIZYTA {{ activeVisit.label }}
                     </span>
                   </div>
 
-                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label class="block text-[10px] font-black uppercase tracking-widest mb-1.5" :style="{ color: activeAccentHex }">
+                      Płatnik / Kontrahent
+                    </label>
+                    <input
+                      type="text"
+                      v-model="activeVisit.client"
+                      placeholder="Na kogo wystawić rozliczenie..."
+                      class="stl-input w-full border rounded-xl px-3.5 py-2 text-xs font-extrabold focus:outline-none transition-colors"
+                      :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
+                    />
+                  </div>
+
+                  <!-- Region EEP lub Oferta OES (z podpowiedzią z sys_offers!) -->
+                  <div v-if="settlementMode === 'EEP'">
+                    <label class="block text-[10px] font-black uppercase tracking-widest text-sky-500 mb-1.5">
+                      Region cennikowy EEP
+                    </label>
+                    <select
+                      v-model.number="activeVisit.region"
+                      @change="recalculateRegionRates"
+                      class="stl-input w-full border rounded-xl px-3 py-2 text-xs font-bold focus:outline-none cursor-pointer"
+                      :class="isDark ? 'bg-sky-500/10 border-sky-500/30 text-slate-100' : 'bg-sky-50/60 border-sky-200 text-slate-800'"
+                    >
+                      <option :value="1">Region 1 (AT, DE, FR, NL — €90/h)</option>
+                      <option :value="2">Region 2 (PL, CZ, SK, RO — €60/h)</option>
+                      <option :value="3">Region 3 (CH, LU — €125/h)</option>
+                      <option :value="4">Region 4 (DK, FI, SE, NO — €100/h)</option>
+                    </select>
+                  </div>
+
+                  <div v-else class="space-y-1.5">
+                    <label class="block text-[10px] font-black uppercase tracking-widest text-sky-500">
+                      Numer oferty OES / Zlecenia EKOEN
+                    </label>
+                    <input
+                      type="text"
+                      v-model="activeVisit.offer_number"
+                      placeholder="np. OES/045/2026 lub EE_014"
+                      class="stl-input w-full border rounded-xl px-3.5 py-2 text-xs font-black font-mono focus:outline-none"
+                      :class="isDark ? 'bg-sky-500/10 border-sky-500/30 text-sky-200' : 'bg-sky-50/60 border-sky-200 text-sky-900'"
+                    />
+                    <button
+                      v-if="detectedLinkedOffer"
+                      type="button"
+                      @click="applyLinkedOfferToVisit"
+                      class="w-full py-1.5 px-2.5 rounded-lg border text-[10px] font-black flex items-center justify-between cursor-pointer transition-colors"
+                      :style="{ backgroundColor: `${activeAccentHex}12`, borderColor: `${activeAccentHex}38`, color: activeAccentHex }"
+                    >
+                      <span class="truncate">Wstaw z oferty: {{ detectedLinkedOffer.offer_number }}</span>
+                      <span class="font-mono shrink-0">{{ Number(detectedLinkedOffer.total_netto || 0).toFixed(2) }} PLN</span>
+                    </button>
+                  </div>
+
+                  <div>
+                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Przypisany Serwisant</label>
+                    <select
+                      v-model="activeVisit.tech"
+                      class="stl-input w-full border rounded-xl px-3 py-2 text-xs font-bold focus:outline-none cursor-pointer"
+                      :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-700'"
+                    >
+                      <option value="">-- Wybierz Serwisanta --</option>
+                      <option v-for="t in availableTechs" :key="t" :value="t">{{ t }}</option>
+                    </select>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-3">
                     <div>
-                      <label class="block text-[10px] font-black uppercase tracking-widest text-emerald-700 mb-1.5">Kwota do FV netto (PLN)</label>
+                      <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Data Wizyty</label>
                       <input
-                        type="number"
-                        v-model.number="activeVisit.total_pln"
-                        step="0.01"
-                        placeholder="0.00"
-                        class="w-full bg-emerald-50/40 border border-emerald-200 rounded-xl px-3.5 py-2.5 text-sm font-black font-mono text-emerald-800 focus:outline-none focus:border-emerald-500"
+                        type="date"
+                        v-model="activeVisit.date"
+                        class="stl-input w-full border rounded-xl px-3 py-2 text-xs font-bold focus:outline-none cursor-pointer"
+                        :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-700'"
                       />
                     </div>
                     <div>
-                      <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Zlecenie wew. bez FV (PLN)</label>
-                      <input
-                        type="number"
-                        v-model.number="activeVisit.internal_cost_pln"
-                        step="0.01"
-                        placeholder="0.00"
-                        class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-black font-mono text-slate-800 focus:outline-none focus:border-sky-500"
-                      />
-                    </div>
-                    <div>
-                      <label class="block text-[10px] font-black uppercase tracking-widest text-rose-600 mb-1.5">Koszt roboczy zlecenia (PLN)</label>
-                      <input
-                        type="number"
-                        v-model.number="activeVisit.labor_cost_pln"
-                        step="0.01"
-                        placeholder="0.00"
-                        class="w-full bg-rose-50/30 border border-rose-200 rounded-xl px-3.5 py-2.5 text-sm font-black font-mono text-rose-700 focus:outline-none focus:border-rose-400"
-                      />
+                      <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Typ Realizacji</label>
+                      <select
+                        v-model="activeVisit.type"
+                        class="stl-input w-full border rounded-xl px-3 py-2 text-xs font-bold focus:outline-none cursor-pointer"
+                        :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-700'"
+                      >
+                        <option value="Awaryjne">Awaryjne</option>
+                        <option value="Planowane">Planowane</option>
+                      </select>
                     </div>
                   </div>
 
-                  <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 pt-2 border-t border-slate-100">
-                    <div class="sm:col-span-3">
-                      <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Wystawiono fakturę</label>
-                      <select
-                        v-model="activeVisit.invoice_issued"
-                        class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-black text-slate-800 focus:outline-none focus:border-sky-500"
+                  <div>
+                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Wynik wizyty</label>
+                    <select
+                      v-model="activeVisit.status_fixed"
+                      class="stl-input w-full border rounded-xl px-3 py-2 text-xs font-bold focus:outline-none cursor-pointer"
+                      :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-700'"
+                    >
+                      <option value="TAK">Stacja Naprawiona</option>
+                      <option value="NIE">Nienaprawiona</option>
+                      <option value="PRZEGLĄD">Przegląd / Maintenance</option>
+                    </select>
+
+                    <label class="flex items-center gap-2 mt-3 cursor-pointer select-none">
+                      <input type="checkbox" v-model="activeVisit.status_revisit" class="rounded accent-amber-500" />
+                      <span class="text-[10.5px] font-black uppercase tracking-wider text-amber-500">Wymagana ponowna wizyta</span>
+                    </label>
+                  </div>
+
+                  <div>
+                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Komentarz do rozliczenia</label>
+                    <textarea
+                      v-model="activeVisit.notes"
+                      rows="3"
+                      placeholder="Wykonane czynności, uwagi do faktury..."
+                      class="stl-input w-full border rounded-xl px-3 py-2 text-xs font-medium focus:outline-none resize-none ticket-custom-scrollbar"
+                      :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-700'"
+                    ></textarea>
+                  </div>
+                </div>
+              </div>
+
+              <!-- ======================================================== -->
+              <!-- PRAWA KOLUMNA: Kalkulator EEP (EUR) lub EKOEN (PLN)      -->
+              <!-- ======================================================== -->
+              <div class="lg:col-span-8 flex flex-col gap-4">
+                <template v-if="settlementMode === 'EEP'">
+                  <div
+                    class="border rounded-2xl shadow-2xs flex flex-col overflow-hidden"
+                    :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+                  >
+                    <div
+                      class="px-5 py-4 border-b flex flex-col gap-3"
+                      :class="isDark ? 'bg-slate-950/50 border-slate-800' : 'bg-slate-50/60 border-slate-100'"
+                    >
+                      <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <h4 class="text-[11px] font-black uppercase tracking-widest" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                          Wykonane Usługi (Cenniki Ekoenergetyka)
+                        </h4>
+                        <button
+                          v-if="recommendedPricelist && (!activeVisit.pricelists || !activeVisit.pricelists.includes(recommendedPricelist))"
+                          type="button"
+                          @click="selectedPricelistId = recommendedPricelist; addPricelistBlock()"
+                          class="px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase cursor-pointer transition-colors"
+                          :style="{ backgroundColor: `${activeAccentHex}14`, borderColor: `${activeAccentHex}40`, color: activeAccentHex }"
+                        >
+                          + Podpowiedź dla modelu: {{ recommendedPricelist }}
+                        </button>
+                      </div>
+
+                      <div class="flex gap-2.5 flex-wrap sm:flex-nowrap">
+                        <select
+                          v-model="selectedPricelistId"
+                          class="stl-input flex-1 border rounded-xl px-3.5 py-2 text-xs font-bold focus:outline-none cursor-pointer"
+                          :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-700'"
+                        >
+                          <option value="">-- Wybierz cennik ładowarki --</option>
+                          <option v-for="pl in availablePricelists" :key="pl" :value="pl">{{ pl }}</option>
+                        </select>
+                        <button
+                          type="button"
+                          @click="addPricelistBlock"
+                          class="font-extrabold px-4 py-2 rounded-xl text-xs uppercase tracking-wider transition-all text-white cursor-pointer shrink-0 hover:brightness-95"
+                          :style="{ backgroundColor: activeAccentHex }"
+                        >
+                          + Dodaj cennik
+                        </button>
+                      </div>
+
+                      <div
+                        class="stl-input relative flex items-center border rounded-xl overflow-hidden transition-colors"
+                        :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
                       >
-                        <option value="NIE">NIE</option>
-                        <option value="TAK">TAK</option>
-                      </select>
+                        <div class="flex items-center justify-center pl-3 w-8 h-full shrink-0 text-slate-400">
+                          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                        </div>
+                        <input
+                          type="text"
+                          v-model="serviceSearchQuery"
+                          placeholder="Filtruj rozwinięty cennik po nazwie usługi lub L.p..."
+                          class="w-full pl-2 pr-3 py-2 text-xs font-bold bg-transparent focus:outline-none"
+                          :class="isDark ? 'text-slate-100 placeholder:text-slate-500' : 'text-slate-700'"
+                        />
+                      </div>
+
+                      <div class="flex items-center gap-2 pt-2 border-t" :class="isDark ? 'border-slate-800' : 'border-slate-200/70'">
+                        <input
+                          type="text"
+                          v-model="customServiceName"
+                          @keydown.enter.prevent="addCustomService"
+                          placeholder="Pozycja spoza cennika..."
+                          class="stl-input flex-1 border rounded-xl px-3 py-2 text-xs font-bold focus:outline-none"
+                          :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-700'"
+                        />
+                        <input
+                          type="number"
+                          v-model.number="customServicePrice"
+                          @keydown.enter.prevent="addCustomService"
+                          placeholder="Kwota €"
+                          class="stl-input w-24 border rounded-xl px-3 py-2 text-xs font-black font-mono text-center focus:outline-none shrink-0"
+                          :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-700'"
+                        />
+                        <button
+                          type="button"
+                          @click="addCustomService"
+                          class="px-3.5 py-2 rounded-xl border text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer shrink-0"
+                          :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'"
+                        >
+                          + Dodaj
+                        </button>
+                      </div>
                     </div>
 
-                    <div class="sm:col-span-5">
-                      <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Trasa przejazdu</label>
-                      <input
-                        type="text"
-                        v-model="activeVisit.route"
-                        placeholder="np. Zielona Góra - Wrocław - ZG"
-                        class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 focus:outline-none focus:border-sky-500"
-                      />
-                    </div>
+                    <div class="p-4 min-h-[210px] ticket-custom-scrollbar overflow-y-auto max-h-[340px] space-y-2">
+                      <div v-if="!activeVisit.pricelists || activeVisit.pricelists.length === 0" class="text-center text-xs font-bold text-slate-400 py-10 uppercase tracking-widest">
+                        Wybierz cennik z listy powyżej, aby zaznaczyć wykonane czynności.
+                      </div>
 
-                    <div class="sm:col-span-2">
-                      <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Liczba km</label>
-                      <input
-                        type="number"
-                        v-model.number="activeVisit.km"
-                        min="0"
-                        placeholder="0"
-                        class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-black font-mono text-center text-slate-800 focus:outline-none focus:border-sky-500"
-                      />
-                    </div>
-
-                    <div class="sm:col-span-2">
-                      <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Nocleg</label>
-                      <select
-                        v-model="activeVisit.lodging"
-                        class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-black text-slate-800 focus:outline-none focus:border-sky-500"
+                      <div
+                        v-for="plName in activeVisit.pricelists"
+                        :key="plName"
+                        class="flex flex-col border rounded-xl overflow-hidden transition-all"
+                        :class="isDark ? 'border-slate-800 bg-slate-950/40' : 'border-slate-200 bg-white'"
                       >
-                        <option value="NIE">NIE</option>
-                        <option value="TAK">TAK</option>
-                      </select>
+                        <div
+                          @click="togglePricelistAccordion(plName)"
+                          class="flex items-center justify-between p-3 border-b cursor-pointer select-none transition-colors"
+                          :class="isDark ? 'bg-slate-900 hover:bg-slate-800 border-slate-800' : 'bg-slate-50 hover:bg-slate-100 border-slate-100'"
+                        >
+                          <h5
+                            class="text-[11px] font-black uppercase tracking-widest flex items-center gap-2"
+                            :style="expandedPricelist === plName ? { color: activeAccentHex } : {}"
+                          >
+                            <svg class="w-4 h-4 transition-transform duration-200" :class="expandedPricelist === plName ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="6 9 12 15 18 9"/></svg>
+                            <span>{{ plName }}</span>
+                          </h5>
+                          <button
+                            type="button"
+                            @click.stop="removePricelistBlock(plName)"
+                            class="text-slate-400 hover:text-rose-500 transition-colors text-[9.5px] font-black uppercase tracking-wider cursor-pointer"
+                          >
+                            Usuń cennik
+                          </button>
+                        </div>
+
+                        <div v-show="expandedPricelist === plName" class="flex flex-col gap-1.5 p-2.5">
+                          <label
+                            v-for="item in getFilteredItems(plName)"
+                            :key="item.id"
+                            class="flex items-center gap-3 p-2.5 border rounded-xl cursor-pointer transition-all select-none"
+                            :style="isServiceSelected(item.id) ? { borderColor: activeAccentHex, backgroundColor: `${activeAccentHex}12` } : {}"
+                            :class="isServiceSelected(item.id) ? '' : (isDark ? 'border-slate-800 bg-slate-900 hover:border-slate-700' : 'border-slate-200 bg-white hover:border-slate-300')"
+                          >
+                            <input
+                              type="checkbox"
+                              :checked="isServiceSelected(item.id)"
+                              @change="toggleService(item, $event)"
+                              class="rounded shrink-0"
+                              :style="{ accentColor: activeAccentHex }"
+                            />
+                            <span class="flex-1 text-xs font-bold truncate" :class="isDark ? 'text-slate-200' : 'text-slate-700'" :title="item.displayName">
+                              {{ item.displayName }}
+                            </span>
+                            <span
+                              v-if="item.time"
+                              class="text-[10px] font-mono font-bold px-2 py-0.5 rounded border shrink-0"
+                              :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-500'"
+                            >
+                              {{ item.time }} h
+                            </span>
+                            <span class="text-xs font-mono font-black w-16 text-right shrink-0" :style="{ color: activeAccentHex }">
+                              €{{ (Number(item.price) || 0).toFixed(2) }}
+                            </span>
+                          </label>
+                        </div>
+                      </div>
                     </div>
                   </div>
+
+                  <!-- Robocizna i Dojazd -->
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div
+                      class="border rounded-2xl p-4 shadow-2xs"
+                      :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+                    >
+                      <h4 class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-3">Dodatkowe Godziny (RBH)</h4>
+                      <div class="flex items-center gap-3">
+                        <div class="flex-1">
+                          <label class="block text-[9px] font-bold uppercase text-slate-400 mb-1">Godziny</label>
+                          <input
+                            type="number"
+                            v-model.number="activeVisit.rbg_qty"
+                            min="0"
+                            step="0.5"
+                            class="stl-input w-full border rounded-xl px-3 py-2 text-sm font-black font-mono text-center focus:outline-none"
+                            :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                          />
+                        </div>
+                        <div class="text-slate-400 font-black mt-4">×</div>
+                        <div class="flex-1">
+                          <label class="block text-[9px] font-bold uppercase text-slate-400 mb-1">Stawka (€)</label>
+                          <input
+                            type="number"
+                            v-model.number="activeVisit.rbg_rate"
+                            min="0"
+                            class="stl-input w-full border rounded-xl px-3 py-2 text-sm font-black font-mono text-center focus:outline-none"
+                            :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      class="border rounded-2xl p-4 shadow-2xs"
+                      :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+                    >
+                      <div class="flex items-center justify-between mb-3">
+                        <h4 class="text-[10px] font-black uppercase tracking-widest text-slate-400">Dojazd</h4>
+                        <div
+                          class="flex p-0.5 rounded-lg border"
+                          :class="isDark ? 'bg-slate-950 border-slate-800' : 'bg-slate-100 border-slate-200'"
+                        >
+                          <button
+                            type="button"
+                            @click="activeVisit.travel_type = 'ryczalt'"
+                            class="px-2.5 py-0.5 rounded-md text-[9.5px] font-black uppercase transition-all cursor-pointer"
+                            :class="activeVisit.travel_type === 'ryczalt' ? (isDark ? 'bg-slate-800 text-white' : 'bg-white text-slate-800 shadow-2xs') : 'text-slate-400'"
+                          >Ryczałt</button>
+                          <button
+                            type="button"
+                            @click="activeVisit.travel_type = 'km'"
+                            class="px-2.5 py-0.5 rounded-md text-[9.5px] font-black uppercase transition-all cursor-pointer"
+                            :class="activeVisit.travel_type === 'km' ? (isDark ? 'bg-slate-800 text-white' : 'bg-white text-slate-800 shadow-2xs') : 'text-slate-400'"
+                          >Kilometry</button>
+                        </div>
+                      </div>
+
+                      <div v-if="activeVisit.travel_type === 'ryczalt'">
+                        <label class="block text-[9px] font-bold uppercase text-slate-400 mb-1">Kwota Ryczałtu (€)</label>
+                        <input
+                          type="number"
+                          v-model.number="activeVisit.travel_flat"
+                          min="0"
+                          class="stl-input w-full border rounded-xl px-3 py-2 text-sm font-black font-mono text-center focus:outline-none"
+                          :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                        />
+                      </div>
+                      <div v-else class="flex items-center gap-3">
+                        <div class="flex-1">
+                          <label class="block text-[9px] font-bold uppercase text-slate-400 mb-1">Kilometry</label>
+                          <input
+                            type="number"
+                            v-model.number="activeVisit.travel_km"
+                            min="0"
+                            class="stl-input w-full border rounded-xl px-3 py-2 text-sm font-black font-mono text-center focus:outline-none"
+                            :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                          />
+                        </div>
+                        <div class="text-slate-400 font-black mt-4">×</div>
+                        <div class="flex-1">
+                          <label class="block text-[9px] font-bold uppercase text-slate-400 mb-1">Stawka/KM (€)</label>
+                          <input
+                            type="number"
+                            v-model.number="activeVisit.travel_rate"
+                            min="0"
+                            step="0.05"
+                            class="stl-input w-full border rounded-xl px-3 py-2 text-sm font-black font-mono text-center focus:outline-none"
+                            :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Dodatkowy koszt własny zlecenia EEP -->
+                  <div
+                    class="border rounded-2xl p-4 shadow-2xs flex items-center justify-between gap-4"
+                    :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+                  >
+                    <div>
+                      <h4 class="text-[10px] font-black uppercase tracking-widest text-rose-500">Dodatkowy koszt własny zlecenia (EUR)</h4>
+                      <p class="text-[10px] font-semibold text-slate-400 mt-0.5">Ewidencja zakupu zewnętrznego lub podwykonawcy na tej wizycie.</p>
+                    </div>
+                    <input
+                      type="number"
+                      v-model.number="activeVisit.order_cost_eur"
+                      min="0"
+                      step="0.01"
+                      placeholder="0.00"
+                      class="w-32 border rounded-xl px-3 py-2 text-sm font-black font-mono text-right text-rose-500 focus:outline-none"
+                      :class="isDark ? 'bg-rose-500/10 border-rose-500/30' : 'bg-rose-50/40 border-rose-200'"
+                    />
+                  </div>
+                </template>
+
+                <!-- KALKULATOR ROZLICZENIA WŁASNEGO EKOEN (PLN) -->
+                <div v-else class="flex flex-col gap-4">
+                  <div
+                    class="border rounded-2xl p-6 shadow-2xs space-y-5"
+                    :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+                  >
+                    <div class="border-b pb-3 flex items-center justify-between" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+                      <div>
+                        <h4 class="text-xs font-black uppercase tracking-widest text-sky-500">Rozliczenie Komercyjne / Wewnętrzne EKOEN (PLN)</h4>
+                        <p class="text-[10.5px] font-semibold text-slate-400 mt-0.5"> Dane finansowe i logistyczne wizyty pod zestawienia księgowe.</p>
+                      </div>
+                      <span class="px-3 py-1 rounded-lg bg-sky-500/15 text-sky-500 border border-sky-500/30 text-[10px] font-black uppercase">
+                        Wizyta {{ activeVisit.label }}
+                      </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div>
+                        <label class="block text-[10px] font-black uppercase tracking-widest mb-1.5" :style="{ color: activeAccentHex }">Kwota do FV netto (PLN)</label>
+                        <input
+                          type="number"
+                          v-model.number="activeVisit.total_pln"
+                          step="0.01"
+                          placeholder="0.00"
+                          class="stl-input w-full border rounded-xl px-3.5 py-2.5 text-sm font-black font-mono focus:outline-none"
+                          :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-emerald-50/40 border-emerald-200 text-slate-800'"
+                        />
+                      </div>
+                      <div>
+                        <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Zlecenie wew. bez FV (PLN)</label>
+                        <input
+                          type="number"
+                          v-model.number="activeVisit.internal_cost_pln"
+                          step="0.01"
+                          placeholder="0.00"
+                          class="stl-input w-full border rounded-xl px-3.5 py-2.5 text-sm font-black font-mono focus:outline-none"
+                          :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                        />
+                      </div>
+                      <div>
+                        <label class="block text-[10px] font-black uppercase tracking-widest text-rose-500 mb-1.5">Koszt roboczy (PLN)</label>
+                        <input
+                          type="number"
+                          v-model.number="activeVisit.labor_cost_pln"
+                          step="0.01"
+                          placeholder="0.00"
+                          class="w-full border rounded-xl px-3.5 py-2.5 text-sm font-black font-mono text-rose-500 focus:outline-none"
+                          :class="isDark ? 'bg-rose-500/10 border-rose-500/30' : 'bg-rose-50/30 border-rose-200'"
+                        />
+                      </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 pt-2 border-t" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+                      <div class="sm:col-span-3">
+                        <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Wystawiono FV</label>
+                        <select
+                          v-model="activeVisit.invoice_issued"
+                          class="stl-input w-full border rounded-xl px-3 py-2.5 text-xs font-black focus:outline-none cursor-pointer"
+                          :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                        >
+                          <option value="NIE">NIE</option>
+                          <option value="TAK">TAK</option>
+                        </select>
+                      </div>
+
+                      <div class="sm:col-span-5">
+                        <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Trasa przejazdu</label>
+                        <input
+                          type="text"
+                          v-model="activeVisit.route"
+                          placeholder="np. Zielona Góra - Wrocław - ZG"
+                          class="stl-input w-full border rounded-xl px-3.5 py-2.5 text-xs font-bold focus:outline-none"
+                          :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                        />
+                      </div>
+
+                      <div class="sm:col-span-2">
+                        <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Kilometry</label>
+                        <input
+                          type="number"
+                          v-model.number="activeVisit.km"
+                          min="0"
+                          placeholder="0"
+                          class="stl-input w-full border rounded-xl px-3 py-2.5 text-xs font-black font-mono text-center focus:outline-none"
+                          :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                        />
+                      </div>
+
+                      <div class="sm:col-span-2">
+                        <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Nocleg</label>
+                        <select
+                          v-model="activeVisit.lodging"
+                          class="stl-input w-full border rounded-xl px-3 py-2.5 text-xs font-black focus:outline-none cursor-pointer"
+                          :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                        >
+                          <option value="NIE">NIE</option>
+                          <option value="TAK">TAK</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          </div>
+
+          <!-- ============================================================ -->
+          <!-- STOPKA PODSUMOWUJĄCA                                         -->
+          <!-- ============================================================ -->
+          <div
+            class="px-6 md:px-8 py-4 border-t shrink-0 flex items-center justify-between flex-wrap gap-4"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          >
+            <div v-if="settlementMode === 'EEP'" class="flex items-center gap-6 flex-wrap">
+              <div class="flex flex-col border-r pr-6" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
+                <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Wizyta {{ activeVisit.label }}</span>
+                <span class="text-lg font-black font-mono" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                  € {{ (Number(currentVisitTotalEur) || 0).toFixed(2) }}
+                </span>
+              </div>
+
+              <div class="flex flex-col">
+                <span class="text-[10px] font-black uppercase tracking-widest" :style="{ color: activeAccentHex }">ŁĄCZNIE EEP (Wszystkie wizyty)</span>
+                <div class="flex items-baseline gap-2.5">
+                  <span class="text-2xl md:text-3xl font-black font-mono tracking-tight" :style="{ color: activeAccentHex }">
+                    € {{ (Number(globalTotalEur) || 0).toFixed(2) }}
+                  </span>
+                  <span class="text-xs font-mono font-bold text-slate-400">
+                    (~ {{ ((Number(globalTotalEur) || 0) * (Number(nbpRate) || 4.3)).toFixed(2) }} PLN)
+                  </span>
                 </div>
               </div>
             </div>
 
-          </div>
-        </div>
-        
-        <!-- Stopka Podsumowująca -->
-        <div class="p-6 border-t border-slate-200 bg-white shrink-0 flex items-center justify-between rounded-b-[24px]">
-          <div v-if="settlementMode === 'EEP'" class="flex items-center gap-8">
-            <div class="flex flex-col border-r border-slate-200 pr-8">
-              <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Suma za tę wizytę</span>
-              <div class="flex items-end gap-2">
-                <span class="text-xl font-black text-slate-700 tracking-tight">€ {{ (Number(currentVisitTotalEur) || 0).toFixed(2) }}</span>
-              </div>
-            </div>
-
-            <div class="flex flex-col">
-              <span class="text-[10px] font-black text-[#58b347] uppercase tracking-widest">ŁĄCZNIE EEP (Wszystkie wizyty)</span>
-              <div class="flex items-end gap-3">
-                <span class="text-3xl font-black text-[#58b347] tracking-tight">€ {{ (Number(globalTotalEur) || 0).toFixed(2) }}</span>
-                <span class="text-sm font-bold text-slate-400 mb-1.5 tracking-wide">(~ {{ ((Number(globalTotalEur) || 0) * (Number(nbpRate) || 4.3)).toFixed(2) }} PLN)</span>
-              </div>
-            </div>
-          </div>
-
-          <div v-else class="flex items-center gap-8">
-            <div class="flex flex-col border-r border-slate-200 pr-8">
-              <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Wizyta {{ activeVisit.label }} (Netto FV)</span>
-              <div class="flex items-end gap-2">
-                <span class="text-xl font-black text-slate-700 tracking-tight">{{ (Number(activeVisit.total_pln) || 0).toFixed(2) }} PLN</span>
-              </div>
-            </div>
-
-            <div class="flex flex-col">
-              <span class="text-[10px] font-black text-sky-700 uppercase tracking-widest">ŁĄCZNIE EKOEN DO FV (Wszystkie wizyty)</span>
-              <div class="flex items-end gap-3">
-                <span class="text-3xl font-black text-sky-700 tracking-tight">{{ (Number(globalTotalPln) || 0).toFixed(2) }} PLN</span>
-                <span v-if="globalInternalPln > 0" class="text-xs font-extrabold text-slate-500 mb-1.5">
-                  (+ wew. bez FV: {{ globalInternalPln.toFixed(2) }} PLN)
+            <div v-else class="flex items-center gap-6 flex-wrap">
+              <div class="flex flex-col border-r pr-6" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
+                <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Wizyta {{ activeVisit.label }} (FV)</span>
+                <span class="text-lg font-black font-mono" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                  {{ (Number(activeVisit.total_pln) || 0).toFixed(2) }} PLN
                 </span>
               </div>
+
+              <div class="flex flex-col">
+                <span class="text-[10px] font-black text-sky-500 uppercase tracking-widest">ŁĄCZNIE EKOEN DO FV</span>
+                <div class="flex items-baseline gap-2.5">
+                  <span class="text-2xl md:text-3xl font-black font-mono text-sky-500 tracking-tight">
+                    {{ (Number(globalTotalPln) || 0).toFixed(2) }} PLN
+                  </span>
+                  <span v-if="globalInternalPln > 0" class="text-xs font-extrabold text-slate-400">
+                    (+ wew. bez FV: {{ globalInternalPln.toFixed(2) }} PLN)
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2.5 flex-wrap ml-auto">
+              <button
+                v-if="canDelete"
+                type="button"
+                @click="confirmModalState = { show: true, type: 'delete_settlement' }"
+                class="bg-rose-500/10 text-rose-500 border border-rose-500/30 font-extrabold py-2.5 px-4 rounded-xl text-xs uppercase tracking-wider hover:bg-rose-500 hover:text-white transition-colors cursor-pointer"
+              >
+                Usuń
+              </button>
+
+              <button
+                type="button"
+                @click="$emit('close')"
+                class="border font-extrabold py-2.5 px-5 rounded-xl text-xs uppercase tracking-wider transition-colors cursor-pointer"
+                :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'"
+              >
+                Anuluj
+              </button>
+
+              <button
+                v-if="!isAlreadySettled"
+                type="button"
+                :disabled="isSaving"
+                @click="saveSettlement(true)"
+                class="border font-black py-2.5 px-4 rounded-xl text-xs uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50"
+                :class="isDark ? 'bg-amber-500/15 border-amber-500/35 text-amber-300 hover:bg-amber-500 hover:text-white' : 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-500 hover:text-white'"
+                title="Zapisz kalkulację jako Wstępnie rozliczone (do późniejszej weryfikacji)"
+              >
+                Wstępnie
+              </button>
+
+              <button
+                type="button"
+                @click="saveSettlement(false)"
+                :disabled="isSaving"
+                class="text-white font-black py-2.5 px-7 rounded-xl text-xs uppercase tracking-widest transition-all shadow-md flex items-center gap-2 disabled:opacity-50 cursor-pointer hover:brightness-95"
+                :style="{ backgroundColor: activeAccentHex }"
+              >
+                <span>{{ saveBtnText }}</span>
+                <svg v-if="!isSaving" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
             </div>
           </div>
-          <div class="flex gap-3">
-            <button v-if="canDelete" @click="confirmDeleteSettlement" class="bg-red-50 text-red-600 border border-red-200 font-extrabold py-3.5 px-6 rounded-xl text-xs uppercase tracking-widest hover:bg-red-500 hover:text-white transition-colors shadow-sm flex items-center gap-2">
-               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
-               USUŃ ROZLICZENIE
-            </button>
 
-            <button @click="$emit('close')" class="bg-slate-50 border border-slate-200 text-slate-600 font-extrabold py-3.5 px-8 rounded-xl text-xs uppercase tracking-widest hover:bg-slate-100 transition-colors shadow-sm">Anuluj</button>
-            <button @click="saveSettlement" :disabled="isSaving" class="bg-[#58b347] text-white font-black py-3.5 px-8 rounded-xl text-xs uppercase tracking-widest hover:bg-[#499b3a] transition-all shadow-md shadow-[#58b347]/20 flex items-center gap-2 disabled:opacity-50">
-              <span>{{ saveBtnText }}</span>
-              <svg v-if="!isSaving" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-            </button>
-          </div>
         </div>
-
       </div>
+
+      <!-- Wspólny ConfirmModal dla usuwania wizyty lub całego rozliczenia -->
+      <ConfirmModal
+        :show="confirmModalState.show"
+        :message="confirmModalState.type === 'delete_settlement'
+          ? 'Czy na pewno chcesz całkowicie usunąć to rozliczenie? Kalkulacja zostanie wyczyszczona, a zgłoszenie wróci do puli.'
+          : 'Czy na pewno chcesz usunąć wybraną zakładkę wizyty z rozliczenia?'"
+        @cancel="confirmModalState.show = false"
+        @confirm="executeConfirmModal"
+      />
     </div>
-  </div>
+  </Teleport>
 </template>
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useBillingsStore } from '../stores/useBillingsStore'
+import { useTicketsStore } from '../stores/useTicketsStore'
+import { useScheduleStore } from '../stores/useScheduleStore'
+import { useOffersStore } from '../stores/useOffersStore'
+import { useTechniciansStore } from '../stores/useTechniciansStore'
+import { useAuthStore } from '../stores/useAuthStore'
+import { useSettingsStore } from '../stores/useSettingsStore'
+import { useTheme } from '../composables/useTheme'
+import { useModalIntelligence, normalizeShortQp } from '../composables/useModalIntelligence'
+import ConfirmModal from '../common/ConfirmModal.vue'
+
+const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
 
 const props = defineProps({
   show: Boolean,
@@ -495,47 +800,114 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['close', 'save'])
+
 const store = useBillingsStore()
+const ticketsStore = useTicketsStore()
+const scheduleStore = useScheduleStore()
+const offersStore = useOffersStore()
+const techniciansStore = useTechniciansStore()
+const authStore = useAuthStore()
+const settingsStore = useSettingsStore()
+const { isDark, primaryColor } = useTheme()
+const { ensureReferenceData, findStationByQp, unifiedTickets } = useModalIntelligence()
 
-const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
+const activeAccentHex = computed(() => {
+  if (!authStore.isDev) return '#58b347'
+  const c = primaryColor?.value || settingsStore.mainColor || '#58b347'
+  return /^#[0-9A-Fa-f]{6}$/.test(c) ? c : '#58b347'
+})
 
-// Stany lokalne
+const accentVars = computed(() => ({ '--stl-accent': activeAccentHex.value }))
+
 const nbpRate = computed(() => Number(store.nbpRate) || 4.30)
 const isSaving = ref(false)
 const currentTicket = ref(null)
-const settlementMode = ref('EEP') // 'EEP' | 'EKOEN'
+const settlementMode = ref('EEP')
 const parsedSavedRoot = ref(null)
 
 const visits = ref([])
 const activeVisitId = ref(null)
+const selectedPricelistId = ref('')
+const expandedPricelist = ref('')
+const serviceSearchQuery = ref('')
+const customServiceName = ref('')
+const customServicePrice = ref(0)
+const confirmModalState = ref({ show: false, type: '', targetId: null })
 
 const availableTechs = computed(() => {
-  return store.techList && store.techList.length > 0 ? store.techList.map(t => t.name || t) : []
+  const set = new Set()
+  const add = (t) => {
+    const nm = typeof t === 'string' ? t.trim() : String(t?.name || '').trim()
+    if (nm && !/^[0-9a-f-]{24,}$/i.test(nm)) set.add(nm)
+  }
+  ;(store.techList || []).forEach(add)
+  ;(techniciansStore.technicians || []).forEach(add)
+  ;(ticketsStore.techList || []).forEach(add)
+  return Array.from(set).sort((a, b) => a.localeCompare(b, 'pl'))
 })
 
 const availablePricelists = computed(() => Object.keys(store.pricelists || {}))
-const selectedPricelistId = ref('')
 
-const expandedPricelist = ref('')
-const serviceSearchQuery = ref('')
-
-const customServiceName = ref('')
-const customServicePrice = ref(0)
-
-// Inicjalizacja przy otwieraniu modalu
-watch(() => props.show, (isOpen) => {
-  if (isOpen) {
-    initData()
-  }
-})
-
-// Zamykanie modalu przez ESC
-const handleKeydown = (e) => {
-  if (props.show && e.key === 'Escape') emit('close')
+const detectRegionByCountry = (countryStr) => {
+  const c = String(countryStr || '').toUpperCase()
+  if (/(NIEMCY|GERMANY|\bDE\b|AUSTRIA|\bAT\b|FRANCJA|FRANCE|\bFR\b|HOLANDIA|NETHERLANDS|\bNL\b|BELGIA)/.test(c)) return 1
+  if (/(SZWAJCARIA|SWITZERLAND|\bCH\b|LUKSEMBURG|\bLU\b)/.test(c)) return 3
+  if (/(DANIA|DENMARK|\bDK\b|SZWECJA|SWEDEN|\bSE\b|NORWEGIA|NORWAY|\bNO\b|FINLANDIA|\bFI\b)/.test(c)) return 4
+  return 2
 }
 
-onMounted(() => { window.addEventListener('keydown', handleKeydown) })
-onUnmounted(() => { window.removeEventListener('keydown', handleKeydown) })
+const getRatesForRegion = (regionIdx) => {
+  if (regionIdx === 1) return { travel_flat: 170, rbg_rate: 90, travel_rate: 0.80 }
+  if (regionIdx === 3) return { travel_flat: 245, rbg_rate: 125, travel_rate: 1.20 }
+  if (regionIdx === 4) return { travel_flat: 190, rbg_rate: 100, travel_rate: 0.90 }
+  return { travel_flat: 120, rbg_rate: 60, travel_rate: 0.60 }
+}
+
+const stationMeta = computed(() => {
+  const t = currentTicket.value || {}
+  const qp = normalizeShortQp(t.qp || t.qp_id || t.station_id)
+  const st = qp ? findStationByQp(qp) : null
+  const model = (st?.model && st.model !== '-') ? st.model : (t.product || t.manufacturer || '')
+  const country = st?.raw?.country || t.country || 'Polska'
+  const client = t.client || st?.clientName || ''
+  return { qp, model, country, client }
+})
+
+// Podpowiedź cennika Ekoenergetyka na podstawie modelu stacji
+const recommendedPricelist = computed(() => {
+  const mdl = String(stationMeta.value.model || '').toLowerCase()
+  if (!mdl) return ''
+  const pls = availablePricelists.value
+  if (mdl.includes('easy')) return pls.find(p => p.toLowerCase().includes('easy')) || ''
+  if (mdl.includes('side') || mdl.includes('dlbs')) return pls.find(p => p.toLowerCase().includes('side') || p.toLowerCase().includes('dlbs')) || ''
+  if (mdl.includes('sat')) return pls.find(p => p.toLowerCase().includes('sat')) || ''
+  return ''
+})
+
+// Powiązana oferta OES z modułu Ofert dla trybu EKOEN (PLN)
+const detectedLinkedOffer = computed(() => {
+  const disp = String(currentTicketDisplayId.value || '').toLowerCase()
+  const qp = stationMeta.value.qp
+  return (offersStore.offers || []).find(o => {
+    if (o.status_offer === 'ANULOWANE') return false
+    const tTokens = String(o.ticket_ids || '').toLowerCase().split(/[,;\s]+/)
+    if (disp && disp !== '-' && tTokens.includes(disp)) return true
+    return Boolean(qp && String(o.station_qp || '').toUpperCase().includes(qp) && Number(o.total_netto) > 0)
+  }) || null
+})
+
+const applyLinkedOfferToVisit = () => {
+  if (!detectedLinkedOffer.value) return
+  if (detectedLinkedOffer.value.offer_number && detectedLinkedOffer.value.offer_number !== '-') {
+    activeVisit.value.offer_number = detectedLinkedOffer.value.offer_number
+  }
+  if (Number(detectedLinkedOffer.value.total_netto) > 0) {
+    activeVisit.value.total_pln = Number(detectedLinkedOffer.value.total_netto)
+  }
+  if (detectedLinkedOffer.value.client_name) {
+    activeVisit.value.client = detectedLinkedOffer.value.client_name
+  }
+}
 
 const ensureVisitExtendedFields = (v, fallbackOfferNum = '') => ({
   order_cost_eur: 0,
@@ -551,35 +923,138 @@ const ensureVisitExtendedFields = (v, fallbackOfferNum = '') => ({
   ...v
 })
 
-const initData = () => {
-  const reqId = String(props.ticketId || '').toLowerCase().trim()
+const parseVisitsFromText = (diagStr, notesStr, defaultRegion = 2) => {
+  const vArr = []
+  const dStr = diagStr || ''
+  const nStr = notesStr || ''
+  const rates = getRatesForRegion(defaultRegion)
 
-  let t = store.billings.find(x =>
-    String(x.id).toLowerCase().trim() === reqId ||
-    String(x.ticket_id || '').toLowerCase().trim() === reqId ||
-    String(x.ticket_code || '').toLowerCase().trim() === reqId
+  if (dStr.includes('--- WIZYTA ')) {
+    const dBlocks = dStr.split(/--- WIZYTA (.+?) ---\n/)
+    const nBlocks = nStr.split(/--- WIZYTA (.+?) ---\n/)
+
+    for (let i = 1; i < dBlocks.length; i += 2) {
+      const label = dBlocks[i].trim()
+      if (!label) continue
+      const nIdx = nBlocks.indexOf(label)
+      const note = nIdx !== -1 && nBlocks[nIdx + 1] ? nBlocks[nIdx + 1].trim() : ''
+
+      vArr.push({
+        id: Date.now() + i,
+        label,
+        client: '',
+        tech: '',
+        date: '',
+        type: 'Planowane',
+        status_fixed: 'TAK',
+        status_revisit: false,
+        notes: note,
+        region: defaultRegion,
+        travel_type: 'ryczalt',
+        travel_flat: rates.travel_flat,
+        travel_km: 0,
+        travel_rate: rates.travel_rate,
+        rbg_qty: 0,
+        rbg_rate: rates.rbg_rate,
+        checkboxes: [],
+        pricelists: [],
+        selected_services: []
+      })
+    }
+  } else if (dStr.trim() !== '' || nStr.trim() !== '') {
+    vArr.push({
+      id: Date.now(),
+      label: 'I',
+      client: '',
+      tech: '',
+      date: '',
+      type: 'Planowane',
+      status_fixed: 'TAK',
+      status_revisit: false,
+      notes: nStr.trim(),
+      region: defaultRegion,
+      travel_type: 'ryczalt',
+      travel_flat: rates.travel_flat,
+      travel_km: 0,
+      travel_rate: rates.travel_rate,
+      rbg_qty: 0,
+      rbg_rate: rates.rbg_rate,
+      checkboxes: [],
+      pricelists: [],
+      selected_services: []
+    })
+  }
+
+  if (vArr.length === 0) {
+    vArr.push({
+      id: Date.now(),
+      label: 'I',
+      client: '',
+      tech: '',
+      date: '',
+      type: 'Planowane',
+      status_fixed: 'TAK',
+      status_revisit: false,
+      notes: '',
+      region: defaultRegion,
+      travel_type: 'ryczalt',
+      travel_flat: rates.travel_flat,
+      travel_km: 0,
+      travel_rate: rates.travel_rate,
+      rbg_qty: 0,
+      rbg_rate: rates.rbg_rate,
+      checkboxes: [],
+      pricelists: [],
+      selected_services: []
+    })
+  }
+  return vArr
+}
+
+const initData = () => {
+  ensureReferenceData()
+  confirmModalState.value = { show: false, type: '', targetId: null }
+  const reqId = String(props.ticketId || '').replace(/^#/, '').toLowerCase().trim()
+
+  // Szukamy zarówno w billingsStore, jak i w ticketsStore / unifiedTickets (gdy otwarto prosto z DiagnoseModal!)
+  let t = (store.billings || []).find(x =>
+    [x.id, x.ticket_id, x.ticket_code].filter(Boolean).some(k => String(k).replace(/^#/, '').toLowerCase().trim() === reqId)
   )
 
-  if (t) {
+  const utFallback = unifiedTickets.value.byCode.get(reqId)
+
+  if (t || utFallback) {
+    const rawT = t || utFallback.raw || {}
+    const qpNorm = normalizeShortQp(rawT.qp || rawT.qp_id || rawT.station_id || utFallback?.qp)
+    const stObj = qpNorm ? findStationByQp(qpNorm) : null
+
     currentTicket.value = {
-      ...JSON.parse(JSON.stringify(t)),
-      qp: t.qp || t.qp_id || t.station_id || 'Brak stacji',
-      client: t.client || t.t_client || 'Brak klienta',
-      product: t.product || t.manufacturer || '-',
-      country: t.country || t.city || 'Polska',
-      technician: t.technician_id || t.technician || ''
+      ...JSON.parse(JSON.stringify(rawT)),
+      qp: qpNorm || 'Brak stacji',
+      client: rawT.client || rawT.contact_name || utFallback?.clientName || stObj?.clientName || 'EKOEN',
+      product: rawT.product || rawT.manufacturer || stObj?.model || '-',
+      country: rawT.country || stObj?.raw?.country || 'Polska',
+      technician: rawT.technician || rawT.technician_id || ''
     }
   } else {
-    currentTicket.value = { id: props.ticketId, ticket_id: props.ticketId, ticket_code: props.ticketId, qp: 'QP-00000', client: 'Nieznany', product: '-' }
+    currentTicket.value = {
+      id: props.ticketId,
+      ticket_id: props.ticketId,
+      ticket_code: props.ticketId,
+      qp: '',
+      client: 'EKOEN',
+      product: '-',
+      country: 'Polska'
+    }
   }
 
   let sd = currentTicket.value.saved_data
   if (typeof sd === 'string') {
-    try { sd = JSON.parse(sd) } catch (e) { sd = null }
+    try { sd = JSON.parse(sd) } catch (_) { sd = null }
   }
   parsedSavedRoot.value = sd || null
 
-  const dispCodeUp = String(currentTicket.value.ticket_code || currentTicket.value.ticket_id || currentTicket.value.id || '').toUpperCase()
+  const dispCodeUp = String(currentTicket.value.ekoen_code || currentTicket.value.ticket_code || currentTicket.value.ticket_id || currentTicket.value.id || '').toUpperCase()
   if (sd?.settlement_mode) {
     settlementMode.value = String(sd.settlement_mode).toUpperCase() === 'EKOEN' ? 'EKOEN' : 'EEP'
   } else if (dispCodeUp.startsWith('EE_') || dispCodeUp.startsWith('OES/')) {
@@ -588,16 +1063,27 @@ const initData = () => {
     settlementMode.value = 'EEP'
   }
 
+  const autoRegion = detectRegionByCountry(currentTicket.value.country)
   const defaultOfferRef = sd?.offer_number || (settlementMode.value === 'EKOEN' ? dispCodeUp : '')
 
-  if (sd && sd.visits_array && sd.visits_array.length > 0) {
+  // Sprawdzenie daty ostatniej wizyty w Harmonogramie jako domyślnej daty realizacji
+  const schedHit = (scheduleStore.events || []).find(ev =>
+    String(ev.ticket_id || '').replace(/^#/, '').toLowerCase() === reqId &&
+    String(ev.event_type || '').toLowerCase() !== 'absence'
+  )
+  const fallbackDate = schedHit?.start_time
+    ? String(schedHit.start_time).slice(0, 10)
+    : String(currentTicket.value.closed_date || currentTicket.value.date_closed || new Date().toISOString()).slice(0, 10)
+
+  if (sd && Array.isArray(sd.visits_array) && sd.visits_array.length > 0) {
     visits.value = JSON.parse(JSON.stringify(sd.visits_array)).map(v => ensureVisitExtendedFields(v, defaultOfferRef))
   } else {
-    let diagnoza = currentTicket.value.raw_diagnoza || sd?.raw_diagnoza || ''
-    let notatki = currentTicket.value.notes || sd?.notes || ''
-    visits.value = parseVisitsFromText(diagnoza, notatki).map(v => {
+    const diagnoza = currentTicket.value.raw_diagnoza || sd?.raw_diagnoza || ''
+    const notatki = currentTicket.value.notes || sd?.notes || ''
+    visits.value = parseVisitsFromText(diagnoza, notatki, autoRegion).map(v => {
       v.client = currentTicket.value.client || ''
-      v.tech = currentTicket.value.technician || currentTicket.value.technician_id || ''
+      v.tech = currentTicket.value.technician || ''
+      v.date = v.date || fallbackDate
       return ensureVisitExtendedFields(v, defaultOfferRef)
     })
   }
@@ -608,11 +1094,17 @@ const initData = () => {
   }
 
   if (!store.pricelists || Object.keys(store.pricelists).length === 0) {
-    store.fetchBillingsData()
+    store.fetchBillingsData?.()
   }
 }
 
-const currentTicketDisplayId = computed(() => currentTicket.value?.ticket_code || currentTicket.value?.ticket_number || currentTicket.value?.ticket_id || currentTicket.value?.id || '-')
+watch(() => props.show, (isOpen) => {
+  if (isOpen) initData()
+})
+
+const currentTicketDisplayId = computed(() =>
+  String(currentTicket.value?.ekoen_code || currentTicket.value?.ticket_code || currentTicket.value?.ticket_number || currentTicket.value?.ticket_id || currentTicket.value?.id || '-').replace(/^#/, '')
+)
 
 const activeVisit = computed({
   get: () => visits.value.find(v => v.id === activeVisitId.value) || {},
@@ -622,13 +1114,13 @@ const activeVisit = computed({
   }
 })
 
-const activeReportUrl = computed(() => {
-  return activeVisit.value?.report_url ||
-         parsedSavedRoot.value?.report_url ||
-         currentTicket.value?.report_url ||
-         currentTicket.value?.raport_url ||
-         ''
-})
+const activeReportUrl = computed(() =>
+  activeVisit.value?.report_url ||
+  parsedSavedRoot.value?.report_url ||
+  currentTicket.value?.report_url ||
+  currentTicket.value?.raport_url ||
+  ''
+)
 
 const switchVisit = (id) => {
   activeVisitId.value = id
@@ -636,27 +1128,29 @@ const switchVisit = (id) => {
 }
 
 const addVisit = () => {
-  let nextIdx = visits.value.length
-  let label = ROMAN_NUMERALS[nextIdx] || (nextIdx + 1).toString()
-  let v1 = visits.value[0] || {}
+  const nextIdx = visits.value.length
+  const label = ROMAN_NUMERALS[nextIdx] || String(nextIdx + 1)
+  const v1 = visits.value[0] || {}
+  const reg = v1.region || 2
+  const rates = getRatesForRegion(reg)
 
-  let newVisit = ensureVisitExtendedFields({
+  const newVisit = ensureVisitExtendedFields({
     id: Date.now(),
-    label: label,
+    label,
     client: v1.client || '',
     tech: v1.tech || '',
-    date: '',
+    date: new Date().toISOString().slice(0, 10),
     type: 'Planowane',
     status_fixed: 'TAK',
     status_revisit: false,
     notes: '',
-    region: v1.region || 2,
+    region: reg,
     travel_type: 'ryczalt',
-    travel_flat: 120,
+    travel_flat: rates.travel_flat,
     travel_km: 0,
-    travel_rate: 0.60,
+    travel_rate: rates.travel_rate,
     rbg_qty: 0,
-    rbg_rate: 60,
+    rbg_rate: rates.rbg_rate,
     checkboxes: [],
     pricelists: [],
     selected_services: []
@@ -666,60 +1160,27 @@ const addVisit = () => {
   activeVisitId.value = newVisit.id
 }
 
-const deleteVisit = (id) => {
+const promptDeleteVisit = (id) => {
   const idx = visits.value.findIndex(v => v.id === id)
-  if (idx === 0) { alert("Wizyta I nie może zostać usunięta."); return }
-  if (!confirm("Czy na pewno chcesz usunąć tę wizytę z rozliczenia?")) return
-
-  visits.value.splice(idx, 1)
-  visits.value.forEach((v, index) => { v.label = ROMAN_NUMERALS[index] || (index + 1).toString() })
-  activeVisitId.value = visits.value[visits.value.length - 1].id
+  if (idx <= 0) return
+  confirmModalState.value = { show: true, type: 'delete_visit', targetId: id }
 }
 
-const parseVisitsFromText = (diagStr, notesStr) => {
-  let vArr = []
-  let dStr = diagStr || ''
-  let nStr = notesStr || ''
+const executeConfirmModal = () => {
+  const { type, targetId } = confirmModalState.value
+  confirmModalState.value = { show: false, type: '', targetId: null }
 
-  if (dStr.includes('--- WIZYTA ')) {
-    let dBlocks = dStr.split(/--- WIZYTA (.+?) ---\n/)
-    let nBlocks = nStr.split(/--- WIZYTA (.+?) ---\n/)
-    
-    for(let i = 1; i < dBlocks.length; i+=2) {
-      let label = dBlocks[i].trim()
-      if (!label) continue
-      let note = ''
-      let nIdx = nBlocks.indexOf(label)
-      if(nIdx !== -1) note = nBlocks[nIdx+1] ? nBlocks[nIdx+1].trim() : ''
-      
-      vArr.push({ 
-        id: Date.now() + i, label: label, 
-        client: '', tech: '', date: '', type: 'Planowane', status_fixed: 'TAK', status_revisit: false, notes: note,
-        region: 2, travel_type: 'ryczalt', travel_flat: 120, travel_km: 0, travel_rate: 0.60,
-        rbg_qty: 0, rbg_rate: 60, checkboxes: [], pricelists: [], selected_services: []
-      })
-    }
-  } else {
-    if (dStr.trim() !== '' || nStr.trim() !== '') {
-      vArr.push({ 
-        id: Date.now(), label: 'I', client: '', tech: '', date: '', type: 'Planowane', status_fixed: 'TAK', status_revisit: false, notes: nStr.trim(),
-        region: 2, travel_type: 'ryczalt', travel_flat: 120, travel_km: 0, travel_rate: 0.60,
-        rbg_qty: 0, rbg_rate: 60, checkboxes: [], pricelists: [], selected_services: [] 
-      })
-    }
+  if (type === 'delete_visit') {
+    const idx = visits.value.findIndex(v => v.id === targetId)
+    if (idx <= 0) return
+    visits.value.splice(idx, 1)
+    visits.value.forEach((v, i) => { v.label = ROMAN_NUMERALS[i] || String(i + 1) })
+    activeVisitId.value = visits.value[visits.value.length - 1].id
+  } else if (type === 'delete_settlement') {
+    executeDeleteSettlement()
   }
-  
-  if (vArr.length === 0) {
-    vArr.push({ 
-      id: Date.now(), label: 'I', client: '', tech: '', date: '', type: 'Planowane', status_fixed: 'TAK', status_revisit: false, notes: '',
-      region: 2, travel_type: 'ryczalt', travel_flat: 120, travel_km: 0, travel_rate: 0.60,
-      rbg_qty: 0, rbg_rate: 60, checkboxes: [], pricelists: [], selected_services: []
-    })
-  }
-  return vArr
 }
 
-// --- LOGIKA CENNIKÓW ---
 const addPricelistBlock = () => {
   if (!selectedPricelistId.value) return
   if (!activeVisit.value.pricelists) activeVisit.value.pricelists = []
@@ -736,34 +1197,41 @@ const togglePricelistAccordion = (plName) => {
 }
 
 const removePricelistBlock = (plName) => {
-  activeVisit.value.pricelists = activeVisit.value.pricelists.filter(p => p !== plName)
-  activeVisit.value.selected_services = activeVisit.value.selected_services.filter(s => s.plname !== plName)
-  activeVisit.value.checkboxes = activeVisit.value.checkboxes.filter(chk => !chk.includes(`mas_chk_${plName.replace(/[^a-zA-Z0-9]/g, '_')}`))
+  activeVisit.value.pricelists = (activeVisit.value.pricelists || []).filter(p => p !== plName)
+  activeVisit.value.selected_services = (activeVisit.value.selected_services || []).filter(s => s.plname !== plName)
+  const prefix = `mas_chk_${plName.replace(/[^a-zA-Z0-9]/g, '_')}`
+  activeVisit.value.checkboxes = (activeVisit.value.checkboxes || []).filter(chk => !chk.includes(prefix))
 }
 
 const getFilteredItems = (plName) => {
   if (!activeVisit.value.selected_services) activeVisit.value.selected_services = []
 
   if (plName === 'Dodatkowe') {
-    return activeVisit.value.selected_services.filter(s => s.plname === 'Dodatkowe').map(s => ({
-      id: s.id, displayName: s.name, price: Number(s.price) || 0, plname: 'Dodatkowe', time: ''
-    }))
+    return activeVisit.value.selected_services
+      .filter(s => s.plname === 'Dodatkowe')
+      .map(s => ({
+        id: s.id,
+        displayName: s.name,
+        price: Number(s.price) || 0,
+        plname: 'Dodatkowe',
+        time: ''
+      }))
   }
 
-  let items = store.pricelists[plName] || []
+  const items = store.pricelists?.[plName] || []
   const regionIdx = Number(activeVisit.value.region) || 2
-  
+
   let mapped = items.map((item, index) => {
-    let price = Number(item.prices && item.prices.length >= regionIdx ? item.prices[regionIdx - 1] : (item.price || 0))
-    let displayName = item.lp ? `[${item.lp}] ${item.name}` : item.name
+    const price = Number(item.prices && item.prices.length >= regionIdx ? item.prices[regionIdx - 1] : (item.price || 0))
+    const displayName = item.lp ? `[${item.lp}] ${item.name}` : item.name
     return {
       id: `mas_chk_${plName.replace(/[^a-zA-Z0-9]/g, '_')}_${index}`,
       originalId: index,
       name: item.name,
       lp: item.lp || '',
-      displayName: displayName,
+      displayName,
       time: item.time || '',
-      price: price,
+      price,
       plname: plName
     }
   }).filter(item => !String(item.lp).includes('L.p') && !String(item.name).toLowerCase().includes('aktywnoś'))
@@ -775,11 +1243,8 @@ const getFilteredItems = (plName) => {
   return mapped
 }
 
-const getItemPrice = (item) => Number(item.price) || 0
-
-const isServiceSelected = (chkId) => {
-  return activeVisit.value.checkboxes && activeVisit.value.checkboxes.includes(chkId)
-}
+const isServiceSelected = (chkId) =>
+  Boolean(activeVisit.value.checkboxes && activeVisit.value.checkboxes.includes(chkId))
 
 const toggleService = (item, event) => {
   const isChecked = event.target.checked
@@ -789,7 +1254,11 @@ const toggleService = (item, event) => {
   if (isChecked) {
     activeVisit.value.checkboxes.push(item.id)
     activeVisit.value.selected_services.push({
-      id: item.id, plname: item.plname, lp: item.lp, name: item.displayName, price: Number(item.price) || 0
+      id: item.id,
+      plname: item.plname,
+      lp: item.lp,
+      name: item.displayName,
+      price: Number(item.price) || 0
     })
   } else {
     activeVisit.value.checkboxes = activeVisit.value.checkboxes.filter(id => id !== item.id)
@@ -814,8 +1283,17 @@ const addCustomService = () => {
 
   activeVisit.value.checkboxes.push(customId)
   activeVisit.value.selected_services.push({
-    id: customId, plname: 'Dodatkowe', lp: '', name: name, price: price
+    id: customId,
+    plname: 'Dodatkowe',
+    lp: '',
+    name,
+    price
   })
+
+  // Ciche dopisanie własnej pozycji do Cennika Dodatkowe w bazie Google Sheets
+  if (typeof google !== 'undefined' && google.script?.run && price > 0) {
+    try { google.script.run.saveCustomServiceToPricelist({ name, price }) } catch (_) {}
+  }
 
   customServiceName.value = ''
   customServicePrice.value = 0
@@ -823,27 +1301,24 @@ const addCustomService = () => {
 
 const recalculateRegionRates = () => {
   const regionIdx = Number(activeVisit.value.region) || 2
-  if (regionIdx === 1) { activeVisit.value.travel_flat = 170; activeVisit.value.rbg_rate = 90; activeVisit.value.travel_rate = 0.80 }
-  if (regionIdx === 2) { activeVisit.value.travel_flat = 120; activeVisit.value.rbg_rate = 60; activeVisit.value.travel_rate = 0.60 }
-  if (regionIdx === 3) { activeVisit.value.travel_flat = 245; activeVisit.value.rbg_rate = 125; activeVisit.value.travel_rate = 1.20 }
-  if (regionIdx === 4) { activeVisit.value.travel_flat = 190; activeVisit.value.rbg_rate = 100; activeVisit.value.travel_rate = 0.90 }
+  const rates = getRatesForRegion(regionIdx)
+  activeVisit.value.travel_flat = rates.travel_flat
+  activeVisit.value.rbg_rate = rates.rbg_rate
+  activeVisit.value.travel_rate = rates.travel_rate
 
   visits.value.forEach(v => {
-    if (v.selected_services) {
-      v.selected_services.forEach(svc => {
-        if (svc.plname !== 'Dodatkowe') {
-          const items = store.pricelists[svc.plname] || []
-          const originalItem = items.find(i => (i.lp ? `[${i.lp}] ${i.name}` : i.name) === svc.name)
-          if (originalItem && originalItem.prices && originalItem.prices.length >= regionIdx) {
-            svc.price = Number(originalItem.prices[regionIdx - 1]) || 0
-          }
+    ;(v.selected_services || []).forEach(svc => {
+      if (svc.plname !== 'Dodatkowe') {
+        const items = store.pricelists?.[svc.plname] || []
+        const originalItem = items.find(i => (i.lp ? `[${i.lp}] ${i.name}` : i.name) === svc.name)
+        if (originalItem?.prices && originalItem.prices.length >= regionIdx) {
+          svc.price = Number(originalItem.prices[regionIdx - 1]) || 0
         }
-      })
-    }
+      }
+    })
   })
 }
 
-// --- KALKULACJE ---
 const currentVisitTotalEur = computed(() => {
   let eur = 0
   const v = activeVisit.value
@@ -851,12 +1326,9 @@ const currentVisitTotalEur = computed(() => {
 
   ;(v.selected_services || []).forEach(svc => { eur += (Number(svc.price) || 0) })
   eur += ((Number(v.rbg_qty) || 0) * (Number(v.rbg_rate) || 0))
-
-  if (v.travel_type === 'ryczalt') {
-    eur += (Number(v.travel_flat) || 0)
-  } else {
-    eur += ((Number(v.travel_km) || 0) * (Number(v.travel_rate) || 0))
-  }
+  eur += v.travel_type === 'ryczalt'
+    ? (Number(v.travel_flat) || 0)
+    : ((Number(v.travel_km) || 0) * (Number(v.travel_rate) || 0))
 
   return Number(eur) || 0
 })
@@ -867,8 +1339,9 @@ const globalTotalEur = computed(() => {
     let vEur = 0
     ;(v.selected_services || []).forEach(svc => { vEur += (Number(svc.price) || 0) })
     vEur += ((Number(v.rbg_qty) || 0) * (Number(v.rbg_rate) || 0))
-    if (v.travel_type === 'ryczalt') vEur += (Number(v.travel_flat) || 0)
-    else vEur += ((Number(v.travel_km) || 0) * (Number(v.travel_rate) || 0))
+    vEur += v.travel_type === 'ryczalt'
+      ? (Number(v.travel_flat) || 0)
+      : ((Number(v.travel_km) || 0) * (Number(v.travel_rate) || 0))
     total += vEur
   })
   return Number(total) || 0
@@ -882,26 +1355,82 @@ const globalInternalPln = computed(() =>
   visits.value.reduce((acc, v) => acc + (Number(v.internal_cost_pln) || 0), 0)
 )
 
-// --- AKCJE ZAPISU ---
 const bState = computed(() => currentTicket.value?.billing_state || 'NEW')
 const tStatus = computed(() => currentTicket.value?.ticket_status || '')
-const isAlreadySettled = computed(() => bState.value === 'SETTLED' || bState.value === 'CORRECTED' || tStatus.value === 'Rozliczone' || tStatus.value === 'Poprawione')
+const isAlreadySettled = computed(() =>
+  bState.value === 'SETTLED' || bState.value === 'CORRECTED' || tStatus.value === 'Rozliczone' || tStatus.value === 'Poprawione'
+)
 
 const saveBtnText = computed(() => {
   if (isSaving.value) return 'ZAPISYWANIE...'
   if (bState.value === 'PRE_SETTLED' || tStatus.value.toLowerCase().includes('wstępn')) return 'WERYFIKUJ I ROZLICZ'
-  if (isAlreadySettled.value) return 'ZAPISZ JAKO POPRAWIONE'
+  if (isAlreadySettled.value) return 'ZAPISZ POPRAWKĘ'
   return 'ROZLICZ ZGŁOSZENIE'
 })
 
-const canDelete = computed(() => bState.value === 'PRE_SETTLED' || bState.value === 'SETTLED' || bState.value === 'CORRECTED' || tStatus.value.toLowerCase().includes('rozlicz'))
+const canDelete = computed(() =>
+  bState.value === 'PRE_SETTLED' || bState.value === 'SETTLED' || bState.value === 'CORRECTED' || tStatus.value.toLowerCase().includes('rozlicz')
+)
 
-const saveSettlement = () => {
+// Natychmiastowa (0 ms) synchronizacja rozliczenia w Zgłoszeniach, Harmonogramie i Rozliczeniach
+const broadcastSettlementAcrossStores = (payload) => {
+  const codeLow = String(payload.ticket_id || '').replace(/^#/, '').toLowerCase()
+  const rawLow = String(payload.raw_id || '').replace(/^#/, '').toLowerCase()
+
+  const badgeTxt = payload.is_deleted
+    ? ''
+    : (payload.billing_state === 'PRE_SETTLED'
+        ? 'Wstępnie rozliczone'
+        : (payload.settlement_mode === 'EKOEN'
+            ? `Rozliczone (${Number(payload.total_pln || 0).toFixed(2)} PLN)`
+            : `Rozliczone (${Number(payload.total_eur || 0).toFixed(2)} €)`))
+
+  const patchTicketsArr = (arr) => {
+    if (!Array.isArray(arr)) return
+    arr.forEach(item => {
+      const hit = [item.id, item.ticket_code, item.ticket_number, item.ekoen_code, item.t_id, item.t_code]
+        .filter(Boolean)
+        .some(k => {
+          const norm = String(k).replace(/^#/, '').toLowerCase()
+          return norm === codeLow || (rawLow && norm === rawLow)
+        })
+      if (hit) {
+        item.ticket_status = payload.is_deleted ? 'Wykonano' : payload.ticket_status
+        item.settlement_status = badgeTxt
+        item.saved_data = payload.is_deleted ? null : payload
+      }
+    })
+  }
+
+  patchTicketsArr(ticketsStore.tickets)
+  patchTicketsArr(scheduleStore.tickets)
+
+  if (Array.isArray(store.billings)) {
+    const bIdx = store.billings.findIndex(b =>
+      [b.id, b.ticket_id, b.ticket_code].filter(Boolean).some(k => {
+        const norm = String(k).replace(/^#/, '').toLowerCase()
+        return norm === codeLow || (rawLow && norm === rawLow)
+      })
+    )
+    if (bIdx > -1) {
+      store.billings[bIdx] = {
+        ...store.billings[bIdx],
+        billing_state: payload.is_deleted ? '' : payload.billing_state,
+        ticket_status: payload.is_deleted ? 'Wykonano' : payload.ticket_status,
+        total_eur: payload.is_deleted ? '0.00' : payload.total_eur,
+        items_str: payload.is_deleted ? '' : payload.items_str,
+        saved_data: payload.is_deleted ? null : payload
+      }
+    }
+  }
+}
+
+const saveSettlement = (asPreSettled = false) => {
   isSaving.value = true
   const mode = settlementMode.value
 
-  let combinedItemsParts = []
-  let combinedNotesArr = []
+  const combinedItemsParts = []
+  const combinedNotesArr = []
   let globalRbh = 0
   let globalTravelEur = 0
   let globalOrderCostEur = 0
@@ -931,13 +1460,13 @@ const saveSettlement = () => {
       )
     } else {
       let visitEur = 0
-      let plGroups = {}
+      const plGroups = {}
 
       ;(v.selected_services || []).forEach(svc => {
-        let pl = svc.plname || 'Inne'
-        let lp = svc.lp
-        let itemName = svc.name || 'Usługa'
-        let price = Number(svc.price) || 0
+        const pl = svc.plname || 'Inne'
+        const lp = svc.lp
+        const itemName = svc.name || 'Usługa'
+        const price = Number(svc.price) || 0
 
         visitEur += price
         if (!plGroups[pl]) plGroups[pl] = []
@@ -945,26 +1474,25 @@ const saveSettlement = () => {
         else plGroups[pl].push(itemName)
       })
 
-      let stringParts = []
-      for (let pl in plGroups) {
-        let shortName = pl.replace('Axon Easy', 'AXE').replace('Axon', 'AX')
-        if (plGroups[pl].length > 0) stringParts.push(`${shortName}: ${plGroups[pl].join(', ')}`)
-        else stringParts.push(`${shortName}`)
-      }
+      const stringParts = []
+      Object.keys(plGroups).forEach(pl => {
+        const shortName = pl.replace('Axon Easy', 'AXE').replace('Axon', 'AX')
+        stringParts.push(plGroups[pl].length > 0 ? `${shortName}: ${plGroups[pl].join(', ')}` : shortName)
+      })
       let vItemsStr = stringParts.join('; ')
 
-      let vRbhQty = Number(v.rbg_qty) || 0
-      let vRbhRate = Number(v.rbg_rate) || 0
+      const vRbhQty = Number(v.rbg_qty) || 0
+      const vRbhRate = Number(v.rbg_rate) || 0
       visitEur += (vRbhQty * vRbhRate)
       globalRbh += vRbhQty
       if (vRbhQty > 0) vItemsStr += (vItemsStr ? ' + ' : '') + vRbhQty + ' rbh'
 
       if (v.travel_type === 'ryczalt') {
-        let f = Number(v.travel_flat) || 0
+        const f = Number(v.travel_flat) || 0
         visitEur += f
         globalTravelEur += f
       } else {
-        let d = (Number(v.travel_km) || 0) * (Number(v.travel_rate) || 0)
+        const d = (Number(v.travel_km) || 0) * (Number(v.travel_rate) || 0)
         visitEur += d
         globalTravelEur += d
         sumKm += (Number(v.travel_km) || 0)
@@ -979,8 +1507,12 @@ const saveSettlement = () => {
     if (v.notes && v.notes.trim() !== '') combinedNotesArr.push(`--- WIZYTA ${v.label} ---\n${v.notes}`)
   })
 
-  const finalSaveStatus = isAlreadySettled.value ? 'Poprawione' : 'Rozliczone'
-  const finalBillingState = isAlreadySettled.value ? 'CORRECTED' : 'SETTLED'
+  const finalSaveStatus = asPreSettled
+    ? 'Wstępnie rozliczone'
+    : (isAlreadySettled.value ? 'Poprawione' : 'Rozliczone')
+  const finalBillingState = asPreSettled
+    ? 'PRE_SETTLED'
+    : (isAlreadySettled.value ? 'CORRECTED' : 'SETTLED')
   const finalAmountEuro = mode === 'EEP' ? Number(globalTotalEur.value).toFixed(2) : '0.00'
 
   const payload = {
@@ -988,7 +1520,8 @@ const saveSettlement = () => {
     settlement_mode: mode,
     offer_number: lastVisit.offer_number || parsedSavedRoot.value?.offer_number || '',
     client: mainClient,
-    qp: currentTicket.value?.qp || currentTicket.value?.qp_id || currentTicket.value?.station_id || 'Brak stacji',
+    qp: stationMeta.value.qp || currentTicket.value?.qp || 'Brak stacji',
+    station_model: stationMeta.value.model || '',
     date: mainDate,
     tech: mainTech,
     type: mainType,
@@ -1007,7 +1540,7 @@ const saveSettlement = () => {
     status_revisit: mainRevisit,
     notes: combinedNotesArr.join('\n\n'),
     rbh: globalRbh,
-    travel: globalTravelEur + ' EUR (Łącznie z wszystkich wizyt)',
+    travel: `${globalTravelEur} EUR`,
     raw_id: props.ticketId,
     ui_state: null,
     visits_array: JSON.parse(JSON.stringify(visits.value)),
@@ -1016,35 +1549,59 @@ const saveSettlement = () => {
     billing_state: finalBillingState
   }
 
+  broadcastSettlementAcrossStores(payload)
   emit('save', payload)
-  setTimeout(() => { isSaving.value = false }, 1000)
+  setTimeout(() => { isSaving.value = false }, 600)
 }
 
-const confirmDeleteSettlement = () => {
-  if (!confirm("Czy na pewno chcesz CAŁKOWICIE USUNĄĆ to rozliczenie?\n\nWpis zniknie z bazy rozliczeń, a zgłoszenie wróci do statusu 'Nowe'.")) return
-  
+const executeDeleteSettlement = () => {
   isSaving.value = true
   const payload = {
     ticket_id: currentTicketDisplayId.value,
     raw_id: props.ticketId,
-    status_rozliczenia: 'Nowe',
-    ticket_status: 'Nowe',
+    status_rozliczenia: 'Wykonano',
+    ticket_status: 'Wykonano',
     billing_state: 'NEW',
-    total_eur: 0, rbh: 0, travel: '0 EUR',
-    visits_array: [], items_str: 'Usunięto z rozliczeń.', notes: '',
-    client: currentTicket.value?.client, qp: currentTicket.value?.qp,
-    tech: '', date: '', type: '', status_fixed: '', status_revisit: '',
-    is_deleted: true 
+    total_eur: 0,
+    rbh: 0,
+    travel: '0 EUR',
+    visits_array: [],
+    items_str: '',
+    notes: '',
+    client: currentTicket.value?.client,
+    qp: stationMeta.value.qp || currentTicket.value?.qp,
+    tech: '',
+    date: '',
+    type: '',
+    status_fixed: '',
+    status_revisit: '',
+    is_deleted: true
   }
-  
+
+  broadcastSettlementAcrossStores(payload)
   emit('save', payload)
-  setTimeout(() => { isSaving.value = false }, 1000)
+  setTimeout(() => { isSaving.value = false }, 600)
 }
+
+const handleKeydown = (e) => {
+  if (!props.show || e.key !== 'Escape') return
+  if (confirmModalState.value.show) {
+    confirmModalState.value.show = false
+    return
+  }
+  emit('close')
+}
+
+onMounted(() => window.addEventListener('keydown', handleKeydown))
+onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
 </script>
 
 <style scoped>
+.stl-input:focus {
+  border-color: var(--stl-accent);
+}
 .ticket-custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
 .ticket-custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .ticket-custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 10px; }
-.ticket-custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(88, 179, 71, 0.8); }
+.ticket-custom-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--stl-accent); }
 </style>

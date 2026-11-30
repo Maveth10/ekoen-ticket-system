@@ -102,6 +102,7 @@
       @drop-col="onHeaderDrop"
       @update-attention="handleUpdateAttention"
       @change-tech="changeTechnician"
+      @open-schedule-modal="openScheduleModalForTicket"
       @update-axon-transfer="handleUpdateAxonTransfer"
       @update-offer="handleUpdateOffer"
       @report-created="handleReportCreated"
@@ -113,435 +114,396 @@
         <!-- ========================================================================================================================================== -->
 
     <!-- ========================================================================= -->
-    <!-- WIDOK ALTERNATYWNY (Wersja v2 - Master/Detail Screen) -->
+    <!-- WIDOK ALTERNATYWNY (Wersja v2 - Master / Detail w standardzie Ekoen)      -->
     <!-- ========================================================================= -->
     <template v-else-if="settingsStore.ticketsViewMode === 'v2'">
-      
-      <!-- EKRAN A: GŁÓWNA LISTA ZGŁOSZEŃ -->
-      <div v-if="!currentDetailTicket" class="flex flex-col h-full w-full">
-        
-        <!-- Pasek narzędzi V2 -->
-        <div class="bg-[#115e59] text-white px-4 py-3 flex items-center justify-between shrink-0">
-          <div class="flex gap-4 w-[40%]">
-            <input 
-              type="text" 
-              placeholder="Szukaj wszędzie (QP, klient, ID, miasto)..." 
-              class="w-full px-3 py-1.5 text-sm text-slate-800 rounded bg-white border-0 outline-none placeholder-slate-400"
-              :value="store.searchQueriesMain[0]?.text || ''"
-              @input="(e) => { if(store.searchQueriesMain.length === 0) store.searchQueriesMain.push({id: 'sq_1', logic: 'AND', text: e.target.value}); else store.searchQueriesMain[0].text = e.target.value; }"
-            >
-          </div>
-          <div class="flex gap-4 items-center">
-            <div class="flex flex-col">
-              <span class="text-[10px] text-teal-100 font-bold mb-0.5">Serwisant:</span>
-              <select class="px-3 py-1.5 text-sm text-slate-800 rounded bg-white border-0 outline-none w-48">
-                <option value="ALL">Wszyscy technicy</option>
-                <option v-for="tech in store.techList" :key="tech" :value="tech">{{ tech }}</option>
-              </select>
-            </div>
-            <div class="flex flex-col">
-              <span class="text-[10px] text-teal-100 font-bold mb-0.5">Status roboczy:</span>
-              <select class="px-3 py-1.5 text-sm text-slate-800 rounded bg-white border-0 outline-none w-48">
-                <option value="ALL">Wszystkie statusy</option>
-                <option value="NOWE">Nowe</option>
-                <option value="W_REALIZACJI">W realizacji</option>
-                <option value="WYKONANE">Wykonane</option>
-              </select>
-            </div>
-            <div class="ml-4 text-xs font-bold text-teal-100">
-              Widoczne: <span class="text-white">{{ filteredTickets.length }}</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Uproszczona Tabela V2 -->
-        <div class="flex-1 overflow-auto bg-white custom-scrollbar">
-          <table class="w-full text-left border-collapse table-fixed">
-            <thead class="bg-[#115e59] text-white sticky top-0 z-10 shadow-md">
-              <tr>
-                <th class="py-2.5 px-4 w-[160px] text-[11px] font-bold uppercase tracking-wider border-r border-teal-700/50">Stacja QP</th>
-                <th class="py-2.5 px-4 w-[240px] text-[11px] font-bold uppercase tracking-wider border-r border-teal-700/50">Klient / Miasto</th>
-                <th class="py-2.5 px-4 w-[160px] text-[11px] font-bold uppercase tracking-wider border-r border-teal-700/50">Technik</th>
-                <th class="py-2.5 px-4 w-[160px] text-[11px] font-bold uppercase tracking-wider border-r border-teal-700/50 text-center">Status</th>
-                <th class="py-2.5 px-4 text-[11px] font-bold uppercase tracking-wider border-r border-teal-700/50">Opis Zgłoszenia</th>
-                <th class="py-2.5 px-4 w-[80px] text-center text-[11px] font-bold uppercase tracking-wider">Detale</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-200">
-              <tr v-for="ticket in filteredTickets.slice(0, 100)" :key="ticket.id" 
-                  class="hover:bg-slate-50 transition-colors cursor-pointer group"
-                  @click="openDetailScreen(ticket)">
-                
-                <td class="py-3 px-4 align-top border-r border-slate-100">
-                  <div class="font-black text-slate-800 text-[15px]">{{ ticket.qp_id || ticket.qp_id_full || '-' }}</div>
-                  <div class="text-[10px] text-slate-500 mb-1.5 font-mono">ID: {{ ticket.id || ticket.ticket_code }}</div>
-                  <span v-if="ticket.priority && ticket.priority.toLowerCase().includes('awaria')" class="inline-flex items-center justify-center bg-red-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded uppercase">Priorytet</span>
-                </td>
-
-                <td class="py-3 px-4 align-top border-r border-slate-100">
-                  <div class="font-bold text-slate-800 text-xs mb-1 uppercase">{{ ticket.client || 'Brak danych klienta' }}</div>
-                  <div class="text-[11px] text-slate-500">{{ ticket.city || 'Brak miasta' }}, {{ ticket.address || 'Brak adresu' }}</div>
-                </td>
-
-                <td class="py-3 px-4 align-top border-r border-slate-100">
-                  <div class="font-bold text-slate-800 text-xs leading-tight mt-1">{{ ticket.technician_id || 'Nie przypisano' }}</div>
-                </td>
-
-                <td class="py-3 px-4 align-top border-r border-slate-100 text-center">
-                  <div class="text-[10px] font-bold text-slate-700 border border-slate-200 rounded px-2 py-1 bg-white shadow-sm inline-block uppercase">
-                    {{ ticket.ticket_status || 'NOWE' }}
-                  </div>
-                  <div v-if="ticket.parts_str && ticket.parts_str.length > 5" class="mt-2 text-[9px] font-bold text-amber-600 bg-amber-50 px-2 py-1 rounded border border-amber-200 inline-block">Części Wymagane</div>
-                </td>
-
-                <td class="py-3 px-4 align-top border-r border-slate-100">
-                  <div class="font-bold text-slate-700 text-xs mb-1 truncate">{{ ticket.title || ticket.subject }}</div>
-                  <div class="text-[11px] text-slate-500 line-clamp-3">{{ ticket.description || 'Brak opisu zgłoszenia.' }}</div>
-                </td>
-
-                <td class="py-3 px-4 align-middle text-center">
-                  <div class="w-8 h-8 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto group-hover:bg-[#58b347] group-hover:text-white transition-colors">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
-                  </div>
-                </td>
-
-              </tr>
-              <tr v-if="filteredTickets.length === 0">
-                <td colspan="6" class="p-8 text-center text-slate-500 font-bold">Brak wyników.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- EKRAN B: SZCZEGÓŁY KONKRETNEGO ZGŁOSZENIA (Zastępuje tabelę po kliknięciu) -->
-      <div v-else class="flex flex-col h-full w-full bg-[#f4f6f8] relative z-10 overflow-auto ticket-custom-scrollbar">
-        
-        <!-- Pasek powrotu i nagłówek detali -->
-        <div class="px-8 py-5 border-b border-slate-200 flex items-center gap-6 bg-white sticky top-0 z-20 shadow-sm shrink-0">
-          <button @click="closeDetailScreen" class="bg-white border border-slate-200 text-slate-600 px-4 py-2.5 rounded-xl font-black hover:bg-slate-50 hover:text-[#58b347] hover:border-[#58b347]/50 transition-all shadow-sm flex items-center gap-2">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg> Wróć do listy
-          </button>
-          <div class="flex-1 flex flex-col justify-center">
-            <div class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-0.5">Zgłoszenie Serwisowe [{{ currentDetailTicket.id || currentDetailTicket.ticket_code }}]</div>
-            <div class="text-xl font-black text-slate-800 leading-tight">{{ currentDetailTicket.title || currentDetailTicket.subject }}</div>
-          </div>
-          <div>
-            <span class="inline-flex items-center justify-center bg-[#0ea5e9] text-white text-[11px] font-black px-4 py-2 rounded-lg uppercase tracking-widest shadow-sm">
-              Status Axon: {{ currentDetailTicket.status || 'Brak' }}
-            </span>
-          </div>
-        </div>
-        
-        <!-- Obszar dwukolumnowy ze szczegółami -->
-        <div class="p-8 grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
-          
-          <!-- LEWA KOLUMNA: DANE I OPIS -->
-          <div class="lg:col-span-2 flex flex-col gap-6">
-            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-              <h2 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 border-b border-slate-100 pb-2">Informacje o Kliencie i Stacji</h2>
-              <div class="grid grid-cols-2 gap-y-4">
-                <div>
-                  <span class="block text-[10px] font-bold text-slate-400 uppercase">Klient / Firma</span>
-                  <span class="font-black text-slate-800 text-sm">{{ currentDetailTicket.client || 'Brak danych' }}</span>
-                </div>
-                <div>
-                  <span class="block text-[10px] font-bold text-slate-400 uppercase">Stacja (QP)</span>
-                  <span class="font-black text-blue-600 text-sm cursor-pointer hover:underline" @click="copyValue(currentDetailTicket.qp_id)">{{ currentDetailTicket.qp_id || currentDetailTicket.qp_id_full || 'Brak' }}</span>
-                </div>
-                <div>
-                  <span class="block text-[10px] font-bold text-slate-400 uppercase">Osoba Kontaktowa</span>
-                  <span class="font-bold text-slate-700 text-sm">{{ currentDetailTicket.contact_person || currentDetailTicket.contact_name || 'Brak' }}</span>
-                </div>
-                <div>
-                  <span class="block text-[10px] font-bold text-slate-400 uppercase">Telefon / Email</span>
-                  <span class="font-bold text-slate-700 text-sm">{{ currentDetailTicket.contact_phone || 'Brak telefonu' }} | {{ currentDetailTicket.contact_email || 'Brak email' }}</span>
-                </div>
-                <div class="col-span-2">
-                  <span class="block text-[10px] font-bold text-slate-400 uppercase">Adres</span>
-                  <span class="font-bold text-slate-700 text-sm">{{ currentDetailTicket.city }}, {{ currentDetailTicket.address }}</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-              <h2 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 border-b border-slate-100 pb-2">Pełny Opis Zgłoszenia</h2>
-              <p class="whitespace-pre-wrap text-sm font-medium text-slate-700 leading-relaxed">{{ currentDetailTicket.description || 'Brak opisu zgłoszenia.' }}</p>
-            </div>
-            
-            <div v-if="currentDetailTicket.raw_diagnoza || currentDetailTicket.parts_str" class="bg-amber-50 p-6 rounded-2xl shadow-sm border border-amber-200">
-              <h2 class="text-xs font-black text-amber-700 uppercase tracking-widest mb-4 border-b border-amber-200/50 pb-2 flex items-center gap-2">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-                Diagnoza i Części
-              </h2>
-              <p class="whitespace-pre-wrap text-sm font-bold text-amber-900 leading-relaxed mb-4">{{ currentDetailTicket.raw_diagnoza || 'Brak wpisanej diagnozy.' }}</p>
-              <div class="bg-white p-3 rounded-lg border border-amber-200/50 text-[11px] font-mono text-slate-600 whitespace-pre-wrap">{{ currentDetailTicket.parts_str || 'Brak zadysponowanych części.' }}</div>
-            </div>
-          </div>
-
-          <!-- PRAWA KOLUMNA: AKCJE, NOTATKI, ZAŁĄCZNIKI -->
-          <div class="flex flex-col gap-6">
-            
-            <!-- Akcje Operacyjne -->
-            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col gap-5">
-              <h2 class="text-xs font-black text-slate-400 uppercase tracking-widest border-b border-slate-100 pb-2">Zarządzanie Zgłoszeniem</h2>
-              
-              <div>
-                <label class="block text-[10px] font-black text-slate-500 uppercase mb-1.5">Zmień Status Roboczy</label>
-                <select :value="currentDetailTicket.ticket_status" @change="(e) => changeStatus(currentDetailTicket, e.target.value)" class="w-full text-xs font-black text-slate-700 border border-slate-300 rounded-lg px-3 py-2.5 bg-slate-50 shadow-sm focus:border-blue-500 focus:bg-white outline-none uppercase tracking-wider transition-colors">
-                  <option value="NOWE">Nowe</option>
-                  <option value="OCZEKUJE NA CZĘŚCI">Oczekuje na części</option>
-                  <option value="W_REALIZACJI">W realizacji</option>
-                  <option value="WYKONANO">Wykonano</option>
-                  <option value="ZAKOŃCZONE">Zakończone</option>
-                </select>
-              </div>
-
-              <div>
-                <label class="block text-[10px] font-black text-slate-500 uppercase mb-1.5">Przypisz Serwisanta</label>
-                <!-- Opcjonalnie podpinasz funkcję do Selecta, by zapisywała zmianę technika (np. handleTechChange) -->
-                <select class="w-full text-xs font-black text-slate-700 border border-slate-300 rounded-lg px-3 py-2.5 bg-slate-50 shadow-sm focus:border-blue-500 focus:bg-white outline-none uppercase tracking-wider transition-colors">
-                  <option value="">{{ currentDetailTicket.technician_id || 'Nie przypisano' }}</option>
-                  <option v-for="tech in store.techList" :key="tech" :value="tech">{{ tech }}</option>
-                </select>
-              </div>
-
-              <div class="pt-2">
-                 <button @click="openDiagnose(currentDetailTicket.id || currentDetailTicket.ticket_code)" class="w-full flex items-center justify-center gap-2 border border-orange-200 bg-white hover:bg-orange-50 text-orange-600 font-black text-xs uppercase tracking-widest px-4 py-3 rounded-xl transition-all shadow-sm">
-                   <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> Wystaw Części (Magazyn)
-                 </button>
-              </div>
-            </div>
-
-            <!-- Notatki i Załączniki -->
-            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col gap-4">
-              <h2 class="text-xs font-black text-slate-400 uppercase tracking-widest border-b border-slate-100 pb-2">Dokumentacja i Raporty</h2>
-              <textarea placeholder="Wpisz szybką notatkę operacyjną..." class="w-full h-28 text-xs font-medium text-slate-700 rounded-xl bg-slate-50 border border-slate-200 p-3 outline-none focus:bg-white focus:border-[#58b347] focus:ring-2 focus:ring-[#58b347]/20 resize-none placeholder-slate-400 transition-all"></textarea>
-              <button class="bg-slate-800 text-white hover:bg-slate-700 font-black text-xs px-4 py-2.5 rounded-lg w-full transition-colors uppercase tracking-widest">Zapisz Notatkę</button>
-              
-              <hr class="border-slate-100 my-1">
-              
-              <button @click="openAttachmentsList(currentDetailTicket.attachments_url || [])" class="w-full flex items-center justify-center gap-2 border border-[#58b347]/30 bg-[#58b347]/5 hover:bg-[#58b347]/10 text-[#499b3a] font-black text-[11px] uppercase tracking-widest px-4 py-3 rounded-xl transition-colors shadow-sm">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg> Zarządzaj Załącznikami / Zdjęciami
+      <div v-if="!currentDetailTicket" class="flex flex-col h-full w-full overflow-hidden">
+        <!-- Górny pasek filtrów i przełącznika modułów V2 -->
+        <div class="bg-white border-b border-slate-200 px-4 md:px-8 py-4 flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div class="flex items-center gap-2 flex-wrap flex-1 min-w-[240px]">
+            <div class="flex bg-slate-100 p-1 rounded-xl border border-slate-200/70 gap-1 shrink-0">
+              <button
+                v-for="mv in [{ label: 'AxonConnect', value: 'axon' }, { label: 'Ekoen', value: 'ekoen' }, { label: 'Historia', value: 'historia' }]"
+                :key="mv.value"
+                type="button"
+                @click="switchModule(mv.value)"
+                class="px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                :class="store.activeModule === mv.value ? 'bg-white text-slate-800 shadow-2xs' : 'text-slate-500 hover:text-slate-700'"
+              >
+                {{ mv.label }}
               </button>
             </div>
 
+            <input
+              type="text"
+              placeholder="Szukaj wszędzie (QP, klient, ID, miasto, diagnoza)..."
+              class="flex-1 min-w-[200px] h-9 px-3.5 text-xs font-bold text-slate-800 rounded-xl bg-slate-50 focus:bg-white border border-slate-200 focus:border-[#58b347] outline-none"
+              :value="store.searchQueriesMain[0]?.text || ''"
+              @input="(e) => { if (store.searchQueriesMain.length === 0) store.searchQueriesMain.push({ id: 'sq_1', logic: 'AND', text: e.target.value }); else store.searchQueriesMain[0].text = e.target.value }"
+            />
+          </div>
+
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <select v-model="v23TechFilter" class="h-9 px-3 text-xs font-bold text-slate-700 rounded-xl bg-slate-50 border border-slate-200 focus:border-[#58b347] outline-none cursor-pointer">
+              <option value="ALL">Wszyscy technicy</option>
+              <option v-for="tech in store.techList" :key="tech.id || tech.name || tech" :value="tech.name || tech">
+                {{ tech.name || tech }}
+              </option>
+            </select>
+
+            <select v-model="v23StatusFilter" class="h-9 px-3 text-xs font-bold text-slate-700 rounded-xl bg-slate-50 border border-slate-200 focus:border-[#58b347] outline-none cursor-pointer">
+              <option value="ALL">Wszystkie statusy</option>
+              <option value="nowe">Nowe</option>
+              <option value="części">Oczekuje na części</option>
+              <option value="realizacj">Oczekuje na realizację</option>
+              <option value="wykonano">Wykonano</option>
+              <option value="rozlicz">Rozliczone</option>
+            </select>
+
+            <span class="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-[11px] font-black uppercase text-slate-600">
+              Widoczne: <span class="text-[#58b347]">{{ v23FilteredTickets.length }}</span>
+            </span>
+
+            <button
+              v-if="store.activeModule === 'ekoen'"
+              type="button"
+              @click="openAddTicketModal"
+              class="h-9 px-4 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-xs font-black uppercase tracking-wider cursor-pointer"
+            >
+              + Nowe
+            </button>
           </div>
         </div>
 
+        <!-- Tabela V2 -->
+        <div class="flex-1 overflow-auto p-4 md:p-6 ticket-custom-scrollbar" @scroll="handleScroll">
+          <div class="bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-x-auto">
+            <table class="w-full min-w-[920px] text-left border-collapse table-fixed">
+              <thead class="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase tracking-widest text-slate-500 sticky top-0 z-10">
+                <tr>
+                  <th class="py-3 px-4 w-[160px]">Stacja QP / ID</th>
+                  <th class="py-3 px-4 w-[220px]">Klient / Lokalizacja</th>
+                  <th class="py-3 px-4 w-[150px]">Serwisant</th>
+                  <th class="py-3 px-4 w-[150px] text-center">Status</th>
+                  <th class="py-3 px-4">Opis Zgłoszenia</th>
+                  <th class="py-3 px-4 w-[76px] text-center">Detale</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 text-xs">
+                <tr
+                  v-for="ticket in v23PaginatedTickets"
+                  :key="ticket.id"
+                  class="hover:bg-[#f0f7f1]/60 transition-colors cursor-pointer group"
+                  @click="openDetailScreen(ticket)"
+                >
+                  <td class="py-3 px-4 align-top">
+                    <div class="font-black font-mono text-slate-800 text-sm">{{ ticket.qp_id || ticket.station_id || '-' }}</div>
+                    <div class="text-[10.5px] text-slate-400 font-mono mt-0.5">#{{ ticket.ekoen_code || ticket.ticket_code || ticket.ticket_number || ticket.id }}</div>
+                  </td>
+                  <td class="py-3 px-4 align-top">
+                    <div class="font-extrabold text-slate-800 uppercase truncate">{{ ticket.client || 'EKOEN' }}</div>
+                    <div class="text-[11px] text-slate-500 truncate mt-0.5">{{ [ticket.city, ticket.address || ticket.street].filter(Boolean).join(', ') || '-' }}</div>
+                  </td>
+                  <td class="py-3 px-4 align-top font-bold text-slate-700 truncate">
+                    {{ ticket.technician_id || 'Nie przypisano' }}
+                  </td>
+                  <td class="py-3 px-4 align-top text-center">
+                    <span class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[10px] font-black uppercase text-slate-700 inline-block max-w-full truncate">
+                      {{ ticket.ticket_status || ticket.status || 'Nowe' }}
+                    </span>
+                    <div v-if="ticket.parts_str" class="mt-1 text-[9px] font-black uppercase text-[#58b347]">Zużyto części</div>
+                  </td>
+                  <td class="py-3 px-4 align-top">
+                    <div class="font-extrabold text-slate-800 truncate">{{ ticket.title || ticket.subject || '-' }}</div>
+                    <div class="text-[11px] text-slate-500 line-clamp-2 mt-0.5">{{ ticket.description || 'Brak opisu.' }}</div>
+                  </td>
+                  <td class="py-3 px-4 align-middle text-center">
+                    <div class="w-8 h-8 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto group-hover:bg-[#58b347] group-hover:text-white transition-colors">
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+                    </div>
+                  </td>
+                </tr>
+                <tr v-if="v23FilteredTickets.length === 0">
+                  <td colspan="6" class="p-10 text-center text-slate-400 font-bold">Brak wyników pasujących do filtrów.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
-    </template>
 
-    <!-- ========================================================================================================================================== -->
+      <!-- EKRAN B: SZCZEGÓŁY ZGŁOSZENIA V2 -->
+      <div v-else class="flex flex-col h-full w-full bg-[#f4f6f8] relative z-10 overflow-auto ticket-custom-scrollbar">
+        <div class="px-4 md:px-8 py-4 border-b border-slate-200 flex flex-wrap items-center gap-4 bg-white sticky top-0 z-20 shadow-2xs shrink-0">
+          <button type="button" @click="closeDetailScreen" class="bg-slate-50 border border-slate-200 text-slate-700 px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider hover:border-[#58b347] hover:text-[#58b347] transition-all flex items-center gap-2 cursor-pointer">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+            <span>Wróć do listy</span>
+          </button>
+          <div class="flex-1 min-w-[200px]">
+            <div class="text-[10px] font-black uppercase text-slate-400 tracking-widest font-mono">
+              #{{ currentDetailTicket.ekoen_code || currentDetailTicket.ticket_code || currentDetailTicket.id }} • {{ currentDetailTicket.qp_id || currentDetailTicket.station_id }}
+            </div>
+            <div class="text-base md:text-lg font-black text-slate-800 truncate">{{ currentDetailTicket.title || currentDetailTicket.subject || 'Zgłoszenie serwisowe' }}</div>
+          </div>
+          <span class="px-3.5 py-1.5 rounded-xl bg-[#58b347]/15 text-[#58b347] border border-[#58b347]/30 text-[11px] font-black uppercase tracking-wider">
+            {{ currentDetailTicket.ticket_status || currentDetailTicket.status || 'Nowe' }}
+          </span>
+        </div>
 
-    <!-- ========================================================================= -->
-    <!-- WIDOK ARKUSZA (Wersja v3 - Wszystko na jednym ekranie, gęste dane) -->
-    <!-- ========================================================================= -->
-    <template v-else-if="settingsStore.ticketsViewMode === 'v3'">
-      <div class="flex flex-col h-full w-full bg-[#f4f6f8] overflow-hidden">
-        
-        <!-- Sekcja Górna: Karty KPI wzorowane na zrzucie ekranu -->
-        <div class="px-4 pt-4 pb-2 shrink-0 flex gap-4 overflow-x-auto custom-scrollbar">
-          <!-- Żółta Karta -->
-          <div class="bg-white border border-slate-200 border-l-4 border-l-amber-400 rounded-lg p-3 min-w-[200px] shadow-sm">
-            <div class="text-[10px] font-black text-amber-500 uppercase tracking-widest">Wymaga Części (Suma)</div>
-            <div class="text-2xl font-black text-amber-500 mt-1 leading-none">{{ tabCounts['TAB_CZY_COS_TAM'] || 0 }}</div>
-            <div class="text-[9px] text-slate-400 mt-1 font-bold">Części wymagane lub status</div>
+        <div class="p-4 md:p-8 grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          <div class="lg:col-span-2 flex flex-col gap-5">
+            <div class="bg-white p-6 rounded-2xl shadow-2xs border border-slate-200">
+              <h2 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 border-b border-slate-100 pb-2">Informacje o Kliencie i Stacji</h2>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div>
+                  <span class="block text-[10px] font-bold text-slate-400 uppercase">Klient / Operator</span>
+                  <span class="font-black text-slate-800 text-sm">{{ currentDetailTicket.client || 'EKOEN' }}</span>
+                </div>
+                <div>
+                  <span class="block text-[10px] font-bold text-slate-400 uppercase">Stacja (QP)</span>
+                  <span class="font-black font-mono text-[#58b347] text-sm cursor-pointer hover:underline" @click="copyValue(currentDetailTicket.qp_id || currentDetailTicket.station_id)">
+                    {{ currentDetailTicket.qp_id || currentDetailTicket.station_id || '-' }}
+                  </span>
+                </div>
+                <div>
+                  <span class="block text-[10px] font-bold text-slate-400 uppercase">Osoba Kontaktowa</span>
+                  <span class="font-bold text-slate-700">{{ currentDetailTicket.contact_person || currentDetailTicket.contact_name || '-' }}</span>
+                </div>
+                <div>
+                  <span class="block text-[10px] font-bold text-slate-400 uppercase">Telefon / E-mail</span>
+                  <span class="font-bold text-slate-700">{{ [currentDetailTicket.contact_phone, currentDetailTicket.contact_email].filter(Boolean).join(' • ') || '-' }}</span>
+                </div>
+                <div class="sm:col-span-2">
+                  <span class="block text-[10px] font-bold text-slate-400 uppercase">Lokalizacja</span>
+                  <span class="font-bold text-slate-700">{{ [currentDetailTicket.city, currentDetailTicket.address || currentDetailTicket.street].filter(Boolean).join(', ') || '-' }}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-white p-6 rounded-2xl shadow-2xs border border-slate-200">
+              <h2 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-3 border-b border-slate-100 pb-2">Pełny Opis Zgłoszenia</h2>
+              <p class="whitespace-pre-wrap text-xs sm:text-sm font-medium text-slate-700 leading-relaxed">{{ currentDetailTicket.description || 'Brak opisu zgłoszenia.' }}</p>
+            </div>
+
+            <div v-if="currentDetailTicket.raw_diagnoza || currentDetailTicket.parts_str" class="bg-white p-6 rounded-2xl shadow-2xs border border-[#58b347]/35">
+              <h2 class="text-xs font-black text-[#58b347] uppercase tracking-widest mb-3 border-b border-slate-100 pb-2">Diagnoza i Zużyte Części</h2>
+              <p class="whitespace-pre-wrap text-xs font-bold text-slate-800 leading-relaxed mb-3">{{ currentDetailTicket.raw_diagnoza || 'Brak wpisanej diagnozy.' }}</p>
+              <div v-if="currentDetailTicket.parts_str" class="bg-slate-50 p-3 rounded-xl border border-slate-200 text-[11px] font-mono font-bold text-slate-700 whitespace-pre-wrap">{{ currentDetailTicket.parts_str }}</div>
+            </div>
           </div>
-          <!-- Niebieska Karta -->
-          <div class="bg-white border border-slate-200 border-l-4 border-l-blue-500 rounded-lg p-3 min-w-[200px] shadow-sm">
-            <div class="text-[10px] font-black text-blue-600 uppercase tracking-widest">Do realizacji (Priorytet)</div>
-            <div class="text-2xl font-black text-blue-600 mt-1 leading-none">{{ store.tickets.filter(t => t.priority && t.priority.toLowerCase().includes('awaria')).length }}</div>
-            <div class="text-[9px] text-slate-400 mt-1 font-bold">Oczekuje na realizację</div>
-          </div>
-          <!-- Zielona Karta -->
-          <div class="bg-white border border-slate-200 border-l-4 border-l-[#58b347] rounded-lg p-3 min-w-[200px] shadow-sm">
-            <div class="text-[10px] font-black text-[#58b347] uppercase tracking-widest">Zrealizowano</div>
-            <div class="text-2xl font-black text-[#58b347] mt-1 leading-none">{{ store.tickets.filter(t => t.status === 'Zakończone' || t.status === 'Rozliczone').length }}</div>
-            <div class="text-[9px] text-slate-400 mt-1 font-bold">Zakończone zgłoszenia</div>
-          </div>
-          <!-- Szara Karta -->
-          <div class="bg-white border border-slate-200 border-l-4 border-l-slate-500 rounded-lg p-3 min-w-[200px] shadow-sm">
-            <div class="text-[10px] font-black text-slate-600 uppercase tracking-widest">Zlecenia (Razem)</div>
-            <div class="text-2xl font-black text-slate-700 mt-1 leading-none">{{ baseTicketsCount }}</div>
-            <div class="text-[9px] text-slate-400 mt-1 font-bold">Aktywne w aplikacji</div>
-          </div>
-          <!-- Karta Techników -->
-          <div class="bg-white border border-slate-200 border-l-4 border-l-teal-600 rounded-lg p-3 flex-1 min-w-[300px] shadow-sm">
-            <div class="text-[10px] font-black text-teal-700 uppercase tracking-widest mb-2">Zlecenia Serwisantów (Aktywne)</div>
-            <div class="flex flex-wrap gap-2">
-              <!-- Dodano v-if="typeof tech === 'string'" aby zapobiec błędowi tech.split is not a function -->
-              <template v-for="tech in store.techList" :key="tech">
-                <span v-if="typeof tech === 'string'" class="text-[10px] font-bold text-slate-600 bg-slate-50 border border-slate-200 px-2 py-1 rounded-md flex items-center gap-1.5">
-                  {{ tech.split(' ')[0] }} <span class="bg-[#115e59] text-white rounded-full px-1.5 py-0.5 text-[9px]">{{ store.tickets.filter(t => t.technician_id === tech && !isClosedTicket(t)).length }}</span>
-                </span>
-              </template>
+
+          <div class="flex flex-col gap-5">
+            <div class="bg-white p-6 rounded-2xl shadow-2xs border border-slate-200 flex flex-col gap-4">
+              <h2 class="text-xs font-black text-slate-400 uppercase tracking-widest border-b border-slate-100 pb-2">Zarządzanie Zgłoszeniem</h2>
+
+              <div>
+                <label class="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Status Roboczy</label>
+                <select :value="currentDetailTicket.ticket_status || ''" @change="(e) => changeStatus(currentDetailTicket, e.target.value)" class="w-full text-xs font-black text-slate-800 border border-slate-200 rounded-xl px-3 py-2.5 bg-slate-50 focus:border-[#58b347] outline-none cursor-pointer">
+                  <option value="">Brak statusu</option>
+                  <option value="Nowe">Nowe</option>
+                  <option value="Oczekuje na części">Oczekuje na części</option>
+                  <option value="Oczekuje na realizację">Oczekuje na realizację</option>
+                  <option value="Wykonano">Wykonano</option>
+                  <option value="Wstępnie rozliczone">Wstępnie rozliczone</option>
+                  <option value="Rozliczone">Rozliczone</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Przypisz Serwisanta</label>
+                <select :value="currentDetailTicket.technician_id || ''" @change="(e) => changeTechnician(currentDetailTicket, e.target.value)" class="w-full text-xs font-black text-slate-800 border border-slate-200 rounded-xl px-3 py-2.5 bg-slate-50 focus:border-[#58b347] outline-none cursor-pointer">
+                  <option value="">-- Nie przypisano --</option>
+                  <option v-for="tech in store.techList" :key="tech.id || tech.name || tech" :value="tech.name || tech">
+                    {{ tech.name || tech }}
+                  </option>
+                </select>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <button type="button" @click="openDiagnose(currentDetailTicket.id || currentDetailTicket.ticket_code)" class="py-2.5 px-3 rounded-xl border border-slate-200 hover:border-[#58b347] text-slate-700 hover:text-[#58b347] font-black text-[11px] uppercase tracking-wider cursor-pointer transition-colors">
+                  Diagnoza / Części
+                </button>
+                <button type="button" @click="openScheduleModalForTicket(currentDetailTicket)" class="py-2.5 px-3 rounded-xl border border-slate-200 hover:border-sky-500 text-slate-700 hover:text-sky-600 font-black text-[11px] uppercase tracking-wider cursor-pointer transition-colors">
+                  + Zaplanuj wizytę
+                </button>
+              </div>
+            </div>
+
+            <div class="bg-white p-6 rounded-2xl shadow-2xs border border-slate-200 flex flex-col gap-3">
+              <h2 class="text-xs font-black text-slate-400 uppercase tracking-widest border-b border-slate-100 pb-2">Notatki i Teczka Sprawy</h2>
+              <textarea
+                :value="currentDetailTicket.notes || ''"
+                @change="saveQuickTicketNote(currentDetailTicket, $event.target.value)"
+                placeholder="Wpisz notatkę operacyjną (zapisuje się automatycznie po zatwierdzeniu pola)..."
+                class="w-full h-28 text-xs font-medium text-slate-700 rounded-xl bg-slate-50 border border-slate-200 p-3 outline-none focus:bg-white focus:border-[#58b347] resize-none"
+              ></textarea>
+              <button type="button" @click="openAttachmentsList(currentDetailTicket)" class="w-full py-3 px-4 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white font-black text-xs uppercase tracking-wider transition-all cursor-pointer shadow-xs">
+                Otwórz Teczkę Sprawy (Drive / PDF)
+              </button>
             </div>
           </div>
         </div>
-
-        <!-- Pasek Wyszukiwania v3 -->
-        <div class="px-4 py-2 flex items-end gap-4 shrink-0 bg-[#f4f6f8] border-b border-slate-200">
-          <div class="flex flex-col flex-1">
-            <span class="text-[10px] font-black text-slate-500 mb-1">Szukaj wszędzie (QP, klient, ID, miasto):</span>
-            <input 
-              type="text" 
-              placeholder="Wpisz np. 25034, miasto lub klienta..." 
-              class="w-full px-3 py-1.5 text-sm font-bold text-slate-700 bg-white border border-[#58b347]/50 focus:border-[#58b347] focus:ring-1 focus:ring-[#58b347] rounded outline-none shadow-sm"
-              :value="store.searchQueriesMain[0]?.text || ''"
-              @input="(e) => { if(store.searchQueriesMain.length === 0) store.searchQueriesMain.push({id: 'sq_1', logic: 'AND', text: e.target.value}); else store.searchQueriesMain[0].text = e.target.value; }"
-            >
-          </div>
-          <div class="flex flex-col w-56">
-            <span class="text-[10px] font-black text-slate-500 mb-1">Zakres bazy:</span>
-            <select class="w-full px-2 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-300 rounded outline-none shadow-sm">
-              <option>Szukaj wszędzie (Bieżące + Archiwum)</option>
-            </select>
-          </div>
-          <div class="flex flex-col w-48">
-            <span class="text-[10px] font-black text-slate-500 mb-1">Serwisant:</span>
-            <select class="w-full px-2 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-300 rounded outline-none shadow-sm">
-              <option value="ALL">Wszyscy technicy</option>
-              <option v-for="tech in store.techList" :key="tech" :value="tech">{{ tech }}</option>
-            </select>
-          </div>
-          <div class="flex flex-col w-48">
-            <span class="text-[10px] font-black text-slate-500 mb-1">Status roboczy:</span>
-            <select class="w-full px-2 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-300 rounded outline-none shadow-sm">
-              <option value="ALL">Wszystkie statusy</option>
-            </select>
-          </div>
-          <div class="text-[11px] font-black text-slate-600 mb-2 ml-2">
-            Widoczne: {{ filteredTickets.length }}
-          </div>
-        </div>
-
-        <!-- Tabela V3 - Styl arkusza kalkulacyjnego -->
-        <div class="flex-1 overflow-auto bg-white custom-scrollbar" @scroll="handleScroll">
-          <table class="w-full text-left border-collapse table-fixed min-w-[1400px]">
-            <thead class="bg-[#0f4a36] text-white sticky top-0 z-10 shadow-md">
-              <tr>
-                <th class="py-2.5 px-3 w-[140px] text-[10px] font-black uppercase tracking-widest border-r border-[#1a654c]">STACJA QP</th>
-                <th class="py-2.5 px-3 w-[220px] text-[10px] font-black uppercase tracking-widest border-r border-[#1a654c]">KLIENT / MIASTO</th>
-                <th class="py-2.5 px-3 w-[120px] text-[10px] font-black uppercase tracking-widest border-r border-[#1a654c]">TECHNIK</th>
-                <th class="py-2.5 px-3 w-[100px] text-[10px] font-black uppercase tracking-widest text-center border-r border-[#1a654c]">CZĘŚCI</th>
-                <th class="py-2.5 px-3 w-[160px] text-[10px] font-black uppercase tracking-widest text-center border-r border-[#1a654c]">STATUS</th>
-                <th class="py-2.5 px-3 w-[100px] text-[10px] font-black uppercase tracking-widest text-center border-r border-[#1a654c]">AKCJA MAG.</th>
-                <th class="py-2.5 px-3 w-[120px] text-[10px] font-black uppercase tracking-widest text-center border-r border-[#1a654c]">PLANUJ / RAPORT</th>
-                <th class="py-2.5 px-3 text-[10px] font-black uppercase tracking-widest border-r border-[#1a654c]">SZCZEGÓŁOWY OPIS ZGŁOSZENIA</th>
-                <th class="py-2.5 px-3 w-[200px] text-[10px] font-black uppercase tracking-widest">NOTATKA I ZAŁĄCZNIKI</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-200">
-              <tr v-for="ticket in paginatedTickets" :key="ticket.id" class="bg-white hover:bg-slate-50 transition-colors align-top">
-                
-                <!-- Kolumna 1: Stacja QP -->
-                <td class="py-3 px-3 border-r border-slate-200">
-                  <div class="flex items-center gap-1.5 mb-1">
-                    <span class="font-black text-slate-800 text-sm cursor-pointer hover:text-blue-600" @click="copyValue(ticket.qp_id || ticket.qp_id_full)">{{ ticket.qp_id || ticket.qp_id_full || '-' }}</span>
-                    <span class="text-[8px] px-1 py-0.5 rounded font-black bg-[#58b347] text-white uppercase tracking-wider">Bieżące</span>
-                  </div>
-                  <div class="text-[9px] text-slate-500 mb-2 font-mono">ID: {{ ticket.id || ticket.ticket_code }}</div>
-                  <div class="flex flex-col gap-1 items-start">
-                    <span class="inline-flex items-center justify-center bg-[#005274] text-white text-[9px] font-black px-1.5 py-0.5 rounded">
-                      <svg class="w-3 h-3 mr-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg> AC
-                    </span>
-                    <span v-if="ticket.priority && ticket.priority.toLowerCase().includes('awaria')" class="inline-flex items-center justify-center bg-red-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded uppercase">
-                      <svg class="w-3 h-3 mr-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg> Priorytet
-                    </span>
-                    <span class="inline-flex items-center justify-center bg-[#0ea5e9] text-white text-[8px] font-black px-1.5 py-0.5 rounded uppercase max-w-full truncate">
-                      {{ ticket.status || 'Brak' }}
-                    </span>
-                  </div>
-                </td>
-
-                <!-- Kolumna 2: Klient i Miasto -->
-                <td class="py-3 px-3 border-r border-slate-200">
-                  <div class="font-black text-slate-800 text-xs mb-1 uppercase leading-tight">{{ ticket.client || 'Brak danych klienta' }}</div>
-                  <div class="flex items-start text-[10px] font-bold text-slate-500 gap-1 mt-1">
-                    <svg class="w-3 h-3 shrink-0 text-slate-400 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-                    <span class="leading-tight">{{ ticket.city || 'Brak miasta' }}, {{ ticket.address || 'Brak adresu' }}</span>
-                  </div>
-                </td>
-
-                <!-- Kolumna 3: Technik -->
-                <td class="py-3 px-3 border-r border-slate-200">
-                  <div class="font-black text-slate-800 text-xs leading-tight mt-1">{{ ticket.technician_id || 'Brak' }}</div>
-                </td>
-
-                <!-- Kolumna 4: Części (Badge) -->
-                <td class="py-3 px-3 border-r border-slate-200 text-center">
-                  <div class="text-[8px] font-black uppercase tracking-widest px-1.5 py-1 rounded border inline-block w-full"
-                       :class="ticket.parts_str && ticket.parts_str.length > 5 ? 'border-amber-400 bg-amber-400 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-400'">
-                    {{ ticket.parts_str && ticket.parts_str.length > 5 ? 'Wymagane' : 'Brak' }}
-                  </div>
-                </td>
-
-                <!-- Kolumna 5: Status (Wbudowany Select) -->
-                <td class="py-3 px-3 border-r border-slate-200">
-                  <select :value="ticket.ticket_status" @change="(e) => changeStatus(ticket, e.target.value)" class="w-full text-[10px] font-black text-slate-700 border border-slate-300 rounded px-2 py-1.5 bg-slate-50 focus:border-[#58b347] focus:bg-white outline-none uppercase tracking-wider transition-colors">
-                    <option value="NOWE">Nowe</option>
-                    <option value="OCZEKUJE NA CZĘŚCI">Oczekuje na części</option>
-                    <option value="W_REALIZACJI">W realizacji</option>
-                    <option value="WYKONANO">Wykonano</option>
-                    <option value="ZAKOŃCZONE">Zakończone</option>
-                  </select>
-                </td>
-
-                <!-- Kolumna 6: Akcja Mag. (Części) -->
-                <td class="py-3 px-3 border-r border-slate-200 text-center">
-                  <button @click="openDiagnose(ticket.id || ticket.ticket_code)" class="inline-flex w-full items-center justify-center gap-1 border border-orange-300 bg-white hover:bg-orange-50 text-orange-600 font-black text-[9px] uppercase tracking-widest px-2 py-1.5 rounded transition-colors">
-                    <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> Części
-                  </button>
-                </td>
-
-                <!-- Kolumna 7: Planuj / Raport -->
-                <td class="py-3 px-3 border-r border-slate-200">
-                  <div class="flex flex-col gap-1.5">
-                    <button class="flex items-center justify-center gap-1.5 border border-blue-300 text-blue-600 bg-white hover:bg-blue-50 font-black text-[9px] uppercase tracking-widest px-2 py-1 rounded transition-colors w-full">
-                      <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Planuj
-                    </button>
-                    <button class="flex items-center justify-center gap-1.5 border border-[#58b347]/50 text-[#499b3a] bg-white hover:bg-[#58b347]/10 font-black text-[9px] uppercase tracking-widest px-2 py-1 rounded transition-colors w-full">
-                      <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg> Raport
-                    </button>
-                  </div>
-                </td>
-
-                <!-- Kolumna 8: Szczegółowy Opis -->
-                <td class="py-3 px-3 border-r border-slate-200">
-                  <div class="h-32 overflow-y-auto text-[10px] font-medium text-slate-700 custom-scrollbar pr-2 leading-relaxed border border-slate-200 rounded p-1.5 bg-slate-50/50">
-                    <div class="font-mono font-bold text-[9px] text-slate-500 mb-1 border-b border-dashed border-slate-200 pb-1">
-                      [TK-{{ ticket.id }}] {{ ticket.title || ticket.subject }}
-                    </div>
-                    <div class="mb-1.5 mt-1 leading-tight">
-                      <span class="font-black text-slate-800">Klient:</span> {{ ticket.client }}<br>
-                      <span class="font-black text-slate-800">Kontakt:</span> {{ ticket.contact_person || ticket.contact_name }} | {{ ticket.contact_phone }}<br>
-                      <span class="font-black text-slate-800">Kat.:</span> {{ ticket.category }} | <span class="font-black text-slate-800">Prior.:</span> {{ ticket.priority }}
-                    </div>
-                    <div class="font-black text-slate-800 mt-2 mb-0.5">Opis zgłoszenia:</div>
-                    <div class="whitespace-pre-wrap">{{ ticket.description || 'Brak opisu.' }}</div>
-                  </div>
-                </td>
-
-                <!-- Kolumna 9: Notatki i Załączniki -->
-                <td class="py-3 px-3">
-                  <textarea placeholder="Wpisz notatkę..." class="w-full h-24 text-[10px] font-medium text-slate-700 rounded bg-[#fefce8] border border-amber-200 p-2 outline-none focus:bg-white focus:border-amber-400 resize-none mb-1.5 placeholder-slate-400"></textarea>
-                  <button @click="openAttachmentsList(ticket.attachments_url || [])" class="w-full flex items-center justify-center gap-1.5 border border-orange-300 bg-white hover:bg-orange-50 text-orange-600 font-black text-[9px] uppercase tracking-widest px-2 py-1.5 rounded transition-colors shadow-sm">
-                    <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> + Dodaj zdjęcie
-                  </button>
-                </td>
-
-              </tr>
-              <tr v-if="filteredTickets.length === 0">
-                <td colspan="9" class="p-8 text-center text-slate-500 font-bold">Brak wyników do wyświetlenia.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
       </div>
     </template>
 
-        <!-- ========================================================================================================================================== -->
+    <!-- ========================================================================= -->
+    <!-- WIDOK ARKUSZA (Wersja v3 - Kompaktowy 1-ekranowy arkusz w stylu Ekoen)    -->
+    <!-- ========================================================================= -->
+    <template v-else-if="settingsStore.ticketsViewMode === 'v3'">
+      <div class="flex flex-col h-full w-full bg-[#f4f6f8] overflow-hidden">
+        <!-- Karty KPI u góry -->
+        <div class="px-4 md:px-6 pt-4 pb-2 shrink-0 flex gap-3 overflow-x-auto ticket-custom-scrollbar">
+          <div class="bg-white border border-slate-200 rounded-2xl p-3.5 min-w-[180px] shadow-2xs">
+            <div class="text-[10px] font-black text-amber-500 uppercase tracking-widest">Oczekuje na części</div>
+            <div class="text-2xl font-black font-mono text-amber-500 mt-1 leading-none">
+              {{ store.tickets.filter(t => !isClosedTicket(t) && (String(t.ticket_status || '').toLowerCase().includes('części') || Boolean(t.parts_str))).length }}
+            </div>
+          </div>
+          <div class="bg-white border border-slate-200 rounded-2xl p-3.5 min-w-[180px] shadow-2xs">
+            <div class="text-[10px] font-black text-sky-600 uppercase tracking-widest">Do realizacji</div>
+            <div class="text-2xl font-black font-mono text-sky-600 mt-1 leading-none">
+              {{ store.tickets.filter(t => !isClosedTicket(t) && String(t.ticket_status || '').toLowerCase().includes('realizacj')).length }}
+            </div>
+          </div>
+          <div class="bg-white border border-slate-200 rounded-2xl p-3.5 min-w-[180px] shadow-2xs">
+            <div class="text-[10px] font-black text-[#58b347] uppercase tracking-widest">Wykonane</div>
+            <div class="text-2xl font-black font-mono text-[#58b347] mt-1 leading-none">
+              {{ store.tickets.filter(t => String(t.ticket_status || '').toLowerCase().includes('wykonano')).length }}
+            </div>
+          </div>
+          <div class="bg-white border border-slate-200 rounded-2xl p-3.5 min-w-[170px] shadow-2xs">
+            <div class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Aktywne łącznie</div>
+            <div class="text-2xl font-black font-mono text-slate-800 mt-1 leading-none">{{ baseTicketsCount }}</div>
+          </div>
+        </div>
+
+        <!-- Pasek wyszukiwania i filtrów v3 -->
+        <div class="px-4 md:px-6 py-2.5 flex flex-wrap items-center gap-2.5 shrink-0 border-b border-slate-200">
+          <div class="flex bg-white p-1 rounded-xl border border-slate-200 gap-1 shrink-0">
+            <button
+              v-for="mv in [{ label: 'Axon', value: 'axon' }, { label: 'Ekoen', value: 'ekoen' }, { label: 'Historia', value: 'historia' }]"
+              :key="mv.value"
+              type="button"
+              @click="switchModule(mv.value)"
+              class="px-3 py-1 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
+              :class="store.activeModule === mv.value ? 'bg-[#58b347] text-white' : 'text-slate-500 hover:text-slate-800'"
+            >
+              {{ mv.label }}
+            </button>
+          </div>
+
+          <input
+            type="text"
+            placeholder="Szukaj wszędzie (QP, klient, ID, miasto, części)..."
+            class="flex-1 min-w-[200px] h-9 px-3.5 text-xs font-bold text-slate-800 bg-white border border-slate-200 focus:border-[#58b347] rounded-xl outline-none"
+            :value="store.searchQueriesMain[0]?.text || ''"
+            @input="(e) => { if (store.searchQueriesMain.length === 0) store.searchQueriesMain.push({ id: 'sq_1', logic: 'AND', text: e.target.value }); else store.searchQueriesMain[0].text = e.target.value }"
+          />
+
+          <select v-model="v23TechFilter" class="h-9 px-3 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-xl outline-none cursor-pointer">
+            <option value="ALL">Wszyscy technicy</option>
+            <option v-for="tech in store.techList" :key="tech.id || tech.name || tech" :value="tech.name || tech">
+              {{ tech.name || tech }}
+            </option>
+          </select>
+
+          <select v-model="v23StatusFilter" class="h-9 px-3 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-xl outline-none cursor-pointer">
+            <option value="ALL">Wszystkie statusy</option>
+            <option value="nowe">Nowe</option>
+            <option value="części">Oczekuje na części</option>
+            <option value="realizacj">Do realizacji</option>
+            <option value="wykonano">Wykonano</option>
+          </select>
+
+          <span class="text-xs font-black text-slate-500 px-2">Widoczne: <strong class="text-[#58b347]">{{ v23FilteredTickets.length }}</strong></span>
+        </div>
+
+        <!-- Tabela V3 -->
+        <div class="flex-1 overflow-auto px-4 md:px-6 py-3 ticket-custom-scrollbar" @scroll="handleScroll">
+          <div class="bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-x-auto">
+            <table class="w-full text-left border-collapse table-fixed min-w-[1320px] text-xs">
+              <thead class="bg-slate-50 text-slate-500 border-b border-slate-200 sticky top-0 z-10 text-[10px] font-black uppercase tracking-widest">
+                <tr>
+                  <th class="py-3 px-3 w-[140px]">Stacja QP / ID</th>
+                  <th class="py-3 px-3 w-[200px]">Klient / Miasto</th>
+                  <th class="py-3 px-3 w-[140px]">Serwisant</th>
+                  <th class="py-3 px-3 w-[155px]">Status</th>
+                  <th class="py-3 px-3 w-[135px] text-center">Akcje Szybkie</th>
+                  <th class="py-3 px-3">Opis i Części</th>
+                  <th class="py-3 px-3 w-[210px]">Notatka i Teczka</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                <tr v-for="ticket in v23PaginatedTickets" :key="ticket.id" class="hover:bg-slate-50/80 transition-colors align-top">
+                  <td class="py-3 px-3">
+                    <div class="font-black font-mono text-slate-800 text-sm cursor-pointer hover:text-[#58b347]" @click="$emit ? copyValue(ticket.qp_id || ticket.station_id) : null">
+                      {{ ticket.qp_id || ticket.station_id || '-' }}
+                    </div>
+                    <div class="text-[10px] text-slate-400 font-mono mt-0.5">#{{ ticket.ekoen_code || ticket.ticket_code || ticket.id }}</div>
+                  </td>
+                  <td class="py-3 px-3">
+                    <div class="font-extrabold text-slate-800 uppercase truncate">{{ ticket.client || 'EKOEN' }}</div>
+                    <div class="text-[10.5px] text-slate-500 mt-0.5 line-clamp-2">{{ [ticket.city, ticket.address || ticket.street].filter(Boolean).join(', ') || '-' }}</div>
+                  </td>
+                  <td class="py-3 px-3">
+                    <select :value="ticket.technician_id || ''" @change="(e) => changeTechnician(ticket, e.target.value)" class="w-full text-[11px] font-bold text-slate-700 border border-slate-200 rounded-lg px-2 py-1.5 bg-slate-50 outline-none cursor-pointer">
+                      <option value="">Brak technika</option>
+                      <option v-for="tech in store.techList" :key="tech.id || tech.name || tech" :value="tech.name || tech">{{ tech.name || tech }}</option>
+                    </select>
+                  </td>
+                  <td class="py-3 px-3">
+                    <select :value="ticket.ticket_status || ''" @change="(e) => changeStatus(ticket, e.target.value)" class="w-full text-[10.5px] font-black text-slate-700 border border-slate-200 rounded-lg px-2 py-1.5 bg-slate-50 focus:border-[#58b347] outline-none uppercase cursor-pointer">
+                      <option value="">Brak statusu</option>
+                      <option value="Nowe">Nowe</option>
+                      <option value="Oczekuje na części">Oczekuje na części</option>
+                      <option value="Oczekuje na realizację">Do realizacji</option>
+                      <option value="Wykonano">Wykonano</option>
+                      <option value="Rozliczone">Rozliczone</option>
+                    </select>
+                  </td>
+                  <td class="py-3 px-3">
+                    <div class="flex flex-col gap-1.5">
+                      <button type="button" @click="openDiagnose(ticket.id || ticket.ticket_code)" class="py-1 px-2 rounded-lg border border-slate-200 hover:border-[#58b347] text-[10px] font-black uppercase text-slate-700 hover:text-[#58b347] cursor-pointer">
+                        Diagnoza / Części
+                      </button>
+                      <div class="grid grid-cols-2 gap-1">
+                        <button type="button" @click="openScheduleModalForTicket(ticket)" class="py-1 px-1.5 rounded-lg border border-sky-200 bg-sky-50 text-sky-700 text-[9.5px] font-black uppercase cursor-pointer">
+                          Planuj
+                        </button>
+                        <button type="button" @click="openV3ReportGenerator(ticket)" class="py-1 px-1.5 rounded-lg border border-[#58b347]/40 bg-[#f0f7f1] text-[#499b3a] text-[9.5px] font-black uppercase cursor-pointer">
+                          Raport
+                        </button>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="py-3 px-3">
+                    <div class="max-h-28 overflow-y-auto ticket-custom-scrollbar text-[11px] text-slate-600 pr-1 space-y-1">
+                      <div class="font-extrabold text-slate-800">{{ ticket.title || ticket.subject || '-' }}</div>
+                      <div v-if="ticket.parts_str" class="px-2 py-1 rounded bg-[#f0f7f1] text-[#499b3a] font-mono text-[10px] font-bold">{{ ticket.parts_str }}</div>
+                      <div class="whitespace-pre-line">{{ ticket.description || '-' }}</div>
+                    </div>
+                  </td>
+                  <td class="py-3 px-3">
+                    <textarea
+                      :value="ticket.notes || ''"
+                      @change="saveQuickTicketNote(ticket, $event.target.value)"
+                      placeholder="Szybka notatka..."
+                      class="w-full h-16 text-[11px] font-medium text-slate-700 rounded-xl bg-slate-50 border border-slate-200 p-2 outline-none focus:bg-white focus:border-[#58b347] resize-none mb-1.5"
+                    ></textarea>
+                    <button type="button" @click="openAttachmentsList(ticket)" class="w-full py-1.5 px-2 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 font-black text-[10px] uppercase tracking-wider cursor-pointer">
+                      Teczka Sprawy / Foto
+                    </button>
+                  </td>
+                </tr>
+                <tr v-if="v23FilteredTickets.length === 0">
+                  <td colspan="7" class="p-10 text-center text-slate-400 font-bold">Brak wyników do wyświetlenia.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </template>
 
     <!-- MODAL 1: TECZKA SPRAWY (GOOGLE DRIVE) -->
     <div v-if="attachmentsModal.show" class="fixed inset-0 z-[30000] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 md:p-6 animate-fadeIn" @click.self="attachmentsModal.show = false">
@@ -781,13 +743,23 @@
       @save="saveSettlement"
     />
 
+    <ScheduleFormModal
+      :show="showQuickScheduleModal"
+      :initialData="quickScheduleInitData"
+      @close="showQuickScheduleModal = false"
+      @save="handleSaveScheduleFromTickets"
+    />
+
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue' 
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useTicketsStore } from '../../stores/useTicketsStore'
 import { useBillingsStore } from '../../stores/useBillingsStore'
+import { useReportsStore } from '../../stores/useReportsStore'
+import { useStorageStore } from '../../stores/useStorageStore'
+import { useScheduleStore } from '../../stores/useScheduleStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useSearchFilters } from '../../composables/useSearchFilters'
 import { useSmartKpiFilters } from '../../composables/useSmartKpiFilters'
@@ -802,9 +774,13 @@ import TicketsFormModal from '../../modals/TicketsFormModal.vue'
 import StationAnalyticsModal from '../../modals/StationAnalyticsModal.vue'
 import DiagnoseModal from '../../modals/DiagnoseModal.vue'
 import SettlementModal from '../../modals/SettlementModal.vue'
+import ScheduleFormModal from '../../modals/ScheduleFormModal.vue'
 
 const store = useTicketsStore()
 const billingsStore = useBillingsStore()
+const reportsStore = useReportsStore()
+const storageStore = useStorageStore()
+const scheduleStore = useScheduleStore()
 const settingsStore = useSettingsStore()
 const { checkTicketSearch } = useSearchFilters()
 
@@ -852,9 +828,10 @@ const checkTicketSearchExtended = (t, queryStr) => {
   }
   if (upper === 'RAPORT:BRAK') {
     const workSt = String(t.ticket_status || '').toLowerCase()
-    const sysSt = String(t.status || '').toUpperCase()
     const isDone = workSt.includes('wykonano') || workSt.includes('rozlicz')
-    const hasReport = Boolean(t.report_url || t.raport_url || sysSt.includes('REPORT') || sysSt.includes('CLOSED'))
+    const keys = [t.id, t.ticket_code, t.ticket_number, t.ekoen_code].filter(Boolean).map(k => String(k).toLowerCase())
+    const inIndex = keys.some(k => (ticketReportsMap.value?.[k]?.length > 0) || (reportsStore.reportsByTicket?.[k]?.length > 0))
+    const hasReport = Boolean(t.report_url || t.raport_url || inIndex)
     return isDone && !hasReport
   }
   if (upper === 'OFERTA:OTWARTA' || upper === 'OFFER:OPEN') {
@@ -1254,28 +1231,32 @@ const submitCaseVisitReport = async () => {
 }
 
 const archiveCaseFile = (file) => {
-  if (!confirm(`Przenieść plik "${file.name}" do podfolderu _ARCHIWUM_USUNIETE?`)) return
-  if (typeof google === 'undefined' || !google.script) return
-
-  attachmentsModal.value.loading = true
-  google.script.run
-    .withSuccessHandler((resRaw) => {
-      const res = typeof resRaw === 'string' ? JSON.parse(resRaw) : resRaw
-      if (res && res.success) {
-        syncCaseResultToTicket(res)
-        toast.value = { show: true, msg: 'Przeniesiono plik do archiwum' }
-        setTimeout(() => { toast.value.show = false }, 2500)
-      }
-      attachmentsModal.value.loading = false
-    })
-    .withFailureHandler(() => { attachmentsModal.value.loading = false })
-    .archiveFileInCaseFolder({
-      ticketId: attachmentsModal.value.ticketCode || attachmentsModal.value.ticketId,
-      internalId: attachmentsModal.value.ticketId,
-      attachmentsUrl: attachmentsModal.value.folderUrl || attachmentsModal.value.attachmentsUrl,
-      module: store.activeModule,
-      fileId: file.id
-    })
+  confirmModal.value = {
+    show: true,
+    message: `Przenieść plik "${file.name}" do podfolderu _ARCHIWUM_USUNIETE?`,
+    onConfirm: () => {
+      if (typeof google === 'undefined' || !google.script) return
+      attachmentsModal.value.loading = true
+      google.script.run
+        .withSuccessHandler((resRaw) => {
+          const res = typeof resRaw === 'string' ? JSON.parse(resRaw) : resRaw
+          if (res && res.success) {
+            syncCaseResultToTicket(res)
+            toast.value = { show: true, msg: 'Przeniesiono plik do archiwum' }
+            setTimeout(() => { toast.value.show = false }, 2500)
+          }
+          attachmentsModal.value.loading = false
+        })
+        .withFailureHandler(() => { attachmentsModal.value.loading = false })
+        .archiveFileInCaseFolder({
+          ticketId: attachmentsModal.value.ticketCode || attachmentsModal.value.ticketId,
+          internalId: attachmentsModal.value.ticketId,
+          attachmentsUrl: attachmentsModal.value.folderUrl || attachmentsModal.value.attachmentsUrl,
+          module: store.activeModule,
+          fileId: file.id
+        })
+    }
+  }
 }
 
 const openLightbox = (file) => {
@@ -1351,19 +1332,22 @@ const persistTicketsUiConfig = () => {
 
 const saveColumnsConfig = () => persistTicketsUiConfig()
 
+const REPORTS_INDEX_CACHE_KEY = 'CACHE_TICKET_REPORTS_INDEX_V1'
+
 const fetchReportsIndex = () => {
-  if (typeof google === 'undefined' || !google.script?.run) return
-  google.script.run
-    .withSuccessHandler((resStr) => {
-      try {
-        const res = typeof resStr === 'string' ? JSON.parse(resStr) : resStr
-        if (res?.success && res.byKey) {
-          ticketReportsMap.value = res.byKey
-        }
-      } catch (_) {}
-    })
-    .withFailureHandler(() => {})
-    .getTicketReportsIndex()
+  if (Object.keys(ticketReportsMap.value).length === 0) {
+    try {
+      const cached = localStorage.getItem(REPORTS_INDEX_CACHE_KEY)
+      if (cached) ticketReportsMap.value = JSON.parse(cached) || {}
+    } catch (_) {}
+  }
+
+  reportsStore.fetchTicketReportsIndex(true).then((byKey) => {
+    if (byKey && Object.keys(byKey).length > 0) {
+      ticketReportsMap.value = { ...ticketReportsMap.value, ...byKey }
+      try { localStorage.setItem(REPORTS_INDEX_CACHE_KEY, JSON.stringify(ticketReportsMap.value)) } catch (_) {}
+    }
+  })
 }
 
 const handleReportCreated = ({ ticketCode, ticketId, reportEntry }) => {
@@ -1379,6 +1363,69 @@ const handleReportCreated = ({ ticketCode, ticketId, reportEntry }) => {
     }
   })
   ticketReportsMap.value = nextMap
+  reportsStore.registerLocalReportEntry([ticketCode, ticketId], reportEntry)
+  try { localStorage.setItem(REPORTS_INDEX_CACHE_KEY, JSON.stringify(nextMap)) } catch (_) {}
+}
+
+// Filtry i akcje pomocnicze dla widoków v2/v3 oraz planowania mobilnego
+const v23TechFilter = ref('ALL')
+const v23StatusFilter = ref('ALL')
+const showQuickScheduleModal = ref(false)
+const quickScheduleInitData = ref({})
+
+const v23FilteredTickets = computed(() => {
+  return filteredTickets.value.filter(t => {
+    if (v23TechFilter.value !== 'ALL' && String(t.technician_id || '').trim() !== v23TechFilter.value) return false
+    if (v23StatusFilter.value !== 'ALL') {
+      const stLow = `${t.ticket_status || ''} ${t.status || ''}`.toLowerCase()
+      if (!stLow.includes(v23StatusFilter.value)) return false
+    }
+    return true
+  })
+})
+
+const v23PaginatedTickets = computed(() => v23FilteredTickets.value.slice(0, currentPage.value * itemsPerPage))
+
+const openScheduleModalForTicket = (t) => {
+  if (!t) return
+  const qp = String(t.qp_id || t.station_id || '').split('-').slice(0, 2).join('-').toUpperCase()
+  const code = String(t.ekoen_code || t.ticket_code || t.ticket_number || t.id || '').trim()
+  const todayIso = new Date().toISOString().slice(0, 10)
+  quickScheduleInitData.value = {
+    ticket_id: code,
+    technician_id: t.technician_id || '',
+    title: [qp, t.city, t.title || t.subject].filter(Boolean).join(' • ') || 'Wizyta serwisowa',
+    description: [t.city, t.address || t.street, t.description].filter(Boolean).join('\n'),
+    event_type: 'service',
+    event_subtype: 'Awaria',
+    start_time: `${todayIso}T08:00:00`,
+    end_time: `${todayIso}T10:00:00`
+  }
+  showQuickScheduleModal.value = true
+}
+
+const handleSaveScheduleFromTickets = (evPayload) => {
+  scheduleStore.saveEventToCloud(evPayload)
+  showQuickScheduleModal.value = false
+  toast.value = { show: true, msg: 'Dodano wizytę do harmonogramu!' }
+  setTimeout(() => { toast.value.show = false }, 2200)
+}
+
+const openV3ReportGenerator = (t) => {
+  const code = t.ekoen_code || t.ticket_code || t.ticket_number || t.id
+  if (ticketsListRef.value?.openReportGeneratorByCode) {
+    ticketsListRef.value.openReportGeneratorByCode(code)
+  } else {
+    openAttachmentsList(t)
+  }
+}
+
+const saveQuickTicketNote = (t, nextNote) => {
+  if (!t) return
+  t.notes = nextNote
+  store.saveTicketToBase(JSON.parse(JSON.stringify(t)))
+  toast.value = { show: true, msg: 'Zapisano notatkę!' }
+  setTimeout(() => { toast.value.show = false }, 2000)
 }
 
 const openNativeGeneratorFromCaseFolder = () => {
@@ -1462,10 +1509,12 @@ const saveDiagnose = (updatedTicket) => {
 
   const idx = store.tickets.findIndex(x =>
     String(x.id).toLowerCase() === String(cleanTicket.id).toLowerCase() ||
-    (cleanTicket.ticket_code && String(x.ticket_code || '').toLowerCase() === String(cleanTicket.ticket_code).toLowerCase())
+    (cleanTicket.ticket_code && String(x.ticket_code || '').toLowerCase() === String(cleanTicket.ticket_code).toLowerCase()) ||
+    (cleanTicket.ticket_number && String(x.ticket_number || '').toLowerCase() === String(cleanTicket.ticket_number).toLowerCase())
   )
   if (idx > -1) {
-    store.tickets[idx] = cleanTicket
+    store.tickets.splice(idx, 1, { ...store.tickets[idx], ...cleanTicket })
+    store.persistModuleCache?.(store.activeModule, store.tickets)
   }
 
   showDiagnoseModal.value = false
@@ -1707,6 +1756,8 @@ onMounted(() => {
   loadTicketsUiConfig()
   store.fetchTicketsData()
   fetchReportsIndex()
+  if (!storageStore.parts?.length) storageStore.fetchStorageData(true)
+  if (!billingsStore.billings?.length) billingsStore.fetchBillingsData(true)
   window.addEventListener('keydown', handleKeydown)
 
   silentTicketsTimer = setInterval(() => {
@@ -1714,6 +1765,7 @@ onMounted(() => {
       showAddTicketModal.value ||
       showDiagnoseModal.value ||
       showSettlementModal.value ||
+      showQuickScheduleModal.value ||
       showAnalyticsModal.value ||
       showTabModal.value ||
       attachmentsModal.value.show ||
@@ -1723,7 +1775,7 @@ onMounted(() => {
       Boolean(activeInlineDropId.value)
 
     if (!anyModalOpen) {
-      store.fetchTicketsData()
+      store.fetchTicketsData(true)
       fetchReportsIndex()
     }
   }, 60000)

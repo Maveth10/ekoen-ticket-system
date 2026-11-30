@@ -1,6 +1,9 @@
 import { ref, computed, watch } from 'vue'
+import { getActivePinia } from 'pinia'
+import { useAuthStore } from '../stores/useAuthStore'
 
 const SETTINGS_STORAGE_KEY = 'EKOEN_USER_SETTINGS'
+const DEFAULT_BRAND_HEX = '#58b347'
 
 export const THEME_COLOR_PRESETS = [
   { id: 'ekoen', name: 'Ekoen Zielony', hex: '#58b347' },
@@ -14,17 +17,51 @@ export const THEME_COLOR_PRESETS = [
 ]
 
 const themeMode = ref('auto') // 'light' | 'dark' | 'auto'
-const autoScheduleType = ref('system') // 'system' (przeglądarka) | 'time' (pora dnia)
+const autoScheduleType = ref('system') // 'system' | 'time'
 const nightStart = ref('19:00')
 const nightEnd = ref('06:30')
-const primaryColor = ref('#58b347')
-const colorEffect = ref('none') // 'none' | 'pulse' | 'breathe' | 'rgb'
+const rawPrimaryColor = ref(DEFAULT_BRAND_HEX)
+const rawColorEffect = ref('none') // 'none' | 'pulse' | 'breathe' | 'rgb'
 
 const systemPrefersDark = ref(false)
 const timePrefersDark = ref(false)
 let initialized = false
 let rgbTimer = null
 let rgbHue = 110
+
+const isCurrentSessionDev = () => {
+  try {
+    if (getActivePinia()) {
+      const auth = useAuthStore()
+      if (auth.user) return Boolean(auth.isDev)
+    }
+    const rawSession = localStorage.getItem('ekoen_user_session')
+    if (rawSession) {
+      const parsed = JSON.parse(rawSession)
+      return String(parsed?.role || '').trim().toUpperCase() === 'DEV'
+    }
+  } catch (_) {}
+  return false
+}
+
+// Publiczny primaryColor oraz colorEffect automatycznie zwracają domyślny zielony dla każdego poniżej DEV
+const primaryColor = computed({
+  get: () => (isCurrentSessionDev() ? (rawPrimaryColor.value || DEFAULT_BRAND_HEX) : DEFAULT_BRAND_HEX),
+  set: (val) => {
+    if (isCurrentSessionDev() && val && /^#[0-9A-Fa-f]{6}$/.test(val)) {
+      rawPrimaryColor.value = val
+    } else {
+      rawPrimaryColor.value = DEFAULT_BRAND_HEX
+    }
+  }
+})
+
+const colorEffect = computed({
+  get: () => (isCurrentSessionDev() ? (rawColorEffect.value || 'none') : 'none'),
+  set: (val) => {
+    rawColorEffect.value = isCurrentSessionDev() ? (val || 'none') : 'none'
+  }
+})
 
 const parseTimeToMinutes = (timeStr, fallbackMin) => {
   const parts = String(timeStr || '').split(':')
@@ -48,7 +85,7 @@ const checkTimeIsNight = () => {
 }
 
 const hexToRgb = (hex) => {
-  const clean = String(hex || '#58b347').replace('#', '').trim()
+  const clean = String(hex || DEFAULT_BRAND_HEX).replace('#', '').trim()
   const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean
   const num = parseInt(full, 16)
   if (isNaN(num)) return { r: 88, g: 179, b: 71 }
@@ -113,14 +150,15 @@ const applyThemeToDocument = () => {
   if (typeof document === 'undefined') return
   const root = document.documentElement
   const dark = isDark.value
-  const effect = colorEffect.value || 'none'
+  const activeHex = primaryColor.value
+  const effect = colorEffect.value
 
   root.classList.toggle('dark', dark)
   root.setAttribute('data-theme', dark ? 'dark' : 'light')
   root.setAttribute('data-accent-effect', effect)
 
   if (effect !== 'rgb') {
-    setCssColorVars(primaryColor.value || '#58b347', dark)
+    setCssColorVars(activeHex, dark)
   }
   manageRgbLoop()
 
@@ -136,16 +174,17 @@ const applyThemeToDocument = () => {
     .bg-\\[\\#58b347\\] { background-color: var(--ekoen-primary) !important; }
     .hover\\:bg-\\[\\#58b347\\]:hover { background-color: var(--ekoen-primary) !important; }
     .hover\\:bg-\\[\\#499b3a\\]:hover { background-color: var(--ekoen-primary-hover) !important; }
-    .text-\\[\\#58b347\\] { color: var(--ekoen-primary) !important; }
+    .text-\\[\\#58b347\\], .text-\\[\\#388e3c\\] { color: var(--ekoen-primary) !important; }
     .text-\\[\\#499b3a\\] { color: var(--ekoen-primary-hover) !important; }
     .hover\\:text-\\[\\#58b347\\]:hover, .hover\\:text-\\[\\#499b3a\\]:hover { color: var(--ekoen-primary) !important; }
     .group:hover .group-hover\\:text-\\[\\#58b347\\] { color: var(--ekoen-primary) !important; }
     .group:hover .group-hover\\:bg-\\[\\#58b347\\] { background-color: var(--ekoen-primary) !important; }
     .border-\\[\\#58b347\\], .border-\\[\\#499b3a\\] { border-color: var(--ekoen-primary) !important; }
+    .ring-\\[\\#58b347\\] { --tw-ring-color: var(--ekoen-primary) !important; }
     .hover\\:border-\\[\\#58b347\\]:hover { border-color: var(--ekoen-primary) !important; }
     .focus\\:border-\\[\\#58b347\\]:focus { border-color: var(--ekoen-primary) !important; }
     .focus-within\\:border-\\[\\#58b347\\]:focus-within { border-color: var(--ekoen-primary) !important; }
-    .bg-\\[\\#58b347\\]\\/10, .bg-\\[\\#58b347\\]\\/5, .bg-\\[\\#eaf5e9\\], .bg-\\[\\#f0f7f1\\], .bg-\\[\\#f2fcf2\\] {
+    .bg-\\[\\#58b347\\]\\/10, .bg-\\[\\#58b347\\]\\/5, .bg-\\[\\#eaf5e9\\], .bg-\\[\\#f0f7f1\\], .bg-\\[\\#f2fcf2\\], .bg-\\[\\#dceddb\\] {
       background-color: var(--ekoen-primary-soft) !important;
     }
     .hover\\:bg-\\[\\#58b347\\]\\/10:hover, .hover\\:bg-\\[\\#f0f7f1\\]:hover, .hover\\:bg-\\[\\#eaf5e9\\]:hover {
@@ -258,7 +297,6 @@ const applyThemeToDocument = () => {
       background-color: #1e293b;
       color: #f1f5f9;
     }
-    /* Zachowanie czytelności dymków Google Maps */
     html.dark .gm-style .gm-style-iw-c,
     html.dark .gm-style .gm-style-iw-d {
       background-color: #ffffff !important;
@@ -276,8 +314,10 @@ const loadInitialFromStorage = () => {
       if (p.autoThemeMode) autoScheduleType.value = p.autoThemeMode
       if (p.nightStart) nightStart.value = p.nightStart
       if (p.nightEnd) nightEnd.value = p.nightEnd
-      if (p.mainColor) primaryColor.value = p.mainColor
-      if (p.colorEffect) colorEffect.value = p.colorEffect
+      if (p.mainColor && /^#[0-9A-Fa-f]{6}$/.test(p.mainColor)) {
+        rawPrimaryColor.value = p.mainColor
+      }
+      if (p.colorEffect) rawColorEffect.value = p.colorEffect
     }
   } catch (_) {}
 }
@@ -315,10 +355,17 @@ export function useTheme() {
     if (stateObj.autoThemeMode) autoScheduleType.value = stateObj.autoThemeMode
     if (stateObj.nightStart) nightStart.value = stateObj.nightStart
     if (stateObj.nightEnd) nightEnd.value = stateObj.nightEnd
-    if (stateObj.mainColor && /^#[0-9A-Fa-f]{6}$/.test(stateObj.mainColor)) {
-      primaryColor.value = stateObj.mainColor
+
+    if (isCurrentSessionDev()) {
+      if (stateObj.mainColor && /^#[0-9A-Fa-f]{6}$/.test(stateObj.mainColor)) {
+        rawPrimaryColor.value = stateObj.mainColor
+      }
+      if (stateObj.colorEffect) rawColorEffect.value = stateObj.colorEffect
+    } else {
+      rawPrimaryColor.value = DEFAULT_BRAND_HEX
+      rawColorEffect.value = 'none'
     }
-    if (stateObj.colorEffect) colorEffect.value = stateObj.colorEffect
+    applyThemeToDocument()
   }
 
   return {
@@ -334,7 +381,7 @@ export function useTheme() {
     presets: THEME_COLOR_PRESETS,
     setThemeMode: (m) => { themeMode.value = m },
     setAutoScheduleType: (t) => { autoScheduleType.value = t },
-    setPrimaryColor: (hex) => { if (hex && /^#[0-9A-Fa-f]{6}$/.test(hex)) primaryColor.value = hex },
+    setPrimaryColor: (hex) => { primaryColor.value = hex },
     syncFromSettings
   }
 }

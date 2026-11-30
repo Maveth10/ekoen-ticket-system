@@ -1,2205 +1,2656 @@
 <template>
   <div
-    @click="isRoutePeriodOpen = false"
-    class="absolute inset-0 z-10 flex flex-col font-sans overflow-hidden"
-    :class="isDark ? 'ekoen-map-dark bg-slate-950' : 'bg-slate-50'"
+    class="absolute inset-0 flex z-0 overflow-hidden animate-fadeIn font-sans"
+    :class="isDark ? 'ekoen-logistics-dark bg-slate-950' : 'bg-slate-50'"
   >
-    <!-- EKRAN ŁADOWANIA INICJALNEGO -->
-    <div v-if="store.isLoading || isSavingZone" class="fixed inset-0 z-[9999] bg-white flex flex-col items-center justify-center transition-all duration-500">
-      <div v-if="isSavingZone" class="relative flex items-center justify-center mb-4">
-        <div class="absolute inset-0 bg-[#58b347] rounded-full blur-md opacity-40 animate-pulse"></div>
-        <div class="bg-white border-[3px] border-[#58b347] rounded-full w-20 h-20 shadow-xl relative flex items-center justify-center">
-          <div class="bg-[#58b347] rounded-full w-14 h-14 flex items-center justify-center">
-            <svg class="w-8 h-8 text-white animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-              <circle cx="12" cy="12" r="10" stroke-dasharray="20 10" class="animate-spin-stable"/>
-            </svg>
-          </div>
-        </div>
+    <!-- ================================================================ -->
+    <!-- LEWA STRONA: MAPA GOOGLE + WARSTWA BACKLOGU                      -->
+    <!-- ================================================================ -->
+    <div class="flex-1 h-full relative bg-slate-200 min-w-0">
+      <div ref="googleMapRef" class="absolute inset-0 w-full h-full"></div>
+
+      <!-- Ekran ładowania mapy -->
+      <div v-if="isMapLoading" class="absolute inset-0 z-10 bg-slate-50 flex flex-col items-center justify-center">
+        <div class="animate-spin rounded-full h-11 w-11 border-b-4 border-[#58b347] mb-3.5"></div>
+        <p class="text-[11px] font-black text-slate-400 uppercase tracking-widest">Inicjalizacja silnika tras Google...</p>
       </div>
-      <svg v-else viewBox="0 0 200 200" class="w-32 h-32 mb-6" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M100 10C149.706 10 190 50.2944 190 100C190 149.706 149.706 190 100 190C50.2944 190 10 149.706 10 100C10 50.2944 50.2944 10 100 10Z" stroke="#58b347" stroke-width="12" />
-        <g class="animate-spin-stable">
-          <circle cx="100" cy="100" r="70" fill="#58b347" />
-          <path d="M85 70H135V85H85V70ZM65 92.5H115V107.5H65V92.5ZM85 115H135V130H85V115Z" fill="white" />
-        </g>
-      </svg>
-      <h2 class="text-xl font-bold text-slate-800 animate-pulse tracking-widest uppercase">
-        {{ isSavingZone ? 'ZAPISYWANIE ZMIAN W CHMURZE...' : 'EKOEN SYSTEM' }}
-      </h2>
-      <p class="text-slate-400 text-sm mt-2">
-        {{ isSavingZone ? 'Przetwarzanie kształtów stref...' : 'Inicjalizacja modułów przestrzennych...' }}
-      </p>
-    </div>
 
-    <!-- KONTENER MAPY -->
-    <div ref="mapContainer" class="absolute inset-0 w-full h-full"></div>
-
-    <!-- NAKŁADKI UI: TOP LEFT (Zależne od mapMode) -->
-    <div
-      v-if="!store.isLoading"
-      class="absolute top-6 left-6 z-[60] flex flex-row items-center gap-2 flex-nowrap w-max"
-      :class="isSidebarExpanded ? 'translate-x-[184px]' : 'translate-x-0'"
-      style="transition: transform 0.3s ease-out;"
-    >
-      <!-- ================================================================ -->
-      <!-- STAN 1: TRYB TERYTORIÓW                                          -->
-      <!-- ================================================================ -->
-      <template v-if="mapMode === 'territory'">
-        <button @click="openAddStation" class="shrink-0 box-border bg-white/90 backdrop-blur-xl border border-white/50 shadow-lg px-4 rounded-xl text-slate-700 font-bold hover:bg-white hover:text-[#58b347] transition-all flex items-center gap-2 text-[13px] h-[42px] whitespace-nowrap cursor-pointer">
-          <svg class="w-4 h-4 text-[#58b347]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-          <span>Dodaj stację</span>
+      <!-- PASEK BACKLOGU ZGŁOSZEŃ NA MAPIE (pod górnym paskiem wyboru) -->
+      <div
+        v-if="!isMapLoading"
+        class="absolute top-[78px] left-6 z-20 flex items-center gap-2 flex-wrap max-w-[calc(100%-3rem)] transition-transform duration-300 ease-out"
+        :class="isSidebarExpanded ? 'translate-x-[184px]' : 'translate-x-0'"
+      >
+        <button
+          type="button"
+          @click="toggleBacklogLayer"
+          class="h-9 px-3.5 rounded-xl border shadow-md backdrop-blur-md text-[11px] font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer"
+          :class="showBacklogPins
+            ? 'bg-slate-900/95 text-white border-slate-800'
+            : 'bg-white/95 text-slate-600 border-slate-200 hover:bg-white'"
+        >
+          <span class="w-2.5 h-2.5 rounded-full" :class="showBacklogPins ? 'bg-red-500 animate-pulse' : 'bg-slate-300'"></span>
+          <span>Backlog na mapie ({{ filteredBacklogItems.length }})</span>
         </button>
 
-        <button @click="openSectorEditorFromUI" class="shrink-0 box-border bg-white/90 backdrop-blur-xl border border-white/50 shadow-lg px-4 rounded-xl text-slate-700 font-bold hover:bg-white hover:text-blue-500 transition-all flex items-center gap-2 text-[13px] h-[42px] whitespace-nowrap cursor-pointer" :class="isSectorEditorOpen ? '!border-blue-500 text-blue-500 bg-blue-50' : ''">
-          <svg class="w-4 h-4" :class="isSectorEditorOpen ? 'text-blue-500' : 'text-slate-400'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>
-          <span>Edytor Terytoriów</span>
+        <button
+          v-if="showBacklogPins && selectedTechId"
+          type="button"
+          @click="backlogOnlySelectedTech = !backlogOnlySelectedTech"
+          class="h-9 px-3 rounded-xl border shadow-md backdrop-blur-md text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
+          :class="backlogOnlySelectedTech
+            ? 'bg-[#58b347] text-white border-[#58b347]'
+            : 'bg-white/95 text-slate-600 border-slate-200 hover:bg-white'"
+          title="Pokaż tylko zgłoszenia przypisane do wybranego technika"
+        >
+          {{ backlogOnlySelectedTech ? 'Tylko wybrany technik' : 'Wszyscy technicy' }}
         </button>
 
-        <button @click="toggleSectors" class="shrink-0 box-border bg-white/90 backdrop-blur-xl border border-white/50 shadow-lg px-4 rounded-xl text-slate-700 font-bold hover:bg-white transition-all flex items-center gap-2 text-[13px] h-[42px] whitespace-nowrap cursor-pointer">
-          <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-          <span>{{ showSectors ? 'Ukryj strefy' : 'Pokaż strefy' }}</span>
-        </button>
-
-        <!-- FILTRY MAPY + WIDOCZNOŚĆ ETYKIET QP -->
-        <div class="relative flex items-center shrink-0 box-border h-[42px]" @click.stop>
+        <!-- Szybka wyszukiwarka Backlogu -->
+        <div v-if="showBacklogPins" class="relative" @click.stop>
+          <input
+            v-model="backlogSearchQuery"
+            @focus="showBacklogDropdown = true"
+            @input="showBacklogDropdown = true"
+            type="text"
+            placeholder="Szukaj w backlogu (QP, miasto, adres)..."
+            class="h-9 w-64 px-3.5 rounded-xl border border-slate-200 bg-white/95 backdrop-blur-md shadow-md text-xs font-bold text-slate-700 focus:outline-none focus:border-[#58b347] focus:bg-white"
+          />
           <button
-            @click="toggleMenu('filter')"
-            class="bg-white/90 backdrop-blur-xl border shadow-lg px-4 rounded-xl font-bold transition-all flex items-center gap-2 text-[13px] h-[42px] whitespace-nowrap cursor-pointer shrink-0 box-border"
-            :class="filterStatus !== '' || filterTech !== '' ? 'border-[#58b347] text-[#58b347] bg-[#f0f7f1]' : 'border-slate-200/80 text-slate-700 hover:bg-white'"
-          >
-            <svg class="w-4 h-4" :class="filterStatus !== '' || filterTech !== '' ? 'text-[#58b347]' : 'text-slate-400'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-            <span>{{ filterStatus !== '' ? getStatusLabel(filterStatus) : filterTech !== '' ? getTechLabel(filterTech) : 'Filtry mapy' }}</span>
-            <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10.5px] font-black font-mono">{{ visibleStationsCount }}</span>
-          </button>
+            v-if="backlogSearchQuery"
+            type="button"
+            @click="backlogSearchQuery = ''"
+            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-black cursor-pointer"
+          >✕</button>
 
           <div
-            v-show="activeMenu === 'filter'"
-            class="absolute top-[50px] left-0 w-[410px] bg-white/98 backdrop-blur-2xl rounded-2xl shadow-[0_20px_50px_-12px_rgba(0,0,0,0.18)] border border-slate-200 p-5 z-[120] flex flex-col gap-4 animate-fadeIn whitespace-normal"
+            v-if="showBacklogDropdown && searchedBacklogDropdown.length > 0"
+            class="absolute left-0 top-full mt-1.5 w-80 max-h-64 overflow-y-auto route-custom-scrollbar bg-white border border-slate-200 rounded-2xl shadow-2xl z-30 divide-y divide-slate-100"
           >
-            <div class="border-b border-slate-100 pb-3 flex justify-between items-center">
-              <div>
-                <h3 class="font-black text-slate-800 text-sm tracking-tight">Filtrowanie stacji i zgłoszeń</h3>
-                <p class="text-[11px] font-semibold text-slate-400 mt-0.5">Widoczne na mapie: {{ visibleStationsCount }} z {{ enrichedStationsIndex.length }}</p>
-              </div>
-              <button
-                v-if="filterStatus !== '' || filterTech !== ''"
-                @click="setFilterStatus(''); setFilterTech('')"
-                class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors"
-              >
-                Wyczyść
-              </button>
-            </div>
-
-            <div>
-              <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-400 mb-2">Status operacyjny i Harmonogram</label>
-              <div class="grid grid-cols-2 gap-1.5">
-                <button
-                  v-for="opt in statusFilterOptions"
-                  :key="opt.val"
-                  type="button"
-                  @click="setFilterStatus(opt.val)"
-                  class="px-3 py-2 rounded-xl border text-left transition-all flex items-center justify-between gap-2 cursor-pointer"
-                  :class="filterStatus === opt.val
-                    ? 'border-[#58b347] bg-[#f0f7f1] text-slate-900 shadow-2xs'
-                    : 'border-slate-200/80 bg-slate-50/70 hover:bg-white hover:border-slate-300 text-slate-700'"
-                >
-                  <div class="flex items-center gap-2 min-w-0">
-                    <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: opt.dot }"></span>
-                    <span class="text-[11.5px] font-extrabold truncate">{{ opt.label }}</span>
-                  </div>
-                  <span class="text-[10px] font-mono font-black px-1.5 py-0.5 rounded bg-white/90 text-slate-600 border border-slate-200/70 shrink-0">
-                    {{ opt.count }}
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-400 mb-1.5">Przypisany Technik</label>
-              <select
-                :value="filterTech"
-                @change="setFilterTech($event.target.value)"
-                class="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs font-extrabold text-slate-800 focus:outline-none focus:border-[#58b347] cursor-pointer"
-              >
-                <option value="">Wszyscy technicy (Cała Polska)</option>
-                <option v-for="t in uniqueTechNames" :key="t" :value="t.toLowerCase()">{{ t }}</option>
-              </select>
-            </div>
-
-            <div class="pt-3 border-t border-slate-100">
-              <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-400 mb-2">Widoczność napisów QP na mapie</label>
-              <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
-                <button
-                  type="button"
-                  @click="setLabelMode('AUTO')"
-                  class="py-2 px-2.5 rounded-lg text-[11px] font-black transition-all cursor-pointer"
-                  :class="labelVisibilityMode === 'AUTO' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'"
-                >
-                  Auto (Region)
-                </button>
-                <button
-                  type="button"
-                  @click="setLabelMode('TICKETS')"
-                  class="py-2 px-2.5 rounded-lg text-[11px] font-black transition-all cursor-pointer"
-                  :class="labelVisibilityMode === 'TICKETS' ? 'bg-white text-red-600 shadow-xs' : 'text-slate-500 hover:text-slate-800'"
-                >
-                  Tylko zgłoszenia
-                </button>
-                <button
-                  type="button"
-                  @click="setLabelMode('ALL')"
-                  class="py-2 px-2.5 rounded-lg text-[11px] font-black transition-all cursor-pointer"
-                  :class="labelVisibilityMode === 'ALL' ? 'bg-white text-[#58b347] shadow-xs' : 'text-slate-500 hover:text-slate-800'"
-                >
-                  Zawsze widoczne
-                </button>
-                <button
-                  type="button"
-                  @click="setLabelMode('NONE')"
-                  class="py-2 px-2.5 rounded-lg text-[11px] font-black transition-all cursor-pointer"
-                  :class="labelVisibilityMode === 'NONE' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'"
-                >
-                  Ukryte
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- WYSZUKIWARKA STACJI QP / MIASTA / ZGŁOSZEŃ Z NALOTEM FLY-TO -->
-        <div class="relative flex items-center shrink-0 h-[42px]" @click.stop>
-          <div class="relative flex items-center h-[42px] bg-white/90 backdrop-blur-xl border border-slate-200/80 shadow-lg rounded-xl px-3 w-56 focus-within:border-[#58b347] focus-within:bg-white transition-all">
-            <svg class="w-4 h-4 text-slate-400 shrink-0 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input
-              v-model="mapSearchQuery"
-              @focus="isSearchDropdownOpen = true; activeMenu = null"
-              @input="onMapSearchInput"
-              @keydown.enter.prevent="onMapSearchEnter"
-              @keydown.esc="isSearchDropdownOpen = false"
-              type="text"
-              placeholder="Szukaj QP, miasta..."
-              class="w-full bg-transparent text-[12.5px] font-bold text-slate-800 placeholder:text-slate-400 focus:outline-none"
-            />
-            <button
-              v-if="mapSearchQuery"
-              type="button"
-              @click="clearMapSearch"
-              class="ml-1 text-slate-400 hover:text-slate-700 text-xs font-black cursor-pointer"
-              title="Wyczyść wyszukiwanie"
-            >✕</button>
-          </div>
-
-          <div
-            v-show="isSearchDropdownOpen && searchSuggestions.length > 0"
-            class="absolute top-[50px] left-0 w-[370px] max-h-80 overflow-y-auto custom-scrollbar bg-white/98 backdrop-blur-2xl border border-slate-200 rounded-2xl shadow-2xl z-[110] divide-y divide-slate-100 animate-fadeIn whitespace-normal"
-          >
-            <div class="px-3.5 py-2 bg-slate-50/80 text-[9.5px] font-black uppercase tracking-widest text-slate-400 flex justify-between">
-              <span>{{ mapSearchQuery ? 'Wyniki wyszukiwania' : 'Aktywne zgłoszenia na mapie' }}</span>
-              <span>Kliknij = Leć do stacji</span>
-            </div>
             <div
-              v-for="item in searchSuggestions"
-              :key="item.id"
-              @click="flyToStation(item)"
-              class="px-3.5 py-2.5 hover:bg-[#f0f7f1] cursor-pointer transition-colors flex items-start justify-between gap-2"
+              v-for="bItem in searchedBacklogDropdown"
+              :key="bItem.stopKey"
+              @click="selectBacklogFromSearch(bItem)"
+              class="p-2.5 hover:bg-[#f0f7f1] cursor-pointer flex items-start justify-between gap-2 transition-colors"
             >
               <div class="min-w-0">
                 <div class="flex items-center gap-1.5 flex-wrap">
-                  <span class="text-xs font-black font-mono text-slate-800">{{ item.shortQp }}</span>
+                  <span class="text-[11px] font-black font-mono text-slate-800">{{ bItem.qpLabel }}</span>
+                  <span v-if="bItem.ticketCodeLabel" class="text-[10px] font-mono font-bold text-slate-400">#{{ bItem.ticketCodeLabel }}</span>
                   <span
-                    v-if="item.hasOpenTicket"
-                    class="px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase text-white"
-                    :style="{ backgroundColor: item.pinColor }"
+                    v-if="bItem.lat === null"
+                    class="text-[8.5px] font-black uppercase px-1.5 py-0.2 rounded bg-violet-50 text-slate-700 border border-violet-200"
                   >
-                    {{ item.ticketCode ? `#${item.ticketCode}` : item.stateBadgeLabel }}
-                  </span>
-                  <span
-                    v-if="item.isScheduled"
-                    class="px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 text-[8.5px] font-black uppercase"
-                  >
-                    Grafik {{ item.visitDateShort }}
+                    Adres zlecenia
                   </span>
                 </div>
-                <div class="text-[11px] font-semibold text-slate-500 truncate mt-0.5">
-                  {{ item.city }}{{ item.address && item.address !== 'Brak adresu' ? `, ${item.address}` : '' }}
-                </div>
+                <div class="text-[10.5px] font-semibold text-slate-500 truncate mt-0.5">{{ bItem.displayAddress }}</div>
               </div>
-              <svg class="w-4 h-4 text-slate-300 shrink-0 mt-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+              <span class="w-2.5 h-2.5 rounded-full shrink-0 mt-1" :style="{ backgroundColor: bItem.pinColor }"></span>
             </div>
           </div>
         </div>
+      </div>
 
-        <button
-          @click="mapMode = 'logistics'"
-          class="shrink-0 box-border bg-[#58b347] hover:bg-[#499b3a] border border-[#58b347] shadow-lg px-4 rounded-xl text-white font-extrabold transition-all flex items-center gap-2 text-[13px] h-[42px] whitespace-nowrap ml-1 cursor-pointer"
-        >
-          <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
-          <span>Trasy logistyczne</span>
-        </button>
-      </template>
-
-      <!-- ================================================================ -->
-      <!-- STAN 2: TRYB TRAS LOGISTYCZNYCH (SYSTEM TYGODNIOWY + KALENDARZ)  -->
-      <!-- ================================================================ -->
-      <template v-else-if="mapMode === 'logistics'">
-        <button
-          @click="mapMode = 'territory'"
-          class="shrink-0 box-border bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-lg px-4 rounded-xl text-slate-700 font-extrabold hover:border-[#58b347] hover:text-[#58b347] transition-all flex items-center gap-2 text-[13px] h-[42px] whitespace-nowrap z-[100] relative cursor-pointer"
-        >
-          <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
-          <span>Mapa Terytoriów</span>
-        </button>
-
-        <div class="bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-lg rounded-xl flex items-center px-2 h-[42px] gap-2 z-[100] relative">
-          <!-- Wybór technika -->
-          <select
-            id="route-tech-select"
-            v-model="routeTech"
-            class="h-[30px] text-xs font-extrabold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2.5 outline-none hover:border-[#58b347] focus:border-[#58b347] focus:bg-white w-44 cursor-pointer"
-          >
-            <option value="">-- Wybierz technika --</option>
-            <option v-for="tech in store.techs" :key="tech.id" :value="tech.id">{{ tech.name }}</option>
-          </select>
-
-          <!-- Tygodniowy Selektor Okresu + Kalendarz Zakresu + Archiwum (2026 Week XX) -->
-          <div class="relative flex items-center h-[30px]" @click.stop>
-            <button
-              type="button"
-              @click="shiftRouteWeek(-1)"
-              class="h-[30px] w-7 rounded-l-lg border border-r-0 border-slate-200 bg-slate-50 hover:bg-white hover:text-[#58b347] text-slate-500 flex items-center justify-center text-xs font-black cursor-pointer transition-colors"
-              title="Poprzedni tydzień"
-            >◀</button>
-
-            <button
-              type="button"
-              @click="isRoutePeriodOpen = !isRoutePeriodOpen"
-              class="h-[30px] px-3 border border-slate-200 bg-slate-50 hover:bg-white text-xs font-extrabold text-slate-800 flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
-              :class="isRoutePeriodOpen ? '!border-[#58b347] !bg-white text-[#58b347]' : ''"
-            >
-              <svg class="w-3.5 h-3.5 text-[#58b347] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-              <span>{{ activeRouteRange.shortLabel }}</span>
-              <span class="px-1.5 py-0.2 rounded bg-white border border-slate-200 text-[10px] font-mono font-black" :class="activeRangeVisitCount > 0 ? 'text-[#58b347]' : 'text-slate-400'">
-                {{ activeRangeVisitCount }} wiz.
+      <!-- KARTA WYBRANEGO ZGŁOSZENIA Z BACKLOGU (poprawiona szerokość w-[360px]) -->
+      <div
+        v-if="selectedBacklogItem"
+        class="absolute top-[126px] left-6 z-30 w-[360px] bg-white/98 backdrop-blur-xl rounded-2xl border border-slate-200 shadow-2xl p-4 space-y-3 animate-fadeIn transition-transform duration-300 ease-out"
+        :class="isSidebarExpanded ? 'translate-x-[184px]' : 'translate-x-0'"
+        @click.stop
+      >
+        <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-xs font-black font-mono text-[#58b347] bg-[#f0f7f1] px-2 py-0.5 rounded-md border border-[#58b347]/30">
+                {{ selectedBacklogItem.qpLabel }}
               </span>
-            </button>
-
-            <button
-              type="button"
-              @click="shiftRouteWeek(1)"
-              class="h-[30px] w-7 rounded-r-lg border border-l-0 border-slate-200 bg-slate-50 hover:bg-white hover:text-[#58b347] text-slate-500 flex items-center justify-center text-xs font-black cursor-pointer transition-colors"
-              title="Następny tydzień"
-            >▶</button>
-
-            <!-- ROZWIJANE OKNO TYGODNI, ARCHIWUM ORAZ KALENDARZA ZAKRESÓW -->
-            <div
-              v-show="isRoutePeriodOpen"
-              @click.stop
-              class="absolute top-[40px] left-0 w-[400px] bg-white rounded-2xl shadow-2xl border border-slate-200 p-4 z-[150] space-y-3.5 animate-fadeIn whitespace-normal"
-            >
-              <!-- 1. Szybkie opcje domyślne -->
-              <div>
-                <div class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Domyślne okresy planowania</div>
-                <div class="grid grid-cols-2 gap-1.5">
-                  <button
-                    v-for="preset in routeWeekPresets"
-                    :key="preset.mode"
-                    type="button"
-                    @click="selectRoutePreset(preset.mode)"
-                    class="p-2 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-1.5"
-                    :class="routePeriodMode === preset.mode
-                      ? 'border-[#58b347] bg-[#f0f7f1] text-slate-900 shadow-2xs'
-                      : 'border-slate-200/80 bg-slate-50/70 hover:bg-white text-slate-700'"
-                  >
-                    <div class="min-w-0">
-                      <div class="text-[11px] font-black truncate">{{ preset.title }}</div>
-                      <div class="text-[9.5px] font-mono font-bold text-slate-400 truncate">{{ preset.sub }}</div>
-                    </div>
-                    <span class="px-1.5 py-0.5 rounded-md bg-white border border-slate-200/80 text-[10px] font-mono font-black shrink-0" :class="preset.count > 0 ? 'text-[#58b347]' : 'text-slate-400'">
-                      {{ preset.count }}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              <!-- 2. Przełącznik: Archiwum Tygodni (2026 Week 35) vs Kalendarz (Od – Do) -->
-              <div class="flex bg-slate-100 p-1 rounded-xl border border-slate-200">
-                <button
-                  type="button"
-                  @click="periodPopoverTab = 'WEEKS'"
-                  class="flex-1 py-1.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
-                  :class="periodPopoverTab === 'WEEKS' ? 'bg-white text-slate-800 shadow-2xs' : 'text-slate-500 hover:text-slate-700'"
-                >
-                  Tygodnie i Archiwum ({{ indexedScheduleWeeks.totalCount }})
-                </button>
-                <button
-                  type="button"
-                  @click="periodPopoverTab = 'CALENDAR'"
-                  class="flex-1 py-1.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
-                  :class="periodPopoverTab === 'CALENDAR' ? 'bg-white text-[#58b347] shadow-2xs' : 'text-slate-500 hover:text-slate-700'"
-                >
-                  Kalendarz (Od – Do)
-                </button>
-              </div>
-
-              <!-- ZAKŁADKA A: ZAPLANOWANE ORAZ ARCHIWALNE TYGODNIE (np. 2026 Week 35) -->
-              <div v-if="periodPopoverTab === 'WEEKS'" class="max-h-60 overflow-y-auto custom-scrollbar pr-1 space-y-3">
-                <div v-if="indexedScheduleWeeks.upcoming.length > 0">
-                  <div class="text-[9.5px] font-black uppercase tracking-widest text-[#58b347] mb-1.5 px-1">Zaplanowane nadchodzące tygodnie</div>
-                  <div class="space-y-1">
-                    <button
-                      v-for="wk in indexedScheduleWeeks.upcoming"
-                      :key="wk.key"
-                      type="button"
-                      @click="selectSpecificIsoWeek(wk)"
-                      class="w-full px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer"
-                      :class="activeRouteRange.weekKey === wk.key ? 'border-[#58b347] bg-[#f0f7f1]' : 'border-slate-200/80 bg-white hover:bg-slate-50'"
-                    >
-                      <div class="flex items-center gap-2 min-w-0">
-                        <span class="font-mono font-black text-xs text-slate-800">{{ wk.weekTitle }}</span>
-                        <span class="text-[10.5px] font-semibold text-slate-400">({{ wk.shortRange }})</span>
-                      </div>
-                      <div class="flex items-center gap-1.5 shrink-0">
-                        <span v-if="wk.savedKm" class="text-[9.5px] font-mono font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">{{ wk.savedKm }}</span>
-                        <span class="px-2 py-0.5 rounded-md bg-[#eaf5e9] text-[#58b347] text-[10px] font-mono font-black">{{ wk.visitCount }} wiz.</span>
-                      </div>
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <div class="text-[9.5px] font-black uppercase tracking-widest text-slate-400 mb-1.5 px-1">Archiwum tygodni</div>
-                  <div v-if="indexedScheduleWeeks.archive.length === 0" class="py-6 text-center text-xs font-bold text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-                    Brak zapisanych tygodni archiwalnych dla wybranego filtra.
-                  </div>
-                  <div v-else class="space-y-1">
-                    <button
-                      v-for="wk in indexedScheduleWeeks.archive"
-                      :key="wk.key"
-                      type="button"
-                      @click="selectSpecificIsoWeek(wk)"
-                      class="w-full px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer"
-                      :class="activeRouteRange.weekKey === wk.key ? 'border-[#58b347] bg-[#f0f7f1]' : 'border-slate-200/70 bg-slate-50/50 hover:bg-white'"
-                    >
-                      <div class="flex items-center gap-2 min-w-0">
-                        <span class="font-mono font-black text-xs text-slate-700">{{ wk.weekTitle }}</span>
-                        <span class="text-[10.5px] font-semibold text-slate-400">({{ wk.shortRange }})</span>
-                      </div>
-                      <div class="flex items-center gap-1.5 shrink-0">
-                        <span v-if="wk.savedKm" class="text-[9.5px] font-mono font-bold text-[#58b347] bg-[#f0f7f1] px-1.5 py-0.5 rounded border border-[#58b347]/20">{{ wk.savedKm }}</span>
-                        <span class="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600 text-[10px] font-mono font-black">{{ wk.visitCount }} wiz.</span>
-                      </div>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <!-- ZAKŁADKA B: WIZUALNY KALENDARZ WYBORU ZAKRESU (OD – DO LUB CAŁY TYDZIEŃ) -->
-              <div v-else class="space-y-3">
-                <div class="flex items-center justify-between px-1">
-                  <button type="button" @click="shiftCalendarMonth(-1)" class="w-7 h-7 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-black text-slate-600 cursor-pointer">◀</button>
-                  <span class="text-xs font-black uppercase tracking-wider text-slate-800">{{ calendarMonthTitle }}</span>
-                  <button type="button" @click="shiftCalendarMonth(1)" class="w-7 h-7 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-black text-slate-600 cursor-pointer">▶</button>
-                </div>
-
-                <div class="grid grid-cols-8 gap-1 text-center text-[9.5px] font-black uppercase text-slate-400">
-                  <span>Tydz</span>
-                  <span>Pn</span><span>Wt</span><span>Śr</span><span>Cz</span><span>Pt</span><span>So</span><span>Nd</span>
-                </div>
-
-                <div class="space-y-1">
-                  <div v-for="row in calendarGridRows" :key="row.weekInfo.key" class="grid grid-cols-8 gap-1 items-center">
-                    <button
-                      type="button"
-                      @click="selectSpecificIsoWeek(row.weekInfo)"
-                      class="h-7 rounded-md text-[9.5px] font-mono font-black bg-slate-100 hover:bg-[#58b347] text-slate-500 hover:text-white transition-colors cursor-pointer"
-                      :title="`Wybierz cały ${row.weekInfo.weekTitle} (${row.weekInfo.shortRange})`"
-                    >
-                      W{{ row.weekInfo.weekPadded }}
-                    </button>
-
-                    <button
-                      v-for="cell in row.days"
-                      :key="cell.iso"
-                      type="button"
-                      @click="onCalendarDayClick(cell.iso)"
-                      class="h-7 rounded-lg text-[11px] font-bold relative flex flex-col items-center justify-center transition-all cursor-pointer"
-                      :class="[
-                        cell.isEdge ? 'bg-[#58b347] text-white font-black shadow-2xs' :
-                        cell.isInRange ? 'bg-[#f0f7f1] text-[#58b347] font-black' :
-                        (cell.isCurrentMonth ? 'text-slate-700 hover:bg-slate-100' : 'text-slate-300 hover:bg-slate-50'),
-                        cell.isToday && !cell.isEdge ? 'ring-1 ring-[#58b347]' : ''
-                      ]"
-                    >
-                      <span>{{ cell.dayNum }}</span>
-                      <span
-                        v-if="cell.hasVisits"
-                        class="w-1 h-1 rounded-full absolute bottom-0.5"
-                        :class="cell.isEdge ? 'bg-white' : 'bg-[#58b347]'"
-                      ></span>
-                    </button>
-                  </div>
-                </div>
-
-                <div class="pt-2 border-t border-slate-100 flex items-end gap-2">
-                  <div class="flex-1">
-                    <span class="block text-[9px] font-black uppercase text-slate-400 mb-0.5">Zakres od:</span>
-                    <input type="date" v-model="customDateFrom" class="w-full h-8 px-2 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-700" />
-                  </div>
-                  <div class="flex-1">
-                    <span class="block text-[9px] font-black uppercase text-slate-400 mb-0.5">Zakres do:</span>
-                    <input type="date" v-model="customDateTo" class="w-full h-8 px-2 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-700" />
-                  </div>
-                  <button
-                    type="button"
-                    @click="applyCustomCalendarRange"
-                    class="h-8 px-3 rounded-lg bg-[#58b347] hover:bg-[#499b3a] text-white text-[10px] font-black uppercase tracking-wider cursor-pointer shrink-0"
-                  >
-                    Zastosuj
-                  </button>
-                </div>
-              </div>
+              <span v-if="selectedBacklogItem.ticketCodeLabel" class="text-[11px] font-mono font-bold text-slate-500">
+                #{{ selectedBacklogItem.ticketCodeLabel }}
+              </span>
+              <span
+                class="text-[9px] font-black uppercase px-2 py-0.5 rounded-md text-white"
+                :style="{ backgroundColor: selectedBacklogItem.pinColor }"
+              >
+                {{ selectedBacklogItem.statusBadge }}
+              </span>
+            </div>
+            <div class="text-[11.5px] font-bold text-slate-700 mt-1.5 leading-snug">
+              {{ selectedBacklogItem.displayAddress }}
             </div>
           </div>
-
-          <div class="w-px h-5 bg-slate-200"></div>
-
-          <!-- Punkt Startowy -->
-          <select
-            id="route-start-select"
-            v-model="routeStartType"
-            class="h-[30px] text-xs font-extrabold text-[#58b347] bg-[#f0f7f1] border border-[#58b347]/30 rounded-lg px-2.5 outline-none hover:border-[#58b347] focus:bg-white w-44 cursor-pointer"
-          >
-            <option value="ZG">Baza: Zielona Góra</option>
-            <option value="WAW">Baza: Warszawa</option>
-            <option value="GPS">Start: Moja pozycja GPS</option>
-            <option value="CUSTOM">Start: Własny adres...</option>
-          </select>
-
-          <input
-            id="route-custom-address"
-            v-show="routeStartType === 'CUSTOM'"
-            v-model="routeCustomAddress"
-            @keydown.enter.prevent="triggerRouteCalculation"
-            type="text"
-            placeholder="Np. Poznań, Główna 1"
-            class="h-[30px] text-xs font-bold text-slate-700 bg-white border border-[#58b347]/40 rounded-lg px-3 outline-none focus:border-[#58b347] w-48 transition-all"
-          />
-
           <button
-            id="route-calc-btn"
             type="button"
-            @click="triggerRouteCalculation"
-            class="h-[30px] bg-[#58b347] hover:bg-[#499b3a] text-white font-black text-[11px] uppercase tracking-wider px-4 rounded-lg transition-all shadow-xs whitespace-nowrap cursor-pointer"
+            @click="selectedBacklogItem = null"
+            class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+          >✕</button>
+        </div>
+
+        <div class="text-[11px] text-slate-600 bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 max-h-24 overflow-y-auto route-custom-scrollbar leading-relaxed">
+          {{ selectedBacklogItem.issueDescription }}
+        </div>
+
+        <div class="flex items-center justify-between gap-2 text-[10.5px] font-bold text-slate-500">
+          <span>Dzień w trasie:</span>
+          <input
+            type="date"
+            v-model="adHocTargetDate"
+            class="h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 focus:outline-none focus:border-[#58b347]"
+          />
+        </div>
+
+        <div class="flex gap-2 pt-0.5">
+          <button
+            type="button"
+            @click="addBacklogItemToRoute(selectedBacklogItem, false)"
+            class="flex-1 py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer shadow-xs"
           >
-            Wyznacz Trasę
+            + Symuluj w trasie
+          </button>
+          <button
+            v-if="selectedTechId"
+            type="button"
+            @click="addBacklogItemToRoute(selectedBacklogItem, true)"
+            class="py-2 px-3 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer shadow-xs"
+            title="Dodaj do trasy i od razu zapisz wizytę w Harmonogramie"
+          >
+            + Do grafiku
           </button>
         </div>
-      </template>
+      </div>
+
+      <!-- DOLNY PRZEŁĄCZNIK WIDOKU DNI NA MAPIE -->
+      <div
+        v-if="plannerMode === 'WEEK' && weekSchedule.length > 0"
+        class="absolute bottom-6 left-6 z-10 bg-white/95 backdrop-blur-md p-2 rounded-2xl border border-slate-200 shadow-xl flex items-center gap-1.5 flex-wrap max-w-xl transition-transform duration-300 ease-out"
+        :class="isSidebarExpanded ? 'translate-x-[184px]' : 'translate-x-0'"
+      >
+        <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">Widok trasy:</span>
+
+        <button
+          @click="setActiveDayTab('ALL')"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all border cursor-pointer"
+          :class="activeDayTab === 'ALL' ? 'bg-[#58b347] text-white border-[#58b347] shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'"
+        >
+          Wszystkie dni
+        </button>
+
+        <button
+          v-for="(day, dIdx) in weekSchedule"
+          :key="dIdx"
+          @click="setActiveDayTab(dIdx)"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all border cursor-pointer"
+          :class="activeDayTab === dIdx ? 'bg-slate-900 text-white border-slate-900 shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'"
+        >
+          <span class="w-2.5 h-2.5 rounded-full shadow-2xs" :style="{ backgroundColor: day.color }"></span>
+          <span>{{ day.dateName }}</span>
+          <span
+            class="text-[10px] px-1.5 py-0.2 rounded-full font-black"
+            :class="activeDayTab === dIdx ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'"
+          >
+            {{ day.taskCount }}
+          </span>
+        </button>
+      </div>
+
+      <!-- Przycisk przywrócenia prawego panelu (gdy zwinięty) -->
+      <button
+        v-if="isPanelCollapsed"
+        type="button"
+        @click="isPanelCollapsed = false"
+        class="absolute top-6 right-6 z-30 h-[42px] px-4 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200 shadow-xl text-xs font-black uppercase tracking-wider text-slate-800 hover:border-[#58b347] hover:text-[#58b347] flex items-center gap-2 cursor-pointer transition-all"
+      >
+        <svg class="w-4 h-4 text-[#58b347]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+        <span>Planer trasy ({{ totalActiveStopsCount }})</span>
+      </button>
     </div>
 
-    <!-- ZEWNĘTRZNY EDYTOR STREF ZINTEGROWANY JAKO PLUGIN -->
-    <SectorEditor
-      ref="sectorEditorRef"
-      v-if="!store.isLoading && mapMode === 'territory'"
-      :class="isSidebarExpanded ? 'translate-x-[184px]' : 'translate-x-0'"
-      class="transition-transform duration-300 ease-out"
-      :isOpen="isSectorEditorOpen"
-      :initialTab="sectorEditorTab"
-      :sectors="store.techs"
-      :regions="store.areas"
-      :stations="store.stations"
-      :hiddenTechs="store.hiddenTechs"
-      :hiddenAreas="store.hiddenAreas"
-      :mapInstance="map"
-      :drawInstance="draw"
-      :cachedRegionsFeatures="cachedRegionsFeatures"
-      :countryPolygons="countryPolygons"
-      @close="closeSectorEditor"
-      @deleteSector="clearSectorGeom"
-      @hardDeleteEntity="deleteEntityCompletely"
-      @toggleVisibility="handleToggleVisibility"
-      @createNewAreaVue="createNewAreaVue"
-      @refreshData="refreshMapVue"
-      @savingStateChanged="(val) => isSavingZone = val"
-    />
-
-    <!-- MENU KONTEKSTOWE NA MAPIE (Prawy Przycisk Myszy) -->
-    <div v-show="contextMenu.show" :style="{ left: contextMenu.x + 'px', top: contextMenu.y + 'px' }" class="absolute z-[999999] bg-white/95 backdrop-blur-xl border border-slate-200 rounded-xl shadow-2xl p-2 w-64 animate-fadeIn">
-      <div class="px-3 py-2 border-b border-slate-100 mb-1 flex items-center gap-2">
-        <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
-        <span class="text-[10px] font-black uppercase tracking-widest text-slate-500">Opcje Mapy</span>
-      </div>
-      <div @click="handleContextMenuAction('add_station')" class="flex items-center gap-3 px-3 py-2.5 text-sm font-bold text-slate-700 hover:bg-[#58b347]/10 hover:text-[#58b347] rounded-lg cursor-pointer transition-colors">
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-        Dodaj stację w tym miejscu
-      </div>
-      <div @click="handleContextMenuAction('edit_techs')" class="flex items-center gap-3 px-3 py-2.5 text-sm font-bold text-slate-700 hover:bg-blue-50 hover:text-blue-600 rounded-lg cursor-pointer transition-colors">
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon><line x1="9" x2="9" y1="3" y2="18"></line><line x1="15" x2="15" y1="6" y2="21"></line></svg>
-        Zarządzaj strefami techników
-      </div>
-      <div @click="handleContextMenuAction('edit_areas')" class="flex items-center gap-3 px-3 py-2.5 text-sm font-bold text-slate-700 hover:bg-green-50 hover:text-green-600 rounded-lg cursor-pointer transition-colors">
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>
-        Zarządzaj obszarami analitycznymi
-      </div>
-      <div class="border-t border-slate-100 mt-1 pt-1">
-        <div @click="handleContextMenuAction('copy_coords')" class="flex items-center justify-between gap-2 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer transition-colors">
-          <span>Kopiuj GPS punktu</span>
-          <span v-if="contextMenu.lat" class="font-mono text-[10px] text-slate-400">{{ contextMenu.lat.toFixed(5) }}, {{ contextMenu.lng.toFixed(5) }}</span>
-        </div>
-        <div @click="handleContextMenuAction('open_gmaps')" class="flex items-center justify-between gap-2 px-3 py-2 text-xs font-bold text-blue-600 hover:bg-blue-50 rounded-lg cursor-pointer transition-colors">
-          <span>Podgląd w Google Maps / Satelita</span>
-          <span>↗</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- INTERAKTYWNA LEGENDA KOLORÓW PINEZEK I KLASTRÓW (LEWY DÓŁ) -->
+    <!-- ================================================================ -->
+    <!-- PRAWA STRONA: INTELIGENTNY PANEL PLANERA TRAS EKOEN              -->
+    <!-- ================================================================ -->
     <div
-      v-if="!store.isLoading && mapMode === 'territory'"
-      class="absolute bottom-6 left-6 z-[55] transition-transform duration-300 ease-out"
-      :class="isSidebarExpanded ? 'translate-x-[184px]' : 'translate-x-0'"
+      v-show="!isPanelCollapsed"
+      class="w-[440px] h-full bg-white shadow-[-10px_0_30px_rgba(0,0,0,0.06)] border-l border-slate-200 flex flex-col z-20 shrink-0"
     >
-      <div class="bg-white/92 backdrop-blur-xl border border-slate-200/90 rounded-2xl shadow-lg overflow-hidden">
+      <!-- Nagłówek Panelu + Tryby -->
+      <div class="p-4 border-b border-slate-100 bg-slate-50/70 shrink-0">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-[#58b347]/10 text-[#58b347] border border-[#58b347]/20 flex items-center justify-center shadow-2xs shrink-0">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/><circle cx="6" cy="19" r="3"/></svg>
+            </div>
+            <div class="min-w-0">
+              <h2 class="text-sm font-black text-slate-800 uppercase tracking-tight truncate">Planer Tras</h2>
+              <p class="text-[10px] font-bold text-slate-400 truncate">Optymalizacja Google Routes</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span v-if="periodLabel" class="px-2.5 py-1 rounded-lg bg-[#f0f7f1] border border-[#58b347]/30 text-[#58b347] text-[10px] font-black uppercase tracking-wider max-w-[195px] truncate" :title="periodLabel">
+              {{ periodLabel.split('—')[1]?.trim() || periodLabel }}
+            </span>
+
+            <button
+              type="button"
+              @click="isPanelCollapsed = true"
+              class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center cursor-pointer"
+              title="Zwiń boczny panel planera"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Opcje trasy: Silnik AI, Czas pracy, Noclegi oraz Powrót do bazy -->
+        <div class="pt-2.5 border-t border-slate-200/70 flex flex-col gap-2">
+          <!-- Przełącznik trybu inteligencji planera -->
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-black text-slate-500 uppercase tracking-wider">Tryb planowania:</span>
+            <div class="flex bg-slate-200/80 p-0.5 rounded-lg border border-slate-200">
+              <button
+                type="button"
+                @click="setOptimizationMode('AI_TOUR')"
+                class="px-2.5 py-1 rounded-md text-[10px] font-black transition-all cursor-pointer flex items-center gap-1"
+                :class="optimizationMode === 'AI_TOUR' ? 'bg-[#58b347] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                title="Zbiera wszystkie zlecenia z okresu, układa globalnie najkrótszą pętlę, dzieli na dni pracy i dobiera noclegi"
+              >
+                <span>✦ AI Auto-Plan</span>
+              </button>
+              <button
+                type="button"
+                @click="setOptimizationMode('BY_DAY')"
+                class="px-2.5 py-1 rounded-md text-[10px] font-black transition-all cursor-pointer"
+                :class="optimizationMode === 'BY_DAY' ? 'bg-slate-800 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                title="Zachowuje sztywne przypisanie dni z kalendarza i optymalizuje kolejność tylko wewnątrz danego dnia"
+              >
+                Wg dni z grafiku
+              </button>
+            </div>
+          </div>
+
+          <!-- Parametry budżetu czasu pracy w trybie AI Auto-Plan -->
+          <div v-if="optimizationMode === 'AI_TOUR'" class="grid grid-cols-2 gap-2 bg-white p-2 rounded-xl border border-slate-200/80">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[9.5px] font-black uppercase text-slate-400">Serwis/stacja:</span>
+              <select
+                v-model.number="serviceHoursPerStop"
+                @change="onAiParamsChange"
+                class="h-6 px-1.5 rounded-md border border-slate-200 bg-slate-50 text-[10.5px] font-black text-slate-700 outline-none focus:border-[#58b347] cursor-pointer"
+              >
+                <option :value="1">1.0 h</option>
+                <option :value="1.5">1.5 h</option>
+                <option :value="2">2.0 h</option>
+                <option :value="3">3.0 h</option>
+                <option :value="4">4.0 h</option>
+              </select>
+            </div>
+
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[9.5px] font-black uppercase text-slate-400">Limit dnia:</span>
+              <select
+                v-model.number="maxDailyHours"
+                @change="onAiParamsChange"
+                class="h-6 px-1.5 rounded-md border border-slate-200 bg-slate-50 text-[10.5px] font-black text-slate-700 outline-none focus:border-[#58b347] cursor-pointer"
+              >
+                <option :value="8">8 h</option>
+                <option :value="9">9 h</option>
+                <option :value="10">10 h</option>
+                <option :value="11">11 h</option>
+                <option :value="12">12 h</option>
+              </select>
+            </div>
+          </div>
+
+          <div v-if="plannerMode === 'WEEK'" class="flex items-center justify-between">
+            <span class="text-[10px] font-black text-slate-500 uppercase tracking-wider">Polityka noclegowa:</span>
+            <div class="flex bg-slate-200/80 p-0.5 rounded-lg border border-slate-200">
+              <button
+                type="button"
+                @click="setAccommodationPolicy('SMART_HOTEL')"
+                class="px-2.5 py-1 rounded-md text-[10px] font-black transition-all cursor-pointer"
+                :class="accommodationPolicy === 'SMART_HOTEL' ? 'bg-amber-500 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                title="Rekomenduj nocleg, gdy powrót do bazy jest nieopłacalny"
+              >
+                Smart Hotel
+              </button>
+              <button
+                type="button"
+                @click="setAccommodationPolicy('HOME_ONLY')"
+                class="px-2.5 py-1 rounded-md text-[10px] font-black transition-all cursor-pointer"
+                :class="accommodationPolicy === 'HOME_ONLY' ? 'bg-slate-800 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                title="Każdy dzień zaczyna się i kończy w bazie domowej"
+              >
+                Baza domowa
+              </button>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-black text-slate-500 uppercase tracking-wider">Powrót do bazy:</span>
+            <div class="flex bg-slate-200/80 p-0.5 rounded-lg border border-slate-200">
+              <button
+                type="button"
+                @click="setReturnToBase(true)"
+                class="px-2.5 py-1 rounded-md text-[10px] font-black transition-all cursor-pointer"
+                :class="includeReturnToBase ? 'bg-[#58b347] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+              >
+                Wlicz powrót
+              </button>
+              <button
+                type="button"
+                @click="setReturnToBase(false)"
+                class="px-2.5 py-1 rounded-md text-[10px] font-black transition-all cursor-pointer"
+                :class="!includeReturnToBase ? 'bg-slate-800 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+              >
+                Tylko dojazd
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Komunikat informacyjny / błąd -->
+        <div v-if="errorMessage" class="mt-3 p-2.5 border border-rose-200 bg-rose-50 rounded-xl flex gap-2 items-start text-[11px] font-bold text-rose-700">
+          <svg class="w-4 h-4 text-rose-500 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span>{{ errorMessage }}</span>
+        </div>
+
+        <!-- KARTA REKOMENDACJI AI + ZAPIS NOWEGO PODZIAŁU DNI W HARMONOGRAMIE -->
+        <div
+          v-if="optimizationMode === 'AI_TOUR' && weekSchedule.length > 0 && aiPlanMeta"
+          class="mt-2.5 p-3 bg-[#f0f7f1] border border-[#58b347]/35 rounded-xl space-y-2"
+        >
+          <div class="flex items-start justify-between gap-2">
+            <div class="text-[10.5px] font-bold text-slate-800 leading-snug">
+              <span class="font-black text-[#58b347] uppercase tracking-wider">✦ Plan AI: {{ weekSchedule.length }} {{ weekSchedule.length === 1 ? 'dzień' : 'dni' }}</span>
+              <span v-if="totalHotelsSuggested > 0" class="ml-1 text-amber-700 font-black">• {{ totalHotelsSuggested }} {{ totalHotelsSuggested === 1 ? 'nocleg' : 'noclegi' }}</span>
+              <div class="text-[10px] text-slate-500 font-semibold mt-0.5">
+                <template v-if="aiPlanMeta.kmSavedVsOriginal > 20">
+                  Zaoszczędzono <strong>~{{ aiPlanMeta.kmSavedVsOriginal }} km</strong> względem pierwotnych dat z grafiku.
+                </template>
+                <template v-else-if="estimatedKmSaved > 0">
+                  Noclegi w trasie oszczędzają <strong>~{{ estimatedKmSaved }} km</strong> pustych powrotów.
+                </template>
+                <template v-else>
+                  Optymalna pętla podzielona wg limitu {{ maxDailyHours }}h/dzień.
+                </template>
+              </div>
+            </div>
+          </div>
+
+          <button
+            v-if="selectedTechId && (aiPlanMeta.movedCount > 0 || unsavedAdHocCount > 0 || aiAppliedFlash)"
+            type="button"
+            :disabled="isApplyingAiPlan"
+            @click="applyAiPlanToSchedule"
+            class="w-full py-2 px-3 rounded-lg text-white text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer shadow-xs disabled:opacity-50"
+            :class="aiAppliedFlash ? 'bg-emerald-600' : 'bg-[#58b347] hover:bg-[#499b3a]'"
+          >
+            <template v-if="aiAppliedFlash">✓ Zapisano nowy podział dni i godzin w Harmonogramie!</template>
+            <template v-else-if="isApplyingAiPlan">Zapisywanie planu w Harmonogramie...</template>
+            <template v-else>Zapisz plan AI w Harmonogramie ({{ aiPlanMeta.movedCount + unsavedAdHocCount }} zmian)</template>
+          </button>
+        </div>
+
+        <!-- Informacja o oszczędności z noclegu (w trybie klasycznym Wg grafiku) -->
+        <div
+          v-else-if="plannerMode === 'WEEK' && accommodationPolicy === 'SMART_HOTEL' && totalHotelsSuggested > 0"
+          class="mt-2.5 p-2.5 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between"
+        >
+          <div class="text-[10.5px] font-bold text-amber-900">
+            Rekomendowany <span class="font-black text-amber-700">{{ totalHotelsSuggested }} nocleg w trasie</span>
+            <span class="text-[9.5px] text-amber-700 font-semibold block">Oszczędność ~{{ estimatedKmSaved }} km pustych powrotów do bazy.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pasek KPI Trasy + Kopiowanie rozpiski dla technika -->
+      <div v-if="currentStats.distance" class="px-4 py-3 border-b border-slate-100 bg-white shrink-0 space-y-2">
+        <div class="grid grid-cols-3 gap-2">
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div class="text-[9px] font-black text-slate-400 uppercase tracking-wider">Dystans</div>
+            <div class="text-sm font-black font-mono text-slate-800 mt-0.5">{{ currentStats.distance }}</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div class="text-[9px] font-black text-slate-400 uppercase tracking-wider">Czas jazdy</div>
+            <div class="text-sm font-black font-mono text-slate-800 mt-0.5">{{ currentStats.duration }}</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-[#f0f7f1] border border-[#58b347]/30">
+            <div class="text-[9px] font-black text-[#58b347] uppercase tracking-wider">Przystanki</div>
+            <div class="text-sm font-black font-mono text-[#58b347] mt-0.5">{{ currentStats.stopsCount }} stacji</div>
+          </div>
+        </div>
+
         <button
           type="button"
-          @click="isLegendExpanded = !isLegendExpanded"
-          class="w-full px-3.5 py-2 flex items-center justify-between gap-4 text-[11px] font-black uppercase tracking-wider text-slate-700 hover:bg-slate-50/80 cursor-pointer"
+          @click="copyItineraryToClipboard"
+          class="w-full py-1.5 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white hover:border-[#58b347] text-[10.5px] font-extrabold text-slate-600 hover:text-[#58b347] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
         >
-          <span>Legenda mapy</span>
-          <span class="text-slate-400 text-[10px]">{{ isLegendExpanded ? 'Zwiń ▼' : 'Pokaż ▲' }}</span>
+          <span>{{ copySuccessFlash ? '✓ Skopiowano rozpiskę trasy do schowka!' : 'Kopiuj rozpiskę trasy i linki dla serwisanta' }}</span>
         </button>
+      </div>
 
-        <div v-show="isLegendExpanded" class="px-3.5 pb-3 pt-1 border-t border-slate-100 space-y-1.5 text-[11px]">
+      <!-- Zakładki Dni w Prawym Panelu -->
+      <div v-if="plannerMode === 'WEEK' && weekSchedule.length > 0" class="flex border-b border-slate-200 bg-white px-3 overflow-x-auto shrink-0 no-scrollbar">
+        <button
+          @click="setActiveDayTab('ALL')"
+          class="px-3 py-2 text-xs font-extrabold border-b-2 whitespace-nowrap transition-colors cursor-pointer"
+          :class="activeDayTab === 'ALL' ? 'border-[#58b347] text-[#58b347]' : 'border-transparent text-slate-500 hover:text-slate-800'"
+        >
+          Wszystkie
+        </button>
+        <button
+          v-for="(day, dIdx) in weekSchedule"
+          :key="dIdx"
+          @click="setActiveDayTab(dIdx)"
+          class="px-3 py-2 text-xs font-bold border-b-2 whitespace-nowrap transition-colors flex items-center gap-1.5 cursor-pointer"
+          :class="activeDayTab === dIdx ? 'border-[#58b347] text-[#58b347]' : 'border-transparent text-slate-500 hover:text-slate-800'"
+        >
+          <span class="w-2 h-2 rounded-full" :style="{ backgroundColor: day.color }"></span>
+          <span>{{ day.dateName }}</span>
+          <span class="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded-full font-black">{{ day.taskCount }}</span>
+        </button>
+      </div>
+
+      <!-- PASEK SYMULACJI / POMINIĘTYCH WIZYT -->
+      <div
+        v-if="excludedStopKeys.length > 0 || adHocStops.length > 0"
+        class="px-4 py-2 bg-slate-100 border-b border-slate-200 flex items-center justify-between gap-2 text-[10px] font-bold shrink-0 flex-wrap"
+      >
+        <div class="text-slate-600 flex items-center gap-2">
+          <span v-if="adHocStops.length > 0" class="text-[#58b347] font-black">
+            +{{ adHocStops.length }} z Backlogu
+          </span>
+          <span v-if="excludedStopKeys.length > 0" class="text-rose-600 font-black">
+            Pominięto: {{ excludedStopKeys.length }}
+          </span>
+        </div>
+        <div class="flex items-center gap-1.5">
           <button
+            v-if="unsavedAdHocCount > 0 && selectedTechId"
             type="button"
-            @click="setFilterStatus(filterStatus === 'STATE_FAULT' ? '' : 'STATE_FAULT')"
-            class="w-full flex items-center justify-between gap-4 py-1 px-1.5 rounded-lg hover:bg-slate-50 cursor-pointer"
-            :class="filterStatus === 'STATE_FAULT' ? 'bg-red-50 font-black text-red-700' : 'font-bold text-slate-700'"
+            @click="saveAllAdHocStopsToSchedule"
+            class="px-2 py-0.5 rounded bg-[#58b347] text-white font-black uppercase cursor-pointer"
           >
-            <span class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#ef4444] shrink-0"></span>Awaria / Do realizacji</span>
-            <span class="font-mono text-[10px] text-slate-500">{{ mapLegendCounts.fault }}</span>
+            Zapisz wszystkie ({{ unsavedAdHocCount }})
           </button>
+          <button
+            v-if="excludedStopKeys.length > 0"
+            type="button"
+            @click="restoreExcludedStops"
+            class="px-2 py-0.5 rounded bg-white border border-slate-300 hover:border-[#58b347] text-slate-700 font-black uppercase cursor-pointer"
+          >
+            Przywróć
+          </button>
+          <button
+            v-if="adHocStops.length > 0"
+            type="button"
+            @click="clearAdHocStops"
+            class="px-2 py-0.5 rounded bg-white border border-slate-300 hover:border-rose-400 text-rose-600 font-black uppercase cursor-pointer"
+          >
+            Wyczyść
+          </button>
+        </div>
+      </div>
+
+      <!-- Lista Kroków i Wskazówek -->
+      <div class="flex-1 overflow-y-auto route-custom-scrollbar p-4 bg-[#f4f6f8] relative">
+        <div v-if="weekSchedule.length === 0 && !isCalculating" class="absolute inset-0 flex flex-col items-center justify-center text-center p-8">
+          <svg class="w-12 h-12 text-slate-300 mb-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>
+          <p class="text-xs font-black text-slate-500 uppercase tracking-widest">
+            {{ selectedTechId ? 'Brak wizyt w wybranym tygodniu' : 'Wybierz technika lub przystanek' }}
+          </p>
+          <p class="text-[11px] font-semibold text-slate-400 mt-1 max-w-xs leading-relaxed">
+            <template v-if="selectedTechId">
+              W wybranym okresie (<strong class="text-slate-600">{{ periodLabel }}</strong>) serwisant nie ma jeszcze wpisanych wizyt w Harmonogramie.
+            </template>
+            <template v-else>
+              Wybierz serwisanta z górnego paska lub kliknij zgłoszenie z Backlogu na mapie, aby zasymulować trasę.
+            </template>
+          </p>
 
           <button
+            v-if="selectedTechId && suggestedArchiveWeek"
             type="button"
-            @click="setFilterStatus(filterStatus === 'TICK_OCZEKUJE_CZESCI' ? '' : 'TICK_OCZEKUJE_CZESCI')"
-            class="w-full flex items-center justify-between gap-4 py-1 px-1.5 rounded-lg hover:bg-slate-50 cursor-pointer"
-            :class="filterStatus === 'TICK_OCZEKUJE_CZESCI' ? 'bg-amber-50 font-black text-amber-800' : 'font-bold text-slate-700'"
+            @click="$emit('select-week', suggestedArchiveWeek)"
+            class="mt-4 px-4 py-2 rounded-xl bg-white border border-slate-200 hover:border-[#58b347] text-xs font-black text-[#58b347] shadow-2xs transition-all cursor-pointer"
           >
-            <span class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#f59e0b] shrink-0"></span>Oczekuje na części</span>
-            <span class="font-mono text-[10px] text-slate-500">{{ mapLegendCounts.parts }}</span>
+            Otwórz {{ suggestedArchiveWeek.weekTitle }} ({{ suggestedArchiveWeek.visitCount }} wiz.) →
           </button>
+        </div>
 
-          <button
-            type="button"
-            @click="setFilterStatus(filterStatus === 'STATE_INSPECT' ? '' : 'STATE_INSPECT')"
-            class="w-full flex items-center justify-between gap-4 py-1 px-1.5 rounded-lg hover:bg-slate-50 cursor-pointer"
-            :class="filterStatus === 'STATE_INSPECT' ? 'bg-sky-50 font-black text-sky-700' : 'font-bold text-slate-700'"
-          >
-            <span class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#0284c7] shrink-0"></span>Przegląd / Uruchomienie</span>
-            <span class="font-mono text-[10px] text-slate-500">{{ mapLegendCounts.inspect }}</span>
-          </button>
+        <div v-else-if="isCalculating" class="absolute inset-0 flex flex-col items-center justify-center text-center p-8">
+          <div class="animate-spin rounded-full h-9 w-9 border-b-2 border-[#58b347] mb-2.5"></div>
+          <p class="text-xs font-black text-slate-500 uppercase tracking-widest">Optymalizacja kolejności trasy...</p>
+        </div>
 
-          <button
-            type="button"
-            @click="setFilterStatus(filterStatus === 'STATE_OK' ? '' : 'STATE_OK')"
-            class="w-full flex items-center justify-between gap-4 py-1 px-1.5 rounded-lg hover:bg-slate-50 cursor-pointer"
-            :class="filterStatus === 'STATE_OK' ? 'bg-[#f0f7f1] font-black text-[#58b347]' : 'font-bold text-slate-700'"
-          >
-            <span class="flex items-center gap-2"><span class="w-3 h-3 rounded-full shrink-0" :style="{ backgroundColor: primaryColor }"></span>Stacja / grupa sprawna</span>
-            <span class="font-mono text-[10px] text-slate-500">{{ mapLegendCounts.ok }}</span>
-          </button>
+        <!-- LISTA ETAPÓW DNIA -->
+        <div v-else class="flex flex-col gap-6">
+          <div v-for="(daySection, sIdx) in displayedDaySections" :key="sIdx" class="flex flex-col gap-3 relative">
+            <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 flex-wrap">
+              <div class="flex items-center gap-2">
+                <span class="w-3 h-3 rounded-full" :style="{ backgroundColor: daySection.color }"></span>
+                <span class="text-xs font-black text-slate-800 uppercase tracking-wider">{{ daySection.dateName }} ({{ daySection.date }})</span>
+                <button
+                  v-if="daySection.isManualOrder"
+                  type="button"
+                  @click="resetDayManualOrder(daySection.date)"
+                  class="px-2 py-0.5 rounded-md bg-amber-100 hover:bg-amber-200 text-amber-900 text-[9px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+                  title="Przywróć automatyczną optymalizację kolejności Google"
+                >
+                  Ręczna • Auto ↻
+                </button>
+              </div>
+              <span class="text-[10.5px] font-mono font-bold text-slate-500">{{ daySection.dayStatsText }}</span>
+            </div>
 
-          <button
-            type="button"
-            @click="setFilterStatus(filterStatus === 'SCHED_PLANNED' ? '' : 'SCHED_PLANNED')"
-            class="w-full flex items-center justify-between gap-4 py-1 px-1.5 rounded-lg hover:bg-slate-50 cursor-pointer border-t border-slate-100 pt-1.5"
-            :class="filterStatus === 'SCHED_PLANNED' ? 'bg-emerald-50 font-black text-emerald-700' : 'font-bold text-slate-600'"
-          >
-            <span class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-white border-[3px] border-[#0f172a] shrink-0"></span>Wizyta w Harmonogramie</span>
-            <span class="font-mono text-[10px] text-slate-500">{{ mapLegendCounts.scheduled }}</span>
-          </button>
+            <!-- Oś czasu przystanków -->
+            <div class="relative flex flex-col gap-3">
+              <div class="absolute left-3.5 top-5 bottom-5 w-0.5 bg-slate-200 z-0"></div>
 
-          <div class="text-[9.5px] font-semibold text-slate-400 pt-1 border-t border-slate-100">
-            Kliknij kółko z liczbą, aby rozbić grupę i zobaczyć listę stacji po prawej.
+              <div v-for="(step, idx) in daySection.steps" :key="idx" class="relative z-10 flex gap-3 items-start group">
+                <!-- Marker zsynchronizowany kolorystycznie z pinezką na mapie -->
+                <button
+                  type="button"
+                  @click="focusStep(step)"
+                  class="w-7 h-7 shrink-0 rounded-full flex items-center justify-center font-black text-[11px] shadow-xs border-2 transition-transform active:scale-90 cursor-pointer"
+                  :class="step.isStartPoint
+                    ? (step.isHotelStart ? 'bg-amber-500 border-amber-600 text-white' : 'bg-[#58b347] border-[#58b347] text-white')
+                    : (step.isReturnPoint ? 'bg-slate-800 border-slate-900 text-white' : 'bg-white text-slate-800')"
+                  :style="(!step.isStartPoint && !step.isReturnPoint) ? { borderColor: daySection.color, color: daySection.color } : {}"
+                >
+                  {{ step.isStartPoint ? 'S' : (step.isReturnPoint ? 'B' : step.stopNumber) }}
+                </button>
+
+                <!-- Karta Kroku -->
+                <div
+                  class="flex-1 bg-white border rounded-2xl p-3 shadow-2xs hover:border-[#58b347] transition-all cursor-pointer min-w-0"
+                  :class="step.isAdHoc ? 'border-emerald-300 ring-1 ring-emerald-100' : 'border-slate-200/90'"
+                  @click="focusStep(step)"
+                >
+                  <!-- 1. Punkt Startowy -->
+                  <template v-if="step.isStartPoint">
+                    <div class="flex items-center justify-between mb-1">
+                      <span
+                        class="text-[9.5px] font-black px-2 py-0.5 rounded-md border uppercase tracking-wider text-slate-700"
+                        :style="step.isHotelStart
+                          ? 'background-color: rgba(245, 158, 11, 0.20); border-color: rgba(245, 158, 11, 0.50);'
+                          : 'background-color: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.45);'"
+                      >
+                        {{ step.isHotelStart ? 'Wyjazd po noclegu' : 'Start trasy' }}
+                      </span>
+                    </div>
+                    <div class="text-xs font-bold text-slate-800">{{ step.label }}</div>
+                  </template>
+
+                  <!-- 2. Punkt Powrotu do Bazy -->
+                  <template v-else-if="step.isReturnPoint">
+                    <div class="flex items-center justify-between mb-1 gap-2">
+                      <span class="text-[9.5px] font-black px-2 py-0.5 rounded-md border uppercase tracking-wider bg-slate-100 text-slate-700 border-slate-200">
+                        Powrót do bazy
+                      </span>
+                      <span class="text-[9.5px] font-mono font-black px-2 py-0.5 rounded-md border bg-slate-50 text-slate-600 border-slate-200">
+                        {{ step.legDistanceText }} • {{ step.legDuration }}
+                      </span>
+                    </div>
+                    <div class="text-xs font-bold text-slate-800">{{ step.label }}</div>
+                    <div v-if="step.googleMapsUrl" class="mt-1.5 flex justify-end" @click.stop>
+                      <a :href="step.googleMapsUrl" target="_blank" rel="noopener noreferrer" class="text-[10px] font-extrabold text-[#58b347] hover:underline">
+                        Nawiguj powrót ↗
+                      </a>
+                    </div>
+                  </template>
+
+                  <!-- 3. Stacja / Zgłoszenie Serwisowe -->
+                  <template v-else>
+                    <div class="flex justify-between items-start mb-1.5 gap-2">
+                      <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                        <span class="text-[11px] font-black text-[#58b347] bg-[#f0f7f1] px-2 py-0.5 rounded-md border border-[#58b347]/30 font-mono">
+                          {{ step.qpLabel }}
+                        </span>
+                        <span v-if="step.ticketCodeLabel" class="text-[10px] font-bold text-slate-400 font-mono">
+                          #{{ step.ticketCodeLabel }}
+                        </span>
+                        <span
+                          v-if="step.timeWindowLabel"
+                          class="text-[9px] font-mono font-black px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200"
+                          title="Szacowane okno wizyty serwisowej (przyjazd – wyjazd)"
+                        >
+                          {{ step.timeWindowLabel }}
+                        </span>
+                        <span
+                          v-if="step.movedFromLabel"
+                          class="text-[8.5px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-sky-50 text-slate-700 border border-sky-300"
+                          :title="`AI przeniosło tę wizytę z dnia ${step.originalDate} na ${step.dayDate}`"
+                        >
+                          z {{ step.movedFromLabel }}
+                        </span>
+                        <span
+                          v-if="step.isAdHoc && !step.savedInHarm"
+                          class="text-[8.5px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-50 text-slate-700 border border-amber-300"
+                        >
+                          Symulacja
+                        </span>
+                        <span
+                          v-else-if="step.savedInHarm && step.isAdHoc"
+                          class="text-[8.5px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#58b347] text-white"
+                        >
+                          ✓ Zapisano
+                        </span>
+                        <span
+                          v-if="step.usedTicketAddress"
+                          class="text-[8.5px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-violet-50 text-slate-700 border border-violet-200"
+                          title="Lokalizacja pobrana priorytetowo ze zgłoszenia"
+                        >
+                          Adres zlecenia
+                        </span>
+                      </div>
+
+                      <!-- Sterowanie przystankiem: ↑ ↓ ✕ -->
+                      <div class="flex items-center gap-0.5 shrink-0" @click.stop>
+                        <button
+                          v-if="step.totalDayStops > 1"
+                          type="button"
+                          :disabled="step.stopNumber <= 1"
+                          @click="moveStopOrder(daySection, step.stopNumber - 1, -1)"
+                          class="w-5 h-5 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-800 disabled:opacity-25 text-[11px] font-black flex items-center justify-center cursor-pointer disabled:cursor-default"
+                          title="Przesuń przystanek wcześniej"
+                        >↑</button>
+                        <button
+                          v-if="step.totalDayStops > 1"
+                          type="button"
+                          :disabled="step.stopNumber >= step.totalDayStops"
+                          @click="moveStopOrder(daySection, step.stopNumber - 1, 1)"
+                          class="w-5 h-5 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-800 disabled:opacity-25 text-[11px] font-black flex items-center justify-center cursor-pointer disabled:cursor-default"
+                          title="Przesuń przystanek później"
+                        >↓</button>
+                        <button
+                          type="button"
+                          @click="excludeOrRemoveStop(step)"
+                          class="w-5 h-5 rounded hover:bg-rose-50 text-slate-400 hover:text-rose-600 text-[11px] font-black flex items-center justify-center cursor-pointer"
+                          :title="step.isAdHoc ? 'Usuń z symulacji trasy' : 'Pomiń tymczasowo w kalkulacji trasy'"
+                        >✕</button>
+                      </div>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                      <div class="text-[11px] font-bold text-slate-700 leading-snug truncate" :title="step.displayAddress">
+                        {{ step.displayAddress }}
+                      </div>
+                      <span
+                        v-if="step.legDuration"
+                        class="text-[9.5px] font-mono font-black px-2 py-0.5 rounded-md border shrink-0 text-slate-700"
+                        :style="step.isSameLocation
+                          ? 'background-color: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.42);'
+                          : 'background-color: rgba(148, 163, 184, 0.15); border-color: rgba(148, 163, 184, 0.38);'"
+                      >
+                        {{ step.legDistanceText ? `${step.legDistanceText} • ` : '' }}{{ step.legDuration }}
+                      </span>
+                    </div>
+
+                    <!-- Zakres / Usterka (czytelny kontrast w jasnym i ciemnym motywie) -->
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 text-[10.5px] text-slate-600 mb-2 leading-relaxed max-h-20 overflow-y-auto route-custom-scrollbar">
+                      {{ step.issueDescription }}
+                    </div>
+
+                    <!-- Rekomendacja noclegu -->
+                    <div v-if="step.isSuggestedHotelAfter" class="p-2 bg-amber-50 border border-amber-200 rounded-xl text-[10px] font-bold text-amber-900 mb-2">
+                      Rekomendowany nocleg w rejonie (kolejny dzień w tej okolicy)
+                    </div>
+
+                    <!-- Nawigacja manewrów -->
+                    <div v-if="step.navigationSteps && step.navigationSteps.length > 0" class="mt-2 pt-2 border-t border-slate-100" @click.stop>
+                      <button
+                        type="button"
+                        @click="step.showNav = !step.showNav"
+                        class="w-full flex items-center justify-between px-2.5 py-1.5 bg-slate-50 hover:bg-[#f0f7f1] text-slate-700 rounded-lg text-[10px] font-bold border border-slate-200 cursor-pointer transition-colors"
+                      >
+                        <span>Wskazówki dojazdu ({{ step.navigationSteps.length }} manewrów)</span>
+                        <span>{{ step.showNav ? '▲' : '▼' }}</span>
+                      </button>
+
+                      <div v-show="step.showNav" class="mt-1.5 flex flex-col gap-1 max-h-44 overflow-y-auto route-custom-scrollbar p-1.5 bg-slate-50 rounded-lg border border-slate-200">
+                        <div v-for="(nav, nIdx) in step.navigationSteps" :key="nIdx" class="flex items-start gap-1.5 text-[10px] py-1 border-b last:border-0 border-slate-200/70">
+                          <span class="text-[11px]">{{ getManeuverIcon(nav.maneuver) }}</span>
+                          <span class="flex-1 text-slate-700">{{ nav.instruction }}</span>
+                          <span class="text-[9px] font-mono font-bold text-slate-400">{{ nav.distanceText }}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Dolne akcje karty -->
+                    <div class="mt-2 flex items-center justify-between gap-2" @click.stop>
+                      <button
+                        v-if="step.isAdHoc && !step.savedInHarm"
+                        type="button"
+                        @click="saveAdHocStopToSchedule(step)"
+                        class="px-2.5 py-1 rounded-lg bg-[#58b347] hover:bg-[#499b3a] text-white text-[9.5px] font-black uppercase tracking-wider transition-colors cursor-pointer"
+                      >
+                        + Zapisz w grafiku ({{ step.dayDate }})
+                      </button>
+                      <span v-else></span>
+
+                      <a
+                        v-if="step.googleMapsUrl"
+                        :href="step.googleMapsUrl"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="text-[10px] font-extrabold text-[#58b347] hover:underline ml-auto"
+                      >
+                        Nawiguj odcinek ↗
+                      </a>
+                    </div>
+                  </template>
+                </div>
+              </div>
+            </div>
+
+            <!-- Zbiorczy przycisk Google Maps na cały dzień -->
+            <div v-if="daySection.fullDayMapsUrls && daySection.fullDayMapsUrls.length > 0" class="pt-1 flex flex-col gap-1.5">
+              <a
+                v-for="(gLink, gIdx) in daySection.fullDayMapsUrls"
+                :key="gIdx"
+                :href="gLink.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="w-full py-2.5 px-4 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-[11px] font-black uppercase tracking-wider shadow-sm flex items-center justify-center gap-2 transition-colors"
+              >
+                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                <span>{{ gLink.label }}</span>
+              </a>
+            </div>
           </div>
         </div>
       </div>
-    </div>
 
-    <!-- MODE 1: INFO STACJI I ZAWARTOŚĆ KLASTRA (TERRITORY) -->
-    <StationInfoPanel
-      v-if="mapMode === 'territory'"
-      ref="stationInfoPanelRef"
-      @editStation="(data) => stationFormModalRef.open(true, data.gps_lat, data.gps_lng, data)"
-      @openTicket="handleOpenTicket"
-      @focusStation="handleFocusStationFromPanel"
-      @expandCluster="handleExpandClusterFromPanel"
-    />
-
-    <!-- MODE 2: PANEL TRASY (LOGISTICS) -->
-    <LogisticsRouteView
-      v-if="mapMode === 'logistics'"
-      ref="logisticsRouteRef"
-      class="absolute inset-0 z-10"
-      :is-sidebar-expanded="isSidebarExpanded"
-      :techs="store.techs"
-      :stations="store.stations"
-      :tickets="mergedMapTickets"
-      :calendar-events="scheduleStore.events"
-      :selected-tech-id="routeTech"
-      :date-from="activeRouteRange.from"
-      :date-to="activeRouteRange.to"
-      :period-label="activeRouteRange.label"
-      :week-key="activeRouteRange.weekKey"
-      :suggested-archive-week="latestActiveWeekSuggestion"
-      :start-type="routeStartType"
-      :custom-start-address="routeCustomAddress"
-      @map-click="isRoutePeriodOpen = false"
-      @select-week="selectSpecificIsoWeek"
-      @route-calculated="handleRouteCalculatedArchive"
-    />
-
-    <StationFormModal ref="stationFormModalRef" />
-
-    <TicketsFormModal
-      :show="showAddTicketModal"
-      :prefilledQp="prefilledQp"
-      @close="showAddTicketModal = false"
-      @save="saveNewTicket"
-    />
+</div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, shallowRef, onMounted, onBeforeUnmount, watch } from 'vue'
-import { useMapStore } from '../../stores/useMapStore'
+import { ref, computed, watch, markRaw, onMounted, onBeforeUnmount } from 'vue'
+import { setOptions, importLibrary } from '@googlemaps/js-api-loader'
+import { useScheduleStore } from '../../stores/useScheduleStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useTheme } from '../../composables/useTheme'
-import SectorEditor from '../../composables/SectorEditor.vue'
 
-import StationFormModal from '../../modals/StationFormModal.vue'
-import StationInfoPanel from '../../components/StationInfoPanel.vue'
-import TicketsFormModal from '../../modals/TicketsFormModal.vue'
-import { useTicketsStore } from '../../stores/useTicketsStore'
-import { useScheduleStore } from '../../stores/useScheduleStore'
-import LogisticsRouteView from './LogisticsRouteView.vue'
+const API_KEY = "AIzaSyBuRqG1t0PWyhlBFPy8Ik5caKiVZ900u3c"
 
-import * as maplibregl from 'maplibre-gl'
-import 'maplibre-gl/dist/maplibre-gl.css'
-import MapboxDraw from '@mapbox/mapbox-gl-draw'
-import '@mapbox/mapbox-gl-draw/dist/mapbox-gl-draw.css'
-import * as turf from '@turf/turf'
+setOptions({
+  apiKey: API_KEY,
+  version: "weekly"
+})
 
-const props = defineProps({ isSidebarExpanded: Boolean })
-const store = useMapStore()
-const ticketsStore = useTicketsStore()
+const props = defineProps({
+  isSidebarExpanded: { type: Boolean, default: false },
+  techs: { type: Array, required: true },
+  stations: { type: Array, required: true },
+  tickets: { type: Array, required: true },
+  calendarEvents: { type: Array, default: () => [] },
+  selectedTechId: { type: String, default: '' },
+  dateFrom: { type: String, default: '' },
+  dateTo: { type: String, default: '' },
+  periodLabel: { type: String, default: '' },
+  weekKey: { type: String, default: '' },
+  suggestedArchiveWeek: { type: Object, default: null },
+  startType: { type: String, default: 'ZG' },
+  customStartAddress: { type: String, default: '' }
+})
+
+const emit = defineEmits(['map-click', 'select-week', 'route-calculated'])
+
 const scheduleStore = useScheduleStore()
 const settingsStore = useSettingsStore()
 const { isDark, primaryColor } = useTheme()
-const isLegendExpanded = ref(true)
 
-const mapContainer = ref(null)
-const map = shallowRef(null)
-const draw = shallowRef(null)
-const sectorEditorRef = ref(null)
+const googleMapRef = ref(null)
+const isMapLoading = ref(true)
+const isCalculating = ref(false)
+const errorMessage = ref('')
+const isPanelCollapsed = ref(false)
+const copySuccessFlash = ref(false)
 
-const stationFormModalRef = ref(null)
-const stationInfoPanelRef = ref(null)
-const logisticsRouteRef = ref(null)
+const plannerMode = ref('WEEK')
+const optimizationMode = ref('AI_TOUR') // 'AI_TOUR' | 'BY_DAY'
+const serviceHoursPerStop = ref(2)
+const maxDailyHours = ref(10)
+const accommodationPolicy = ref('SMART_HOTEL')
+const includeReturnToBase = ref(true)
 
-const isSavingZone = ref(false)
-const showSectors = ref(true)
-const isSectorEditorOpen = ref(false)
-const sectorEditorTab = ref('technicians')
+const activeDayTab = ref('ALL')
+const weekSchedule = ref([])
+const totalHotelsSuggested = ref(0)
+const estimatedKmSaved = ref(0)
+const aiPlanMeta = ref(null)
+const isApplyingAiPlan = ref(false)
+const aiAppliedFlash = ref(false)
 
-const mapMode = ref('territory')
-const routeStartType = ref('ZG')
-const routeCustomAddress = ref('')
-
-const activeMenu = ref(null)
-const activeDropdown = ref(null)
-
-const cachedRegionsFeatures = ref([])
-const countryPolygons = ref([])
-const hoveredBoundaryIds = ref([])
-const hoveredStateId = ref(null)
-
-const filterStatus = ref('')
-const filterTech = ref('')
-const routeTech = ref('')
-const isRoutingInProgress = ref(false)
-const isRoutingActive = ref(false)
-
-// Połączona pula zgłoszeń (Axon Connect + Ekoen EE_XXX z Harmonogramu)
-const mergedMapTickets = computed(() => {
-  const primary = ticketsStore.tickets || []
-  const secondary = scheduleStore.tickets || []
-  if (secondary.length === 0) return primary
-
-  const mapByKey = new Map()
-  const getKey = (t) => String(t.ticket_code || t.ekoen_code || t.ticket_number || t.t_code || t.id || t.t_id || '').trim().toLowerCase()
-
-  secondary.forEach(t => {
-    const k = getKey(t)
-    if (k) mapByKey.set(k, t)
-  })
-  primary.forEach(t => {
-    const k = getKey(t)
-    if (k) mapByKey.set(k, { ...(mapByKey.get(k) || {}), ...t })
-  })
-
-  return Array.from(mapByKey.values())
-})
-
-// ============================================================================
-// SYSTEM TYGODNIOWY ISO (np. "2026 Week 35") + WIZUALNY KALENDARZ ZAKRESÓW
-// ============================================================================
-const pad2Num = (n) => String(n).padStart(2, '0')
-const toLocalIsoStr = (d) => `${d.getFullYear()}-${pad2Num(d.getMonth() + 1)}-${pad2Num(d.getDate())}`
-const parseLocalIsoDate = (iso) => {
-  const [y, m, d] = String(iso || '').split('-').map(Number)
-  return (!y || !m || !d) ? new Date() : new Date(y, m - 1, d)
-}
-const formatDayMonth = (iso) => {
-  const p = String(iso || '').split('-')
-  return p.length === 3 ? `${p[2]}.${p[1]}` : iso
+const todayIsoStr = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-function getIsoWeekInfo(dateObj) {
-  const d = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate())
-  const dayNum = d.getDay() || 7
-  const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - dayNum + 1)
-  const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6)
-  const thursday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 3)
+const showBacklogPins = ref(true)
+const backlogOnlySelectedTech = ref(false)
+const backlogSearchQuery = ref('')
+const showBacklogDropdown = ref(false)
+const selectedBacklogItem = ref(null)
+const adHocTargetDate = ref(todayIsoStr())
 
-  const isoYear = thursday.getFullYear()
-  const jan4 = new Date(isoYear, 0, 4)
-  const jan4Day = jan4.getDay() || 7
-  const firstMonday = new Date(isoYear, 0, 4 - jan4Day + 1)
-  const weekNo = 1 + Math.round((monday.getTime() - firstMonday.getTime()) / (7 * 86400000))
-  const weekPadded = pad2Num(weekNo)
+const adHocStops = ref([])
+const excludedStopKeys = ref([])
+const manualOrderByDate = ref({})
 
-  const startIso = toLocalIsoStr(monday)
-  const endIso = toLocalIsoStr(sunday)
-  const shortRange = `${pad2Num(monday.getDate())}.${pad2Num(monday.getMonth() + 1)}–${pad2Num(sunday.getDate())}.${pad2Num(sunday.getMonth() + 1)}`
-  const weekTitle = `${isoYear} Week ${weekPadded}`
+const SECONDARY_DAY_COLORS = ['#0284c7', '#8b5cf6', '#ea580c', '#0d9488', '#e11d48', '#d97706']
+const resolveDayColor = (dIdx) =>
+  dIdx === 0 ? (primaryColor.value || '#58b347') : SECONDARY_DAY_COLORS[(dIdx - 1) % SECONDARY_DAY_COLORS.length]
 
-  return {
-    key: `${isoYear}-W${weekPadded}`,
-    isoYear,
-    weekNo,
-    weekPadded,
-    startIso,
-    endIso,
-    shortRange,
-    weekTitle
-  }
-}
+let mapInstance = null
+let globalBounds = null
+let globalMarkers = []
+let globalInfoWindows = []
+let globalPolylines = []
+let dayMapObjects = []
+let backlogMarkers = []
+let autoRecalcTimer = null
 
-const isRoutePeriodOpen = ref(false)
-const periodPopoverTab = ref('WEEKS')
-const routePeriodMode = ref('THIS_WEEK')
-const selectedSpecificWeek = ref(getIsoWeekInfo(new Date()))
-
-const initNowInfo = getIsoWeekInfo(new Date())
-const customDateFrom = ref(initNowInfo.startIso)
-const customDateTo = ref(initNowInfo.endIso)
-const rangeClickStep = ref(0)
-const calendarCursorMonth = ref(new Date(new Date().getFullYear(), new Date().getMonth(), 1))
-
-const loadSavedWeekArchiveMap = () => {
+const loadLogisticsPrefs = () => {
   try {
     const saved = JSON.parse(localStorage.getItem('EKOEN_LOGISTICS_UI')) || {}
-    return saved.week_archive_stats || {}
-  } catch (_) { return {} }
-}
-const savedWeekArchiveMap = ref(loadSavedWeekArchiveMap())
-
-const techVisitDatesCountMap = computed(() => {
-  const countsByIso = new Map()
-  const selectedObj = store.techs.find(t => String(t.id) === String(routeTech.value))
-  const selIdLow = String(routeTech.value || '').toLowerCase().trim()
-  const selNameLow = String(selectedObj?.name || '').toLowerCase().trim()
-
-  ;(scheduleStore.events || []).forEach(ev => {
-    if (!ev.start_time) return
-    const evType = String(ev.event_type || ev.extendedProps?.event_type || '').toLowerCase()
-    if (evType === 'absence') return
-
-    if (selIdLow) {
-      const evTech = String(ev.technician_id || '').toLowerCase().trim()
-      const evTechExt = String(ev.extendedProps?.technicianName || '').toLowerCase().trim()
-      if (evTech !== selIdLow && (!selNameLow || (evTech !== selNameLow && evTechExt !== selNameLow))) return
+    if (saved.optimization_mode && ['AI_TOUR', 'BY_DAY'].includes(saved.optimization_mode)) {
+      optimizationMode.value = saved.optimization_mode
     }
-
-    const d = new Date(String(ev.start_time).replace(' ', 'T'))
-    if (!isNaN(d.getTime())) {
-      const iso = toLocalIsoStr(d)
-      countsByIso.set(iso, (countsByIso.get(iso) || 0) + 1)
+    if (saved.service_hours && Number(saved.service_hours) > 0) {
+      serviceHoursPerStop.value = Number(saved.service_hours)
     }
-  })
-
-  return countsByIso
-})
-
-const countVisitsBetween = (fromIso, toIso) => {
-  let sum = 0
-  techVisitDatesCountMap.value.forEach((cnt, dIso) => {
-    if (dIso >= fromIso && dIso <= toIso) sum += cnt
-  })
-  return sum
+    if (saved.max_daily_hours && Number(saved.max_daily_hours) >= 6) {
+      maxDailyHours.value = Number(saved.max_daily_hours)
+    }
+    if (saved.accommodation_policy) accommodationPolicy.value = saved.accommodation_policy
+    if (saved.include_return !== undefined) includeReturnToBase.value = Boolean(saved.include_return)
+    if (saved.show_backlog_pins !== undefined) showBacklogPins.value = Boolean(saved.show_backlog_pins)
+  } catch (_) {}
 }
 
-const routeWeekPresets = computed(() => {
-  const now = new Date()
-  const w0 = getIsoWeekInfo(now)
-  const w1 = getIsoWeekInfo(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7))
-  const w2 = getIsoWeekInfo(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 14))
-  const todayIso = toLocalIsoStr(now)
-  const plus6Iso = toLocalIsoStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 6))
-
-  return [
-    { mode: 'THIS_WEEK', title: 'Bieżący tydzień', sub: `${w0.weekTitle} (${w0.shortRange})`, from: w0.startIso, to: w0.endIso, weekKey: w0.key, count: countVisitsBetween(w0.startIso, w0.endIso) },
-    { mode: 'NEXT_WEEK', title: 'Przyszły tydzień', sub: `${w1.weekTitle} (${w1.shortRange})`, from: w1.startIso, to: w1.endIso, weekKey: w1.key, count: countVisitsBetween(w1.startIso, w1.endIso) },
-    { mode: 'PLUS2_WEEK', title: 'Za 2 tygodnie', sub: `${w2.weekTitle} (${w2.shortRange})`, from: w2.startIso, to: w2.endIso, weekKey: w2.key, count: countVisitsBetween(w2.startIso, w2.endIso) },
-    { mode: 'UPCOMING_7D', title: 'Najbliższe 7 dni', sub: `${formatDayMonth(todayIso)}–${formatDayMonth(plus6Iso)}`, from: todayIso, to: plus6Iso, weekKey: '', count: countVisitsBetween(todayIso, plus6Iso) }
-  ]
-})
-
-const indexedScheduleWeeks = computed(() => {
-  const weeksMap = new Map()
-  const currentWeek = getIsoWeekInfo(new Date())
-  const techPrefix = routeTech.value ? `${routeTech.value}_` : 'ALL_'
-
-  techVisitDatesCountMap.value.forEach((cnt, dIso) => {
-    const info = getIsoWeekInfo(parseLocalIsoDate(dIso))
-    if (!weeksMap.has(info.key)) {
-      const savedEntry = savedWeekArchiveMap.value[`${techPrefix}${info.key}`] || savedWeekArchiveMap.value[info.key]
-      weeksMap.set(info.key, {
-        ...info,
-        visitCount: 0,
-        savedKm: savedEntry?.kmText || ''
-      })
-    }
-    weeksMap.get(info.key).visitCount += cnt
-  })
-
-  Object.values(savedWeekArchiveMap.value || {}).forEach(arch => {
-    if (!arch?.weekKey || !arch?.startIso) return
-    if (routeTech.value && arch.techId && String(arch.techId) !== String(routeTech.value)) return
-    if (!weeksMap.has(arch.weekKey)) {
-      const info = getIsoWeekInfo(parseLocalIsoDate(arch.startIso))
-      weeksMap.set(info.key, {
-        ...info,
-        visitCount: arch.stopsCount || 0,
-        savedKm: arch.kmText || ''
-      })
-    }
-  })
-
-  const upcoming = []
-  const archive = []
-
-  weeksMap.forEach((wk) => {
-    if (wk.startIso >= currentWeek.startIso) upcoming.push(wk)
-    else archive.push(wk)
-  })
-
-  upcoming.sort((a, b) => a.startIso.localeCompare(b.startIso))
-  archive.sort((a, b) => b.startIso.localeCompare(a.startIso))
-
-  return {
-    upcoming,
-    archive,
-    totalCount: upcoming.length + archive.length
-  }
-})
-
-const latestActiveWeekSuggestion = computed(() => {
-  if (indexedScheduleWeeks.value.upcoming.length > 0) return indexedScheduleWeeks.value.upcoming[0]
-  if (indexedScheduleWeeks.value.archive.length > 0) return indexedScheduleWeeks.value.archive[0]
-  return null
-})
-
-const activeRouteRange = computed(() => {
-  const presetHit = routeWeekPresets.value.find(p => p.mode === routePeriodMode.value)
-  if (presetHit) {
-    return {
-      from: presetHit.from,
-      to: presetHit.to,
-      weekKey: presetHit.weekKey,
-      label: `${presetHit.title} — ${presetHit.sub}`,
-      shortLabel: presetHit.mode === 'UPCOMING_7D' ? `7 dni (${presetHit.sub})` : presetHit.sub
-    }
-  }
-
-  if (routePeriodMode.value === 'CUSTOM') {
-    const f = customDateFrom.value <= customDateTo.value ? customDateFrom.value : customDateTo.value
-    const t = customDateFrom.value <= customDateTo.value ? customDateTo.value : customDateFrom.value
-    return {
-      from: f,
-      to: t,
-      weekKey: `CUSTOM_${f}_${t}`,
-      label: `Wybrany zakres: ${formatDayMonth(f)} – ${formatDayMonth(t)}.${f.slice(0, 4)}`,
-      shortLabel: `Zakres: ${formatDayMonth(f)}–${formatDayMonth(t)}`
-    }
-  }
-
-  const wk = selectedSpecificWeek.value || getIsoWeekInfo(new Date())
-  return {
-    from: wk.startIso,
-    to: wk.endIso,
-    weekKey: wk.key,
-    label: `${wk.weekTitle} (${wk.shortRange})`,
-    shortLabel: `${wk.weekTitle} (${wk.shortRange})`
-  }
-})
-
-const activeRangeVisitCount = computed(() =>
-  countVisitsBetween(activeRouteRange.value.from, activeRouteRange.value.to)
-)
-
-const selectRoutePreset = (mode) => {
-  routePeriodMode.value = mode
-  isRoutePeriodOpen.value = false
-}
-
-const selectSpecificIsoWeek = (weekObj) => {
-  if (!weekObj) return
-  const resolved = weekObj.startIso ? getIsoWeekInfo(parseLocalIsoDate(weekObj.startIso)) : weekObj
-  selectedSpecificWeek.value = resolved
-  routePeriodMode.value = 'WEEK'
-  isRoutePeriodOpen.value = false
-}
-
-const shiftRouteWeek = (dir) => {
-  const baseMonday = parseLocalIsoDate(activeRouteRange.value.from)
-  baseMonday.setDate(baseMonday.getDate() + dir * 7)
-  selectedSpecificWeek.value = getIsoWeekInfo(baseMonday)
-  routePeriodMode.value = 'WEEK'
-}
-
-const MONTH_NAMES_PL = ['Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec', 'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień']
-const calendarMonthTitle = computed(() =>
-  `${MONTH_NAMES_PL[calendarCursorMonth.value.getMonth()]} ${calendarCursorMonth.value.getFullYear()}`
-)
-
-const shiftCalendarMonth = (delta) => {
-  const d = calendarCursorMonth.value
-  calendarCursorMonth.value = new Date(d.getFullYear(), d.getMonth() + delta, 1)
-}
-
-const calendarGridRows = computed(() => {
-  const firstDay = new Date(calendarCursorMonth.value.getFullYear(), calendarCursorMonth.value.getMonth(), 1)
-  const firstWeekMonday = parseLocalIsoDate(getIsoWeekInfo(firstDay).startIso)
-  const todayIso = toLocalIsoStr(new Date())
-  const rFrom = customDateFrom.value <= customDateTo.value ? customDateFrom.value : customDateTo.value
-  const rTo = customDateFrom.value <= customDateTo.value ? customDateTo.value : customDateFrom.value
-
-  const rows = []
-  for (let w = 0; w < 6; w++) {
-    const rowMonday = new Date(firstWeekMonday.getFullYear(), firstWeekMonday.getMonth(), firstWeekMonday.getDate() + w * 7)
-    const weekInfo = getIsoWeekInfo(rowMonday)
-    const days = []
-
-    for (let i = 0; i < 7; i++) {
-      const dt = new Date(rowMonday.getFullYear(), rowMonday.getMonth(), rowMonday.getDate() + i)
-      const iso = toLocalIsoStr(dt)
-      days.push({
-        iso,
-        dayNum: dt.getDate(),
-        isCurrentMonth: dt.getMonth() === calendarCursorMonth.value.getMonth(),
-        isToday: iso === todayIso,
-        hasVisits: techVisitDatesCountMap.value.has(iso),
-        isEdge: iso === rFrom || iso === rTo,
-        isInRange: iso > rFrom && iso < rTo
-      })
-    }
-    rows.push({ weekInfo, days })
-  }
-  return rows
-})
-
-const onCalendarDayClick = (iso) => {
-  if (rangeClickStep.value === 0) {
-    customDateFrom.value = iso
-    customDateTo.value = iso
-    rangeClickStep.value = 1
-  } else {
-    if (iso < customDateFrom.value) {
-      customDateTo.value = customDateFrom.value
-      customDateFrom.value = iso
-    } else {
-      customDateTo.value = iso
-    }
-    rangeClickStep.value = 0
-    routePeriodMode.value = 'CUSTOM'
-  }
-}
-
-const applyCustomCalendarRange = () => {
-  if (!customDateFrom.value || !customDateTo.value) return
-  if (customDateTo.value < customDateFrom.value) {
-    const tmp = customDateFrom.value
-    customDateFrom.value = customDateTo.value
-    customDateTo.value = tmp
-  }
-  rangeClickStep.value = 0
-  routePeriodMode.value = 'CUSTOM'
-  isRoutePeriodOpen.value = false
-}
-
-const handleRouteCalculatedArchive = (summary) => {
-  if (!summary || !summary.weekKey || summary.weekKey.startsWith('CUSTOM_')) return
-  const techKey = summary.techId ? `${summary.techId}_${summary.weekKey}` : summary.weekKey
-  const nextMap = {
-    ...savedWeekArchiveMap.value,
-    [techKey]: {
-      weekKey: summary.weekKey,
-      startIso: activeRouteRange.value.from,
-      techId: summary.techId || '',
-      kmText: summary.distanceText || '',
-      stopsCount: summary.stopsCount || 0,
-      updatedAt: new Date().toISOString()
-    }
-  }
-  savedWeekArchiveMap.value = nextMap
-
+const persistLogisticsPrefs = () => {
   try {
     const existing = JSON.parse(localStorage.getItem('EKOEN_LOGISTICS_UI')) || {}
     settingsStore.syncModuleState('logisticsUi', {
       ...existing,
-      week_archive_stats: nextMap
+      planner_mode: plannerMode.value,
+      optimization_mode: optimizationMode.value,
+      service_hours: serviceHoursPerStop.value,
+      max_daily_hours: maxDailyHours.value,
+      accommodation_policy: accommodationPolicy.value,
+      include_return: includeReturnToBase.value,
+      show_backlog_pins: showBacklogPins.value
     }, 'EKOEN_LOGISTICS_UI')
   } catch (_) {}
 }
 
-function triggerRouteCalculation() {
-  if (logisticsRouteRef.value && typeof logisticsRouteRef.value.calculateOptimalRoute === 'function') {
-    logisticsRouteRef.value.calculateOptimalRoute()
+const setOptimizationMode = (mode) => {
+  if (optimizationMode.value === mode) return
+  optimizationMode.value = mode
+  persistLogisticsPrefs()
+  if (props.selectedTechId || weekSchedule.value.length > 0 || adHocStops.value.length > 0) {
+    calculateOptimalRoute()
   }
 }
 
-const contextMenu = ref({ show: false, x: 0, y: 0, lat: null, lng: null })
-
-let autoRefreshInterval = null
-
-function startAutoRefresh() {
-  if (autoRefreshInterval) clearInterval(autoRefreshInterval)
-  autoRefreshInterval = setInterval(() => {
-    const isDrawing = sectorEditorRef.value && sectorEditorRef.value.isDrawing()
-    if (!isDrawing && !isSavingZone.value) {
-      store.fetchMapData(true)
-    }
-  }, 60000)
-}
-
-function toggleMenu(menu) {
-  activeMenu.value = activeMenu.value === menu ? null : menu
-  activeDropdown.value = null
-}
-
-function toggleSectors() {
-  showSectors.value = !showSectors.value
-  if (map.value && map.value.getLayer('saved-sectors-layer')) {
-    const visibility = showSectors.value ? 'visible' : 'none'
-    map.value.setLayoutProperty('saved-sectors-layer', 'visibility', visibility)
-    map.value.setLayoutProperty('saved-sectors-outline', 'visibility', visibility)
-    if (map.value.getLayer('saved-regions-layer')) {
-      map.value.setLayoutProperty('saved-regions-layer', 'visibility', visibility)
-      map.value.setLayoutProperty('saved-regions-outline', 'visibility', visibility)
-    }
+const onAiParamsChange = () => {
+  persistLogisticsPrefs()
+  if (optimizationMode.value === 'AI_TOUR' && (props.selectedTechId || weekSchedule.value.length > 0 || adHocStops.value.length > 0)) {
+    calculateOptimalRoute()
   }
 }
 
-function openSectorEditorFromUI() {
-  sectorEditorTab.value = 'technicians'
-  isSectorEditorOpen.value = true
-  if (!showSectors.value) toggleSectors()
-}
-
-function closeSectorEditor() {
-  isSectorEditorOpen.value = false
-  if (sectorEditorRef.value && sectorEditorRef.value.isDrawing()) {
-    sectorEditorRef.value.cancelDrawing()
-  }
-}
-
-function handleContextMenuAction(action) {
-  const { lat, lng } = contextMenu.value
-  contextMenu.value.show = false
-  if (action === 'add_station') openAddStation(lat, lng)
-  else if (action === 'edit_techs') { sectorEditorTab.value = 'technicians'; isSectorEditorOpen.value = true; if (!showSectors.value) toggleSectors() }
-  else if (action === 'edit_areas') { sectorEditorTab.value = 'regions'; isSectorEditorOpen.value = true; if (!showSectors.value) toggleSectors() }
-  else if (action === 'copy_coords' && lat != null && lng != null) {
-    navigator.clipboard?.writeText(`${lat.toFixed(6)}, ${lng.toFixed(6)}`)
-  } else if (action === 'open_gmaps' && lat != null && lng != null) {
-    window.open(`https://www.google.com/maps/search/?api=1&query=${lat.toFixed(6)},${lng.toFixed(6)}`, '_blank')
-  }
-}
-
-function openAddStation(lat = null, lng = null) {
-  const finalLat = typeof lat === 'number' ? lat : (contextMenu.value.lat || null)
-  const finalLng = typeof lng === 'number' ? lng : (contextMenu.value.lng || null)
-  if (stationFormModalRef.value) {
-    stationFormModalRef.value.open(false, finalLat, finalLng)
-  }
-}
-
-function openStationInfoPanel(stationId) {
-  if (stationInfoPanelRef.value) {
-    stationInfoPanelRef.value.open(stationId)
-  }
-}
-
-const showAddTicketModal = ref(false)
-const prefilledQp = ref('')
-
-function handleOpenTicket(stationId) {
-  const s = store.stations.find(st => String(st.id) === String(stationId))
-  if (s) {
-    const rawId = s.public_id || s.name || s.id || ''
-    prefilledQp.value = rawId.includes('-') ? rawId.split('-').slice(0, 2).join('-') : rawId
-  } else {
-    prefilledQp.value = ''
-  }
-
-  if (stationInfoPanelRef.value) stationInfoPanelRef.value.close()
-  showAddTicketModal.value = true
-}
-
-function saveNewTicket(ticketPayload) {
-  ticketsStore.saveTicketToBase(ticketPayload)
-  showAddTicketModal.value = false
-  setTimeout(() => store.fetchMapData(true), 2000)
-}
-
-function refreshMapVue() {
-  store.fetchMapData(true)
-}
-
-function isEntityHidden(collection, id) {
-  if (!collection) return false
-  if (typeof collection.has === 'function') return collection.has(id)
-  if (Array.isArray(collection)) return collection.includes(id)
-  return false
-}
-
-function handleToggleVisibility(id, type) {
-  if (type === 'technician') {
-    store.toggleTechVisibility(id)
-    setTimeout(() => {
-      settingsStore.syncModuleState('hiddenTechs', Array.from(store.hiddenTechs), 'ekoen_hidden_techs')
-    }, 50)
-  } else {
-    store.toggleAreaVisibility(id)
-    setTimeout(() => {
-      settingsStore.syncModuleState('hiddenAreas', Array.from(store.hiddenAreas), 'ekoen_hidden_areas')
-    }, 50)
-  }
-}
-
-function clearSectorGeom(id, type) {
-  if (!confirm('Czy na pewno chcesz całkowicie wyczyścić obrys z mapy? To nie usunie rekordu z bazy.')) return
-  if (typeof google !== 'undefined' && google.script) {
-    google.script.run
-      .withSuccessHandler(() => store.fetchMapData(true))
-      [type === 'technician' ? 'updateTechnicianGeometry' : 'updateAreaGeometry'](id, '')
-  }
-}
-
-function deleteEntityCompletely(id, type) {
-  if (!confirm('UWAGA! Czy trwale i bezpowrotnie USUNĄĆ ten element z bazy danych?')) return
-  if (type === 'area') {
-    store.deleteAreaFromCloud(id, () => alert('Obszar usunięty.'))
-  }
-}
-
-function createNewAreaVue(name) {
-  const newId = 'area_' + Date.now()
-  if (typeof google !== 'undefined' && google.script) {
-    store.isLoading = true
-    google.script.run
-      .withSuccessHandler(() => {
-        store.fetchMapData(true)
-        store.isLoading = false
-      })
-      .withFailureHandler((err) => { store.isLoading = false; alert('Błąd: ' + err.message) })
-      .createNewAreaRecord(newId, name, '#3b82f6')
-  }
-}
-
-const uniqueTechNames = computed(() => {
-  const names = new Set()
-  store.techs.forEach(t => { if (t.name) names.add(t.name.trim()) })
-  store.stations.forEach(s => {
-    const techVal = s.ticket_technician || s.technician_name || s.technician || ''
-    if (techVal) techVal.split(',').forEach(x => { if (x.trim()) names.add(x.trim()) })
-  })
-  return Array.from(names).sort()
+const displayedDaySections = computed(() => {
+  if (weekSchedule.value.length === 0) return []
+  if (activeDayTab.value === 'ALL') return weekSchedule.value
+  const single = weekSchedule.value[activeDayTab.value]
+  return single ? [single] : []
 })
 
-const mapSearchQuery = ref('')
-const isSearchDropdownOpen = ref(false)
-const labelVisibilityMode = ref('AUTO')
-const visibleStationsCount = ref(0)
+const totalActiveStopsCount = computed(() =>
+  weekSchedule.value.reduce((acc, d) => acc + (d.taskCount || 0), 0)
+)
 
-function getStatusLabel(val) {
-  if (val === 'HAS_TICKET') return 'Wszystkie zgłoszenia'
-  if (val === 'STATE_FAULT') return 'Awaria / Do realizacji'
-  if (val === 'TICK_OCZEKUJE_CZESCI') return 'Oczekuje na części'
-  if (val === 'STATE_INSPECT') return 'Przegląd / Uruchomienie'
-  if (val === 'SCHED_PLANNED') return 'W Harmonogramie'
-  if (val === 'SCHED_UNPLANNED') return 'Bez wizyty w grafiku'
-  if (val === 'STATE_OK') return 'Stacje sprawne'
-  return 'Wszystkie stacje'
+const unsavedAdHocCount = computed(() =>
+  adHocStops.value.filter(s => !s.savedInHarm).length
+)
+
+const currentStats = computed(() => {
+  if (weekSchedule.value.length === 0) return { distance: '', duration: '', stopsCount: 0 }
+  if (activeDayTab.value === 'ALL') {
+    const totalM = weekSchedule.value.reduce((acc, d) => acc + (d.distanceMeters || 0), 0)
+    const totalS = weekSchedule.value.reduce((acc, d) => acc + (d.durationSec || 0), 0)
+    return {
+      distance: (totalM / 1000).toFixed(1) + ' km',
+      duration: formatDuration(totalS),
+      stopsCount: totalActiveStopsCount.value
+    }
+  }
+  const day = weekSchedule.value[activeDayTab.value]
+  if (!day) return { distance: '', duration: '', stopsCount: 0 }
+  return {
+    distance: ((day.distanceMeters || 0) / 1000).toFixed(1) + ' km',
+    duration: formatDuration(day.durationSec || 0),
+    stopsCount: day.taskCount || 0
+  }
+})
+
+watch(
+  () => [props.dateFrom, props.dateTo, activeDayTab.value, weekSchedule.value.length],
+  () => {
+    if (activeDayTab.value !== 'ALL' && weekSchedule.value[activeDayTab.value]?.date) {
+      adHocTargetDate.value = weekSchedule.value[activeDayTab.value].date
+      return
+    }
+    const today = todayIsoStr()
+    if (props.dateFrom && props.dateTo) {
+      adHocTargetDate.value = (today >= props.dateFrom && today <= props.dateTo) ? today : props.dateFrom
+    } else {
+      adHocTargetDate.value = today
+    }
+  },
+  { immediate: true }
+)
+
+// Automatyczne przeliczenie trasy przy każdej zmianie technika, wybranego tygodnia/zakresu lub bazy startowej
+watch(
+  () => [props.selectedTechId, props.dateFrom, props.dateTo, props.startType],
+  ([techId]) => {
+    if (!techId && adHocStops.value.length === 0) {
+      errorMessage.value = ''
+      clearAllMapObjects()
+      return
+    }
+    if (autoRecalcTimer) clearTimeout(autoRecalcTimer)
+    autoRecalcTimer = setTimeout(() => {
+      if (mapInstance && !isCalculating.value) {
+        calculateOptimalRoute()
+      }
+    }, 200)
+  }
+)
+
+const setPlannerMode = (mode) => {
+  plannerMode.value = mode
+  persistLogisticsPrefs()
+  if (props.selectedTechId || weekSchedule.value.length > 0 || adHocStops.value.length > 0) calculateOptimalRoute()
 }
 
-function getTechLabel(val) {
-  return val ? (uniqueTechNames.value.find(t => t.toLowerCase() === val.toLowerCase()) || val) : 'Wszyscy technicy'
+const setAccommodationPolicy = (policy) => {
+  accommodationPolicy.value = policy
+  persistLogisticsPrefs()
+  if (weekSchedule.value.length > 0 || adHocStops.value.length > 0) calculateOptimalRoute()
 }
 
-function setFilterStatus(val) { filterStatus.value = val; activeDropdown.value = null; applyFilters() }
-function setFilterTech(val) { filterTech.value = String(val || '').toLowerCase(); activeDropdown.value = null; applyFilters() }
-
-const getShortQpMap = (raw) => {
-  const str = String(raw || '').trim()
-  if (!str) return ''
-  const parts = str.split('-')
-  return parts.length >= 2 ? `${parts[0]}-${parts[1]}`.toUpperCase() : str.toUpperCase()
+const setReturnToBase = (val) => {
+  if (includeReturnToBase.value === val) return
+  includeReturnToBase.value = val
+  persistLogisticsPrefs()
+  if (weekSchedule.value.length > 0 || adHocStops.value.length > 0) calculateOptimalRoute()
 }
 
-const isTicketClosedMap = (t) => {
-  const st = String(t?.status || t?.t_status || '').toLowerCase()
-  const intSt = String(t?.ticket_status || '').toLowerCase()
-  if (st.includes('zamknięt') || st.includes('zakończ') || st.includes('closed') || st.includes('anulowan') || st.includes('zrealizowano')) return true
-  if (intSt.includes('wykonano') || (intSt.includes('rozliczone') && !intSt.includes('nierozliczone'))) return true
+const setActiveDayTab = (tab) => {
+  activeDayTab.value = tab
+  updateMapVisibility()
+}
+
+const updateMapVisibility = () => {
+  if (!mapInstance || dayMapObjects.length === 0) return
+  globalInfoWindows.forEach(iw => iw.close())
+
+  if (activeDayTab.value === 'ALL') {
+    dayMapObjects.forEach(dayObj => {
+      if (dayObj.polyline) dayObj.polyline.setVisible(true)
+      dayObj.markers.forEach(m => m.setVisible(true))
+    })
+    if (globalBounds && !globalBounds.isEmpty()) {
+      mapInstance.fitBounds(globalBounds)
+    }
+  } else {
+    const targetIdx = Number(activeDayTab.value)
+    dayMapObjects.forEach((dayObj, idx) => {
+      const isTarget = (idx === targetIdx)
+      if (dayObj.polyline) dayObj.polyline.setVisible(isTarget)
+      dayObj.markers.forEach(m => m.setVisible(isTarget))
+    })
+    const current = dayMapObjects[targetIdx]
+    if (current && current.bounds && !current.bounds.isEmpty()) {
+      mapInstance.fitBounds(current.bounds)
+    }
+  }
+}
+
+const clearAllMapObjects = () => {
+  globalMarkers.forEach(m => m.setMap(null))
+  globalInfoWindows.forEach(iw => iw.close())
+  globalPolylines.forEach(p => p.setMap(null))
+  globalMarkers = []
+  globalInfoWindows = []
+  globalPolylines = []
+  dayMapObjects = []
+  weekSchedule.value = []
+}
+
+const clearBacklogMarkers = () => {
+  backlogMarkers.forEach(m => m.setMap(null))
+  backlogMarkers = []
+}
+
+const getManeuverIcon = (maneuver) => {
+  if (!maneuver) return '➔'
+  const m = String(maneuver).toUpperCase()
+  if (m.includes('LEFT')) return '↰'
+  if (m.includes('RIGHT')) return '↱'
+  if (m.includes('UTURN') || m.includes('ROUNDABOUT')) return '↻'
+  return '➔'
+}
+
+const createCustomPinSvg = (label, color) => {
+  const svg = `
+    <svg xmlns="http://www.w3.org/2000/svg" width="34" height="42" viewBox="0 0 36 44">
+      <defs>
+        <filter id="sh" x="-20%" y="-10%" width="140%" height="130%">
+          <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000000" flood-opacity="0.25"/>
+        </filter>
+      </defs>
+      <path filter="url(#sh)" d="M18 0C8.06 0 0 8.06 0 18c0 13.5 18 26 18 26s18-12.5 18-26c0-9.94-8.06-18-18-18z" fill="${color}"/>
+      <circle cx="18" cy="16" r="11" fill="#ffffff"/>
+      <text x="18" y="20.5" font-size="11" font-family="-apple-system, sans-serif" font-weight="900" fill="${color}" text-anchor="middle">${label}</text>
+    </svg>
+  `
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`
+}
+
+const createBacklogPinSvg = (symbol, color) => {
+  const svg = `
+    <svg xmlns="http://www.w3.org/2000/svg" width="26" height="32" viewBox="0 0 28 34">
+      <path d="M14 1C6.82 1 1 6.82 1 14c0 9.6 13 19 13 19s13-9.4 13-19C27 6.82 21.18 1 14 1z" fill="${color}" stroke="#ffffff" stroke-width="2"/>
+      <text x="14" y="18" font-size="12" font-family="-apple-system, sans-serif" font-weight="900" fill="#ffffff" text-anchor="middle">${symbol}</text>
+    </svg>
+  `
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`
+}
+
+const decodePolyline = (encoded) => {
+  const points = []
+  let index = 0, len = encoded.length
+  let lat = 0, lng = 0
+  while (index < len) {
+    let b, shift = 0, result = 0
+    do {
+      b = encoded.charCodeAt(index++) - 63
+      result |= (b & 0x1f) << shift
+      shift += 5
+    } while (b >= 0x20)
+    lat += ((result & 1) ? ~(result >> 1) : (result >> 1))
+
+    shift = 0
+    result = 0
+    do {
+      b = encoded.charCodeAt(index++) - 63
+      result |= (b & 0x1f) << shift
+      shift += 5
+    } while (b >= 0x20)
+    lng += ((result & 1) ? ~(result >> 1) : (result >> 1))
+
+    points.push({ lat: lat / 1e5, lng: lng / 1e5 })
+  }
+  return points
+}
+
+const cleanPlaceValue = (val) => {
+  const s = String(val || '').trim()
+  if (!s) return ''
+  const low = s.toLowerCase()
+  if (['-', 'brak', 'brak adresu', 'brak danych', 'nieznane miasto', 'null', 'undefined'].includes(low)) return ''
+  return s
+}
+
+const getShortQpCode = (rawQp) => {
+  const s = cleanPlaceValue(rawQp)
+  if (!s) return ''
+  const parts = s.split('-')
+  return parts.length >= 2 ? `${parts[0]}-${parts[1]}`.toUpperCase() : s.toUpperCase()
+}
+
+const buildSearchAddress = (street, city, countryHint = '') => {
+  const sClean = cleanPlaceValue(street)
+  const cClean = cleanPlaceValue(city)
+  const parts = []
+  if (sClean) parts.push(sClean)
+  if (cClean && (!sClean || !sClean.toLowerCase().includes(cClean.toLowerCase()))) {
+    parts.push(cClean)
+  }
+  if (parts.length === 0) return ''
+  const joined = parts.join(', ')
+  const upper = `${joined} ${countryHint}`.toUpperCase()
+  if (upper.includes('POLSK') || upper.includes('SLOVAK') || upper.includes('SLOVENSK') || upper.includes('CZECH') || upper.includes('ČESK') || upper.includes('CESK')) {
+    return joined
+  }
+  return `${joined}, Polska`
+}
+
+// Wspólny ekstraktor danych lokalizacyjnych ze zgłoszenia i stacji (Priorytet #1: adres ze zgłoszenia)
+const buildRoutePointFromTicket = (ticket, stationFallback = null, fallbackTitle = '') => {
+  const rawQp = ticket?.qp_id || ticket?.station_id || ticket?.t_qp || ''
+  const shortQp = getShortQpCode(rawQp)
+
+  const station = stationFallback || (shortQp
+    ? props.stations.find(s =>
+        getShortQpCode(s.public_id || s.name || '') === shortQp ||
+        String(s.id).toLowerCase() === shortQp.toLowerCase()
+      )
+    : null)
+
+  if (!ticket && !station) return null
+
+  const ticketCode = ticket
+    ? (ticket.ekoen_code || ticket.ticket_code || ticket.ticket_number || ticket.t_code || ticket.id || ticket.t_id || '')
+    : ''
+
+  let stationApproxLat = null, stationApproxLng = null
+  const rawLat = ticket?.gps_lat || station?.gps_lat
+  const rawLng = ticket?.gps_lng || station?.gps_lng
+  if (rawLat && rawLng) {
+    const pLat = parseFloat(String(rawLat).replace(',', '.'))
+    const pLng = parseFloat(String(rawLng).replace(',', '.'))
+    if (!isNaN(pLat) && !isNaN(pLng) && pLat !== 0 && pLng !== 0) {
+      stationApproxLat = pLat
+      stationApproxLng = pLng
+    }
+  }
+
+  const tCity = cleanPlaceValue(ticket?.city || ticket?.miasto || '')
+  const tStreet = cleanPlaceValue(ticket?.address || ticket?.street || ticket?.ulica || ticket?.adres || ticket?.t_address || '')
+  const tCountry = cleanPlaceValue(ticket?.country || station?.country || '')
+
+  let lat = null, lng = null, addressStr = '', usedTicketAddress = false
+
+  // PRIORYTET #1: Adres ze zgłoszenia (obsługa stacji mobilnych)
+  if (tCity || tStreet) {
+    addressStr = buildSearchAddress(tStreet, tCity, tCountry)
+    usedTicketAddress = true
+  }
+  // PRIORYTET #2: GPS z bazy stacji
+  else if (stationApproxLat !== null && stationApproxLng !== null) {
+    lat = stationApproxLat
+    lng = stationApproxLng
+  }
+  // PRIORYTET #3: Adres z bazy stacji
+  else if (station && (station.city || station.street || station.street_number)) {
+    addressStr = buildSearchAddress(station.street_number || station.street, station.city, tCountry)
+  }
+
+  if (lat === null && !addressStr) return null
+
+  const stopKey = usedTicketAddress
+    ? `${shortQp || ticketCode}|${addressStr.toLowerCase()}`
+    : (shortQp || `T_${ticketCode}`)
+
+  const displayAddress = usedTicketAddress
+    ? [tCity, tStreet].filter(Boolean).join(', ')
+    : (station?.city ? `${station.city}${station.street_number || station.street ? ', ' + (station.street_number || station.street) : ''}` : (addressStr || 'Współrzędne GPS'))
+
+  const issueDescription = cleanPlaceValue(
+    ticket?.description || ticket?.opis || ticket?.t_desc || ticket?.title || ticket?.subject || ticket?.t_title || fallbackTitle
+  ) || 'Zgłoszenie serwisowe.'
+
+  return {
+    stopKey,
+    ticket: ticket || {},
+    station: station || {},
+    qpLabel: shortQp || 'ZLECENIE',
+    ticketCodeLabel: String(ticketCode).replace(/^#/, ''),
+    displayAddress,
+    issueDescription,
+    usedTicketAddress,
+    lat,
+    lng,
+    approxLat: lat ?? stationApproxLat,
+    approxLng: lng ?? stationApproxLng,
+    queryAddress: addressStr,
+    city: tCity || cleanPlaceValue(station?.city || '')
+  }
+}
+
+// =========================================================
+// WARSTWA BACKLOGU ZGŁOSZEŃ NA MAPIE LOGISTYCZNEJ
+// =========================================================
+const isTicketClosedOrDone = (t) => {
+  const st = String(t.status || t.t_status || '').toLowerCase()
+  const intSt = String(t.ticket_status || '').toLowerCase()
+  if (
+    st.includes('zamknięt') || st.includes('zakończ') || st.includes('closed') ||
+    st.includes('cancel') || st.includes('anulowan') || st.includes('zrealizowano')
+  ) return true
+  if (
+    intSt.includes('wykonano') ||
+    (intSt.includes('rozliczone') && !intSt.includes('nierozliczone'))
+  ) return true
   return false
 }
 
-const enrichedStationsIndex = computed(() => {
-  const todayStr = new Date().toISOString().substring(0, 10)
-  const tickets = mergedMapTickets.value || []
-  const events = scheduleStore.events || []
-  const okThemeColor = primaryColor.value || '#58b347'
-
-  const ticketsById = new Map()
-  const openTicketsByQp = new Map()
-
-  tickets.forEach(t => {
-    const keys = [t.id, t.ticket_code, t.ekoen_code, t.ticket_number, t.t_code, t.t_id]
-      .filter(Boolean)
-      .map(k => String(k).replace(/^#/, '').trim().toLowerCase())
-    keys.forEach(k => ticketsById.set(k, t))
-
-    if (!isTicketClosedMap(t)) {
-      const q = getShortQpMap(t.qp_id || t.station_id || t.t_qp)
-      if (q && !openTicketsByQp.has(q)) openTicketsByQp.set(q, t)
-    }
-  })
-
-  const visitByRef = new Map()
-  events.forEach(ev => {
+const scheduledFutureTicketRefs = computed(() => {
+  const today = todayIsoStr()
+  const set = new Set()
+  ;(props.calendarEvents || []).forEach(ev => {
     const evType = String(ev.event_type || ev.extendedProps?.event_type || '').toLowerCase()
     if (evType === 'absence') return
     const dStr = String(ev.start_time || '').substring(0, 10)
-    if (!dStr || dStr < todayStr) return
-
-    const tid = String(ev.ticket_id || '').replace(/^#/, '').trim().toLowerCase()
-    if (tid && (!visitByRef.has(tid) || dStr < visitByRef.get(tid))) {
-      visitByRef.set(tid, dStr)
-    }
-    const qpMatch = (String(ev.title || '').match(/QP-\d+/i) || [])[0]
-    if (qpMatch) {
-      const qKey = qpMatch.toUpperCase()
-      if (!visitByRef.has(qKey) || dStr < visitByRef.get(qKey)) {
-        visitByRef.set(qKey, dStr)
-      }
+    if (dStr && dStr >= today && ev.ticket_id) {
+      set.add(String(ev.ticket_id).replace(/^#/, '').trim().toLowerCase())
     }
   })
+  return set
+})
 
-  const list = []
-  ;(store.stations || []).forEach(s => {
-    if (!s.gps_lat || !s.gps_lng) return
-    const lat = parseFloat(String(s.gps_lat).replace(',', '.'))
-    const lng = parseFloat(String(s.gps_lng).replace(',', '.'))
-    if (isNaN(lat) || isNaN(lng)) return
+const activeRouteStopKeys = computed(() => {
+  const set = new Set()
+  adHocStops.value.forEach(s => set.add(s.stopKey))
+  weekSchedule.value.forEach(day => {
+    ;(day.stopKeysOrder || []).forEach(k => set.add(k))
+  })
+  return set
+})
 
-    const shortQp = getShortQpMap(s.public_id || s.name || s.id)
-    const rawTid = String(s.active_ticket_id || '').replace(/^#/, '').trim().toLowerCase()
+const filteredBacklogItems = computed(() => {
+  const scheduledSet = scheduledFutureTicketRefs.value
+  const inRouteSet = activeRouteStopKeys.value
+  const seenKeys = new Set()
 
-    let matchedTicket = rawTid ? (ticketsById.get(rawTid) || null) : null
-    if ((!matchedTicket || isTicketClosedMap(matchedTicket)) && openTicketsByQp.has(shortQp)) {
-      matchedTicket = openTicketsByQp.get(shortQp)
+  const selTechObj = props.selectedTechId
+    ? props.techs.find(t => String(t.id) === String(props.selectedTechId))
+    : null
+  const selTechIdLow = String(props.selectedTechId || '').toLowerCase().trim()
+  const selTechNameLow = String(selTechObj?.name || '').toLowerCase().trim()
+
+  const result = []
+
+  ;(props.tickets || []).forEach(t => {
+    if (isTicketClosedOrDone(t)) return
+
+    const refs = [t.id, t.ticket_code, t.ticket_number, t.ekoen_code, t.t_id, t.t_code]
+      .filter(Boolean)
+      .map(x => String(x).replace(/^#/, '').trim().toLowerCase())
+
+    if (refs.some(r => scheduledSet.has(r))) return
+
+    if (backlogOnlySelectedTech.value && selTechIdLow) {
+      const tTech = String(t.technician_id || t.techName || '').toLowerCase().trim()
+      const matchesTech = (tTech === selTechIdLow) || (selTechNameLow && tTech.includes(selTechNameLow))
+      if (!matchesTech) return
     }
 
-    const hasOpenTicket = matchedTicket
-      ? !isTicketClosedMap(matchedTicket)
-      : Boolean(rawTid && !String(s.ticket_status || '').toLowerCase().includes('wykonano'))
+    const pt = buildRoutePointFromTicket(t)
+    if (!pt || inRouteSet.has(pt.stopKey) || seenKeys.has(pt.stopKey)) return
+    seenKeys.add(pt.stopKey)
 
-    const realTicketStatus = String(matchedTicket?.ticket_status || matchedTicket?.status || s.ticket_status || '')
-    const statusLower = realTicketStatus.toLowerCase()
-    const catUpper = String(s.ticket_category || matchedTicket?.category || '').toUpperCase()
-    const ticketCode = matchedTicket
-      ? String(matchedTicket.ekoen_code || matchedTicket.ticket_code || matchedTicket.ticket_number || matchedTicket.id || '')
-      : String(s.active_ticket_id || '')
+    const intStLow = String(t.ticket_status || t.status || '').toLowerCase()
+    let pinColor = '#dc2626'
+    let pinSymbol = '!'
+    let statusBadge = 'Do realizacji'
 
-    const visitIso =
-      (ticketCode && visitByRef.get(ticketCode.toLowerCase())) ||
-      (rawTid && visitByRef.get(rawTid)) ||
-      visitByRef.get(shortQp) ||
-      ''
-    const isScheduled = Boolean(visitIso)
-    const visitDateShort = visitIso ? `${visitIso.slice(8, 10)}.${visitIso.slice(5, 7)}` : ''
-
-    let address = s.street_number || s.street || 'Brak adresu'
-    let city = s.city || 'Nieznane miasto'
-    let postcode = ''
-    if (matchedTicket) {
-      if (matchedTicket.address && String(matchedTicket.address).trim()) address = matchedTicket.address
-      if (matchedTicket.city && String(matchedTicket.city).trim()) city = matchedTicket.city
-      if (matchedTicket.postcode && String(matchedTicket.postcode).trim()) postcode = matchedTicket.postcode
+    if (intStLow.includes('części') || intStLow.includes('czesci')) {
+      pinColor = '#d97706'
+      pinSymbol = 'C'
+      statusBadge = 'Czeka na części'
+    } else if (String(t.category || '').toLowerCase().includes('przegl')) {
+      pinColor = '#0284c7'
+      pinSymbol = 'P'
+      statusBadge = 'Przegląd'
     }
 
-    let pinState = 'OK'
-    let pinColor = okThemeColor
-    let stateBadgeLabel = 'Sprawna'
-
-    if (hasOpenTicket) {
-      if (statusLower.includes('części') || statusLower.includes('czesci')) {
-        pinState = 'PARTS'
-        pinColor = '#f59e0b'
-        stateBadgeLabel = 'Czeka na części'
-      } else if (catUpper.includes('INSPECT') || catUpper.includes('COMMISSION') || statusLower.includes('przegl') || statusLower.includes('uruchom')) {
-        pinState = 'INSPECT'
-        pinColor = '#0284c7'
-        stateBadgeLabel = 'Przegląd / Uruch.'
-      } else {
-        pinState = 'FAULT'
-        pinColor = '#ef4444'
-        stateBadgeLabel = 'Awaria'
-      }
-    }
-
-    const cityShort = city !== 'Nieznane miasto' ? city : ''
-    const baseLabel = cityShort ? `${shortQp} • ${cityShort}` : shortQp
-    const labelText = isScheduled ? `${baseLabel} [${visitDateShort}]` : baseLabel
-
-    const searchBlob = [
-      shortQp,
-      s.public_id,
-      city,
-      address,
-      s.client_name || matchedTicket?.client || '',
-      ticketCode,
-      s.ticket_technician || matchedTicket?.technician_id || ''
-    ].join(' ').toLowerCase()
-
-    list.push({
-      raw: s,
-      id: s.id,
-      shortQp: shortQp || String(s.public_id || s.id),
-      lat,
-      lng,
-      city,
-      address,
-      postcode,
-      ticketCat: catUpper,
-      statusLower,
-      hasOpenTicket,
-      ticketCode,
-      isScheduled,
-      visitDateShort,
-      pinState,
+    result.push({
+      ...pt,
+      mapLat: pt.approxLat,
+      mapLng: pt.approxLng,
       pinColor,
-      stateBadgeLabel,
-      labelText,
-      searchBlob,
-      rawJsonLower: JSON.stringify(s).toLowerCase() + ' ' + String(matchedTicket?.technician_id || '').toLowerCase()
+      pinSymbol,
+      statusBadge
     })
   })
 
+  return result
+})
+
+const searchedBacklogDropdown = computed(() => {
+  const q = backlogSearchQuery.value.toLowerCase().trim()
+  const list = filteredBacklogItems.value
+  if (!q) return list.slice(0, 12)
   return list
+    .filter(b => `${b.qpLabel} ${b.ticketCodeLabel} ${b.displayAddress} ${b.issueDescription}`.toLowerCase().includes(q))
+    .slice(0, 15)
 })
 
-const mapLegendCounts = computed(() => {
-  const all = enrichedStationsIndex.value
-  let fault = 0, parts = 0, inspect = 0, ok = 0, scheduled = 0, ticketsTotal = 0, unplanned = 0
-  all.forEach(it => {
-    if (it.pinState === 'FAULT') fault++
-    else if (it.pinState === 'PARTS') parts++
-    else if (it.pinState === 'INSPECT') inspect++
-    else ok++
+const renderBacklogMarkers = () => {
+  clearBacklogMarkers()
+  if (!mapInstance || !showBacklogPins.value || !window.google?.maps) return
 
-    if (it.hasOpenTicket) {
-      ticketsTotal++
-      if (!it.isScheduled) unplanned++
-    }
-    if (it.isScheduled) scheduled++
-  })
-  return { total: all.length, fault, parts, inspect, ok, scheduled, ticketsTotal, unplanned }
-})
+  filteredBacklogItems.value.forEach(item => {
+    if (item.mapLat === null || item.mapLng === null) return
 
-const statusFilterOptions = computed(() => {
-  const c = mapLegendCounts.value
-  return [
-    { val: '', label: 'Wszystkie stacje', dot: primaryColor.value || '#58b347', count: c.total },
-    { val: 'HAS_TICKET', label: 'Wszystkie zgłoszenia', dot: '#ef4444', count: c.ticketsTotal },
-    { val: 'STATE_FAULT', label: 'Awaria / Realizacja', dot: '#ef4444', count: c.fault },
-    { val: 'TICK_OCZEKUJE_CZESCI', label: 'Oczekuje na części', dot: '#f59e0b', count: c.parts },
-    { val: 'STATE_INSPECT', label: 'Przegląd / Uruch.', dot: '#0284c7', count: c.inspect },
-    { val: 'SCHED_PLANNED', label: 'W Harmonogramie', dot: '#0f172a', count: c.scheduled },
-    { val: 'SCHED_UNPLANNED', label: 'Bez wizyty w grafiku', dot: '#e11d48', count: c.unplanned },
-    { val: 'STATE_OK', label: 'Stacje sprawne', dot: primaryColor.value || '#58b347', count: c.ok }
-  ]
-})
-
-const searchSuggestions = computed(() => {
-  const q = mapSearchQuery.value.toLowerCase().trim()
-  const all = enrichedStationsIndex.value
-  if (!q) {
-    return all
-      .filter(it => it.hasOpenTicket)
-      .sort((a, b) => Number(b.isScheduled) - Number(a.isScheduled))
-      .slice(0, 10)
-  }
-
-  return all
-    .filter(it => it.searchBlob.includes(q))
-    .sort((a, b) => {
-      const aStarts = a.shortQp.toLowerCase().includes(q) ? 1 : 0
-      const bStarts = b.shortQp.toLowerCase().includes(q) ? 1 : 0
-      if (aStarts !== bStarts) return bStarts - aStarts
-      return Number(b.hasOpenTicket) - Number(a.hasOpenTicket)
+    const marker = new window.google.maps.Marker({
+      position: { lat: item.mapLat, lng: item.mapLng },
+      map: mapInstance,
+      icon: {
+        url: createBacklogPinSvg(item.pinSymbol, item.pinColor),
+        scaledSize: new window.google.maps.Size(26, 32),
+        anchor: new window.google.maps.Point(13, 32)
+      },
+      title: `[BACKLOG] ${item.qpLabel} — ${item.displayAddress}`,
+      zIndex: 500
     })
-    .slice(0, 14)
+
+    marker.addListener('click', () => {
+      globalInfoWindows.forEach(iw => iw.close())
+      selectedBacklogItem.value = item
+      showBacklogDropdown.value = false
+    })
+
+    backlogMarkers.push(marker)
+  })
+}
+
+watch(
+  () => [showBacklogPins.value, filteredBacklogItems.value.length, backlogOnlySelectedTech.value],
+  () => renderBacklogMarkers()
+)
+
+const toggleBacklogLayer = () => {
+  showBacklogPins.value = !showBacklogPins.value
+  if (!showBacklogPins.value) selectedBacklogItem.value = null
+  renderBacklogMarkers()
+}
+
+const selectBacklogFromSearch = (bItem) => {
+  selectedBacklogItem.value = bItem
+  showBacklogDropdown.value = false
+  if (mapInstance && bItem.mapLat !== null && bItem.mapLng !== null) {
+    mapInstance.panTo({ lat: bItem.mapLat, lng: bItem.mapLng })
+    mapInstance.setZoom(12)
+  }
+}
+
+const addBacklogItemToRoute = async (bItem, alsoSaveInHarmonogram = false) => {
+  if (!bItem) return
+  const targetDate = adHocTargetDate.value || todayIsoStr()
+
+  if (!adHocStops.value.some(s => s.stopKey === bItem.stopKey && s.date === targetDate)) {
+    adHocStops.value.push({
+      stopKey: bItem.stopKey,
+      date: targetDate,
+      pointData: { ...bItem, isAdHoc: true, savedInHarm: false },
+      savedInHarm: false
+    })
+  }
+
+  selectedBacklogItem.value = null
+
+  if (alsoSaveInHarmonogram) {
+    await persistStopInHarmonogram(bItem, targetDate, adHocStops.value.length)
+    const added = adHocStops.value.find(s => s.stopKey === bItem.stopKey && s.date === targetDate)
+    if (added) added.savedInHarm = true
+  }
+
+  await calculateOptimalRoute()
+}
+
+const persistStopInHarmonogram = async (pt, dateStr, seqIndex = 1) => {
+  const activeTechId = props.selectedTechId || document.getElementById('route-tech-select')?.value || ''
+  if (!activeTechId) {
+    alert('Wybierz najpierw technika z paska u góry, aby zapisać wizytę w Harmonogramie.')
+    return false
+  }
+
+  const startHour = Math.min(18, 6 + (Math.max(1, seqIndex) * 2))
+  const endHour = Math.min(20, startHour + 2)
+  const pad = n => String(n).padStart(2, '0')
+  const t = pt.ticket || {}
+
+  await scheduleStore.saveEventToCloud({
+    id: 'temp_' + Date.now(),
+    ticket_id: String(t.ticket_code || t.ekoen_code || t.ticket_number || t.id || ''),
+    technician_id: activeTechId,
+    title: [pt.qpLabel !== 'ZLECENIE' ? pt.qpLabel : '', pt.city, t.title || t.subject || ''].filter(Boolean).join(' • ') || 'Wizyta serwisowa',
+    description: pt.issueDescription || '',
+    start_time: `${dateStr}T${pad(startHour)}:00:00`,
+    end_time: `${dateStr}T${pad(endHour)}:00:00`,
+    event_type: 'service',
+    event_subtype: t.category || 'Awaria',
+    all_day: 'NIE'
+  })
+
+  return true
+}
+
+const saveAdHocStopToSchedule = async (step) => {
+  const ok = await persistStopInHarmonogram(step, step.dayDate, step.stopNumber || 1)
+  if (!ok) return
+  step.savedInHarm = true
+  const adHocEntry = adHocStops.value.find(s => s.stopKey === step.stopKey && s.date === step.dayDate)
+  if (adHocEntry) adHocEntry.savedInHarm = true
+}
+
+// =========================================================
+// RĘCZNA KOLEJNOŚĆ PRZYSTANKÓW (↑ / ↓) ORAZ POMIJANIE (✕)
+// =========================================================
+const moveStopOrder = (daySection, currentIdx, dir) => {
+  const targetIdx = currentIdx + dir
+  const keys = [...(daySection.stopKeysOrder || [])]
+  if (targetIdx < 0 || targetIdx >= keys.length) return
+
+  const temp = keys[currentIdx]
+  keys[currentIdx] = keys[targetIdx]
+  keys[targetIdx] = temp
+
+  manualOrderByDate.value = {
+    ...manualOrderByDate.value,
+    [daySection.date]: keys
+  }
+  calculateOptimalRoute()
+}
+
+const resetDayManualOrder = (dateStr) => {
+  const next = { ...manualOrderByDate.value }
+  delete next[dateStr]
+  manualOrderByDate.value = next
+  calculateOptimalRoute()
+}
+
+const excludeOrRemoveStop = (step) => {
+  if (step.isAdHoc) {
+    adHocStops.value = adHocStops.value.filter(s => !(s.stopKey === step.stopKey && s.date === step.dayDate))
+  } else if (!excludedStopKeys.value.includes(step.stopKey)) {
+    excludedStopKeys.value.push(step.stopKey)
+  }
+  calculateOptimalRoute()
+}
+
+const restoreExcludedStops = () => {
+  excludedStopKeys.value = []
+  calculateOptimalRoute()
+}
+
+const clearAdHocStops = () => {
+  adHocStops.value = []
+  calculateOptimalRoute()
+}
+
+const LIGHT_GOOGLE_STYLES = [
+  { featureType: 'poi', stylers: [{ visibility: 'off' }] }
+]
+
+const DARK_GOOGLE_STYLES = [
+  { elementType: 'geometry', stylers: [{ color: '#1e293b' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#0f172a' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#94a3b8' }] },
+  { featureType: 'poi', stylers: [{ visibility: 'off' }] },
+  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#334155' }] },
+  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#475569' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0f172a' }] }
+]
+
+watch(isDark, (dark) => {
+  if (mapInstance) {
+    mapInstance.setOptions({ styles: dark ? DARK_GOOGLE_STYLES : LIGHT_GOOGLE_STYLES })
+  }
 })
 
-function onMapSearchInput() {
-  isSearchDropdownOpen.value = true
-  applyFilters()
-}
-
-function clearMapSearch() {
-  mapSearchQuery.value = ''
-  isSearchDropdownOpen.value = false
-  applyFilters()
-}
-
-function flyToStation(item) {
-  if (!item || !map.value) return
-  isSearchDropdownOpen.value = false
-  activeMenu.value = null
-  if (mapSearchQuery.value) {
-    mapSearchQuery.value = ''
-    applyFilters()
-  }
-  map.value.flyTo({
-    center: [item.lng, item.lat],
-    zoom: Math.max(map.value.getZoom(), 14.5),
-    speed: 1.5,
-    essential: true
-  })
-  openStationInfoPanel(item.id)
-}
-
-function handleFocusStationFromPanel(item) {
-  if (!item || !map.value) return
-  map.value.flyTo({
-    center: [item.lng, item.lat],
-    zoom: Math.max(map.value.getZoom(), 14.5),
-    speed: 1.5,
-    essential: true
-  })
-}
-
-function handleExpandClusterFromPanel(itemsList = []) {
-  if (!map.value || !itemsList.length) return
-  if (itemsList.length === 1) {
-    handleFocusStationFromPanel(itemsList[0])
-    return
-  }
-  const bounds = new maplibregl.LngLatBounds()
-  itemsList.forEach(it => bounds.extend([it.lng, it.lat]))
-  map.value.fitBounds(bounds, { padding: { top: 80, bottom: 80, left: 80, right: 460 }, maxZoom: 15.5, duration: 700 })
-}
-
-function onMapSearchEnter() {
-  if (searchSuggestions.value.length > 0) {
-    flyToStation(searchSuggestions.value[0])
-  }
-}
-
-function syncLabelLayerStyle() {
-  if (!map.value || !map.value.getLayer('unclustered-point-label')) return
-  const mode = labelVisibilityMode.value
-
-  if (mode === 'NONE') {
-    map.value.setLayoutProperty('unclustered-point-label', 'visibility', 'none')
-    return
-  }
-
-  map.value.setLayoutProperty('unclustered-point-label', 'visibility', 'visible')
-  if (mode === 'TICKETS') {
-    map.value.setLayerZoomRange('unclustered-point-label', 5.0, 24)
-    map.value.setFilter('unclustered-point-label', [
-      'all',
-      ['!', ['has', 'point_count']],
-      ['==', ['get', 'has_ticket_count'], 1]
-    ])
-  } else if (mode === 'ALL') {
-    map.value.setLayerZoomRange('unclustered-point-label', 5.0, 24)
-    map.value.setFilter('unclustered-point-label', ['!', ['has', 'point_count']])
-  } else {
-    map.value.setLayerZoomRange('unclustered-point-label', 7.0, 24)
-    map.value.setFilter('unclustered-point-label', ['!', ['has', 'point_count']])
-  }
-}
-
-function setLabelMode(mode) {
-  labelVisibilityMode.value = mode
-  syncLabelLayerStyle()
-}
-
-function updateDynamicClusterPaint() {
-  if (!map.value || !map.value.getLayer('clusters')) return
-  const okColor = primaryColor.value || '#58b347'
-  map.value.setPaintProperty('clusters', 'circle-color', [
-    'case',
-    ['>', ['get', 'fault_count'], 0], '#ef4444',
-    ['>', ['get', 'parts_count'], 0], '#f59e0b',
-    ['>', ['get', 'inspect_count'], 0], '#0284c7',
-    okColor
-  ])
-}
-
-function applyFilters() {
-  if (!map.value || !map.value.getSource('stations-data')) return
-  const fStatus = filterStatus.value
-  const fTech = filterTech.value
-  const q = mapSearchQuery.value.toLowerCase().trim()
-
-  updateDynamicClusterPaint()
-
-  const filtered = enrichedStationsIndex.value.filter(it => {
-    let mStatus = true
-    if (fStatus === 'HAS_TICKET') mStatus = it.hasOpenTicket
-    else if (fStatus === 'STATE_FAULT') mStatus = it.pinState === 'FAULT'
-    else if (fStatus === 'TICK_OCZEKUJE_CZESCI') mStatus = it.pinState === 'PARTS'
-    else if (fStatus === 'STATE_INSPECT') mStatus = it.pinState === 'INSPECT'
-    else if (fStatus === 'STATE_OK') mStatus = it.pinState === 'OK'
-    else if (fStatus === 'SCHED_PLANNED') mStatus = it.isScheduled
-    else if (fStatus === 'SCHED_UNPLANNED') mStatus = it.hasOpenTicket && !it.isScheduled
-
-    const mTech = fTech === '' || it.rawJsonLower.includes(fTech)
-    const mSearch = q === '' || it.searchBlob.includes(q)
-
-    return mStatus && mTech && mSearch
-  })
-
-  visibleStationsCount.value = filtered.length
-
-  const schedRingColor = isDark.value ? '#34d399' : '#0f172a'
-
-  const features = filtered.map(it => ({
-    type: 'Feature',
-    geometry: {
-      type: 'Point',
-      coordinates: [it.lng, it.lat]
-    },
-    properties: {
-      id: it.id,
-      name: it.raw.public_id,
-      status: it.raw.status,
-      has_ticket_count: it.hasOpenTicket ? 1 : 0,
-      is_fault: it.pinState === 'FAULT' ? 1 : 0,
-      is_parts: it.pinState === 'PARTS' ? 1 : 0,
-      is_inspect: it.pinState === 'INSPECT' ? 1 : 0,
-      is_scheduled: it.isScheduled ? 1 : 0,
-      pin_color: it.pinColor,
-      pin_radius: it.hasOpenTicket ? 9 : 7,
-      stroke_color: it.isScheduled ? schedRingColor : '#ffffff',
-      stroke_width: it.isScheduled ? 3.5 : 2,
-      label_text: it.labelText,
-      dynamic_address: it.address,
-      dynamic_city: it.city,
-      dynamic_postcode: it.postcode
+const initGoogleMaps = async () => {
+  try {
+    const { Map } = await importLibrary('maps')
+    mapInstance = new Map(googleMapRef.value, {
+      center: { lat: 52.0, lng: 19.0 },
+      zoom: 6,
+      mapTypeId: 'roadmap',
+      disableDefaultUI: true,
+      zoomControl: true,
+      styles: isDark.value ? DARK_GOOGLE_STYLES : LIGHT_GOOGLE_STYLES
+    })
+    mapInstance.addListener('click', () => {
+      globalInfoWindows.forEach(iw => iw.close())
+      selectedBacklogItem.value = null
+      showBacklogDropdown.value = false
+      emit('map-click')
+    })
+    isMapLoading.value = false
+    renderBacklogMarkers()
+    if (props.selectedTechId) {
+      calculateOptimalRoute()
     }
+  } catch (e) {
+    errorMessage.value = 'Błąd inicjalizacji mapy Google.'
+    isMapLoading.value = false
+  }
+}
+
+const getDistanceBetweenCoords = (lat1, lng1, lat2, lng2) => {
+  const R = 6371
+  const dLat = (lat2 - lat1) * Math.PI / 180
+  const dLng = (lng2 - lng1) * Math.PI / 180
+  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+            Math.sin(dLng / 2) * Math.sin(dLng / 2)
+  return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)))
+}
+
+const getCurrentGpsPosition = () => {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error('Twoja przeglądarka nie obsługuje geolokalizacji GPS.'))
+      return
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+      () => reject(new Error('Brak dostępu do GPS. Zezwól na lokalizację w przeglądarce.')),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    )
+  })
+}
+
+const buildFullDayGoogleMapsUrls = (orderedCoords, dateLabel) => {
+  if (!Array.isArray(orderedCoords) || orderedCoords.length < 2) return []
+  const urls = []
+  const maxLegsPerUrl = 10
+
+  for (let startIdx = 0; startIdx < orderedCoords.length - 1; startIdx += maxLegsPerUrl) {
+    const slice = orderedCoords.slice(startIdx, startIdx + maxLegsPerUrl + 1)
+    if (slice.length < 2) break
+    const origin = `${slice[0].lat},${slice[0].lng}`
+    const dest = `${slice[slice.length - 1].lat},${slice[slice.length - 1].lng}`
+    const middle = slice.slice(1, -1).map(c => `${c.lat},${c.lng}`)
+
+    let url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}&travelmode=driving`
+    if (middle.length > 0) {
+      url += `&waypoints=${encodeURIComponent(middle.join('|'))}`
+    }
+    urls.push(url)
+  }
+
+  return urls.map((url, idx) => ({
+    url,
+    label: urls.length > 1
+      ? `Otwórz trasę w Google Maps (${dateLabel} • cz. ${idx + 1}/${urls.length})`
+      : `Otwórz całą trasę dnia w Google Maps (${dateLabel})`
+  }))
+}
+
+const toRouteWaypoint = (pt) => {
+  if (pt.lat !== null && pt.lng !== null) {
+    return { location: { latLng: { latitude: pt.lat, longitude: pt.lng } } }
+  }
+  return { address: pt.queryAddress }
+}
+
+const requestGoogleRoute = async (originWaypoint, destinationWaypoint, intermediateWaypoints, allowOptimize = true) => {
+  const reqBody = {
+    origin: originWaypoint,
+    destination: destinationWaypoint,
+    travelMode: 'DRIVE',
+    routingPreference: 'TRAFFIC_UNAWARE',
+    languageCode: 'pl',
+    units: 'METRIC'
+  }
+
+  if (intermediateWaypoints.length > 0) {
+    reqBody.intermediates = intermediateWaypoints
+    if (allowOptimize && intermediateWaypoints.length > 1 && intermediateWaypoints.length <= 25) {
+      reqBody.optimizeWaypointOrder = true
+    }
+  }
+
+  const resp = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Goog-Api-Key': API_KEY,
+      'X-Goog-FieldMask': 'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.duration,routes.legs.distanceMeters,routes.legs.startLocation,routes.legs.endLocation,routes.legs.steps.navigationInstruction,routes.legs.steps.distanceMeters,routes.optimizedIntermediateWaypointIndex'
+    },
+    body: JSON.stringify(reqBody)
+  })
+
+  return await resp.json()
+}
+
+// =========================================================
+// SILNIK AI AUTO-PLAN: GLOBALNY TSP + PODZIAŁ NA DNI I NOCLEGI
+// =========================================================
+const padClock = (n) => String(n).padStart(2, '0')
+
+const formatClockTimeFromSec = (secFromMidnight) => {
+  const clamped = Math.max(0, Math.min(23 * 3600 + 3540, Math.round(secFromMidnight)))
+  const h = Math.floor(clamped / 3600)
+  const m = Math.round((clamped % 3600) / 60)
+  return `${padClock(m === 60 ? h + 1 : h)}:${padClock(m === 60 ? 0 : m)}`
+}
+
+const estimateRoadMetrics = (c1, c2) => {
+  if (!c1 || !c2 || c1.lat == null || c2.lat == null) {
+    return { km: 80, sec: 4200 }
+  }
+  const straightKm = getDistanceBetweenCoords(c1.lat, c1.lng, c2.lat, c2.lng)
+  if (straightKm < 0.08) return { km: 0, sec: 0 }
+  const roadKm = straightKm * 1.27
+  const avgSpeedKmh = roadKm > 90 ? 74 : 52
+  return {
+    km: roadKm,
+    sec: Math.round((roadKm / avgSpeedKmh) * 3600)
+  }
+}
+
+const addDaysToIso = (isoStr, deltaDays) => {
+  const [y, m, d] = String(isoStr).split('-').map(Number)
+  const dt = new Date(y, m - 1, d + deltaDays)
+  return `${dt.getFullYear()}-${padClock(dt.getMonth() + 1)}-${padClock(dt.getDate())}`
+}
+
+const diffDaysIso = (isoA, isoB) => {
+  const [y1, m1, d1] = String(isoA).split('-').map(Number)
+  const [y2, m2, d2] = String(isoB).split('-').map(Number)
+  return Math.round((new Date(y2, m2 - 1, d2).getTime() - new Date(y1, m1 - 1, d1).getTime()) / 86400000)
+}
+
+const getNextWorkingDateIso = (startIso, absenceSet, allowWeekend = false) => {
+  let cur = startIso
+  for (let guard = 0; guard < 30; guard++) {
+    const [y, m, d] = cur.split('-').map(Number)
+    const dow = new Date(y, m - 1, d).getDay()
+    const isWeekend = dow === 0 || dow === 6
+    if (!absenceSet.has(cur) && (allowWeekend || !isWeekend)) {
+      return cur
+    }
+    cur = addDaysToIso(cur, 1)
+  }
+  return cur
+}
+
+// Lokalny 2-Opt TSP (fallback powyżej 25 przystanków)
+const solveLocalTsp2Opt = (homeCoords, stopsList) => {
+  if (stopsList.length <= 1) return stopsList.map((s, idx) => ({ ...s, resolvedCoords: { lat: s.approxLat ?? homeCoords.lat, lng: s.approxLng ?? homeCoords.lng }, fromPrevDriveSec: idx === 0 ? estimateRoadMetrics(homeCoords, { lat: s.approxLat, lng: s.approxLng }).sec : 0, fromPrevMeters: 0 }))
+
+  const remaining = stopsList.map(s => ({
+    ...s,
+    resolvedCoords: { lat: s.approxLat ?? homeCoords.lat, lng: s.approxLng ?? homeCoords.lng }
   }))
 
-  map.value.getSource('stations-data').setData({ type: 'FeatureCollection', features })
-}
+  const ordered = []
+  let curr = homeCoords
+  while (remaining.length > 0) {
+    let bestIdx = 0
+    let bestDist = Infinity
+    remaining.forEach((cand, idx) => {
+      const d = getDistanceBetweenCoords(curr.lat, curr.lng, cand.resolvedCoords.lat, cand.resolvedCoords.lng)
+      if (d < bestDist) { bestDist = d; bestIdx = idx }
+    })
+    const picked = remaining.splice(bestIdx, 1)[0]
+    ordered.push(picked)
+    curr = picked.resolvedCoords
+  }
 
-function updateSectorMap() {
-  if (!map.value || !map.value.getSource('saved-sectors')) return
-
-  const featuresToRenderTechs = []
-  const featuresToRenderAreas = []
-
-  const processGeomForRender = (geomData, id, color, array) => {
-    let geom = null
-    if (typeof geomData === 'string' && geomData !== '') {
-      try { geom = JSON.parse(geomData) } catch (e) {}
-    } else if (typeof geomData === 'object') geom = geomData
-
-    if (geom) {
-      if (geom.type === 'FeatureCollection') {
-        geom.features.forEach(f => array.push({ type: 'Feature', geometry: f.geometry, properties: { id, color } }))
-      } else {
-        array.push({ type: 'Feature', geometry: geom.geometry || geom, properties: { id, color } })
-      }
+  // Wygładzenie pętli 2-Opt
+  const routeLen = (arr) => {
+    let sum = getDistanceBetweenCoords(homeCoords.lat, homeCoords.lng, arr[0].resolvedCoords.lat, arr[0].resolvedCoords.lng)
+    for (let i = 1; i < arr.length; i++) {
+      sum += getDistanceBetweenCoords(arr[i - 1].resolvedCoords.lat, arr[i - 1].resolvedCoords.lng, arr[i].resolvedCoords.lat, arr[i].resolvedCoords.lng)
     }
+    sum += getDistanceBetweenCoords(arr[arr.length - 1].resolvedCoords.lat, arr[arr.length - 1].resolvedCoords.lng, homeCoords.lat, homeCoords.lng)
+    return sum
   }
 
-  store.techs.forEach(t => {
-    if (isEntityHidden(store.hiddenTechs, t.id)) return
-    processGeomForRender(t.zone_geometry, t.id, t.zone_color || t.color || '#58b347', featuresToRenderTechs)
-  })
-
-  store.areas.forEach(a => {
-    if (isEntityHidden(store.hiddenAreas, a.id)) return
-    processGeomForRender(a.zone_geometry, a.id, a.color || '#3b82f6', featuresToRenderAreas)
-  })
-
-  map.value.getSource('saved-sectors').setData({ type: 'FeatureCollection', features: featuresToRenderTechs })
-  if (map.value.getSource('saved-regions')) {
-    map.value.getSource('saved-regions').setData({ type: 'FeatureCollection', features: featuresToRenderAreas })
-  }
-}
-
-function initMap(preserveCamera = null) {
-  if (!mapContainer.value) return
-
-  const mapStyleUrl = isDark.value
-    ? 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
-    : 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json'
-
-  map.value = new maplibregl.Map({
-    container: mapContainer.value,
-    style: mapStyleUrl,
-    center: preserveCamera?.center || [19.14, 51.91],
-    zoom: preserveCamera?.zoom ?? 5.5,
-    pitch: 0,
-    dragRotate: false,
-    doubleClickZoom: false
-  })
-
-  if (typeof MapboxDraw !== 'undefined') {
-    const customTheme = MapboxDraw.lib.theme.map(s => {
-      const style = JSON.parse(JSON.stringify(s))
-      if (style.paint && style.paint['line-dasharray']) style.paint['line-dasharray'] = [2, 2]
-      return style
-    })
-
-    draw.value = new MapboxDraw({
-      displayControlsDefault: false,
-      controls: { polygon: false, trash: false },
-      defaultMode: 'simple_select',
-      styles: customTheme
-    })
-    map.value.addControl(draw.value)
-  }
-
-  map.value.on('load', async () => {
-    map.value.addSource('optimized-route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
-    map.value.addSource('saved-sectors', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
-    map.value.addSource('saved-regions', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
-    map.value.addSource('active-base-zone', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
-
-    map.value.addSource('stations-data', {
-      type: 'geojson',
-      data: { type: 'FeatureCollection', features: [] },
-      cluster: true,
-      clusterRadius: 42,
-      clusterMaxZoom: 13,
-      clusterProperties: {
-        fault_count: ['+', ['get', 'is_fault']],
-        parts_count: ['+', ['get', 'is_parts']],
-        inspect_count: ['+', ['get', 'is_inspect']],
-        sched_count: ['+', ['get', 'is_scheduled']]
-      }
-    })
-
-    map.value.addLayer({ id: 'active-base-zone-fill', type: 'fill', source: 'active-base-zone', paint: { 'fill-color': '#3b82f6', 'fill-opacity': 0.3 } })
-    map.value.addLayer({ id: 'active-base-zone-line', type: 'line', source: 'active-base-zone', paint: { 'line-color': '#1d4ed8', 'line-width': 2, 'line-dasharray': [4, 4] } })
-
-    map.value.addLayer({ id: 'saved-sectors-layer', type: 'fill', source: 'saved-sectors', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.25 } })
-    map.value.addLayer({ id: 'saved-sectors-outline', type: 'line', source: 'saved-sectors', paint: { 'line-color': ['get', 'color'], 'line-width': 2 } })
-
-    map.value.addLayer({ id: 'saved-regions-layer', type: 'fill', source: 'saved-regions', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.15 } })
-    map.value.addLayer({ id: 'saved-regions-outline', type: 'line', source: 'saved-regions', paint: { 'line-color': ['get', 'color'], 'line-width': 2, 'line-dasharray': [2, 2] } })
-
-    map.value.addLayer({ id: 'optimized-route-line-glow', type: 'line', source: 'optimized-route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#3b82f6', 'line-width': 10, 'line-opacity': 0.3 } })
-    map.value.addLayer({ id: 'optimized-route-line', type: 'line', source: 'optimized-route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#2563eb', 'line-width': 4, 'line-dasharray': [2, 2] } })
-
-    const okThemeColor = primaryColor.value || '#58b347'
-
-    map.value.addLayer({
-      id: 'clusters',
-      type: 'circle',
-      source: 'stations-data',
-      filter: ['has', 'point_count'],
-      paint: {
-        'circle-color': [
-          'case',
-          ['>', ['get', 'fault_count'], 0], '#ef4444',
-          ['>', ['get', 'parts_count'], 0], '#f59e0b',
-          ['>', ['get', 'inspect_count'], 0], '#0284c7',
-          okThemeColor
-        ],
-        'circle-opacity': 0.95,
-        'circle-radius': ['step', ['get', 'point_count'], 18, 10, 22, 50, 28],
-        'circle-stroke-width': ['case', ['>', ['get', 'sched_count'], 0], 3.5, 3],
-        'circle-stroke-color': [
-          'case',
-          ['>', ['get', 'sched_count'], 0], (isDark.value ? '#34d399' : '#0f172a'),
-          'rgba(255, 255, 255, 0.9)'
+  let improved = true
+  let iter = 0
+  while (improved && iter < 40) {
+    improved = false
+    iter++
+    for (let i = 0; i < ordered.length - 1; i++) {
+      for (let k = i + 1; k < ordered.length; k++) {
+        const candidate = [
+          ...ordered.slice(0, i),
+          ...ordered.slice(i, k + 1).reverse(),
+          ...ordered.slice(k + 1)
         ]
-      }
-    })
-
-    map.value.addLayer({
-      id: 'cluster-count',
-      type: 'symbol',
-      source: 'stations-data',
-      filter: ['has', 'point_count'],
-      layout: {
-        'text-field': '{point_count_abbreviated}',
-        'text-font': ['Open Sans Regular', 'Arial Unicode MS Regular'],
-        'text-size': 13
-      },
-      paint: { 'text-color': '#ffffff' }
-    })
-
-    map.value.addLayer({
-      id: 'unclustered-point',
-      type: 'circle',
-      source: 'stations-data',
-      filter: ['!', ['has', 'point_count']],
-      paint: {
-        'circle-radius': ['get', 'pin_radius'],
-        'circle-stroke-width': ['get', 'stroke_width'],
-        'circle-stroke-color': ['get', 'stroke_color'],
-        'circle-color': ['get', 'pin_color']
-      }
-    })
-
-    map.value.addLayer({
-      id: 'unclustered-point-label',
-      type: 'symbol',
-      source: 'stations-data',
-      minzoom: 7.0,
-      filter: ['!', ['has', 'point_count']],
-      layout: {
-        'text-field': ['get', 'label_text'],
-        'text-font': ['Open Sans Regular', 'Arial Unicode MS Regular'],
-        'text-size': 11.5,
-        'text-offset': [0, 1.15],
-        'text-anchor': 'top',
-        'text-max-width': 18,
-        'text-padding': 2,
-        'symbol-sort-key': ['-', 0, ['get', 'has_ticket_count']]
-      },
-      paint: {
-        'text-color': isDark.value
-          ? [
-              'case',
-              ['==', ['get', 'is_scheduled'], 1], '#6ee7b7',
-              ['==', ['get', 'has_ticket_count'], 1], '#fca5a5',
-              '#f1f5f9'
-            ]
-          : [
-              'case',
-              ['==', ['get', 'is_scheduled'], 1], '#065f46',
-              ['==', ['get', 'has_ticket_count'], 1], '#991b1b',
-              '#0f172a'
-            ],
-        'text-halo-color': isDark.value ? '#0f172a' : '#ffffff',
-        'text-halo-width': 2.2
-      }
-    })
-
-    // Uniwersalne adaptery kompatybilne z MapLibre v2/v3 (callback) oraz v4+ (Promise)
-    const resolveClusterLeaves = (source, clusterId, limit) => {
-      return new Promise((resolve) => {
-        let done = false
-        const finish = (arr) => {
-          if (!done) { done = true; resolve(Array.isArray(arr) ? arr : []) }
+        if (routeLen(candidate) + 0.5 < routeLen(ordered)) {
+          ordered.splice(0, ordered.length, ...candidate)
+          improved = true
         }
-        try {
-          const maybePromise = source.getClusterLeaves(clusterId, limit, 0, (err, features) => {
-            finish(err ? [] : features)
-          })
-          if (maybePromise && typeof maybePromise.then === 'function') {
-            maybePromise.then(features => finish(features)).catch(() => finish([]))
-          }
-        } catch (_) {
-          finish([])
-        }
-        setTimeout(() => finish([]), 900)
-      })
+      }
     }
+  }
 
-    const resolveClusterExpansionZoom = (source, clusterId, fallbackZoom) => {
-      return new Promise((resolve) => {
-        let done = false
-        const finish = (z) => {
-          if (!done) {
-            done = true
-            resolve(typeof z === 'number' && !isNaN(z) ? z : fallbackZoom)
-          }
-        }
-        try {
-          const maybePromise = source.getClusterExpansionZoom(clusterId, (err, z) => {
-            finish(err ? fallbackZoom : z)
-          })
-          if (maybePromise && typeof maybePromise.then === 'function') {
-            maybePromise.then(z => finish(z)).catch(() => finish(fallbackZoom))
-          }
-        } catch (_) {
-          finish(fallbackZoom)
-        }
-        setTimeout(() => finish(fallbackZoom), 700)
-      })
-    }
-
-    let lastClusterClickMs = 0
-
-    const handleClusterInteraction = async (e) => {
-      const now = Date.now()
-      if (now - lastClusterClickMs < 180) return
-      lastClusterClickMs = now
-
-      if (e.originalEvent) e.originalEvent.stopPropagation()
-
-      const bbox = [
-        [e.point.x - 6, e.point.y - 6],
-        [e.point.x + 6, e.point.y + 6]
-      ]
-      const rendered = map.value.queryRenderedFeatures(bbox, { layers: ['clusters'] })
-      if (!rendered.length) return
-
-      const clusterFeature = rendered[0]
-      const clusterId = Number(clusterFeature.properties.cluster_id)
-      const totalInCluster = Number(clusterFeature.properties.point_count) || 100
-      const coords = clusterFeature.geometry.coordinates.slice()
-      const source = map.value.getSource('stations-data')
-      if (!source) return
-
-      const leaves = await resolveClusterLeaves(source, clusterId, Math.max(totalInCluster + 20, 300))
-      let itemsInCluster = []
-
-      if (leaves.length > 0) {
-        const idSet = new Set(leaves.map(f => String(f.properties?.id)))
-        itemsInCluster = enrichedStationsIndex.value.filter(st => idSet.has(String(st.id)))
-      }
-
-      if (itemsInCluster.length === 0) {
-        const centerPx = map.value.project(coords)
-        itemsInCluster = enrichedStationsIndex.value.filter(st => {
-          const ptPx = map.value.project([st.lng, st.lat])
-          return Math.hypot(ptPx.x - centerPx.x, ptPx.y - centerPx.y) <= 52
-        })
-      }
-
-      if (itemsInCluster.length > 0 && stationInfoPanelRef.value) {
-        if (typeof stationInfoPanelRef.value.openCluster === 'function') {
-          stationInfoPanelRef.value.openCluster(itemsInCluster)
-        } else if (typeof stationInfoPanelRef.value.open === 'function') {
-          stationInfoPanelRef.value.open(itemsInCluster[0].id)
-        }
-      }
-
-      const fallbackZ = Math.min((map.value.getZoom() || 6) + 2.5, 14.5)
-      const expZoom = await resolveClusterExpansionZoom(source, clusterId, fallbackZ)
-      map.value.easeTo({
-        center: coords,
-        zoom: Math.min(Math.max(expZoom + 0.35, (map.value.getZoom() || 6) + 1.5), 15),
-        padding: { top: 40, bottom: 40, left: 40, right: itemsInCluster.length > 0 ? 420 : 40 },
-        duration: 650
-      })
-    }
-
-    map.value.on('click', 'clusters', handleClusterInteraction)
-    map.value.on('click', 'cluster-count', handleClusterInteraction)
-
-    ;['clusters', 'cluster-count', 'unclustered-point', 'unclustered-point-label'].forEach(layerId => {
-      map.value.on('mouseenter', layerId, () => { map.value.getCanvas().style.cursor = 'pointer' })
-      map.value.on('mouseleave', layerId, () => { map.value.getCanvas().style.cursor = '' })
-    })
-
-    map.value.on('click', 'unclustered-point', (e) => {
-      if (e.originalEvent) e.originalEvent.stopPropagation()
-      openStationInfoPanel(e.features[0].properties.id)
-    })
-    map.value.on('click', 'unclustered-point-label', (e) => {
-      if (e.originalEvent) e.originalEvent.stopPropagation()
-      openStationInfoPanel(e.features[0].properties.id)
-    })
-
-    map.value.on('contextmenu', (e) => {
-      if (e.originalEvent) e.originalEvent.preventDefault()
-      contextMenu.value = { show: true, x: e.originalEvent.clientX, y: e.originalEvent.clientY, lat: e.lngLat.lat, lng: e.lngLat.lng }
-    })
-    map.value.on('click', () => {
-      contextMenu.value.show = false
-      isSearchDropdownOpen.value = false
-      activeMenu.value = null
-      isRoutePeriodOpen.value = false
-    })
-
-    syncLabelLayerStyle()
-    loadGeoJsonBoundaries()
-    updateSectorMap()
-    applyFilters()
+  return ordered.map((st, idx) => {
+    const prev = idx === 0 ? homeCoords : ordered[idx - 1].resolvedCoords
+    const est = estimateRoadMetrics(prev, st.resolvedCoords)
+    return { ...st, fromPrevDriveSec: est.sec, fromPrevMeters: Math.round(est.km * 1000) }
   })
 }
 
-async function loadGeoJsonBoundaries() {
-  const fetchGeoJSONHybrid = (src) => {
-    return new Promise((resolve) => {
-      if (typeof google !== 'undefined' && google.script) {
-        google.script.run
-          .withSuccessHandler((data) => {
-            let parsed = null
-            try { parsed = typeof data === 'string' ? JSON.parse(data) : data } catch (e) {}
-            resolve({ code: src.code, data: parsed })
-          })
-          .withFailureHandler((err) => {
-            console.warn(`[GeoJSON] Błąd pobierania z Drive dla ${src.code}:`, err)
-            resolve({ code: src.code, data: null })
-          })
-          .fetchGeoJSONFromDrive(src.url)
-      } else {
-        resolve({ code: src.code, data: null })
-      }
+const estimateOriginalScheduleKm = (homeCoords, stopsWithCoords) => {
+  const byOrigDate = {}
+  stopsWithCoords.forEach(s => {
+    const d = s.originalDate || '9999-99-99'
+    if (!byOrigDate[d]) byOrigDate[d] = []
+    byOrigDate[d].push(s)
+  })
+  const dates = Object.keys(byOrigDate).sort()
+  if (dates.length === 0) return 0
+
+  let totalKm = 0
+  let origin = homeCoords
+  dates.forEach((d, dIdx) => {
+    const list = byOrigDate[d]
+    list.forEach(st => {
+      totalKm += estimateRoadMetrics(origin, st.resolvedCoords).km
+      origin = st.resolvedCoords
     })
-  }
+    const isLast = dIdx === dates.length - 1
+    const distHome = estimateRoadMetrics(origin, homeCoords).km
+    if (isLast && includeReturnToBase.value) {
+      totalKm += distHome
+    } else if (accommodationPolicy.value === 'HOME_ONLY' || distHome < 105) {
+      totalKm += distHome
+      origin = homeCoords
+    }
+  })
+  return totalKm
+}
 
-  const COUNTRY_SOURCES = [
-    { code: 'PL', url: 'https://drive.google.com/uc?export=download&id=1SmsYh3Z3QB7HGQes3SNg5HsjPwf90352' },
-    { code: 'SK', url: 'https://drive.google.com/uc?export=download&id=13vAhZFnkhnnPcwnzYeLRGJc2lEpjB31Q' }
-  ]
+const buildAiMultiDayPlan = async (pooledStops, homeOriginWaypoint, initialHomeCoords, anchorDateIso, absenceSet, allowWeekend) => {
+  let homeCoords = { ...initialHomeCoords }
+  let orderedStops = []
 
-  try {
-    const responses = await Promise.all(COUNTRY_SOURCES.map(fetchGeoJSONHybrid))
-    const combinedFeatures = []
-    let globalId = 1
+  // 1. Globalne ułożenie pętli po prawdziwej sieci drogowej Google Routes API (do 25 punktów pośrednich)
+  if (pooledStops.length <= 25) {
+    try {
+      const globalData = await requestGoogleRoute(
+        homeOriginWaypoint,
+        homeOriginWaypoint,
+        pooledStops.map(toRouteWaypoint),
+        true
+      )
+      const gRoute = globalData?.routes?.[0]
+      if (gRoute && Array.isArray(gRoute.legs) && gRoute.legs.length >= pooledStops.length) {
+        if (gRoute.legs[0]?.startLocation?.latLng) {
+          homeCoords = {
+            lat: gRoute.legs[0].startLocation.latLng.latitude,
+            lng: gRoute.legs[0].startLocation.latLng.longitude
+          }
+        }
+        const optIdx = Array.isArray(gRoute.optimizedIntermediateWaypointIndex) &&
+          gRoute.optimizedIntermediateWaypointIndex.length === pooledStops.length
+          ? gRoute.optimizedIntermediateWaypointIndex
+          : pooledStops.map((_, i) => i)
 
-    responses.forEach(({ code, data }) => {
-      if (data && data.features) {
-        data.features.forEach(f => {
-          combinedFeatures.push({
-            ...f,
-            id: globalId,
-            properties: { ...f.properties, customId: globalId, countryCode: code }
-          })
-          globalId++
-        })
-      }
-    })
+        orderedStops = optIdx.map((origIdx, seqIdx) => {
+          const baseStop = pooledStops[origIdx]
+          const leg = gRoute.legs[seqIdx]
+          const endLL = leg?.endLocation?.latLng
+          const resolvedCoords = endLL
+            ? { lat: endLL.latitude, lng: endLL.longitude }
+            : { lat: baseStop.approxLat ?? homeCoords.lat, lng: baseStop.approxLng ?? homeCoords.lng }
 
-    cachedRegionsFeatures.value = combinedFeatures
-    if (!map.value) return
-
-    map.value.addSource('regions-data', {
-      type: 'geojson',
-      data: { type: 'FeatureCollection', features: combinedFeatures },
-      promoteId: 'customId'
-    })
-
-    const beforeClustersLayer = map.value.getLayer('clusters') ? 'clusters' : undefined
-
-    map.value.addLayer({
-      id: 'regions-fill',
-      type: 'fill',
-      source: 'regions-data',
-      paint: {
-        'fill-color': '#58b347',
-        'fill-opacity': ['case', ['boolean', ['feature-state', 'selected'], false], 0.6, ['boolean', ['feature-state', 'hover'], false], 0.3, 0.0]
-      }
-    }, beforeClustersLayer)
-
-    map.value.addLayer({
-      id: 'boundaries-hitbox',
-      type: 'line',
-      source: 'regions-data',
-      paint: {
-        'line-width': 30,
-        'line-color': 'transparent'
-      }
-    }, beforeClustersLayer)
-
-    map.value.addLayer({
-      id: 'boundaries-glow',
-      type: 'line',
-      source: 'regions-data',
-      paint: {
-        'line-width': 4,
-        'line-color': '#58b347',
-        'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 1, 0.0]
-      }
-    }, beforeClustersLayer)
-
-    map.value.on('mousemove', 'regions-fill', (e) => {
-      if (!sectorEditorRef.value || !sectorEditorRef.value.isDrawing() || sectorEditorRef.value.getDrawMethod() !== 'click' || e.features.length === 0) return
-      map.value.getCanvas().style.cursor = 'pointer'
-      const fId = e.features[0].properties.customId
-      if (hoveredStateId.value !== null && hoveredStateId.value !== fId) map.value.setFeatureState({ source: 'regions-data', id: hoveredStateId.value }, { hover: false })
-      hoveredStateId.value = fId
-      map.value.setFeatureState({ source: 'regions-data', id: fId }, { hover: true })
-    })
-
-    map.value.on('mouseleave', 'regions-fill', () => {
-      if (hoveredStateId.value !== null) { map.value.setFeatureState({ source: 'regions-data', id: hoveredStateId.value }, { hover: false }); hoveredStateId.value = null }
-      if (sectorEditorRef.value && sectorEditorRef.value.getDrawMethod() === 'click') map.value.getCanvas().style.cursor = ''
-    })
-
-    map.value.on('click', 'regions-fill', (e) => {
-      if (!sectorEditorRef.value || !sectorEditorRef.value.isDrawing() || sectorEditorRef.value.getDrawMethod() !== 'click') return
-      if (e.features && e.features.length > 0) {
-        const id = e.features[0].properties.customId
-        sectorEditorRef.value.toggleRegionSelection(id)
-      }
-    })
-
-    map.value.on('mousemove', 'boundaries-hitbox', (e) => {
-      if (!sectorEditorRef.value || !sectorEditorRef.value.isDrawing() || sectorEditorRef.value.getDrawMethod() !== 'click' || e.features.length === 0) return
-      map.value.getCanvas().style.cursor = 'pointer'
-      const currentIds = Array.from(new Set(e.features.map(f => f.properties.customId)))
-      hoveredBoundaryIds.value.forEach(id => { if (!currentIds.includes(id)) map.value.setFeatureState({ source: 'regions-data', id: id }, { hover: false }) })
-      currentIds.forEach(id => { map.value.setFeatureState({ source: 'regions-data', id }, { hover: true }) })
-      hoveredBoundaryIds.value = currentIds
-    })
-
-    map.value.on('mouseleave', 'boundaries-hitbox', () => {
-      hoveredBoundaryIds.value.forEach(id => { map.value.setFeatureState({ source: 'regions-data', id }, { hover: false }) })
-      hoveredBoundaryIds.value = []
-      if (sectorEditorRef.value && sectorEditorRef.value.getDrawMethod() === 'click') map.value.getCanvas().style.cursor = ''
-    })
-
-    map.value.on('dblclick', 'boundaries-hitbox', (e) => {
-      if (!sectorEditorRef.value || !sectorEditorRef.value.isDrawing() || sectorEditorRef.value.getDrawMethod() !== 'click') return
-      e.preventDefault()
-      if (e.features && e.features.length > 0) {
-        const clickedCountryCode = e.features[0].properties.countryCode
-        cachedRegionsFeatures.value.forEach((f) => {
-          if (f.properties.countryCode === clickedCountryCode) {
-            if (sectorEditorRef.value && typeof sectorEditorRef.value.toggleRegionSelection === 'function') {
-              sectorEditorRef.value.toggleRegionSelection(f.properties.customId, true)
-            }
+          return {
+            ...baseStop,
+            lat: resolvedCoords.lat,
+            lng: resolvedCoords.lng,
+            approxLat: resolvedCoords.lat,
+            approxLng: resolvedCoords.lng,
+            resolvedCoords,
+            fromPrevDriveSec: parseInt(String(leg?.duration || '0').replace('s', ''), 10) || 0,
+            fromPrevMeters: leg?.distanceMeters || 0
           }
         })
       }
+    } catch (e) {
+      console.warn('Fallback do lokalnego 2-Opt TSP:', e)
+    }
+  }
+
+  if (orderedStops.length === 0) {
+    orderedStops = solveLocalTsp2Opt(homeCoords, pooledStops)
+  }
+
+  const originalChaosKm = estimateOriginalScheduleKm(homeCoords, orderedStops)
+
+  // 2. Inteligentny podział pętli na dni robocze wg budżetu godzin (Jazda + Serwis) oraz Smart Hotel
+  const maxShiftSec = (Number(maxDailyHours.value) || 10) * 3600
+  const workSecPerStop = (Number(serviceHoursPerStop.value) || 2) * 3600
+
+  const plannedDays = []
+  let curDate = getNextWorkingDateIso(anchorDateIso, absenceSet, allowWeekend)
+  let originType = 'HOME' // 'HOME' | 'HOTEL'
+  let dayStops = []
+  let dayDriveSec = 0
+  let dayWorkSec = 0
+
+  for (let i = 0; i < orderedStops.length; i++) {
+    const stop = orderedStops[i]
+    let driveSec = stop.fromPrevDriveSec
+
+    if (dayStops.length === 0) {
+      driveSec = (i === 0 || originType === 'HOTEL')
+        ? stop.fromPrevDriveSec
+        : estimateRoadMetrics(homeCoords, stop.resolvedCoords).sec
+    }
+
+    const mandatoryReturnSec = (accommodationPolicy.value === 'HOME_ONLY' && includeReturnToBase.value)
+      ? estimateRoadMetrics(stop.resolvedCoords, homeCoords).sec
+      : 0
+
+    const projectedSec = dayDriveSec + driveSec + dayWorkSec + workSecPerStop + mandatoryReturnSec
+
+    if (dayStops.length > 0 && projectedSec > maxShiftSec) {
+      // Zamknięcie bieżącego dnia przed przystankiem `stop` i decyzja: Nocleg czy Baza
+      const lastStop = dayStops[dayStops.length - 1]
+      const nextDate = getNextWorkingDateIso(addDaysToIso(curDate, 1), absenceSet, allowWeekend)
+      const gapDays = diffDaysIso(curDate, nextDate)
+
+      const toHome = estimateRoadMetrics(lastStop.resolvedCoords, homeCoords)
+      const homeToNext = estimateRoadMetrics(homeCoords, stop.resolvedCoords)
+      const directKm = (stop.fromPrevMeters || 0) / 1000
+      const detourKm = toHome.km + homeToNext.km - directKm
+
+      const shouldSleepInHotel =
+        accommodationPolicy.value === 'SMART_HOTEL' &&
+        (gapDays <= 1 || toHome.km > 420) &&
+        toHome.km > 95 &&
+        (detourKm > 100 || (dayDriveSec + dayWorkSec + toHome.sec) > maxShiftSec + 2700)
+
+      plannedDays.push({
+        date: curDate,
+        routePoints: dayStops,
+        aiDecided: true,
+        aiHotelTonight: shouldSleepInHotel,
+        aiSavedKmTonight: shouldSleepInHotel ? Math.max(0, Math.round(detourKm)) : 0
+      })
+
+      curDate = nextDate
+      originType = shouldSleepInHotel ? 'HOTEL' : 'HOME'
+      dayStops = []
+      dayDriveSec = 0
+      dayWorkSec = 0
+
+      driveSec = originType === 'HOTEL'
+        ? stop.fromPrevDriveSec
+        : estimateRoadMetrics(homeCoords, stop.resolvedCoords).sec
+    }
+
+    dayStops.push(stop)
+    dayDriveSec += driveSec
+    dayWorkSec += workSecPerStop
+  }
+
+  if (dayStops.length > 0) {
+    plannedDays.push({
+      date: curDate,
+      routePoints: dayStops,
+      aiDecided: true,
+      aiHotelTonight: false,
+      aiSavedKmTonight: 0
     })
-  } catch (err) {
-    console.error('Błąd podczas ładowania GeoJSON granic:', err)
+  }
+
+  return { plannedDays, homeCoords, originalChaosKm }
+}
+
+const calculateOptimalRoute = async () => {
+  errorMessage.value = ''
+  totalHotelsSuggested.value = 0
+  estimatedKmSaved.value = 0
+  aiPlanMeta.value = null
+  aiAppliedFlash.value = false
+  activeDayTab.value = 'ALL'
+
+  if (!mapInstance) return
+  isCalculating.value = true
+  clearAllMapObjects()
+
+  const activeTechId = props.selectedTechId || document.getElementById('route-tech-select')?.value || ''
+  const activeStartType = props.startType || document.getElementById('route-start-select')?.value || 'ZG'
+  const activeCustomAddr = (props.customStartAddress || document.getElementById('route-custom-address')?.value || '').trim()
+
+  if (!activeTechId && adHocStops.value.length === 0) {
+    errorMessage.value = 'Wybierz technika z listy u góry lub dodaj zgłoszenia z Backlogu na mapie.'
+    isCalculating.value = false
+    renderBacklogMarkers()
+    return
+  }
+
+  const pad2 = n => String(n).padStart(2, '0')
+  const toIso = dt => `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`
+
+  let technicianEvents = []
+  const techAbsenceDates = new Set()
+
+  if (activeTechId) {
+    const techObj = props.techs.find(t =>
+      String(t.id) === String(activeTechId) ||
+      String(t.name || '').toLowerCase().trim() === String(activeTechId).toLowerCase().trim()
+    )
+    const techIdNorm = String(techObj?.id || activeTechId).toLowerCase().trim()
+    const techNameNorm = String(techObj?.name || activeTechId).toLowerCase().trim()
+
+    props.calendarEvents.forEach(ev => {
+      const evTech = String(ev.technician_id || '').toLowerCase().trim()
+      const evTechExt = String(ev.extendedProps?.technicianName || '').toLowerCase().trim()
+      const isMatch = (techIdNorm && evTech === techIdNorm) || (techNameNorm && (evTech === techNameNorm || evTechExt === techNameNorm))
+      if (!isMatch) return
+
+      const evType = String(ev.event_type || ev.extendedProps?.event_type || '').toLowerCase()
+      if (evType === 'absence') {
+        const sIso = String(ev.start_time || '').slice(0, 10)
+        const eIso = String(ev.end_time || sIso).slice(0, 10)
+        if (sIso) {
+          let cur = sIso
+          for (let g = 0; g < 60 && cur <= eIso; g++) {
+            techAbsenceDates.add(cur)
+            cur = addDaysToIso(cur, 1)
+          }
+        }
+        return
+      }
+      technicianEvents.push(ev)
+    })
+  }
+
+  const groupedByDate = {}
+  technicianEvents.forEach(ev => {
+    if (!ev.start_time) return
+    const d = new Date(String(ev.start_time).replace(' ', 'T'))
+    if (isNaN(d.getTime())) return
+    const dStr = toIso(d)
+    if (props.dateFrom && dStr < props.dateFrom) return
+    if (props.dateTo && dStr > props.dateTo) return
+    if (!groupedByDate[dStr]) groupedByDate[dStr] = []
+    groupedByDate[dStr].push(ev)
+  })
+
+  adHocStops.value.forEach(ad => {
+    if (props.dateFrom && ad.date < props.dateFrom) return
+    if (props.dateTo && ad.date > props.dateTo) return
+    if (!groupedByDate[ad.date]) groupedByDate[ad.date] = []
+  })
+
+  const sortedDates = Object.keys(groupedByDate).sort().slice(0, 14)
+  if (sortedDates.length === 0) {
+    isCalculating.value = false
+    renderBacklogMarkers()
+    return
+  }
+
+  let userGpsCoords = null
+  if (activeStartType === 'GPS') {
+    try {
+      userGpsCoords = await getCurrentGpsPosition()
+    } catch (gpsErr) {
+      errorMessage.value = gpsErr.message
+      isCalculating.value = false
+      renderBacklogMarkers()
+      return
+    }
+  }
+
+  let homeBaseCoords = { lat: 51.9356, lng: 15.5062 }
+  let homeOriginWaypoint = { address: 'Rozwojowa 9, Nowy Kisielin, Zielona Góra, Polska' }
+  let homeBaseLabel = 'Biuro EKOEN Zielona Góra'
+
+  if (activeStartType === 'WAW') {
+    homeBaseCoords = { lat: 52.1815, lng: 20.9961 }
+    homeOriginWaypoint = { address: 'Postępu 13, Warszawa, Polska' }
+    homeBaseLabel = 'Biuro EKOEN Warszawa'
+  } else if (activeStartType === 'GPS' && userGpsCoords) {
+    homeBaseCoords = { lat: userGpsCoords.lat, lng: userGpsCoords.lng }
+    homeOriginWaypoint = { location: { latLng: { latitude: userGpsCoords.lat, longitude: userGpsCoords.lng } } }
+    homeBaseLabel = `Twoja lokalizacja GPS (${userGpsCoords.lat.toFixed(4)}, ${userGpsCoords.lng.toFixed(4)})`
+  } else if (activeStartType === 'CUSTOM' && activeCustomAddr) {
+    homeOriginWaypoint = { address: activeCustomAddr }
+    homeBaseLabel = activeCustomAddr
+  }
+
+  // Budowa punktów przystankowych z zachowaniem referencji do oryginalnego zdarzenia z Harmonogramu
+  const rawDaysData = []
+  const allPooledStops = []
+  let instanceCounter = 1
+
+  sortedDates.forEach(date => {
+    const events = groupedByDate[date] || []
+    const dayPoints = []
+    const seenInDay = new Set()
+
+    events.forEach(ev => {
+      const cleanTid = String(ev.ticket_id || '').replace(/^#/, '').trim().toLowerCase()
+      const ticket = cleanTid
+        ? props.tickets.find(t => {
+            const cands = [t.id, t.ticket_code, t.ticket_number, t.ekoen_code, t.t_id, t.t_code]
+              .filter(Boolean)
+              .map(x => String(x).replace(/^#/, '').trim().toLowerCase())
+            return cands.includes(cleanTid)
+          })
+        : null
+
+      const qpFromTitle = ((String(ev.title || '').match(/QP-\d+/i)) || [])[0] || ''
+      const stationFallback = (!ticket && qpFromTitle)
+        ? props.stations.find(s => getShortQpCode(s.public_id || s.name || '') === qpFromTitle.toUpperCase())
+        : null
+
+      const pt = buildRoutePointFromTicket(ticket || (qpFromTitle ? { qp_id: qpFromTitle } : null), stationFallback, ev.description || ev.title)
+      if (!pt) return
+      if (excludedStopKeys.value.includes(pt.stopKey)) return
+
+      const dedupKey = `${pt.stopKey}::${cleanTid || ev.id}`
+      if (seenInDay.has(dedupKey)) return
+      seenInDay.add(dedupKey)
+
+      const enrichedPt = {
+        ...pt,
+        stopInstanceKey: `${pt.stopKey}#${instanceCounter++}`,
+        sourceEvent: ev,
+        originalDate: date,
+        isAdHoc: false,
+        savedInHarm: true
+      }
+      dayPoints.push(enrichedPt)
+      allPooledStops.push(enrichedPt)
+    })
+
+    adHocStops.value
+      .filter(ad => ad.date === date)
+      .forEach(ad => {
+        const enrichedAd = {
+          ...ad.pointData,
+          stopInstanceKey: `${ad.stopKey}#ad_${instanceCounter++}`,
+          sourceEvent: null,
+          originalDate: ad.date,
+          isAdHoc: true,
+          savedInHarm: Boolean(ad.savedInHarm)
+        }
+        dayPoints.push(enrichedAd)
+        allPooledStops.push(enrichedAd)
+      })
+
+    if (dayPoints.length > 0) {
+      rawDaysData.push({ date, routePoints: dayPoints })
+    }
+  })
+
+  if (allPooledStops.length === 0) {
+    errorMessage.value = excludedStopKeys.value.length > 0
+      ? 'Wszystkie wizyty w tym okresie zostały tymczasowo pominięte.'
+      : 'Wizyty nie posiadają przypisanego adresu ani współrzędnych stacji.'
+    isCalculating.value = false
+    renderBacklogMarkers()
+    return
+  }
+
+  let daysData = rawDaysData
+  let originalChaosKm = 0
+  const hasManualOverrides = Object.keys(manualOrderByDate.value).length > 0
+
+  // Uruchomienie globalnego silnika AI Auto-Plan (gdy aktywny i brak ręcznego sortowania dnia)
+  if (optimizationMode.value === 'AI_TOUR' && !hasManualOverrides) {
+    const todayStr = todayIsoStr()
+    const earliestOrig = sortedDates[0]
+    const anchorIso = (props.dateFrom && props.dateFrom >= todayStr)
+      ? props.dateFrom
+      : (earliestOrig || props.dateFrom || todayStr)
+
+    const hadWeekendJobs = sortedDates.some(d => {
+      const [y, m, day] = d.split('-').map(Number)
+      const dw = new Date(y, m - 1, day).getDay()
+      return dw === 0 || dw === 6
+    })
+
+    const aiBuilt = await buildAiMultiDayPlan(
+      allPooledStops,
+      homeOriginWaypoint,
+      homeBaseCoords,
+      anchorIso,
+      techAbsenceDates,
+      hadWeekendJobs && sortedDates.length === 1
+    )
+    daysData = aiBuilt.plannedDays
+    homeBaseCoords = aiBuilt.homeCoords
+    originalChaosKm = aiBuilt.originalChaosKm
+  }
+
+  globalBounds = new window.google.maps.LatLngBounds()
+  let carriedOverOrigin = null
+  let carriedOverCity = ''
+  const serviceSecPerStop = (Number(serviceHoursPerStop.value) || 2) * 3600
+
+  for (let dIdx = 0; dIdx < daysData.length; dIdx++) {
+    const dayEntry = daysData[dIdx]
+    const currentDate = dayEntry.date
+    const dayColor = resolveDayColor(dIdx)
+
+    const manualKeys = manualOrderByDate.value[currentDate]
+    const isManualOrder = Array.isArray(manualKeys) && manualKeys.length > 0
+    const routePoints = isManualOrder
+      ? [...dayEntry.routePoints].sort((a, b) => {
+          const ia = manualKeys.indexOf(a.stopInstanceKey || a.stopKey)
+          const ib = manualKeys.indexOf(b.stopInstanceKey || b.stopKey)
+          return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib)
+        })
+      : dayEntry.routePoints
+
+    const shouldOptimizeInsideDay = !isManualOrder && !dayEntry.aiDecided
+
+    let dayOriginWaypoint = homeOriginWaypoint
+    let dayOriginLabel = homeBaseLabel
+    let isHotelStart = false
+
+    if (accommodationPolicy.value === 'SMART_HOTEL' && carriedOverOrigin) {
+      dayOriginWaypoint = carriedOverOrigin
+      dayOriginLabel = `Nocleg: ${carriedOverCity}`
+      isHotelStart = true
+      carriedOverOrigin = null
+    }
+
+    let farthestIdx = routePoints.length - 1
+    if (shouldOptimizeInsideDay) {
+      let maxDist = -1
+      routePoints.forEach((pt, idx) => {
+        if (pt.approxLat !== null && pt.approxLng !== null) {
+          const d = getDistanceBetweenCoords(homeBaseCoords.lat, homeBaseCoords.lng, pt.approxLat, pt.approxLng)
+          if (d > maxDist) { maxDist = d; farthestIdx = idx }
+        } else if (maxDist < 0) {
+          farthestIdx = idx
+        }
+      })
+    }
+
+    const nextDayEntry = daysData[dIdx + 1]
+    let isRoundTripToHome = includeReturnToBase.value
+    let hotelTriggeredTonight = false
+
+    if (dayEntry.aiDecided) {
+      if (dayEntry.aiHotelTonight) {
+        isRoundTripToHome = false
+        hotelTriggeredTonight = true
+        totalHotelsSuggested.value++
+        estimatedKmSaved.value += (dayEntry.aiSavedKmTonight || 0)
+      } else {
+        isRoundTripToHome = includeReturnToBase.value
+      }
+    } else {
+      const canConsiderHotelTonight =
+        plannerMode.value === 'WEEK' &&
+        accommodationPolicy.value === 'SMART_HOTEL' &&
+        Boolean(nextDayEntry)
+      if (canConsiderHotelTonight) isRoundTripToHome = false
+    }
+
+    let route = null
+    let stationStopsOrder = []
+
+    try {
+      if (!isRoundTripToHome) {
+        const destPt = routePoints[farthestIdx]
+        const interData = routePoints.filter((_, idx) => idx !== farthestIdx)
+        const data = await requestGoogleRoute(
+          dayOriginWaypoint,
+          toRouteWaypoint(destPt),
+          interData.map(toRouteWaypoint),
+          shouldOptimizeInsideDay
+        )
+
+        if (data.error) {
+          errorMessage.value = `Błąd Google Routes (${currentDate}): ${data.error.message || 'Nie udało się wyznaczyć trasy.'}`
+          continue
+        }
+        if (!data.routes || data.routes.length === 0) continue
+
+        route = data.routes[0]
+        const optIndices = shouldOptimizeInsideDay ? route.optimizedIntermediateWaypointIndex : null
+        stationStopsOrder = interData.map((_, i) => interData[optIndices ? optIndices[i] : i])
+        stationStopsOrder.push(destPt)
+
+        if (!isHotelStart && activeStartType === 'CUSTOM' && route.legs?.[0]?.startLocation?.latLng) {
+          homeBaseCoords = {
+            lat: route.legs[0].startLocation.latLng.latitude,
+            lng: route.legs[0].startLocation.latLng.longitude
+          }
+        }
+
+        if (dayEntry.aiDecided && hotelTriggeredTonight && route.legs?.length > 0) {
+          const lastLegEnd = route.legs[route.legs.length - 1].endLocation.latLng
+          carriedOverOrigin = { location: { latLng: { latitude: lastLegEnd.latitude, longitude: lastLegEnd.longitude } } }
+          carriedOverCity = destPt.city || destPt.qpLabel || 'Hotel w trasie'
+        } else if (!dayEntry.aiDecided && nextDayEntry && accommodationPolicy.value === 'SMART_HOTEL' && route.legs?.length > 0) {
+          const lastLegEnd = route.legs[route.legs.length - 1].endLocation.latLng
+          const currentEndCity = (destPt.city || '').toLowerCase().trim()
+          const distToBase = getDistanceBetweenCoords(lastLegEnd.latitude, lastLegEnd.longitude, homeBaseCoords.lat, homeBaseCoords.lng)
+
+          const isNextNear = nextDayEntry.routePoints.some(nPt => {
+            const nCity = (nPt.city || '').toLowerCase().trim()
+            if (currentEndCity && nCity && (currentEndCity.includes(nCity) || nCity.includes(currentEndCity))) return true
+            if (nPt.approxLat !== null && nPt.approxLng !== null) {
+              return getDistanceBetweenCoords(lastLegEnd.latitude, lastLegEnd.longitude, nPt.approxLat, nPt.approxLng) < 120
+            }
+            return distToBase > 150
+          })
+
+          if (distToBase > 120 && isNextNear) {
+            hotelTriggeredTonight = true
+            totalHotelsSuggested.value++
+            estimatedKmSaved.value += Math.round(distToBase * 1.8)
+            carriedOverOrigin = { location: { latLng: { latitude: lastLegEnd.latitude, longitude: lastLegEnd.longitude } } }
+            carriedOverCity = destPt.city || destPt.qpLabel || 'Hotel w trasie'
+          } else if (includeReturnToBase.value) {
+            isRoundTripToHome = true
+          }
+        }
+      }
+
+      if (isRoundTripToHome) {
+        const data = await requestGoogleRoute(
+          dayOriginWaypoint,
+          homeOriginWaypoint,
+          routePoints.map(toRouteWaypoint),
+          shouldOptimizeInsideDay
+        )
+        if (data.error) {
+          errorMessage.value = `Błąd Google Routes (${currentDate}): ${data.error.message || 'Nie udało się wyznaczyć pętli powrotnej.'}`
+          continue
+        }
+        if (!data.routes || data.routes.length === 0) continue
+
+        route = data.routes[0]
+        const optIndices = shouldOptimizeInsideDay ? route.optimizedIntermediateWaypointIndex : null
+        stationStopsOrder = routePoints.map((_, i) => routePoints[optIndices ? optIndices[i] : i])
+      }
+
+      if (!route || !route.legs || route.legs.length === 0) continue
+
+      const decodedCoords = decodePolyline(route.polyline.encodedPolyline)
+      const dayBounds = new window.google.maps.LatLngBounds()
+      decodedCoords.forEach(c => {
+        dayBounds.extend(c)
+        globalBounds.extend(c)
+      })
+
+      const poly = new window.google.maps.Polyline({
+        path: decodedCoords,
+        geodesic: true,
+        strokeColor: dayColor,
+        strokeOpacity: 0.9,
+        strokeWeight: 6,
+        map: mapInstance
+      })
+      globalPolylines.push(poly)
+
+      const dayMarkers = []
+      const dayInfoWindows = []
+      const daySteps = []
+      const orderedDayCoords = []
+
+      const startLoc = {
+        lat: route.legs[0].startLocation.latLng.latitude,
+        lng: route.legs[0].startLocation.latLng.longitude
+      }
+      orderedDayCoords.push(startLoc)
+
+      if (!isHotelStart && activeStartType === 'CUSTOM') {
+        homeBaseCoords = startLoc
+      }
+
+      const startMarker = new window.google.maps.Marker({
+        position: startLoc,
+        map: mapInstance,
+        icon: {
+          url: createCustomPinSvg('S', isHotelStart ? '#d97706' : '#16a34a'),
+          scaledSize: new window.google.maps.Size(34, 42),
+          anchor: new window.google.maps.Point(17, 42)
+        },
+        title: dayOriginLabel,
+        zIndex: 1000
+      })
+      dayMarkers.push(startMarker)
+      globalMarkers.push(startMarker)
+
+      daySteps.push({
+        isStartPoint: true,
+        isHotelStart,
+        label: `08:00 • ${dayOriginLabel}`,
+        marker: markRaw(startMarker)
+      })
+
+      let clockCursorSec = 8 * 3600 // Start zmiany o 08:00
+
+      route.legs.forEach((leg, lIdx) => {
+        const isReturnLeg = isRoundTripToHome && (lIdx === route.legs.length - 1)
+        const legSec = parseInt(String(leg.duration).replace('s', ''), 10) || 0
+        const legMeters = leg.distanceMeters || 0
+        const legDistTxt = legMeters >= 1000 ? `${(legMeters / 1000).toFixed(1)} km` : `${legMeters} m`
+        const isSame = legMeters < 50
+        const endPos = {
+          lat: leg.endLocation.latLng.latitude,
+          lng: leg.endLocation.latLng.longitude
+        }
+        orderedDayCoords.push(endPos)
+
+        clockCursorSec += legSec
+        const arrivalClock = formatClockTimeFromSec(clockCursorSec)
+
+        const prevLoc = lIdx === 0
+          ? startLoc
+          : { lat: route.legs[lIdx - 1].endLocation.latLng.latitude, lng: route.legs[lIdx - 1].endLocation.latLng.longitude }
+        const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${prevLoc.lat},${prevLoc.lng}&destination=${endPos.lat},${endPos.lng}&travelmode=driving`
+
+        if (isReturnLeg) {
+          daySteps.push({
+            isReturnPoint: true,
+            label: `${arrivalClock} • ${homeBaseLabel}`,
+            legDuration: formatDuration(legSec),
+            legDistanceText: legDistTxt,
+            googleMapsUrl,
+            marker: markRaw(startMarker)
+          })
+          return
+        }
+
+        const departClock = formatClockTimeFromSec(clockCursorSec + serviceSecPerStop)
+        clockCursorSec += serviceSecPerStop
+
+        const stepData = stationStopsOrder[lIdx]
+        const stopNumber = lIdx + 1
+        const pinColor = stepData.isAdHoc && !stepData.savedInHarm ? '#059669' : dayColor
+
+        const movedFromLabel = (stepData.originalDate && stepData.originalDate !== currentDate)
+          ? new Date(`${stepData.originalDate}T12:00:00`).toLocaleDateString('pl-PL', { weekday: 'short', day: '2-digit', month: '2-digit' })
+          : ''
+
+        const marker = new window.google.maps.Marker({
+          position: endPos,
+          map: mapInstance,
+          icon: {
+            url: createCustomPinSvg(String(stopNumber), pinColor),
+            scaledSize: new window.google.maps.Size(34, 42),
+            anchor: new window.google.maps.Point(17, 42)
+          },
+          title: `${stepData.qpLabel}${stepData.ticketCodeLabel ? ' (#' + stepData.ticketCodeLabel + ')' : ''}`,
+          zIndex: 1001 + lIdx
+        })
+
+        const infoWindow = new window.google.maps.InfoWindow({
+          content: `
+            <div style="font-family: inherit; padding: 4px; min-width: 215px;">
+              <div style="font-weight: 800; color: ${pinColor}; margin-bottom: 2px;">${stopNumber}. ${stepData.qpLabel} | ${currentDate} (${arrivalClock}–${departClock})</div>
+              <div style="font-size: 11px; font-weight: 700; color: #334155;">${stepData.displayAddress}</div>
+              <div style="font-size: 10px; color: #475569; margin-top: 4px; background: #f8fafc; padding: 5px; border-radius: 6px; border: 1px solid #e2e8f0;">
+                ${stepData.issueDescription}
+              </div>
+            </div>
+          `
+        })
+
+        marker.addListener('click', () => {
+          globalInfoWindows.forEach(iw => iw.close())
+          infoWindow.open({ anchor: marker, map: mapInstance })
+        })
+        dayMarkers.push(marker)
+        dayInfoWindows.push(infoWindow)
+        globalMarkers.push(marker)
+        globalInfoWindows.push(infoWindow)
+
+        const navSteps = (leg.steps || []).map(s => ({
+          instruction: s.navigationInstruction?.instructions || 'Jedź trasą',
+          maneuver: s.navigationInstruction?.maneuver || '',
+          distanceText: (s.distanceMeters >= 1000) ? `${(s.distanceMeters / 1000).toFixed(1)} km` : `${s.distanceMeters} m`
+        }))
+
+        daySteps.push({
+          ...stepData,
+          stopNumber,
+          totalDayStops: stationStopsOrder.length,
+          dayDate: currentDate,
+          timeWindowLabel: `${arrivalClock}–${departClock}`,
+          plannedStartIso: `${currentDate}T${arrivalClock}:00`,
+          plannedEndIso: `${currentDate}T${departClock}:00`,
+          movedFromLabel,
+          legDuration: isSame ? 'Na miejscu' : formatDuration(legSec),
+          legDistanceText: isSame ? '' : legDistTxt,
+          isSameLocation: isSame,
+          isSuggestedHotelAfter: false,
+          navigationSteps: navSteps,
+          showNav: false,
+          googleMapsUrl,
+          marker: markRaw(marker),
+          infoWindow: markRaw(infoWindow)
+        })
+      })
+
+      if (hotelTriggeredTonight && daySteps.length > 1) {
+        daySteps[daySteps.length - 1].isSuggestedHotelAfter = true
+      }
+
+      const totalDaySec = parseInt(String(route.duration).replace('s', ''), 10) || 0
+      const totalDayWorkSec = stationStopsOrder.length * serviceSecPerStop
+      const totalDayMeters = route.distanceMeters || 0
+      const formattedDayName = new Date(`${currentDate}T12:00:00`).toLocaleDateString('pl-PL', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'numeric'
+      })
+
+      dayMapObjects.push({
+        polyline: poly,
+        markers: dayMarkers,
+        infoWindows: dayInfoWindows,
+        bounds: dayBounds
+      })
+
+      weekSchedule.value.push({
+        date: currentDate,
+        dateName: formattedDayName,
+        color: dayColor,
+        isManualOrder,
+        stopKeysOrder: stationStopsOrder.map(s => s.stopInstanceKey || s.stopKey),
+        polyline: markRaw(poly),
+        markers: dayMarkers.map(m => markRaw(m)),
+        infoWindows: dayInfoWindows.map(iw => markRaw(iw)),
+        steps: daySteps,
+        bounds: markRaw(dayBounds),
+        taskCount: stationStopsOrder.length,
+        distanceMeters: totalDayMeters,
+        durationSec: totalDaySec,
+        dayStatsText: `${(totalDayMeters / 1000).toFixed(0)} km • Jazda ${formatDuration(totalDaySec)} + Serwis ${formatDuration(totalDayWorkSec)}`,
+        fullDayMapsUrls: buildFullDayGoogleMapsUrls(orderedDayCoords, formattedDayName)
+      })
+    } catch (e) {
+      console.error(`Błąd trasy dla dnia ${currentDate}:`, e)
+      errorMessage.value = `Błąd wyznaczania trasy (${currentDate}): ${e.message || e}`
+    }
+  }
+
+  if (weekSchedule.value.length > 0) {
+    updateMapVisibility()
+    const sumMeters = weekSchedule.value.reduce((acc, d) => acc + (d.distanceMeters || 0), 0)
+    const sumStops = weekSchedule.value.reduce((acc, d) => acc + (d.taskCount || 0), 0)
+    const aiTotalKm = sumMeters / 1000
+
+    let movedCount = 0
+    weekSchedule.value.forEach(d => {
+      d.steps.forEach(st => {
+        if (!st.isStartPoint && !st.isReturnPoint && st.originalDate && st.originalDate !== d.date) {
+          movedCount++
+        }
+      })
+    })
+
+    aiPlanMeta.value = {
+      movedCount,
+      kmSavedVsOriginal: originalChaosKm > 0 ? Math.max(0, Math.round(originalChaosKm - aiTotalKm)) : 0
+    }
+
+    emit('route-calculated', {
+      weekKey: props.weekKey,
+      techId: activeTechId,
+      distanceText: `${aiTotalKm.toFixed(0)} km`,
+      stopsCount: sumStops
+    })
+  }
+
+  isCalculating.value = false
+  renderBacklogMarkers()
+}
+
+// Zapisanie wyliczonego przez AI podziału dni i godzin bezpośrednio do Harmonogramu
+const applyAiPlanToSchedule = async () => {
+  const activeTechId = props.selectedTechId || document.getElementById('route-tech-select')?.value || ''
+  if (!activeTechId || weekSchedule.value.length === 0) return
+
+  isApplyingAiPlan.value = true
+  try {
+    for (const day of weekSchedule.value) {
+      for (const step of day.steps) {
+        if (step.isStartPoint || step.isReturnPoint) continue
+
+        if (step.sourceEvent && step.sourceEvent.id) {
+          const cleanOrig = { ...step.sourceEvent }
+          delete cleanOrig.extendedProps
+          delete cleanOrig.computedStyle
+
+          scheduleStore.saveEventToCloud({
+            ...cleanOrig,
+            technician_id: activeTechId,
+            start_time: step.plannedStartIso || `${day.date}T08:00:00`,
+            end_time: step.plannedEndIso || `${day.date}T10:00:00`,
+            all_day: 'NIE'
+          })
+          step.originalDate = day.date
+          step.movedFromLabel = ''
+        } else if (step.isAdHoc && !step.savedInHarm) {
+          const t = step.ticket || {}
+          scheduleStore.saveEventToCloud({
+            id: `temp_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            ticket_id: String(t.ticket_code || t.ekoen_code || t.ticket_number || t.id || ''),
+            technician_id: activeTechId,
+            title: [step.qpLabel !== 'ZLECENIE' ? step.qpLabel : '', step.city, t.title || t.subject || ''].filter(Boolean).join(' • ') || 'Wizyta serwisowa',
+            description: step.issueDescription || '',
+            start_time: step.plannedStartIso || `${day.date}T08:00:00`,
+            end_time: step.plannedEndIso || `${day.date}T10:00:00`,
+            event_type: 'service',
+            event_subtype: t.category || 'Awaria',
+            all_day: 'NIE'
+          })
+          step.savedInHarm = true
+          const adEntry = adHocStops.value.find(a => a.stopKey === step.stopKey)
+          if (adEntry) adEntry.savedInHarm = true
+        }
+      }
+    }
+
+    if (aiPlanMeta.value) aiPlanMeta.value.movedCount = 0
+    aiAppliedFlash.value = true
+    setTimeout(() => { aiAppliedFlash.value = false }, 3500)
+  } finally {
+    isApplyingAiPlan.value = false
   }
 }
+
+const focusStep = (step) => {
+  if (step && step.marker && mapInstance) {
+    globalInfoWindows.forEach(iw => iw.close())
+    mapInstance.panTo(step.marker.getPosition())
+    mapInstance.setZoom(13)
+    if (step.infoWindow) step.infoWindow.open({ anchor: step.marker, map: mapInstance })
+  }
+}
+
+const formatDuration = (sec) => {
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  return h > 0 ? `${h}h ${m}m` : `${m}m`
+}
+
+const saveAllAdHocStopsToSchedule = async () => {
+  for (let i = 0; i < adHocStops.value.length; i++) {
+    const entry = adHocStops.value[i]
+    if (!entry.savedInHarm) {
+      const ok = await persistStopInHarmonogram(entry.pointData, entry.date, i + 1)
+      if (ok) entry.savedInHarm = true
+    }
+  }
+  await calculateOptimalRoute()
+}
+
+const copyItineraryToClipboard = async () => {
+  const sections = displayedDaySections.value
+  if (!sections.length) return
+
+  const lines = []
+  sections.forEach(day => {
+    lines.push(`=== TRASA: ${day.dateName.toUpperCase()} (${day.date}) — ${day.dayStatsText} ===`)
+    day.steps.forEach(st => {
+      if (st.isStartPoint) {
+        lines.push(`[START] ${st.label}`)
+      } else if (st.isReturnPoint) {
+        lines.push(`[POWRÓT] ${st.label} (${st.legDistanceText}, ${st.legDuration})`)
+      } else {
+        lines.push(`${st.stopNumber}. ${st.qpLabel}${st.ticketCodeLabel ? ' (#' + st.ticketCodeLabel + ')' : ''} — ${st.displayAddress} [${st.legDistanceText || '0 km'}, ${st.legDuration}]`)
+      }
+    })
+    if (day.fullDayMapsUrls?.[0]?.url) {
+      lines.push(`Nawigacja Google Maps: ${day.fullDayMapsUrls[0].url}`)
+    }
+    lines.push('')
+  })
+
+  await navigator.clipboard?.writeText(lines.join('\n').trim())
+  copySuccessFlash.value = true
+  setTimeout(() => { copySuccessFlash.value = false }, 2200)
+}
+
+watch(() => settingsStore.cloudSyncVersion, () => {
+  loadLogisticsPrefs()
+})
+
+defineExpose({
+  calculateOptimalRoute
+})
 
 onMounted(() => {
-  try {
-    const savedTechs = JSON.parse(localStorage.getItem('ekoen_hidden_techs') || '[]')
-    const savedAreas = JSON.parse(localStorage.getItem('ekoen_hidden_areas') || '[]')
-
-    savedTechs.forEach(id => {
-      if (!store.hiddenTechs.has(id)) store.toggleTechVisibility(id)
-    })
-    savedAreas.forEach(id => {
-      if (!store.hiddenAreas.has(id)) store.toggleAreaVisibility(id)
-    })
-  } catch (e) {}
-
-  store.fetchMapData()
-  ticketsStore.fetchTicketsData()
-
-  if (scheduleStore.fetchScheduleData) {
-    scheduleStore.fetchScheduleData(true)
-  }
-
-  const executePendingJumpIfAny = () => {
-    const target = settingsStore.pendingMapJump
-    if (!target || !map.value) return
-    mapMode.value = 'territory'
-    if (!isNaN(target.lat) && !isNaN(target.lng) && target.lat !== 0 && target.lng !== 0) {
-      map.value.flyTo({ center: [target.lng, target.lat], zoom: 15, speed: 1.6, essential: true })
-    }
-    if (target.id) openStationInfoPanel(target.id)
-    settingsStore.pendingMapJump = null
-  }
-
-  setTimeout(() => {
-    initMap()
-    setTimeout(executePendingJumpIfAny, 450)
-  }, 300)
-
-  watch(() => settingsStore.pendingMapJump, (val) => {
-    if (val && map.value) executePendingJumpIfAny()
-  })
-
-  watch(() => settingsStore.cloudSyncVersion, () => {
-    savedWeekArchiveMap.value = loadSavedWeekArchiveMap()
-  })
-
-  startAutoRefresh()
+  loadLogisticsPrefs()
+  setTimeout(initGoogleMaps, 250)
 })
 
 onBeforeUnmount(() => {
-  if (map.value) map.value.remove()
-  if (autoRefreshInterval) clearInterval(autoRefreshInterval)
-})
-
-watch(() => [store.techs, store.areas, store.hiddenTechs, store.hiddenAreas], () => {
-  updateSectorMap()
-}, { deep: true })
-
-watch(() => [store.stations, mergedMapTickets.value, scheduleStore.events, primaryColor.value], () => {
-  applyFilters()
-})
-
-watch(isDark, () => {
-  if (!map.value) return
-  if (sectorEditorRef.value && sectorEditorRef.value.isDrawing()) return
-  const camera = { center: map.value.getCenter(), zoom: map.value.getZoom() }
-  map.value.remove()
-  map.value = null
-  initMap(camera)
+  if (autoRecalcTimer) clearTimeout(autoRecalcTimer)
+  clearAllMapObjects()
+  clearBacklogMarkers()
 })
 </script>
 
 <style scoped>
-@keyframes spin-stable { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-.animate-spin-stable { animation: spin-stable 2s linear infinite; transform-origin: 100px 100px; }
-.custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
-.custom-scrollbar::-webkit-scrollbar-track { background: rgba(241, 245, 249, 0.2); border-radius: 10px; }
-.custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(var(--ekoen-primary-rgb), 0.45); border-radius: 10px; }
-.custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(var(--ekoen-primary-rgb), 0.85); }
+.route-custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
+.route-custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+.route-custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(var(--ekoen-primary-rgb), 0.35); border-radius: 10px; }
+.route-custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(var(--ekoen-primary-rgb), 0.8); }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 
-.ekoen-map-dark .bg-white\/90,
-.ekoen-map-dark .bg-white\/92,
-.ekoen-map-dark .bg-white\/95,
-.ekoen-map-dark .bg-white\/98,
-.ekoen-map-dark .bg-white {
-  background-color: rgba(15, 23, 42, 0.92) !important;
-  border-color: rgba(51, 65, 85, 0.85) !important;
+.ekoen-logistics-dark .bg-white,
+.ekoen-logistics-dark .bg-white\/95,
+.ekoen-logistics-dark .bg-white\/98 {
+  background-color: rgba(15, 23, 42, 0.95) !important;
+  border-color: #334155 !important;
   color: #f1f5f9 !important;
 }
-.ekoen-map-dark .bg-slate-50,
-.ekoen-map-dark .bg-slate-50\/70,
-.ekoen-map-dark .bg-slate-50\/80,
-.ekoen-map-dark .bg-slate-100 {
-  background-color: rgba(30, 41, 59, 0.9) !important;
-  border-color: rgba(51, 65, 85, 0.8) !important;
+.ekoen-logistics-dark .bg-slate-50,
+.ekoen-logistics-dark .bg-slate-50\/70,
+.ekoen-logistics-dark .bg-\[\#f4f6f8\],
+.ekoen-logistics-dark .bg-slate-100 {
+  background-color: #0f172a !important;
+  border-color: #1e293b !important;
 }
-.ekoen-map-dark .text-slate-800,
-.ekoen-map-dark .text-slate-700,
-.ekoen-map-dark .text-slate-900 {
+.ekoen-logistics-dark .text-slate-800,
+.ekoen-logistics-dark .text-slate-700 {
   color: #f1f5f9 !important;
 }
-.ekoen-map-dark .text-slate-600,
-.ekoen-map-dark .text-slate-500 {
+.ekoen-logistics-dark .text-slate-600,
+.ekoen-logistics-dark .text-slate-500 {
   color: #94a3b8 !important;
 }
 </style>

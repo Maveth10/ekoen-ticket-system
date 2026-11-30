@@ -1,15 +1,13 @@
 import { computed } from 'vue'
 
 export function useSmartKpiFilters(store, checkSearchFunction) {
-  
-  // Zunifikowana funkcja oceniająca filtry AND/OR/NOT
   const evaluateQueries = (item, queries) => {
-    const validSearch = queries?.filter(q => q.text.trim() !== '') || []
+    const validSearch = (queries || []).filter(q => String(q?.text || '').trim() !== '')
     if (validSearch.length === 0) return true
 
     let match = checkSearchFunction(item, validSearch[0].text)
     if (validSearch[0].logic === 'NOT') match = !match
-    
+
     for (let i = 1; i < validSearch.length; i++) {
       const cMet = checkSearchFunction(item, validSearch[i].text)
       if (validSearch[i].logic === 'AND') match = match && cMet
@@ -20,31 +18,50 @@ export function useSmartKpiFilters(store, checkSearchFunction) {
   }
 
   const evaluateTab = (item, tab) => {
-    if (!tab || !tab.customQueries) return true;
-    return evaluateQueries(item, tab.customQueries);
+    if (!tab) return true
+    if (typeof tab.predicate === 'function') return Boolean(tab.predicate(item))
+    if (Array.isArray(tab.customQueries) && tab.customQueries.length > 0) {
+      return evaluateQueries(item, tab.customQueries)
+    }
+    return true
   }
 
-  // Funkcja pomocnicza grupująca wybrane kafelki na 3 koszyki
+  const classifyTabRole = (tab) => {
+    const tid = String(tab?.id || '')
+    let isTechTab = tid.startsWith('TECH_') || tid === 'MY_TICKETS'
+    let isStatusTab =
+      tid.includes('WAIT_') ||
+      ['DONE', 'MY_WAIT_PARTS', 'MY_WAIT_EXEC', 'MY_DONE', 'NEW', 'MY_NEW'].includes(tid)
+
+    if (!isTechTab && !isStatusTab) {
+      const qTexts = (tab?.customQueries || []).map(q => String(q?.text || '').toUpperCase())
+      if (qTexts.some(text => text.includes('TECH_EXACT:'))) isTechTab = true
+      if (qTexts.some(text => text.includes('STATUS_EXACT:') || text.includes('OCZEKUJE NA'))) isStatusTab = true
+    }
+
+    return { isTechTab, isStatusTab }
+  }
+
+  const isDuplicateMatch = (item) => {
+    if (!Array.isArray(store.duplicateIds) || store.duplicateIds.length === 0) return false
+    const rawQp = String(item?.qp_id || item?.station_id || item?.public_id || '').trim()
+    const shortQp = rawQp.includes('-') ? rawQp.split('-').slice(0, 2).join('-') : rawQp
+    const candidates = [rawQp, shortQp, item?.qp_id_full, item?.id].filter(Boolean)
+    return candidates.some(c => store.duplicateIds.includes(c))
+  }
+
   const getGroupedActiveTabs = (activeTabIds) => {
     const techTabs = []
     const statusTabs = []
     const otherTabs = []
 
-    const activeTabObjs = activeTabIds
+    const activeTabObjs = (activeTabIds || [])
       .filter(id => id !== 'ALL' && id !== 'DUPLICATES')
-      .map(id => store.kpiTabs.find(c => c.id === id))
-      .filter(Boolean);
+      .map(id => (store.kpiTabs || []).find(c => c.id === id))
+      .filter(Boolean)
 
     activeTabObjs.forEach(tab => {
-      let isTechTab = tab.id.startsWith('TECH_') || tab.id === 'MY_TICKETS'
-      let isStatusTab = tab.id.includes('WAIT_') || tab.id === 'DONE' || tab.id === 'MY_WAIT_PARTS' || tab.id === 'MY_WAIT_EXEC' || tab.id === 'MY_DONE' || tab.id === 'NEW' || tab.id === 'MY_NEW'
-
-      if (!isTechTab && !isStatusTab) {
-         const qTexts = (tab.customQueries || []).map(q => String(q.text).toUpperCase())
-         if (qTexts.some(text => text.includes('TECH_EXACT:'))) isTechTab = true
-         if (qTexts.some(text => text.includes('STATUS_EXACT:') || text.includes('OCZEKUJE NA'))) isStatusTab = true
-      }
-
+      const { isTechTab, isStatusTab } = classifyTabRole(tab)
       if (isTechTab) techTabs.push(tab)
       else if (isStatusTab) statusTabs.push(tab)
       else otherTabs.push(tab)
@@ -53,60 +70,47 @@ export function useSmartKpiFilters(store, checkSearchFunction) {
     return { techTabs, statusTabs, otherTabs }
   }
 
-  // Funkcja do fizycznego przepuszczenia listy zgłoszeń przez zadaną grupę kafelków
   const applyKpiFilters = (baseList, groupedTabs, checkDuplicates = false, activeTabIds = []) => {
     const { techTabs, statusTabs, otherTabs } = groupedTabs
+    const needDupCheck = checkDuplicates && activeTabIds.includes('DUPLICATES')
 
     return baseList.filter(item => {
-      if (checkDuplicates && activeTabIds.includes('DUPLICATES') && store.duplicateIds && !store.duplicateIds.includes(item.qp_id || item.station_id)) {
-         return false;
-      }
+      if (needDupCheck && !isDuplicateMatch(item)) return false
 
-      let passTech = techTabs.length === 0
-      let passStatus = statusTabs.length === 0
-      let passOther = true
+      const passTech = techTabs.length === 0 || techTabs.some(tab => evaluateTab(item, tab))
+      const passStatus = statusTabs.length === 0 || statusTabs.some(tab => evaluateTab(item, tab))
+      const passOther = otherTabs.length === 0 || otherTabs.every(tab => evaluateTab(item, tab))
 
-      if (techTabs.length > 0) {
-        passTech = techTabs.some(tab => evaluateTab(item, tab)) // LUB między technikami
-      }
-      if (statusTabs.length > 0) {
-        passStatus = statusTabs.some(tab => evaluateTab(item, tab)) // LUB między statusami
-      }
-      if (otherTabs.length > 0) {
-        passOther = otherTabs.every(tab => evaluateTab(item, tab)) // ORAZ między resztą
-      }
-
-      return passTech && passStatus && passOther // ORAZ między grupami
+      return passTech && passStatus && passOther
     })
   }
 
-  // 1. Zmienna obliczająca listę dla GŁÓWNEJ TABELI (pod wszystkimi filtrami)
   const filteredBaseList = computed(() => {
-    let base = store.getBaseList ? store.getBaseList() : []
+    let base = store.getBaseList ? (store.getBaseList() || []) : []
     const activeTabIds = store.activeTabs || ['ALL']
 
     if (!activeTabIds.includes('ALL')) {
       const grouped = getGroupedActiveTabs(activeTabIds)
       base = applyKpiFilters(base, grouped, true, activeTabIds)
     } else if (activeTabIds.includes('DUPLICATES')) {
-       base = base.filter(item => store.duplicateIds && store.duplicateIds.includes(item.qp_id || item.station_id));
+      base = base.filter(isDuplicateMatch)
     }
 
-    if (store.searchQueriesMain.some(q => q.text.trim() !== '')) {
-      base = base.filter(item => evaluateQueries(item, store.searchQueriesMain))
+    const mainQueries = store.searchQueriesMain || []
+    if (mainQueries.some(q => String(q?.text || '').trim() !== '')) {
+      base = base.filter(item => evaluateQueries(item, mainQueries))
     }
     return base
   })
 
-  // 2. Zmienna zliczająca KONTEKSTOWO cyferki na kafelkach
   const tabCounts = computed(() => {
     const counts = {}
-    if (!store.kpiTabs) return counts
-    
-    // Główna baza bierzemy TYLKO przepuszczoną przez wyszukiwarkę (żeby szukajka działała na cyfry KPI!)
-    let searchFilteredBase = store.getBaseList ? store.getBaseList() : []
-    if (store.searchQueriesMain.some(q => q.text.trim() !== '')) {
-      searchFilteredBase = searchFilteredBase.filter(item => evaluateQueries(item, store.searchQueriesMain))
+    if (!Array.isArray(store.kpiTabs)) return counts
+
+    let searchFilteredBase = store.getBaseList ? (store.getBaseList() || []) : []
+    const mainQueries = store.searchQueriesMain || []
+    if (mainQueries.some(q => String(q?.text || '').trim() !== '')) {
+      searchFilteredBase = searchFilteredBase.filter(item => evaluateQueries(item, mainQueries))
     }
 
     const activeTabIds = store.activeTabs || ['ALL']
@@ -114,43 +118,32 @@ export function useSmartKpiFilters(store, checkSearchFunction) {
     const isDuplicatesActive = activeTabIds.includes('DUPLICATES')
 
     store.kpiTabs.forEach(tab => {
-      if (tab.isHidden) return;
-      
+      if (tab.isHidden) return
+
       if (tab.filter === 'ALL') {
         counts[tab.id] = searchFilteredBase.length
       } else if (tab.id === 'DUPLICATES') {
-        // Liczy wszystkie duplikaty w bieżącej szukajce
-        counts[tab.id] = searchFilteredBase.filter(item => store.duplicateIds && store.duplicateIds.includes(item.qp_id || item.station_id)).length
-      } else if (tab.customQueries) {
-        
-        // Zliczanie w systemie Multi-Select:
-        // Aby sprawdzić ile zliczy "Technik A", musimy przepuścić listę przez
-        // wszystko, co jest wybrane, OPRÓCZ pozostałych techników (bo w swojej grupie są towarem zamiennym LUB).
-        // Czyli: Technik A = Cała baza PRZEZ (Wybrane Statusy) PRZEZ (Wybrane Inne) PRZEZ (Ten konkretny Technik A)
-        
-        let isTechTab = tab.id.startsWith('TECH_') || tab.id === 'MY_TICKETS'
-        let isStatusTab = tab.id.includes('WAIT_') || tab.id === 'DONE' || tab.id === 'MY_WAIT_PARTS' || tab.id === 'MY_WAIT_EXEC' || tab.id === 'MY_DONE' || tab.id === 'NEW' || tab.id === 'MY_NEW'
+        counts[tab.id] = searchFilteredBase.filter(isDuplicateMatch).length
+      } else if (tab.customQueries || typeof tab.predicate === 'function') {
+        const { isTechTab, isStatusTab } = classifyTabRole(tab)
+        const nextOther = (!isTechTab && !isStatusTab)
+          ? (currentGroupedActive.otherTabs.some(t => t.id === tab.id)
+              ? currentGroupedActive.otherTabs
+              : [...currentGroupedActive.otherTabs, tab])
+          : currentGroupedActive.otherTabs
 
-        if (!isTechTab && !isStatusTab) {
-           const qTexts = (tab.customQueries || []).map(q => String(q.text).toUpperCase())
-           if (qTexts.some(text => text.includes('TECH_EXACT:'))) isTechTab = true
-           if (qTexts.some(text => text.includes('STATUS_EXACT:') || text.includes('OCZEKUJE NA'))) isStatusTab = true
-        }
-
-        // Budujemy symulowaną grupę aktywnych kafelków z pominięciem "konkurencji" z własnej grupy
-        let simulatedGroup = {
+        const simulatedGroup = {
           techTabs: isTechTab ? [tab] : currentGroupedActive.techTabs,
           statusTabs: isStatusTab ? [tab] : currentGroupedActive.statusTabs,
-          otherTabs: (!isTechTab && !isStatusTab) ? [...currentGroupedActive.otherTabs, tab] : currentGroupedActive.otherTabs
+          otherTabs: nextOther
         }
 
-        // Przepuszczamy symulację
         counts[tab.id] = applyKpiFilters(searchFilteredBase, simulatedGroup, isDuplicatesActive, activeTabIds).length
-
       } else {
         counts[tab.id] = 0
       }
     })
+
     return counts
   })
 

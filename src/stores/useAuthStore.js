@@ -1,6 +1,22 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 
+// Hierarchia poziomów dostępu (im niższy numer, tym wyższe uprawnienia; 0 = DEV)
+export const ROLE_LEVELS = {
+  DEV: 0,
+  ADMIN: 1,
+  MANAGER: 2,
+  DISPATCHER: 3,
+  HOTLINE: 4,
+  AUDITOR: 4,
+  TECHNICIAN: 5,
+  SUBCONTRACTOR: 6,
+  EMPLOYEE: 6,
+  'CLIENT VIP': 10,
+  'CLIENT REGULAR': 11,
+  CLIENT: 12
+}
+
 export const useAuthStore = defineStore('auth', () => {
   const user = ref(null)
   const isLoading = ref(false)
@@ -17,6 +33,13 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   const userRole = computed(() => String(user.value?.role || '').trim().toUpperCase())
+  const roleLevel = computed(() => ROLE_LEVELS[userRole.value] ?? 99)
+
+  // Poziom 0 — widoczny wyłącznie dla konta DEV (debuggery, motywy eksperymentalne, narzędzia deweloperskie)
+  const isDev = computed(() => userRole.value === 'DEV')
+
+  // Poziom 0 lub 1 — pełne uprawnienia administracyjne w całym systemie
+  const isAdmin = computed(() => userRole.value === 'DEV' || userRole.value === 'ADMIN')
 
   const allowedPanelsList = computed(() => {
     const raw = String(user.value?.panels || '').trim()
@@ -27,38 +50,32 @@ export const useAuthStore = defineStore('auth', () => {
 
   const hasPanelAccess = (panelKey) => {
     if (!user.value) return false
-    if (userRole.value === 'ADMIN') return true
+    if (isAdmin.value) return true
     const list = allowedPanelsList.value
     if (list.includes('*')) return true
     return list.includes(String(panelKey || '').trim().toLowerCase())
   }
 
-  // Uprawnienia modułu Ofertowania (CPQ) uzależnione od roli i przypisanych paneli
+  // Uprawnienia modułu Ofertowania (CPQ) — DEV dziedziczy 100% uprawnień ADMIN
   const offerPermissions = computed(() => {
     const role = userRole.value
-    const isAdmin = role === 'ADMIN'
-    const isOfferEditorRole = ['ADMIN', 'MANAGER', 'DISPATCHER'].includes(role)
+    const adminAccess = isAdmin.value
+    const isOfferEditorRole = ['DEV', 'ADMIN', 'MANAGER', 'DISPATCHER'].includes(role)
     const isInternalStaff = [
-      'ADMIN', 'MANAGER', 'DISPATCHER', 'TECHNICIAN',
+      'DEV', 'ADMIN', 'MANAGER', 'DISPATCHER', 'TECHNICIAN',
       'HOTLINE', 'AUDITOR', 'SUBCONTRACTOR', 'EMPLOYEE'
     ].includes(role)
 
-    const hasOffersPanel = isAdmin || hasPanelAccess('offers')
-    const canManage = isAdmin || (isOfferEditorRole && hasOffersPanel)
+    const hasOffersPanel = adminAccess || hasPanelAccess('offers')
+    const canManage = adminAccess || (isOfferEditorRole && hasOffersPanel)
 
     return {
-      // Widoczność całego panelu Ofert w menu bocznym
-      canViewPanel: isAdmin || (hasOffersPanel && ['MANAGER', 'DISPATCHER', 'HOTLINE', 'AUDITOR'].includes(role)),
-      // Tworzenie nowych ofert, edycja kwot, pozycji i warunków
+      canViewPanel: adminAccess || (hasOffersPanel && ['MANAGER', 'DISPATCHER', 'HOTLINE', 'AUDITOR'].includes(role)),
       canCreate: canManage,
       canEdit: canManage,
-      // Podgląd i generowanie oficjalnego PDF na Dysku Google
       canGeneratePdf: canManage,
-      // Zmiana statusu fakturowania, FV zbiorcze, archiwizacja
       canManageBilling: canManage,
-      // Dodawanie/edycja pozycji w sys_offer_catalog
-      canEditCatalog: isAdmin || ['MANAGER', 'DISPATCHER'].includes(role),
-      // Przycisk "Poproś o ofertę" w Zgłoszeniach (dla techników i biura)
+      canEditCatalog: adminAccess || ['MANAGER', 'DISPATCHER'].includes(role),
       canRequestFromTicket: isInternalStaff
     }
   })
@@ -71,12 +88,14 @@ export const useAuthStore = defineStore('auth', () => {
       const result = await new Promise((resolve, reject) => {
         if (typeof google === 'undefined') {
           setTimeout(() => {
-            if (email === 'test' && password === 'test') {
+            if (email === 'dev' && password === 'dev') {
+              resolve({ success: true, username: 'dev@ekoen.pl', role: 'DEV', panels: '*', settings: '{}' })
+            } else if (email === 'test' && password === 'test') {
               resolve({ success: true, username: 'test', role: 'ADMIN', panels: '*', settings: '{}' })
             } else {
-              resolve({ success: false, message: 'Błąd lokalny. Wprowadź: test / test' })
+              resolve({ success: false, message: 'Błąd lokalny. Użyj: dev / dev lub test / test' })
             }
-          }, 800)
+          }, 500)
           return
         }
 
@@ -89,7 +108,7 @@ export const useAuthStore = defineStore('auth', () => {
       if (result.success) {
         user.value = {
           username: result.username,
-          role: result.role,
+          role: String(result.role || '').trim().toUpperCase(),
           panels: result.panels,
           settings: result.settings ? JSON.parse(result.settings) : {}
         }
@@ -119,6 +138,9 @@ export const useAuthStore = defineStore('auth', () => {
     isLoading,
     error,
     userRole,
+    roleLevel,
+    isDev,
+    isAdmin,
     allowedPanelsList,
     hasPanelAccess,
     offerPermissions,

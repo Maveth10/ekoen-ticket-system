@@ -1,10 +1,10 @@
 <template>
-  <div :class="fullWidth ? 'w-full' : 'inline-flex'" @click.stop>
+  <div :class="fullWidth ? 'w-full' : 'inline-flex'" :style="accentVars" @click.stop>
     <div v-if="primaryOffer" class="flex items-center gap-1 w-full">
       <button
         type="button"
         @click.stop="handlePrimaryClick(primaryOffer)"
-        class="flex-1 min-w-0 rounded-xl px-2.5 py-1 text-left border transition-all flex items-center justify-between gap-1.5 text-slate-700"
+        class="flex-1 min-w-0 rounded-xl px-2.5 py-1 text-left border transition-all flex items-center justify-between gap-1.5"
         :class="[
           getOfferBadgeClass(primaryOffer),
           (auth.offerPermissions.canViewPanel || !isPricedOffer(primaryOffer)) ? 'cursor-pointer' : 'cursor-default'
@@ -14,14 +14,16 @@
         <span class="flex items-center gap-1.5 min-w-0 text-[9px] font-black uppercase tracking-wider">
           <span
             v-if="!isPricedOffer(primaryOffer) && primaryOffer.status_offer === 'PRZYGOTOWANIE'"
-            class="w-1.5 h-1.5 rounded-full bg-violet-600 animate-ping shrink-0"
+            class="w-1.5 h-1.5 rounded-full animate-ping shrink-0"
+            :class="isDark ? 'bg-violet-400' : 'bg-violet-600'"
           ></span>
           <span class="truncate">{{ getPrimaryLabel(primaryOffer) }}</span>
         </span>
 
         <span
           v-if="linkedOffers.length > 1"
-          class="px-1 py-0.2 rounded bg-black/10 text-[8px] font-black shrink-0"
+          class="px-1 py-0.2 rounded text-[8px] font-black shrink-0"
+          :class="isDark ? 'bg-white/10 text-slate-200' : 'bg-black/10 text-slate-700'"
         >
           +{{ linkedOffers.length - 1 }}
         </span>
@@ -33,7 +35,10 @@
         target="_blank"
         rel="noopener noreferrer"
         @click.stop
-        class="px-2 py-1 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[9px] font-black uppercase tracking-wider shrink-0 transition-colors"
+        class="px-2 py-1 rounded-xl border text-[9px] font-black uppercase tracking-wider shrink-0 transition-colors"
+        :class="isDark
+          ? 'border-rose-500/35 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300'
+          : 'border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700'"
         title="Otwórz wygenerowany plik PDF oferty"
       >
         PDF
@@ -44,7 +49,10 @@
       v-else-if="auth.offerPermissions.canGeneratePdf"
       type="button"
       @click.stop="handleCreateOfferInPanel"
-      class="w-full rounded-xl px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-widest border border-dashed border-slate-300 text-slate-400 bg-white/70 hover:border-[#58b347] hover:text-[#499b3a] hover:bg-[#f0f7f1]/70 transition-colors cursor-pointer text-center truncate"
+      class="toa-create-btn w-full rounded-xl px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-widest border border-dashed transition-colors cursor-pointer text-center truncate"
+      :class="isDark
+        ? 'border-slate-700 text-slate-400 bg-slate-800/50'
+        : 'border-slate-300 text-slate-400 bg-white/70'"
       title="Otwórz Kreator Oferty PDF z danymi tego zgłoszenia"
     >
       + Przygotuj ofertę
@@ -54,7 +62,10 @@
       v-else-if="auth.offerPermissions.canRequestFromTicket"
       type="button"
       @click.stop="openRequestModal"
-      class="w-full rounded-xl px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-widest border border-dashed border-slate-300 text-slate-500 bg-white/70 hover:border-violet-400 hover:text-violet-700 hover:bg-violet-50/50 transition-colors cursor-pointer text-center truncate"
+      class="w-full rounded-xl px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-widest border border-dashed transition-colors cursor-pointer text-center truncate"
+      :class="isDark
+        ? 'border-slate-700 text-slate-400 bg-slate-800/50 hover:border-violet-400/70 hover:text-violet-300 hover:bg-violet-500/15'
+        : 'border-slate-300 text-slate-500 bg-white/70 hover:border-violet-400 hover:text-violet-700 hover:bg-violet-50/50'"
       title="Wyślij prośbę o wycenę do biura (zapisuje w sys_offers)"
     >
       + Poproś o ofertę
@@ -104,6 +115,8 @@ const getSharedTokenIndex = (offersStore) => {
 <script setup>
 import { ref, computed as vueComputed, onMounted } from 'vue'
 import { useAuthStore } from '../stores/useAuthStore'
+import { useSettingsStore } from '../stores/useSettingsStore'
+import { useTheme } from '../composables/useTheme'
 import OfferRequestModal from '../modals/OfferRequestModal.vue'
 
 const props = defineProps({
@@ -115,7 +128,27 @@ const props = defineProps({
 
 const offersStore = useOffersStore()
 const auth = useAuthStore()
+const settingsStore = useSettingsStore()
+const { isDark, primaryColor } = useTheme()
 const tokenIndex = getSharedTokenIndex(offersStore)
+
+const activeAccentHex = vueComputed(() => {
+  if (!auth.isDev) return '#58b347'
+  const c = primaryColor?.value || settingsStore.mainColor || '#58b347'
+  return /^#[0-9A-Fa-f]{6}$/.test(c) ? c : '#58b347'
+})
+
+const hexToRgba = (hex, alpha) => {
+  const clean = String(hex || '#58b347').replace('#', '')
+  const num = parseInt(clean.length === 3 ? clean.split('').map(x => x + x).join('') : clean, 16)
+  if (isNaN(num)) return `rgba(88, 179, 71, ${alpha})`
+  return `rgba(${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}, ${alpha})`
+}
+
+const accentVars = vueComputed(() => ({
+  '--toa-accent': activeAccentHex.value,
+  '--toa-accent-soft': hexToRgba(activeAccentHex.value, isDark.value ? 0.16 : 0.10)
+}))
 
 const showRequestModal = ref(false)
 const existingRequestOffer = ref(null)
@@ -181,7 +214,6 @@ const normalizedMeta = vueComputed(() => {
   }
 })
 
-// Błyskawiczny odczyt O(1) ze wspólnej mapy zamiast wielokrotnego filtrowania tablicy
 const linkedOffers = vueComputed(() => {
   const seen = new Set()
   const out = []
@@ -234,13 +266,31 @@ const getPrimaryLabel = (off) => {
 
 const getOfferBadgeClass = (off) => {
   const st = String(off.status_offer || '').toUpperCase()
+  const dark = isDark.value
+
   if (!isPricedOffer(off) && st === 'PRZYGOTOWANIE') {
-    return 'bg-violet-50 border-violet-300 hover:bg-violet-100 shadow-2xs'
+    return dark
+      ? 'bg-violet-500/15 border-violet-500/40 text-violet-200 hover:bg-violet-500/25 shadow-2xs'
+      : 'bg-violet-50 border-violet-300 text-slate-700 hover:bg-violet-100 shadow-2xs'
   }
-  if (st === 'ZAAKCEPTOWANA') return 'bg-emerald-50 border-emerald-300 hover:bg-emerald-100'
-  if (st === 'OCZEKUJE NA AKCEPTACJE') return 'bg-indigo-50 border-indigo-300 hover:bg-indigo-100'
-  if (st === 'ANULOWANE') return 'bg-slate-100 text-slate-400 border-slate-200 line-through'
-  return 'bg-sky-50 border-sky-300 hover:bg-sky-100'
+  if (st === 'ZAAKCEPTOWANA') {
+    return dark
+      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200 hover:bg-emerald-500/25'
+      : 'bg-emerald-50 border-emerald-300 text-slate-700 hover:bg-emerald-100'
+  }
+  if (st === 'OCZEKUJE NA AKCEPTACJE') {
+    return dark
+      ? 'bg-indigo-500/15 border-indigo-500/40 text-indigo-200 hover:bg-indigo-500/25'
+      : 'bg-indigo-50 border-indigo-300 text-slate-700 hover:bg-indigo-100'
+  }
+  if (st === 'ANULOWANE') {
+    return dark
+      ? 'bg-slate-800/70 text-slate-500 border-slate-700 line-through'
+      : 'bg-slate-100 text-slate-400 border-slate-200 line-through'
+  }
+  return dark
+    ? 'bg-sky-500/15 border-sky-500/40 text-sky-200 hover:bg-sky-500/25'
+    : 'bg-sky-50 border-sky-300 text-slate-700 hover:bg-sky-100'
 }
 
 const getOfferTooltip = (off) => {
@@ -321,9 +371,17 @@ const submitOfferRequest = async (formVals) => {
 
 onMounted(() => {
   if (offersStore.offers.length === 0 && !sharedOffersBootstrapPromise) {
-    sharedOffersBootstrapPromise = offersStore.fetchOffersData().finally(() => {
+    sharedOffersBootstrapPromise = offersStore.fetchOffersData(true).finally(() => {
       setTimeout(() => { sharedOffersBootstrapPromise = null }, 5000)
     })
   }
 })
 </script>
+
+<style scoped>
+.toa-create-btn:hover {
+  border-color: var(--toa-accent);
+  color: var(--toa-accent);
+  background-color: var(--toa-accent-soft);
+}
+</style>

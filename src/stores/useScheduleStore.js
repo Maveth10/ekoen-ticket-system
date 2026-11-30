@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
 import { useSettingsStore } from './useSettingsStore'
+import { useAuthStore } from './useAuthStore'
 
 const ICON_USER = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTE5IDIxdi0yYTQgNCAwIDAgMC00LTRIOWE0IDQgMCAwIDAtNCA0djIiLz48Y2lyY2xlIGN4PSIxMiIgY3k9IjciIHI9IjQiLz48L3N2Zz4="
 
-// Kolejka zapisów w tle i tarcza anty-nadpisywania (chroni szybkie ruchy przed wolnym GAS)
+// Kolejka zapisów FIFO i tarcza anty-nadpisywania (chroni szybkie ruchy Drag & Drop przed wolnym GAS)
 let tempIdSeq = 1
 const makeTempId = () => `temp_${Date.now()}_${tempIdSeq++}`
 const mutationQueue = []
@@ -12,6 +13,18 @@ const tempToRealIdMap = new Map()
 const localModifiedEvents = new Map() // id -> { ev, ts }
 const deletedEventIds = new Set()
 let cacheWriteTimer = null
+let unloadGuardRegistered = false
+
+const ensureBeforeUnloadGuard = () => {
+  if (unloadGuardRegistered || typeof window === 'undefined') return
+  unloadGuardRegistered = true
+  window.addEventListener('beforeunload', (e) => {
+    if (inFlightMutation || mutationQueue.length > 0) {
+      e.preventDefault()
+      e.returnValue = 'Trwa zapisywanie zmian w harmonogramie...'
+    }
+  })
+}
 
 export const useScheduleStore = defineStore('schedule', {
   state: () => ({
@@ -19,19 +32,22 @@ export const useScheduleStore = defineStore('schedule', {
     events: [],
     techList: [],
     stations: [],
-    
+    clients: [],
+
     currentView: 'week',
     activeTabs: ['ALL'],
     selectedTechId: 'ALL',
-    
+
     kpiTabs: [],
     searchQueriesMain: [{ id: 'm_' + Date.now(), logic: 'AND', text: '' }],
     isLoading: false,
     pendingSyncCount: 0,
     lastSyncSavedAt: 0,
-    
+    lastSyncError: '',
+
     usersMap: {}
   }),
+
   actions: {
     getDefaultTabs() {
       return [
@@ -41,6 +57,7 @@ export const useScheduleStore = defineStore('schedule', {
         { id: 'TODAY', name: 'ZAPLANOWANE DZIŚ', filter: 'TODAY', color: '#3b82f6', icon: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>', customQueries: [] }
       ]
     },
+
     loadTabsConfiguration() {
       try {
         const localStore = JSON.parse(localStorage.getItem('EKOEN_SCHEDULE_UI')) || {}
@@ -59,7 +76,7 @@ export const useScheduleStore = defineStore('schedule', {
           const defaults = this.getDefaultTabs()
           savedTabs = savedTabs.map(tab => {
             const defaultEquivalent = defaults.find(d => d.id === tab.id)
-            if (defaultEquivalent && (defaultEquivalent.filter === 'SYSTEM' || defaultEquivalent.filter === 'ALL' || defaultEquivalent.filter === 'URGENT' || defaultEquivalent.filter === 'TODAY' || defaultEquivalent.filter === 'GROUP')) {
+            if (defaultEquivalent && ['SYSTEM', 'ALL', 'URGENT', 'TODAY', 'GROUP'].includes(defaultEquivalent.filter)) {
               tab.filter = defaultEquivalent.filter
             }
             return tab
@@ -71,10 +88,11 @@ export const useScheduleStore = defineStore('schedule', {
         } else {
           this.kpiTabs = this.getDefaultTabs()
         }
-      } catch (e) {
+      } catch (_) {
         this.kpiTabs = this.getDefaultTabs()
       }
     },
+
     saveTabsConfiguration(extraUiPatch = {}) {
       try {
         const localStore = JSON.parse(localStorage.getItem('EKOEN_SCHEDULE_UI')) || {}
@@ -88,35 +106,38 @@ export const useScheduleStore = defineStore('schedule', {
         }
         const settingsStore = useSettingsStore()
         settingsStore.syncModuleState('scheduleUi', updated, 'EKOEN_SCHEDULE_UI')
-      } catch (e) {}
+      } catch (_) {}
     },
+
     setupTechTabs() {
       if (!this.techList || this.techList.length === 0) return
-      
-      let validTechIds = this.techList.map(tech => 'TECH_' + String(tech.id || tech.name).toUpperCase().replace(/[^A-Z0-9]/g, '_'))
-      
+
+      const toSafeId = (tech) =>
+        'TECH_' + String(tech.id || tech.name).toUpperCase().replace(/[^A-Z0-9]/g, '_')
+
+      const validTechIds = this.techList.map(toSafeId)
       this.kpiTabs = this.kpiTabs.filter(t => !t.id.startsWith('TECH_') || validTechIds.includes(t.id))
-      
+
       if (!this.kpiTabs.find(t => t.id === 'GROUP_TECHS')) {
         this.kpiTabs.splice(1, 0, { id: 'GROUP_TECHS', name: 'TECHNICY', filter: 'GROUP', color: '#0ea5e9', icon: '', customQueries: [] })
       }
 
       this.techList.forEach(tech => {
         if (!tech) return
-        let safeId = 'TECH_' + String(tech.id || tech.name).toUpperCase().replace(/[^A-Z0-9]/g, '_')
-        let techColor = tech.zone_color || tech.color || '#0ea5e9'
-        let techName = tech.name || tech.id || 'NN'
-        
-        let exists = this.kpiTabs.find(t => t.id === safeId)
+        const safeId = toSafeId(tech)
+        const techColor = tech.zone_color || tech.color || '#0ea5e9'
+        const techName = tech.name || tech.id || 'NN'
+
+        const exists = this.kpiTabs.find(t => t.id === safeId)
         if (!exists) {
           this.kpiTabs.push({
-            id: safeId, 
-            name: techName.toUpperCase(), 
-            filter: 'SYSTEM', 
-            color: techColor, 
+            id: safeId,
+            name: techName.toUpperCase(),
+            filter: 'SYSTEM',
+            color: techColor,
             icon: ICON_USER,
-            customQueries: [{ id: 'tq_tech_' + Date.now(), logic: 'AND', text: 'TECH_EXACT:' + techName }],
-            isHidden: true 
+            customQueries: [{ id: 'tq_tech_' + safeId, logic: 'AND', text: 'TECH_EXACT:' + techName }],
+            isHidden: true
           })
         } else {
           exists.color = techColor
@@ -125,22 +146,35 @@ export const useScheduleStore = defineStore('schedule', {
       })
       this.saveTabsConfiguration()
     },
-    extractTicketData(t) {
+
+    // Szybkie mapowanie O(1) ze słownikami techników, stacji i klientów + zachowanie pól diagnostycznych dla modali
+    extractTicketDataWithMaps(t, techFastMap, stationByQpMap, clientByIdMap) {
       if (!t) return null
       try {
-        let t_id='', t_code='', t_qp_full='', t_title='', t_desc='', t_type='', t_status='', t_created='', t_techRaw='', t_category='', t_client=''
+        let t_id = '', t_code = '', t_qp_full = '', t_title = '', t_desc = '', t_type = '', t_status = '', t_created = '', t_techRaw = '', t_category = '', t_client = ''
         let t_city = '', t_street = '', t_post = ''
         let status_g = '', status_v = ''
-        
+
         if (Array.isArray(t)) {
-          t_id = String(t[0] || '').trim(); if(!t_id || t_id.toLowerCase() === 'id') return null; 
-          t_code = String(t[0] || '').trim(); t_qp_full = String(t[1] || '').trim(); t_title = String(t[2] || 'Brak tytułu'); t_type = String(t[4] || 'Zgłoszenie'); t_category = String(t[5] || ''); status_g = String(t[6] || '').trim(); 
-          t_street = String(t[13] || '').trim(); t_post = String(t[14] || '').trim(); t_city = String(t[15] || '').trim(); 
-          status_v = String(t[21] || '').trim(); 
-          t_desc = String(t[8] || ''); t_techRaw = String(t[12] || '').trim(); t_created = String(t[16] || new Date().toISOString()); 
+          t_id = String(t[0] || '').trim()
+          if (!t_id || t_id.toLowerCase() === 'id') return null
+          t_code = String(t[0] || '').trim()
+          t_qp_full = String(t[1] || '').trim()
+          t_title = String(t[2] || 'Brak tytułu')
+          t_type = String(t[4] || 'Zgłoszenie')
+          t_category = String(t[5] || '')
+          status_g = String(t[6] || '').trim()
+          t_street = String(t[13] || '').trim()
+          t_post = String(t[14] || '').trim()
+          t_city = String(t[15] || '').trim()
+          status_v = String(t[21] || '').trim()
+          t_desc = String(t[8] || '')
+          t_techRaw = String(t[12] || '').trim()
+          t_created = String(t[16] || new Date().toISOString())
         } else {
-          t_id = String(t.id || t.ID || t.ticket_id || '').trim(); if(!t_id || t_id.toLowerCase() === 'id') return null;
-          t_code = String(t.ticket_number || t.ticket_code || t.id || '')
+          t_id = String(t.id || t.ID || t.ticket_id || '').trim()
+          if (!t_id || t_id.toLowerCase() === 'id') return null
+          t_code = String(t.ekoen_code || t.ticket_number || t.ticket_code || t.id || '').trim()
           t_qp_full = String(t.station_id || t['Numer QP'] || t.qp_id || t.QP || '').trim()
           t_title = String(t.subject || t['Tytuł'] || t.title || 'Brak tytułu')
           t_desc = String(t.description || t['Opis'] || '')
@@ -153,54 +187,109 @@ export const useScheduleStore = defineStore('schedule', {
           t_type = String(t.ticket_type || t['Typ serwisu'] || 'Zgłoszenie')
           t_created = String(t.created_at || t['Utworzono'] || new Date().toISOString())
           t_techRaw = String(t.technician_id || t['Przypisany technik'] || t.Technician || t.technician || '').trim()
-          t_client = (t.client || t['Klient'] || '')
+          t_client = String(t.client || t.contact_name || t['Klient'] || '').trim()
         }
-        
-        if(!t_code) t_code = t_id
-        const st_check = (status_g + ' ' + status_v).toLowerCase()
-        let t_is_closed = false
-        if (st_check.includes('ticket_closed') || st_check.includes('cancelled') || st_check.includes('zakończ') || st_check.includes('anulow') || st_check.includes('closed') || st_check.includes('zamknięt') || st_check.includes('wykonano') || st_check.includes('rozliczone')) {
-          t_is_closed = true
-        }
-        let final_status = status_v
-        if (!final_status || final_status.toLowerCase() === 'undefined' || final_status.toLowerCase() === 'null') final_status = status_g
-        if (!final_status || final_status.toLowerCase() === 'undefined' || final_status.toLowerCase() === 'null') final_status = ''
-        t_status = final_status ? final_status : 'BRAK STATUSU ZLECENIA'
+
+        if (!t_code) t_code = t_id
 
         const dashIdx = t_qp_full.indexOf('-', t_qp_full.indexOf('-') + 1)
-        const t_qp = dashIdx !== -1 ? t_qp_full.substring(0, dashIdx) : t_qp_full
-        if (t_city.toLowerCase() === 'undefined' || t_city.toLowerCase() === 'null') t_city = ''
-        if (t_street.toLowerCase() === 'undefined' || t_street.toLowerCase() === 'null') t_street = ''
-        if (t_post.toLowerCase() === 'undefined' || t_post.toLowerCase() === 'null') t_post = ''
-        
-        let addrParts = []
-        if (t_city) addrParts.push(t_city); if (t_street) addrParts.push(t_street); if (t_post) addrParts.push(t_post)
-        let finalAddressString = addrParts.length > 0 ? addrParts.join(', ') : 'Brak lokalizacji'
-        
-        const tech = this.techList.find(techObj => techObj.id === t_techRaw || techObj.name === t_techRaw)
+        const t_qp = (dashIdx !== -1 ? t_qp_full.substring(0, dashIdx) : t_qp_full).toUpperCase()
+        const stObj = (t_qp && stationByQpMap) ? stationByQpMap.get(t_qp) : null
+
+        if (['undefined', 'null'].includes(t_city.toLowerCase())) t_city = ''
+        if (['undefined', 'null'].includes(t_street.toLowerCase())) t_street = ''
+        if (['undefined', 'null'].includes(t_post.toLowerCase())) t_post = ''
+
+        if (!t_city && stObj?.city) t_city = String(stObj.city).trim()
+        if (!t_street && (stObj?.street || stObj?.street_number)) {
+          t_street = [stObj.street, stObj.street_number].filter(Boolean).join(' ').trim()
+        }
+        if ((!t_client || t_client === 'Brak danych') && stObj?.client_id) {
+          const rawCid = String(stObj.client_id).trim()
+          t_client = (clientByIdMap && clientByIdMap.get(rawCid.toLowerCase())) || rawCid
+        } else if (t_client && clientByIdMap && clientByIdMap.has(t_client.toLowerCase())) {
+          t_client = clientByIdMap.get(t_client.toLowerCase())
+        }
+
+        const st_check = `${status_g} ${status_v}`.toLowerCase()
+        const t_is_closed = (
+          st_check.includes('ticket_closed') || st_check.includes('cancelled') ||
+          st_check.includes('zakończ') || st_check.includes('anulow') ||
+          st_check.includes('closed') || st_check.includes('zamknięt') ||
+          st_check.includes('wykonano') ||
+          (st_check.includes('rozliczone') && !st_check.includes('nierozliczone') && !st_check.includes('wstępn'))
+        )
+
+        let final_status = status_v
+        if (!final_status || ['undefined', 'null'].includes(final_status.toLowerCase())) final_status = status_g
+        if (!final_status || ['undefined', 'null'].includes(final_status.toLowerCase())) final_status = ''
+        t_status = final_status || 'BRAK STATUSU ZLECENIA'
+
+        const addrParts = [t_city, t_street, t_post].filter(Boolean)
+        const finalAddressString = addrParts.length > 0 ? addrParts.join(', ') : 'Brak lokalizacji'
+
+        const techKey = t_techRaw.toLowerCase()
+        const tech = techFastMap
+          ? techFastMap.get(techKey)
+          : this.techList.find(techObj => techObj.id === t_techRaw || techObj.name === t_techRaw)
+
         const actualTechId = tech ? tech.id : ''
-        const techColor = tech ? (tech.zone_color || tech.color) : '#cbd5e1'
+        const techColor = tech ? (tech.zone_color || tech.color) : '#94a3b8'
         const techName = tech ? tech.name : (t_techRaw || 'BRAK PRZYPISANIA')
 
         let parsedDate = new Date(t_created)
-        if(isNaN(parsedDate.getTime())) parsedDate = new Date() 
+        if (isNaN(parsedDate.getTime())) parsedDate = new Date()
         const slaLeft = Math.round(((parsedDate.getTime() + (48 * 3600000)) - Date.now()) / 3600000)
-        
-        return { 
-          t_id, t_code, t_qp, t_title, t_desc, t_address: finalAddressString, 
-          t_client, t_category, t_type, t_status, t_created, 
-          actualTechId, techColor, techName, slaLeft, t_is_closed,
-          
+
+        const isObj = !Array.isArray(t)
+        return {
+          t_id,
+          t_code,
+          t_qp,
+          t_title,
+          t_desc,
+          t_address: finalAddressString,
+          t_client,
+          t_category,
+          t_type,
+          t_status,
+          t_created,
+          actualTechId,
+          techColor,
+          techName,
+          slaLeft,
+          t_is_closed,
+
+          id: t_id,
           ticket_code: t_code,
           ticket_number: t_code,
-          id: t_id,
+          ekoen_code: isObj && String(t_code).toUpperCase().startsWith('EE_') ? t_code : (isObj ? (t.ekoen_code || '') : ''),
+          qp_id: t_qp,
+          station_id: t_qp,
+          client: t_client,
+          city: t_city,
+          street: t_street,
+          product: (isObj && t.product) || stObj?.model || '',
           status: status_g,
           ticket_status: status_v,
-          req_status: '', 
-          technician_id: t_techRaw
+          req_status: isObj ? (t.req_status || '') : '',
+          raw_diagnoza: isObj ? (t.raw_diagnoza || '') : '',
+          notes: isObj ? (t.notes || '') : '',
+          parts_str: isObj ? (t.parts_str || '') : '',
+          report_url: isObj ? (t.report_url || '') : '',
+          axon_ticket_id: isObj ? (t.axon_ticket_id || '') : '',
+          linked_ekoen_id: isObj ? (t.linked_ekoen_id || '') : '',
+          technician_id: tech ? tech.name : t_techRaw
         }
-      } catch (err) { return null }
+      } catch (_) {
+        return null
+      }
     },
+
+    extractTicketData(t) {
+      return this.extractTicketDataWithMaps(t, null, null, null)
+    },
+
     scheduleDebouncedCacheWrite() {
       if (cacheWriteTimer) clearTimeout(cacheWriteTimer)
       cacheWriteTimer = setTimeout(() => {
@@ -208,16 +297,18 @@ export const useScheduleStore = defineStore('schedule', {
           localStorage.setItem('CACHE_SCHEDULE_DATA', JSON.stringify({
             events: this.events,
             techList: this.techList,
-            tickets: this.tickets
+            stations: this.stations.slice(0, 1000),
+            tickets: this.tickets.slice(0, 800)
           }))
-        } catch (e) {}
+        } catch (_) {}
       }, 400)
     },
 
     async fetchScheduleData(silent = false) {
+      ensureBeforeUnloadGuard()
       if (!silent) this.loadTabsConfiguration()
 
-      // Wczytujemy lokalny cache TYLKO przy zimnym starcie (nigdy nie nadpisujemy żywych zmian użytkownika!)
+      // Wczytujemy lokalny cache TYLKO przy zimnym starcie (chroniąc żywe zmiany użytkownika)
       if (this.events.length === 0 && this.tickets.length === 0) {
         const cachedData = localStorage.getItem('CACHE_SCHEDULE_DATA')
         if (cachedData) {
@@ -225,12 +316,13 @@ export const useScheduleStore = defineStore('schedule', {
             const parsedCache = JSON.parse(cachedData)
             this.events = parsedCache.events || []
             this.techList = parsedCache.techList || []
+            this.stations = parsedCache.stations || []
             this.tickets = parsedCache.tickets || []
             if (this.events.length > 0 || this.tickets.length > 0) {
               this.setupTechTabs()
               this.isLoading = false
             }
-          } catch (e) {}
+          } catch (_) {}
         } else if (!silent) {
           this.isLoading = true
         }
@@ -249,10 +341,26 @@ export const useScheduleStore = defineStore('schedule', {
             const res = typeof response === 'string' ? JSON.parse(response) : response
             if (res && res.success !== false) {
               const rawTechList = Array.isArray(res.technicians) ? res.technicians : []
+              const rawStations = Array.isArray(res.stations) ? res.stations : []
+              const rawClients = Array.isArray(res.clients) ? res.clients : []
+
               const techFastMap = new Map()
               rawTechList.forEach(t => {
                 if (t?.id) techFastMap.set(String(t.id).trim().toLowerCase(), t)
                 if (t?.name) techFastMap.set(String(t.name).trim().toLowerCase(), t)
+              })
+
+              const stationByQpMap = new Map()
+              rawStations.forEach(s => {
+                const rawPub = String(s?.public_id || s?.id || '').trim().toUpperCase()
+                if (!rawPub) return
+                const shortQp = rawPub.includes('-') ? rawPub.split('-').slice(0, 2).join('-') : rawPub
+                stationByQpMap.set(shortQp, s)
+              })
+
+              const clientByIdMap = new Map()
+              rawClients.forEach(c => {
+                if (c?.id && c?.name) clientByIdMap.set(String(c.id).trim().toLowerCase(), String(c.name).trim())
               })
 
               const serverEvents = Array.isArray(res.events) ? res.events.map(ev => {
@@ -279,7 +387,7 @@ export const useScheduleStore = defineStore('schedule', {
                   const tech = techFastMap.get(String(mappedEv.technician_id || '').trim().toLowerCase())
                   mappedEv.extendedProps = {
                     technicianName: tech ? tech.name : (mappedEv.technician_id || 'BRAK'),
-                    techColor: tech ? (tech.zone_color || tech.color) : '#cbd5e1',
+                    techColor: tech ? (tech.zone_color || tech.color) : '#94a3b8',
                     event_type: mappedEv.event_type,
                     event_subtype: mappedEv.event_subtype,
                     all_day: mappedEv.all_day === 'TAK'
@@ -289,7 +397,7 @@ export const useScheduleStore = defineStore('schedule', {
                 return null
               }).filter(Boolean) : []
 
-              // TARCZA OPTYMISTYCZNA: Scalamy odpowiedź serwera z lokalnymi zmianami w locie (zero znikających wizyt!)
+              // TARCZA OPTYMISTYCZNA: Scalamy odpowiedź serwera z lokalnymi zmianami w locie
               const nowTs = Date.now()
               const hasActiveQueue = Boolean(inFlightMutation || mutationQueue.length > 0)
               const mergedEvents = []
@@ -311,7 +419,6 @@ export const useScheduleStore = defineStore('schedule', {
                 }
               })
 
-              // Zachowujemy nowe wizyty (temp_ oraz świeżo zapisane, których nie było jeszcze w cache GAS)
               this.events.forEach(localEv => {
                 const lid = String(localEv.id)
                 const aliasedId = tempToRealIdMap.get(lid)
@@ -328,10 +435,23 @@ export const useScheduleStore = defineStore('schedule', {
 
               this.events = mergedEvents
               this.techList = rawTechList
+              this.stations = rawStations
+              this.clients = rawClients
               this.setupTechTabs()
 
               const rawTickets = Array.isArray(res.tickets) ? res.tickets : []
-              this.tickets = rawTickets.map(this.extractTicketData).filter(Boolean)
+              let ekoSeqCounter = 1
+              rawTickets.forEach(rt => {
+                if (rt && !Array.isArray(rt) && !rt.ticket_code && !rt.ekoen_code) {
+                  rt.ekoen_code = (rt.ticket_number && String(rt.ticket_number).startsWith('EE_'))
+                    ? String(rt.ticket_number).trim()
+                    : `EE_${String(ekoSeqCounter++).padStart(3, '0')}`
+                }
+              })
+
+              this.tickets = rawTickets
+                .map(rt => this.extractTicketDataWithMaps(rt, techFastMap, stationByQpMap, clientByIdMap))
+                .filter(Boolean)
 
               this.usersMap = {}
               this.techList.forEach(t => {
@@ -341,7 +461,7 @@ export const useScheduleStore = defineStore('schedule', {
               this.scheduleDebouncedCacheWrite()
             }
           } catch (e) {
-            console.warn('Błąd aktualizacji Harmonogramu:', e)
+            console.warn('[useScheduleStore] Błąd aktualizacji Harmonogramu:', e)
           }
           this.isLoading = false
         })
@@ -362,7 +482,6 @@ export const useScheduleStore = defineStore('schedule', {
       }
 
       const item = mutationQueue.shift()
-      // Podmiana tymczasowego ID na docelowe ID z Arkusza, jeśli poprzedni krok kolejki już je utworzył
       if (tempToRealIdMap.has(item.eventId)) {
         const mapped = tempToRealIdMap.get(item.eventId)
         item.eventId = mapped
@@ -392,21 +511,21 @@ export const useScheduleStore = defineStore('schedule', {
         return
       }
 
-      // Zapis / aktualizacja wizyty (wykonywane ściśle pojedynczo bez kolizji wierszy w Google Sheets)
       google.script.run
         .withSuccessHandler((rawRes) => {
           try {
             const res = typeof rawRes === 'string' ? JSON.parse(rawRes) : rawRes
             if (res && res.success === false) {
+              this.lastSyncError = res.error || 'Błąd zapisu wizyty'
               console.error('Błąd saveCalendarEvent:', res.error)
             } else {
+              this.lastSyncError = ''
               const realId = res?.newId || res?.id || res?.eventId
               if (realId && String(realId) !== String(item.eventId)) {
                 const oldIdStr = String(item.eventId)
                 const newIdStr = String(realId)
                 tempToRealIdMap.set(oldIdStr, newIdStr)
 
-                // Aktualizujemy samo ID w tablicy (nie nadpisujemy pozycji, jeśli użytkownik zdążył przesunąć kafelek dalej!)
                 const idx = this.events.findIndex(x => String(x.id) === oldIdStr)
                 if (idx > -1) {
                   const nextEvents = [...this.events]
@@ -417,7 +536,6 @@ export const useScheduleStore = defineStore('schedule', {
                 }
                 localModifiedEvents.delete(oldIdStr)
 
-                // Przepinamy oczekujące w kolejce ruchy dla tego kafelka na nowe ID z bazy
                 mutationQueue.forEach(q => {
                   if (String(q.eventId) === oldIdStr) {
                     q.eventId = newIdStr
@@ -436,17 +554,17 @@ export const useScheduleStore = defineStore('schedule', {
           }
         })
         .withFailureHandler((err) => {
-          if ((item.retries || 0) < 1) {
+          if ((item.retries || 0) < 2) {
             item.retries = (item.retries || 0) + 1
             mutationQueue.unshift(item)
             setTimeout(() => {
               inFlightMutation = null
               this.processMutationQueue()
-            }, 1200)
+            }, 1000)
           } else {
             inFlightMutation = null
+            this.lastSyncError = err?.message || String(err)
             console.error('Wywołanie saveCalendarEvent nie powiodło się:', err)
-            alert('Nie udało się zapisać wizyty w Arkuszu Google: ' + (err?.message || err))
             this.processMutationQueue()
           }
         })
@@ -454,6 +572,7 @@ export const useScheduleStore = defineStore('schedule', {
     },
 
     saveEventToCloud(evData) {
+      ensureBeforeUnloadGuard()
       const activeTechRaw = String(evData.technician_id || evData.tech_id || evData.techName || '').trim()
       const activeTechLow = activeTechRaw.toLowerCase()
       const techObj = this.techList.find(t =>
@@ -468,7 +587,6 @@ export const useScheduleStore = defineStore('schedule', {
       }
 
       const existingIdx = rawId ? this.events.findIndex(e => String(e.id) === rawId) : -1
-      // GWARANCJA ZAPISU: każdy nowy wpis (nieobecny jeszcze w store.events, nawet z prefiksem EV_) dostaje 'temp_...'
       if (existingIdx === -1 && (!rawId || !rawId.startsWith('temp_'))) {
         rawId = makeTempId()
       }
@@ -483,14 +601,13 @@ export const useScheduleStore = defineStore('schedule', {
         extendedProps: {
           ...(evData.extendedProps || {}),
           technicianName: techObj ? techObj.name : (activeTechRaw || 'BRAK'),
-          techColor: techObj ? (techObj.zone_color || techObj.color) : '#cbd5e1',
+          techColor: techObj ? (techObj.zone_color || techObj.color) : '#94a3b8',
           event_type: evData.event_type || evData.extendedProps?.event_type || 'service',
           event_subtype: evData.event_subtype || evData.extendedProps?.event_subtype || 'Awaria',
           all_day: evData.all_day === 'TAK' || evData.is_all_day === true || Boolean(evData.extendedProps?.all_day)
         }
       }
 
-      // Natychmiastowa, niemutująca aktualizacja tablicy dla Vue (0ms opóźnienia!)
       const nextEvents = [...this.events]
       if (existingIdx !== -1) {
         nextEvents[existingIdx] = { ...nextEvents[existingIdx], ...fullEvData }
@@ -501,6 +618,12 @@ export const useScheduleStore = defineStore('schedule', {
 
       localModifiedEvents.set(rawId, { ev: fullEvData, ts: Date.now() })
       this.scheduleDebouncedCacheWrite()
+
+      let currentAuthor = ''
+      try {
+        const authStore = useAuthStore()
+        currentAuthor = authStore.user?.username || ''
+      } catch (_) {}
 
       const payload = {
         id: String(fullEvData.id || ''),
@@ -513,10 +636,9 @@ export const useScheduleStore = defineStore('schedule', {
         event_type: String(fullEvData.extendedProps.event_type || 'service'),
         event_subtype: String(fullEvData.extendedProps.event_subtype || 'Awaria'),
         all_day: fullEvData.extendedProps.all_day ? 'TAK' : 'NIE',
-        created_by: window.CURRENT_USERNAME || ''
+        created_by: currentAuthor
       }
 
-      // Koalescencja: jeśli ta sama wizyta czeka już w kolejce (np. szybkie klikanie ← →), podmieniamy jej docelową datę
       const queuedIdx = mutationQueue.findIndex(q => q.type === 'save' && String(q.eventId) === rawId)
       if (queuedIdx > -1) {
         mutationQueue[queuedIdx].payload = payload
@@ -528,6 +650,7 @@ export const useScheduleStore = defineStore('schedule', {
     },
 
     deleteEventFromCloud(eventId) {
+      ensureBeforeUnloadGuard()
       const rawId = String(eventId || '').trim()
       if (!rawId) return
       const resolvedId = tempToRealIdMap.get(rawId) || rawId
@@ -540,14 +663,12 @@ export const useScheduleStore = defineStore('schedule', {
       this.events = this.events.filter(e => String(e.id) !== rawId && String(e.id) !== resolvedId)
       this.scheduleDebouncedCacheWrite()
 
-      // Usuń oczekujące zapisy dla kasowanej wizyty
       for (let i = mutationQueue.length - 1; i >= 0; i--) {
         if (String(mutationQueue[i].eventId) === rawId || String(mutationQueue[i].eventId) === resolvedId) {
           mutationQueue.splice(i, 1)
         }
       }
 
-      // Jeśli wizyta była tylko lokalna (temp_) i nie jest obecnie wysyłana -> nie trzeba nawet odpytywać GAS
       const isCurrentlyInFlight = inFlightMutation && (String(inFlightMutation.eventId) === rawId || String(inFlightMutation.eventId) === resolvedId)
       if (resolvedId.startsWith('temp_') && !isCurrentlyInFlight) {
         this.pendingSyncCount = mutationQueue.length + (inFlightMutation ? 1 : 0)

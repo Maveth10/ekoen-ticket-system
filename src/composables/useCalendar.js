@@ -1,8 +1,8 @@
 import { ref, computed, onUnmounted } from 'vue'
 import { useScheduleStore } from '../stores/useScheduleStore'
 import { useSettingsStore } from '../stores/useSettingsStore'
+import { useTheme } from './useTheme'
 
-// Globalny stan alternatywnego wyglądu Harmonogramu (zapisywany w chmurze sys_users)
 const SCHEDULE_LAYOUT_KEY = 'ekoen_schedule_layout_mode'
 const scheduleLayoutMode = ref(localStorage.getItem(SCHEDULE_LAYOUT_KEY) || 'standard')
 
@@ -38,6 +38,7 @@ export function useScheduleLayout() {
 export function useCalendar() {
   const store = useScheduleStore()
   const { isMatrixLayout } = useScheduleLayout()
+  const { isDark } = useTheme()
 
   const GRID_START_HOUR = 6
   const currentDate = ref(new Date())
@@ -48,7 +49,6 @@ export function useCalendar() {
   onUnmounted(() => clearInterval(nowTimer))
 
   const pad2 = (n) => String(n).padStart(2, '0')
-
   const toLocalYMD = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
 
   const parseSafeEventDate = (raw) => {
@@ -120,21 +120,27 @@ export function useCalendar() {
     return days
   })
 
+  // Dynamiczne 35 lub 42 dni — zapobiega ucinaniu 30./31. dnia miesiąca
   const activeMonthArray = computed(() => {
     if (isMatrixLayout.value || store.currentView !== 'month') return []
     const d = getStartOfDay(currentDate.value)
+    const targetMonth = d.getMonth()
     d.setDate(1)
     const firstDay = d.getDay() || 7
-    const startDate = new Date(d.getFullYear(), d.getMonth(), d.getDate() - firstDay + 1)
+    const startDate = new Date(d.getFullYear(), targetMonth, 1 - firstDay + 1)
+
+    const day36 = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + 35)
+    const totalCells = day36.getMonth() === targetMonth ? 42 : 35
+
     const days = []
     const todayStr = toLocalYMD(new Date())
-    for (let i = 0; i < 35; i++) {
+    for (let i = 0; i < totalCells; i++) {
       const nd = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + i)
       const iso = toLocalYMD(nd)
       days.push({
         date: nd,
         YYYY_MM_DD: iso,
-        isCurrentMonth: nd.getMonth() === currentDate.value.getMonth(),
+        isCurrentMonth: nd.getMonth() === targetMonth,
         DD: nd.getDate(),
         isToday: iso === todayStr
       })
@@ -148,11 +154,11 @@ export function useCalendar() {
     return `${months[d.getMonth()]} ${d.getFullYear()}`
   })
 
-  // Słowniki O(1) — likwidują setki tysięcy wywołań .find() przy każdym ruchu w kalendarzu
+  // Słownik O(1) obsługujący zarówno zlecenia Axon, jak i wewnętrzne EE_XXX / Oferty
   const ticketsFastMap = computed(() => {
     const map = new Map()
     ;(store.tickets || []).forEach(t => {
-      ;[t.t_id, t.t_code, t.id].forEach(k => {
+      ;[t.t_id, t.t_code, t.id, t.ticket_code, t.ticket_number, t.ekoen_code, t.axon_ticket_id].forEach(k => {
         const norm = String(k || '').trim().toLowerCase().replace(/^#/, '')
         if (norm) map.set(norm, t)
       })
@@ -169,7 +175,6 @@ export function useCalendar() {
     return map
   })
 
-  // Okno widoczności (±45 dni wokół oglądanego tygodnia/miesiąca) — 20x szybsze przeliczanie siatki
   const visibleWindowIso = computed(() => {
     const center = getStartOfDay(currentDate.value).getTime()
     return {
@@ -180,6 +185,7 @@ export function useCalendar() {
 
   const eventsByDate = computed(() => {
     const dict = {}
+    const dark = isDark.value
     const { minIso, maxIso } = visibleWindowIso.value
     const selTech = store.selectedTechId
     const selTechObj = selTech !== 'ALL' ? techsFastMap.value.get(String(selTech).trim().toLowerCase()) : null
@@ -206,11 +212,14 @@ export function useCalendar() {
       const tech = techsFastMap.value.get(String(ev.technician_id || '').trim().toLowerCase()) || null
 
       const qpFallback = (String(ev.title || '').match(/QP-\d+/i) || [])[0] || ''
-      const resolvedQp = (ticket?.t_qp || qpFallback || '').toUpperCase()
+      const rawQp = ticket?.t_qp || ticket?.qp_id || ticket?.station_id || qpFallback || ''
+      const shortQp = rawQp.includes('-') ? rawQp.split('-').slice(0, 2).join('-').toUpperCase() : rawQp.toUpperCase()
 
       const srcHint = String(ticket?.source || ticket?.t_source || ticket?.module || '').toLowerCase()
-      const isAxonPattern = /^\d{4,}_/.test(String(ticket?.t_title || ev.title || ''))
-      const sourceBrand = srcHint.includes('ekoen')
+      const tCodeStr = String(ticket?.ekoen_code || ticket?.ticket_number || ticket?.t_code || ev.ticket_id || '')
+      const isEkoenCode = tCodeStr.toUpperCase().startsWith('EE_')
+      const isAxonPattern = /^\d{4,}_/.test(String(ticket?.t_title || ticket?.title || ev.title || ''))
+      const sourceBrand = (srcHint.includes('ekoen') || isEkoenCode)
         ? 'EKOEN'
         : (srcHint.includes('axon') || isAxonPattern ? 'EEP' : (ticket ? 'EEP' : 'EKOEN'))
 
@@ -222,15 +231,15 @@ export function useCalendar() {
         extendedProps: {
           technicianId: tech ? tech.id : (ev.technician_id || ''),
           technicianName: tech ? tech.name : (ev.technician_id || 'Brak'),
-          techColor: tech ? (tech.zone_color || tech.color) : '#cbd5e1',
-          ticketCode: ticket ? (ticket.t_code || ticket.t_id) : (ev.ticket_id || ''),
-          qpCode: resolvedQp,
-          t_status: ticket ? ticket.t_status : '',
-          t_address: ticket ? ticket.t_address : '',
-          t_client: ticket ? ticket.t_client : '',
+          techColor: tech ? (tech.zone_color || tech.color) : '#94a3b8',
+          ticketCode: ticket ? (ticket.ekoen_code || ticket.t_code || ticket.ticket_code || ticket.ticket_number || ticket.t_id || ticket.id) : (ev.ticket_id || ''),
+          qpCode: shortQp,
+          t_status: ticket ? (ticket.t_status || ticket.ticket_status || ticket.status || '') : '',
+          t_address: ticket ? (ticket.t_address || [ticket.city, ticket.address || ticket.street].filter(Boolean).join(', ')) : '',
+          t_client: ticket ? (ticket.t_client || ticket.client || ticket.contact_name || '') : '',
           sourceBrand,
-          category: ticket ? (ticket.t_category || ticket.t_type) : '',
-          description: ev.description || (ticket ? ticket.t_desc : ''),
+          category: ticket ? (ticket.t_category || ticket.category || ticket.t_type || '') : '',
+          description: ev.description || (ticket ? (ticket.t_desc || ticket.description || '') : ''),
           event_type: ev.event_type || 'service',
           event_subtype: ev.event_subtype || '',
           all_day: ev.all_day === 'TAK' || ev.all_day === true
@@ -286,9 +295,9 @@ export function useCalendar() {
             height: `${height}px`,
             width,
             left,
-            borderLeft: isTask ? '6px solid #58b347' : `6px solid ${ev.extendedProps.techColor}`,
+            borderLeft: isTask ? '6px solid var(--ekoen-primary, #58b347)' : `6px solid ${ev.extendedProps.techColor}`,
             zIndex: 10 + techIndex,
-            backgroundColor: '#ffffff'
+            backgroundColor: dark ? '#1e293b' : '#ffffff'
           }
         })
       }
@@ -339,7 +348,7 @@ export function useCalendar() {
             ...(ev.extendedProps || {}),
             technicianId: tech ? tech.id : evTechId,
             technicianName: tech ? tech.name : (ev.technician_id || 'Brak'),
-            techColor: tech ? (tech.zone_color || tech.color) : '#cbd5e1',
+            techColor: tech ? (tech.zone_color || tech.color) : '#94a3b8',
             event_type: 'absence',
             event_subtype: ev.event_subtype || (ev.extendedProps && ev.extendedProps.event_subtype) || 'Urlop',
             all_day: true
@@ -448,7 +457,6 @@ export function useCalendar() {
     if (newDurationMs < 1800000) newDurationMs = 1800000
     if (newDurationMs > 86400000) newDurationMs = 86400000
 
-    // Aktualizuj stan tylko po przekroczeniu progu 30 minut (brak przycinania przy ruchu o 1px!)
     if (resizeData.lastSnappedDurationMs === newDurationMs) return
     resizeData.lastSnappedDurationMs = newDurationMs
 

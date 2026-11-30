@@ -1,59 +1,86 @@
 <template>
-  <div class="fixed top-0 right-0 bottom-0 z-[450] w-full max-w-md backdrop-blur-xl border-l shadow-2xl transition-transform duration-300 ease-in-out flex flex-col font-sans select-none"
-       :class="[
-         isOpen ? 'translate-x-0' : 'translate-x-full',
-         isDark ? 'ekoen-panel-dark bg-slate-900/95 border-slate-700 text-slate-100' : 'bg-white/95 border-slate-200'
-       ]">
-
+  <div
+    class="fixed top-0 right-0 bottom-0 z-[450] w-full max-w-md backdrop-blur-2xl border-l shadow-2xl transition-all duration-300 ease-in-out flex flex-col font-sans select-none"
+    :class="[
+      isOpen ? 'translate-x-0' : 'translate-x-full pointer-events-none',
+      isDark ? 'bg-slate-900/95 border-slate-800 text-slate-100' : 'bg-white/95 border-slate-200 text-slate-800',
+      effectClass
+    ]"
+    :style="accentVars"
+  >
     <!-- ================================================================ -->
     <!-- TRYB A: LISTA STACJI WEWNĄTRZ KLIKNIĘTEGO KLASTRA                -->
     <!-- ================================================================ -->
     <template v-if="panelMode === 'cluster'">
-      <div class="p-5 border-b border-slate-100 bg-slate-50/80 shrink-0 space-y-3">
+      <div
+        class="p-5 border-b shrink-0 space-y-3"
+        :class="isDark ? 'border-slate-800 bg-slate-950/50' : 'border-slate-100 bg-slate-50/80'"
+      >
         <div class="flex items-start justify-between gap-3">
           <div>
-            <span class="text-[10px] font-black uppercase tracking-widest text-[#58b347]">Zawartość klastra na mapie</span>
-            <h3 class="text-lg font-black text-slate-800 tracking-tight mt-0.5">
+            <span class="text-[10px] font-black uppercase tracking-widest" :style="{ color: activeAccentHex }">
+              Zawartość klastra na mapie
+            </span>
+            <h3 class="text-lg font-black tracking-tight mt-0.5" :class="isDark ? 'text-white' : 'text-slate-800'">
               Stacje w grupie ({{ clusterStations.length }})
             </h3>
           </div>
-          <button @click="close" class="p-2 text-slate-400 hover:text-red-500 rounded-xl hover:bg-slate-100 font-bold transition-colors cursor-pointer">
+          <button
+            type="button"
+            @click="close"
+            class="p-2 rounded-xl font-bold transition-colors cursor-pointer"
+            :class="isDark ? 'text-slate-400 hover:text-rose-400 hover:bg-slate-800' : 'text-slate-400 hover:text-red-500 hover:bg-slate-100'"
+          >
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
 
-        <!-- Przycisk pełnego rozbicia / dopasowania widoku do wszystkich stacji z grupy -->
         <button
           type="button"
           @click="$emit('expandCluster', clusterStations)"
-          class="w-full py-2.5 px-4 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-[11px] font-black uppercase tracking-wider shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
+          class="sip-accent-btn w-full py-2.5 px-4 rounded-xl text-white text-[11px] font-black uppercase tracking-wider shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer hover:brightness-95"
+          :style="{ backgroundColor: activeAccentHex }"
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
           <span>Rozbij i pokaż wszystkie na mapie</span>
         </button>
 
-        <!-- Wyszukiwarka i szybki filtr wewnątrz klastra -->
         <div class="flex items-center gap-2">
-          <input
-            v-model="clusterSearch"
-            type="text"
-            placeholder="Szukaj QP, miasta, ulicy..."
-            class="flex-1 h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#58b347]"
-          />
+          <div class="relative flex-1">
+            <input
+              v-model="clusterSearch"
+              type="text"
+              placeholder="Szukaj QP, miasta, ulicy..."
+              class="sip-focus-input w-full h-9 pl-3 pr-7 rounded-xl border text-xs font-bold focus:outline-none transition-colors"
+              :class="isDark
+                ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500'
+                : 'bg-white border-slate-200 text-slate-800 placeholder:text-slate-400'"
+            />
+            <button
+              v-if="clusterSearch"
+              type="button"
+              @click="clusterSearch = ''"
+              class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-black cursor-pointer"
+            >✕</button>
+          </div>
+
           <button
             type="button"
             @click="clusterOnlyIssues = !clusterOnlyIssues"
             class="h-9 px-3 rounded-xl border text-[10.5px] font-black uppercase tracking-wider shrink-0 transition-colors cursor-pointer"
             :class="clusterOnlyIssues
               ? 'bg-red-600 text-white border-red-600'
-              : 'bg-white text-slate-600 border-slate-200 hover:border-red-300'"
+              : (isDark ? 'bg-slate-900 text-slate-300 border-slate-700 hover:border-rose-500/60' : 'bg-white text-slate-600 border-slate-200 hover:border-red-300')"
           >
             Zgłoszenia ({{ clusterIssuesCount }})
           </button>
         </div>
       </div>
 
-      <div class="flex-1 overflow-y-auto p-4 space-y-2.5 custom-scrollbar bg-[#f4f6f8]">
+      <div
+        class="flex-1 overflow-y-auto p-4 space-y-2.5 custom-scrollbar"
+        :class="isDark ? 'bg-[#0b1120]' : 'bg-[#f4f6f8]'"
+      >
         <div v-if="filteredClusterStations.length === 0" class="py-12 text-center text-xs font-bold text-slate-400">
           Brak stacji spełniających kryteria w tej grupie.
         </div>
@@ -62,12 +89,13 @@
           v-for="item in filteredClusterStations"
           :key="item.id"
           @click="selectFromCluster(item)"
-          class="p-3.5 rounded-2xl bg-white border border-slate-200/90 hover:border-[#58b347] shadow-2xs hover:shadow-md transition-all cursor-pointer flex items-start justify-between gap-3 group"
+          class="sip-cluster-item p-3.5 rounded-2xl border shadow-2xs hover:shadow-md transition-all cursor-pointer flex items-start justify-between gap-3 group"
+          :class="isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200/90'"
         >
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2 flex-wrap">
               <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: item.pinColor }"></span>
-              <span class="text-sm font-black font-mono text-slate-800 group-hover:text-[#58b347] transition-colors">
+              <span class="sip-hover-text text-sm font-black font-mono transition-colors" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
                 {{ item.shortQp }}
               </span>
               <span
@@ -79,22 +107,25 @@
               </span>
               <span
                 v-if="item.isScheduled"
-                class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300 text-[9px] font-black uppercase"
+                class="px-2 py-0.5 rounded-md border text-[9px] font-black uppercase"
+                :class="isDark
+                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                  : 'bg-emerald-100 text-emerald-800 border-emerald-300'"
               >
                 Grafik {{ item.visitDateShort }}
               </span>
             </div>
 
-            <div class="text-xs font-bold text-slate-600 mt-1 truncate">
+            <div class="text-xs font-bold mt-1 truncate" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
               {{ item.city }}{{ item.address && item.address !== 'Brak adresu' ? `, ${item.address}` : '' }}
             </div>
 
-            <div v-if="item.raw?.client_id || item.raw?.client_name || item.raw?.model" class="text-[10.5px] font-semibold text-slate-400 mt-0.5 truncate">
-              {{ [item.raw?.client_name || item.raw?.client_id, item.raw?.model].filter(Boolean).join(' • ') }}
+            <div v-if="resolveClusterItemSub(item)" class="text-[10.5px] font-semibold text-slate-400 mt-0.5 truncate">
+              {{ resolveClusterItemSub(item) }}
             </div>
           </div>
 
-          <svg class="w-4 h-4 text-slate-300 group-hover:text-[#58b347] shrink-0 mt-1 transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+          <svg class="sip-hover-text w-4 h-4 text-slate-400 shrink-0 mt-1 transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
         </div>
       </div>
     </template>
@@ -103,185 +134,349 @@
     <!-- TRYB B: SZCZEGÓŁY POJEDYNCZEJ STACJI                             -->
     <!-- ================================================================ -->
     <template v-else>
-    <div v-if="clusterStations.length > 0" class="px-6 py-2.5 bg-slate-100/90 border-b border-slate-200 shrink-0">
-      <button
-        type="button"
-        @click="backToCluster"
-        class="text-[11px] font-black uppercase tracking-wider text-[#58b347] hover:underline flex items-center gap-1.5 cursor-pointer"
+      <div
+        v-if="clusterStations.length > 0"
+        class="px-6 py-2.5 border-b shrink-0"
+        :class="isDark ? 'bg-slate-950/70 border-slate-800' : 'bg-slate-100/90 border-slate-200'"
       >
-        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><polyline points="15 18 9 12 15 6"/></svg>
-        <span>Wróć do listy klastra ({{ clusterStations.length }} stacji)</span>
-      </button>
-    </div>
-
-    <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/80 shrink-0">
-      <div class="flex items-center gap-2.5 cursor-pointer group" @click="$emit('openAnalytics', station?.id)" title="Otwórz analitykę">
-        <h3 class="text-xl font-black text-slate-800 uppercase tracking-tight group-hover:text-[#58b347] transition-colors">{{ shortId }}</h3>
-        <svg class="w-5 h-5 text-slate-300 group-hover:text-[#58b347] opacity-0 group-hover:opacity-100 transition-all transform group-hover:scale-110" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+        <button
+          type="button"
+          @click="backToCluster"
+          class="text-[11px] font-black uppercase tracking-wider hover:underline flex items-center gap-1.5 cursor-pointer"
+          :style="{ color: activeAccentHex }"
+        >
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><polyline points="15 18 9 12 15 6"/></svg>
+          <span>Wróć do listy klastra ({{ clusterStations.length }} stacji)</span>
+        </button>
       </div>
-      <button @click="close" class="p-2 text-slate-400 hover:text-red-500 rounded-xl hover:bg-slate-100 font-bold transition-colors cursor-pointer">
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-      </button>
-    </div>
 
-    <div class="px-6 py-4 border-b border-slate-100 bg-white grid grid-cols-2 gap-3 shrink-0">
-      <button @click="openNav" class="flex items-center justify-center gap-2 p-3 rounded-xl border-2 border-[#58b347] hover:bg-[#f0f7f1] text-[#58b347] transition-all group shadow-sm">
-        <svg class="w-5 h-5 group-hover:-translate-y-0.5 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-        <span class="text-[11px] font-black uppercase tracking-widest">Nawiguj</span>
-      </button>
-      <button @click="$emit('openTicket', station?.id)" class="flex items-center justify-center gap-2 p-3 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white shadow-md shadow-[#58b347]/30 transition-all group">
-        <svg class="w-5 h-5 group-hover:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        <span class="text-[11px] font-black uppercase tracking-widest whitespace-nowrap">Zgłoszenie</span>
-      </button>
-    </div>
-
-    <div class="p-6 overflow-y-auto flex-1 space-y-6 custom-scrollbar bg-[#f4f6f8]">
-      
-      <!-- Ticket Alert -->
-      <div v-if="hasActiveTicket" class="bg-white border-2 border-amber-300 rounded-2xl p-5 shadow-lg shadow-amber-500/10 relative overflow-hidden">
-        <div class="absolute -top-4 -right-4 p-3 opacity-5 pointer-events-none">
-          <svg class="w-32 h-32 text-amber-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-        </div>
-        <div class="relative z-10 flex flex-col gap-2">
-          
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shadow-[0_0_8px_rgba(245,158,11,0.8)]"></span>
-              <span class="text-[10px] font-black text-amber-600 uppercase tracking-widest">Aktywne Zgłoszenie</span>
-            </div>
-            
-            <!-- Skeleton dla statusu -->
-            <div v-if="ticketsStore.isLoading" class="h-6 w-24 bg-slate-200 rounded-md animate-pulse"></div>
-            <!-- Rzeczywisty status -->
-            <span v-else class="text-[9px] font-black uppercase tracking-widest border px-2 py-1 rounded-md" :class="ticketStatusColor">
-              Status: {{ displayTicketStatus }}
+      <!-- Nagłówek Stacji -->
+      <div
+        class="p-6 border-b flex justify-between items-center shrink-0"
+        :class="isDark ? 'border-slate-800 bg-slate-950/40' : 'border-slate-100 bg-slate-50/80'"
+      >
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div
+            class="flex items-center gap-2 cursor-pointer group min-w-0"
+            @click="copyToClipboard(shortId, 'qp')"
+            title="Kliknij, aby skopiować numer QP"
+          >
+            <h3 class="sip-hover-text text-xl font-black uppercase tracking-tight font-mono truncate transition-colors" :class="isDark ? 'text-white' : 'text-slate-800'">
+              {{ shortId }}
+            </h3>
+            <span
+              v-if="copiedField === 'qp'"
+              class="px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider text-white animate-fadeIn"
+              :style="{ backgroundColor: activeAccentHex }"
+            >
+              Skopiowano
             </span>
           </div>
-          
-          <div class="mt-1">
-            <h4 class="text-sm font-black text-slate-800 tracking-wider">{{ station.active_ticket_id || 'TKT-XXXX' }}</h4>
-            
-            <!-- Skeleton dla tytułu -->
-            <div v-if="ticketsStore.isLoading" class="h-4 w-3/4 bg-slate-200 rounded animate-pulse mt-1.5 mb-2"></div>
-            <!-- Rzeczywisty tytuł -->
-            <div v-else class="text-[11px] text-slate-800 font-bold leading-tight mt-1 mb-2">{{ displayTicketTitle }}</div>
-          </div>
-          
-          <!-- Pole z opisem zgłoszenia -->
-          <div class="text-[11px] text-slate-600 font-medium leading-relaxed bg-amber-50 p-2.5 rounded-xl border border-amber-200/80 max-h-32 overflow-y-auto custom-scrollbar shadow-inner mt-1 mb-2">
-            <!-- Skeletons dla opisu -->
-            <div v-if="ticketsStore.isLoading" class="space-y-1.5">
-              <div class="h-3 w-full bg-amber-100 rounded animate-pulse"></div>
-              <div class="h-3 w-5/6 bg-amber-100 rounded animate-pulse"></div>
-              <div class="h-3 w-4/6 bg-amber-100 rounded animate-pulse"></div>
+
+          <button
+            type="button"
+            @click="$emit('openAnalytics', station?.id)"
+            class="p-1.5 rounded-lg transition-colors cursor-pointer"
+            :class="isDark ? 'text-slate-500 hover:text-slate-200 hover:bg-slate-800' : 'text-slate-300 hover:text-slate-700 hover:bg-slate-200/60'"
+            title="Otwórz analitykę stacji"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          @click="close"
+          class="p-2 rounded-xl font-bold transition-colors cursor-pointer shrink-0"
+          :class="isDark ? 'text-slate-400 hover:text-rose-400 hover:bg-slate-800' : 'text-slate-400 hover:text-red-500 hover:bg-slate-100'"
+        >
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <!-- Główne akcje operacyjne -->
+      <div
+        class="px-6 py-4 border-b grid grid-cols-2 gap-3 shrink-0"
+        :class="isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-100 bg-white'"
+      >
+        <button
+          type="button"
+          @click="openNav"
+          class="sip-outline-btn flex items-center justify-center gap-2 p-3 rounded-xl border-2 transition-all group shadow-2xs cursor-pointer"
+          :style="{ borderColor: activeAccentHex, color: activeAccentHex }"
+        >
+          <svg class="w-5 h-5 group-hover:-translate-y-0.5 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          <span class="text-[11px] font-black uppercase tracking-widest">Nawiguj</span>
+        </button>
+
+        <button
+          type="button"
+          @click="$emit('openTicket', station?.id)"
+          class="sip-accent-btn flex items-center justify-center gap-2 p-3 rounded-xl text-white transition-all group cursor-pointer hover:brightness-95"
+          :style="{
+            backgroundColor: activeAccentHex,
+            boxShadow: `0 6px 18px -4px ${hexToRgba(activeAccentHex, 0.4)}`
+          }"
+        >
+          <svg class="w-5 h-5 group-hover:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span class="text-[11px] font-black uppercase tracking-widest whitespace-nowrap">Zgłoszenie</span>
+        </button>
+      </div>
+
+      <!-- Zawartość szczegółowa -->
+      <div
+        class="p-6 overflow-y-auto flex-1 space-y-5 custom-scrollbar"
+        :class="isDark ? 'bg-[#0b1120]' : 'bg-[#f4f6f8]'"
+      >
+        <!-- Zaplanowana wizyta z Harmonogramu (jeśli istnieje) -->
+        <div
+          v-if="upcomingVisit"
+          class="rounded-2xl p-3.5 border flex items-center justify-between gap-3"
+          :style="{
+            backgroundColor: hexToRgba(activeAccentHex, isDark ? 0.14 : 0.08),
+            borderColor: hexToRgba(activeAccentHex, 0.38)
+          }"
+        >
+          <div class="flex items-center gap-3 min-w-0">
+            <div
+              class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white"
+              :style="{ backgroundColor: activeAccentHex }"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             </div>
-            <!-- Rzeczywisty opis -->
-            <span v-else>{{ displayTicketDesc }}</span>
+            <div class="min-w-0">
+              <div class="text-[9.5px] font-black uppercase tracking-widest" :style="{ color: activeAccentHex }">
+                Zaplanowana wizyta w grafiku
+              </div>
+              <div class="text-xs font-black truncate mt-0.5" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                {{ upcomingVisit.dateLabel }}{{ upcomingVisit.techName ? ` • ${upcomingVisit.techName}` : '' }}
+              </div>
+            </div>
           </div>
         </div>
-      </div>
-      
-      <!-- Parametry -->
-      <div>
-        <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Parametry Techniczne</h4>
-        <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm space-y-3">
-          <div class="flex justify-between items-center text-xs">
-            <span class="font-bold text-slate-400 uppercase tracking-wider">Klient / Partner:</span>
-            <span class="font-black text-slate-700">{{ station?.client_id || station?.client || '-' }}</span>
+
+        <!-- Karta Aktywnego Zgłoszenia -->
+        <div
+          v-if="hasActiveTicket"
+          class="border-2 rounded-2xl p-5 shadow-lg relative overflow-hidden"
+          :class="isDark
+            ? 'bg-slate-900/95 border-amber-500/45 shadow-amber-950/20'
+            : 'bg-white border-amber-300 shadow-amber-500/10'"
+        >
+          <div class="absolute -top-4 -right-4 p-3 opacity-5 pointer-events-none">
+            <svg class="w-32 h-32 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           </div>
-          <div class="flex justify-between items-center text-xs border-t border-slate-100 pt-2.5">
-            <span class="font-bold text-slate-400 uppercase tracking-wider">Model Ładowarki:</span>
-            <span class="font-black text-slate-700">{{ station?.model || '-' }}</span>
-          </div>
-          <div class="flex justify-between items-center text-xs border-t border-slate-100 pt-2.5">
-            <span class="font-bold text-slate-400 uppercase tracking-wider">Przegląd UDT:</span>
-            <span class="font-black text-slate-700">{{ station?.inspection_date || '-' }}</span>
+
+          <div class="relative z-10 flex flex-col gap-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shadow-[0_0_8px_rgba(245,158,11,0.8)]"></span>
+                <span class="text-[10px] font-black uppercase tracking-widest" :class="isDark ? 'text-amber-400' : 'text-amber-600'">
+                  Aktywne Zgłoszenie
+                </span>
+              </div>
+
+              <div v-if="ticketsStore.isLoading" class="h-6 w-24 rounded-md animate-pulse" :class="isDark ? 'bg-slate-800' : 'bg-slate-200'"></div>
+              <span v-else class="text-[9px] font-black uppercase tracking-widest border px-2 py-1 rounded-md" :class="ticketStatusColor">
+                {{ displayTicketStatus }}
+              </span>
+            </div>
+
+            <div class="mt-1">
+              <h4 class="text-sm font-black font-mono tracking-wider" :class="isDark ? 'text-white' : 'text-slate-800'">
+                #{{ activeTicketCode }}
+              </h4>
+
+              <div v-if="ticketsStore.isLoading" class="h-4 w-3/4 rounded animate-pulse mt-1.5 mb-2" :class="isDark ? 'bg-slate-800' : 'bg-slate-200'"></div>
+              <div v-else class="text-[11.5px] font-bold leading-snug mt-1 mb-1.5" :class="isDark ? 'text-slate-200' : 'text-slate-800'">
+                {{ displayTicketTitle }}
+              </div>
+            </div>
+
+            <div
+              class="text-[11px] font-medium leading-relaxed p-3 rounded-xl border max-h-32 overflow-y-auto custom-scrollbar mt-0.5"
+              :class="isDark
+                ? 'bg-amber-500/10 border-amber-500/25 text-slate-300'
+                : 'bg-amber-50/80 border-amber-200/80 text-slate-600 shadow-inner'"
+            >
+              <div v-if="ticketsStore.isLoading" class="space-y-1.5">
+                <div class="h-3 w-full rounded animate-pulse" :class="isDark ? 'bg-slate-800' : 'bg-amber-100'"></div>
+                <div class="h-3 w-5/6 rounded animate-pulse" :class="isDark ? 'bg-slate-800' : 'bg-amber-100'"></div>
+                <div class="h-3 w-4/6 rounded animate-pulse" :class="isDark ? 'bg-slate-800' : 'bg-amber-100'"></div>
+              </div>
+              <span v-else class="whitespace-pre-line">{{ displayTicketDesc }}</span>
+            </div>
           </div>
         </div>
-      </div>
-      
-      <!-- Podgląd złączy (EVSE) -->
-      <div>
-        <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center justify-between">
-          Złącza (EVSE) <span class="text-[#58b347]">Online</span>
-        </h4>
-        <div class="grid grid-cols-3 gap-2">
-          <div class="bg-white border border-slate-200 rounded-xl p-2.5 flex flex-col items-center justify-center gap-1.5 shadow-sm">
-            <div class="w-6 h-6 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center">
-              <svg class="w-3.5 h-3.5 text-[#58b347]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+
+        <!-- Parametry Techniczne -->
+        <div>
+          <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2.5">Parametry Techniczne</h4>
+          <div
+            class="border rounded-2xl p-4 shadow-2xs space-y-3"
+            :class="isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200/80'"
+          >
+            <div class="flex justify-between items-center gap-3 text-xs">
+              <span class="font-bold text-slate-400 uppercase tracking-wider shrink-0">Klient / Partner:</span>
+              <span class="font-black text-right truncate" :class="isDark ? 'text-slate-100' : 'text-slate-700'">{{ displayClientName }}</span>
             </div>
-            <span class="text-[10px] font-black text-slate-600 tracking-wider">CCS 1</span>
+            <div class="flex justify-between items-center gap-3 text-xs border-t pt-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+              <span class="font-bold text-slate-400 uppercase tracking-wider shrink-0">Model Ładowarki:</span>
+              <span class="font-black text-right truncate" :class="isDark ? 'text-slate-100' : 'text-slate-700'">{{ station?.model || '-' }}</span>
+            </div>
+            <div class="flex justify-between items-center gap-3 text-xs border-t pt-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+              <span class="font-bold text-slate-400 uppercase tracking-wider shrink-0">Przegląd UDT:</span>
+              <span class="font-black font-mono text-right" :class="isDark ? 'text-slate-100' : 'text-slate-700'">{{ station?.inspection_date || '-' }}</span>
+            </div>
           </div>
-          <div class="bg-white border border-slate-200 rounded-xl p-2.5 flex flex-col items-center justify-center gap-1.5 shadow-sm">
-            <div class="w-6 h-6 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center">
-              <svg class="w-3.5 h-3.5 text-[#58b347]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+        </div>
+
+        <!-- Podgląd złączy (EVSE) -->
+        <div>
+          <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2.5 flex items-center justify-between">
+            <span>Złącza (EVSE)</span>
+            <span :style="{ color: hasActiveTicket ? '#f59e0b' : activeAccentHex }">
+              {{ hasActiveTicket ? 'Serwis' : (station?.status || 'Online') }}
+            </span>
+          </h4>
+          <div class="grid grid-cols-3 gap-2">
+            <div
+              v-for="(conn, cIdx) in parsedConnectors"
+              :key="cIdx"
+              class="border rounded-xl p-2.5 flex flex-col items-center justify-center gap-1.5 shadow-2xs"
+              :class="isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'"
+            >
+              <div
+                v-if="conn.active"
+                class="w-6 h-6 rounded-full border flex items-center justify-center"
+                :style="{
+                  backgroundColor: hexToRgba(activeAccentHex, isDark ? 0.18 : 0.10),
+                  borderColor: hexToRgba(activeAccentHex, 0.38)
+                }"
+              >
+                <svg class="w-3.5 h-3.5" :style="{ color: activeAccentHex }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+              </div>
+              <div
+                v-else
+                class="w-6 h-6 rounded-full border flex items-center justify-center"
+                :class="isDark ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200'"
+              >
+                <span class="block w-1.5 h-1.5 bg-slate-400 rounded-full"></span>
+              </div>
+              <span class="text-[10px] font-black tracking-wider truncate max-w-full" :class="conn.active ? (isDark ? 'text-slate-200' : 'text-slate-700') : 'text-slate-400'">
+                {{ conn.label }}
+              </span>
             </div>
-            <span class="text-[10px] font-black text-slate-600 tracking-wider">CCS 2</span>
           </div>
-          <div class="bg-white border border-slate-200 rounded-xl p-2.5 flex flex-col items-center justify-center gap-1.5 shadow-sm">
-            <div class="w-6 h-6 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center">
-               <span class="block w-1.5 h-1.5 bg-slate-400 rounded-full"></span>
+        </div>
+
+        <!-- Lokalizacja & Dojazd -->
+        <div>
+          <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2.5">Lokalizacja &amp; Dojazd</h4>
+          <div
+            class="border rounded-2xl p-4 shadow-2xs space-y-3"
+            :class="isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200/80'"
+          >
+            <div class="text-xs">
+              <div class="font-black text-sm" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ displayCity }}, {{ displayCountry }}</div>
+              <div class="font-semibold mt-0.5" :class="isDark ? 'text-slate-400' : 'text-slate-500'">{{ displayAddress }}</div>
             </div>
-            <span class="text-[10px] font-black text-slate-400 tracking-wider">AC</span>
+
+            <div
+              class="flex items-center justify-between gap-2 border-t pt-2.5 cursor-pointer group"
+              :class="isDark ? 'border-slate-800' : 'border-slate-100'"
+              @click="hasValidCoords ? copyToClipboard(displayGps, 'gps') : null"
+              :title="hasValidCoords ? 'Kliknij, aby skopiować współrzędne GPS' : ''"
+            >
+              <div class="flex items-center gap-2 min-w-0">
+                <svg class="w-4 h-4 shrink-0" :style="{ color: activeAccentHex }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                <span class="text-[10.5px] font-bold font-mono tracking-wider truncate" :class="isDark ? 'text-slate-400 group-hover:text-slate-200' : 'text-slate-500 group-hover:text-slate-800'">
+                  GPS: {{ displayGps }}
+                </span>
+              </div>
+              <span
+                v-if="copiedField === 'gps'"
+                class="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded text-white shrink-0"
+                :style="{ backgroundColor: activeAccentHex }"
+              >
+                Skopiowano
+              </span>
+            </div>
+
+            <div
+              v-if="station?.additional_info || station?.logistics_info || station?.notes"
+              class="mt-2 p-3 border rounded-xl"
+              :class="isDark ? 'bg-amber-500/10 border-amber-500/25' : 'bg-amber-50/60 border-amber-200/70'"
+            >
+              <div class="text-[9px] font-black uppercase tracking-widest text-amber-500 mb-1 flex items-center gap-1.5">
+                <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                <span>Info Logistyczne</span>
+              </div>
+              <div class="text-[11px] font-medium leading-relaxed" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                {{ station.logistics_info || station.additional_info || station.notes }}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Opieka Serwisowa -->
+        <div>
+          <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2.5">Opieka Serwisowa</h4>
+          <div
+            class="border rounded-2xl p-4 shadow-2xs space-y-3 text-xs"
+            :class="isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200/80'"
+          >
+            <div class="flex justify-between items-center gap-3">
+              <span class="font-bold text-slate-400 uppercase tracking-wider shrink-0">Technicy:</span>
+              <span class="font-black text-right truncate" :class="isDark ? 'text-slate-100' : 'text-slate-700'">{{ displayTechnicians }}</span>
+            </div>
+            <div class="flex justify-between items-center gap-3 border-t pt-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+              <span class="font-bold text-slate-400 uppercase tracking-wider shrink-0">Region:</span>
+              <span class="font-black text-right truncate" :class="isDark ? 'text-slate-100' : 'text-slate-700'">{{ station?.geo_region || station?.region || '-' }}</span>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- Lokalizacja -->
-      <div>
-        <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Lokalizacja & Dojazd</h4>
-        <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm space-y-3">
-          <div class="text-xs">
-            <div class="font-black text-slate-800 text-sm">{{ displayCity }}, {{ displayCountry }}</div>
-            <div class="font-semibold text-slate-500 mt-0.5">{{ displayAddress }}</div>
-          </div>
-          <div class="flex items-center gap-2 border-t border-slate-100 pt-2.5">
-            <svg class="w-4 h-4 text-[#58b347]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-            <span class="text-[10px] font-bold font-mono text-slate-500 tracking-wider">GPS: {{ displayGps }}</span>
-          </div>
-          
-          <div v-if="station?.additional_info || station?.logistics_info || station?.notes" class="mt-2 p-3 bg-amber-50/50 border border-amber-200/60 rounded-xl">
-            <div class="text-[9px] font-black uppercase tracking-widest text-amber-500 mb-1 flex items-center gap-1.5">
-              <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-              Info Logistyczne
-            </div>
-            <div class="text-[11px] text-slate-700 font-medium leading-relaxed">{{ station.logistics_info || station.additional_info || station.notes }}</div>
-          </div>
-        </div>
-      </div>
-      
-      <!-- Opieka Serwisowa -->
-      <div>
-        <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Opieka Serwisowa</h4>
-        <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm space-y-3 text-xs">
-          <div class="flex justify-between items-center">
-            <span class="font-bold text-slate-400 uppercase tracking-wider">Technicy:</span>
-            <span class="font-black text-slate-700">{{ station?.technician_id || station?.technician || '-' }}</span>
-          </div>
-          <div class="flex justify-between items-center border-t border-slate-100 pt-2.5">
-            <span class="font-bold text-slate-400 uppercase tracking-wider">Region:</span>
-            <span class="font-black text-slate-700">{{ station?.geo_region || station?.region || '-' }}</span>
-          </div>
-        </div>
-      </div>
-      
-    </div>
+      <!-- Stopka z akcjami (Kartoteka Dysku + Szybka Edycja) -->
+      <div
+        class="p-5 border-t flex gap-2.5 shrink-0"
+        :class="isDark ? 'border-slate-800 bg-slate-950/60' : 'border-slate-100 bg-white'"
+      >
+        <button
+          v-if="isGasEnv"
+          type="button"
+          :disabled="isOpeningDrive"
+          @click="openStationDriveFolder"
+          class="sip-secondary-btn px-4 border font-extrabold py-3.5 rounded-xl text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-2xs cursor-pointer disabled:opacity-50"
+          :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-600'"
+          title="Otwórz folder tej stacji na Dysku Google"
+        >
+          <svg class="w-4 h-4 shrink-0" :class="isOpeningDrive ? 'animate-spin' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span>Dysk</span>
+        </button>
 
-    <!-- Stopka z akcjami -->
-    <div class="p-5 border-t border-slate-100 bg-white flex gap-3 shrink-0 rounded-bl-[24px]">
-      <button @click="$emit('editStation', station)" class="flex-1 bg-slate-50 border border-slate-200 hover:border-[#58b347] hover:bg-[#f0f7f1] hover:text-[#58b347] text-slate-600 font-extrabold py-3.5 rounded-xl text-xs uppercase tracking-widest transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer">
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg> Szybka Edycja
-      </button>
-    </div>
+        <button
+          type="button"
+          @click="$emit('editStation', station)"
+          class="sip-secondary-btn flex-1 border font-extrabold py-3.5 rounded-xl text-xs uppercase tracking-widest transition-all flex items-center justify-center gap-2 shadow-2xs cursor-pointer"
+          :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-600'"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+          <span>Szybka Edycja</span>
+        </button>
+      </div>
     </template>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useMapStore } from '../stores/useMapStore'
 import { useTicketsStore } from '../stores/useTicketsStore'
 import { useScheduleStore } from '../stores/useScheduleStore'
+import { useAuthStore } from '../stores/useAuthStore'
+import { useSettingsStore } from '../stores/useSettingsStore'
 import { useTheme } from '../composables/useTheme'
 
 const emit = defineEmits(['openAnalytics', 'openTicket', 'editStation', 'focusStation', 'expandCluster'])
@@ -289,7 +484,9 @@ const emit = defineEmits(['openAnalytics', 'openTicket', 'editStation', 'focusSt
 const store = useMapStore()
 const ticketsStore = useTicketsStore()
 const scheduleStore = useScheduleStore()
-const { isDark } = useTheme()
+const authStore = useAuthStore()
+const settingsStore = useSettingsStore()
+const { isDark, primaryColor } = useTheme()
 
 const isOpen = ref(false)
 const panelMode = ref('station') // 'station' | 'cluster'
@@ -298,113 +495,234 @@ const station = ref(null)
 const clusterStations = ref([])
 const clusterSearch = ref('')
 const clusterOnlyIssues = ref(false)
+const copiedField = ref('')
+const isOpeningDrive = ref(false)
 
-// ==== DEBUGGER: TABELA Z DANYMI ZGŁOSZEŃ W KONSOLI ====
-watch(() => ticketsStore.tickets, (newTickets) => {
-  if (newTickets && newTickets.length > 0) {
-    console.log("=== DANE ZGŁOSZEŃ (WIDOK MAPY / PANEL) ===");
-    console.table(newTickets[0]);
-    window.DEBUG_MAP_TICKETS = newTickets;
-  } else if (!ticketsStore.isLoading) {
-    console.log("=== UWAGA: POBRANO PUSTĄ LISTĘ ZGŁOSZEŃ ===");
-  }
-}, { deep: true })
+const isGasEnv = typeof google !== 'undefined' && Boolean(google.script?.run)
 
-// Zabezpieczenie przed nieskończonym ładowaniem (awaryjny timeout)
+const activeAccentHex = computed(() => {
+  if (!authStore.isDev) return '#58b347'
+  const c = primaryColor?.value || settingsStore.mainColor || '#58b347'
+  return /^#[0-9A-Fa-f]{6}$/.test(c) ? c : '#58b347'
+})
+
+const hexToRgba = (hex, alpha) => {
+  const clean = String(hex || '#58b347').replace('#', '')
+  const num = parseInt(clean.length === 3 ? clean.split('').map(x => x + x).join('') : clean, 16)
+  if (isNaN(num)) return `rgba(88, 179, 71, ${alpha})`
+  return `rgba(${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}, ${alpha})`
+}
+
+const accentVars = computed(() => ({
+  '--sip-accent': activeAccentHex.value,
+  '--sip-accent-soft': hexToRgba(activeAccentHex.value, isDark.value ? 0.16 : 0.08)
+}))
+
+const effectClass = computed(() => {
+  if (!authStore.isDev) return ''
+  if (settingsStore.colorEffect === 'pulse') return 'sip-fx-pulse'
+  if (settingsStore.colorEffect === 'breathe') return 'sip-fx-breathe'
+  return ''
+})
+
+// Zabezpieczenie przed zawieszeniem stanu ładowania zgłoszeń
+let loadingGuardTimer = null
 watch(() => ticketsStore.isLoading, (loading) => {
+  clearTimeout(loadingGuardTimer)
   if (loading) {
-    setTimeout(() => {
-      if (ticketsStore.isLoading) {
-        console.warn("AWARYJNE PRZERWANIE ŁADOWANIA - Backend nie odpowiedział w 10 sekund.");
-        ticketsStore.isLoading = false; 
-      }
-    }, 10000);
+    loadingGuardTimer = setTimeout(() => {
+      if (ticketsStore.isLoading) ticketsStore.isLoading = false
+    }, 10000)
   }
 })
-// ========================================================
 
 const shortId = computed(() => {
   if (!station.value) return 'QP-0000'
-  const rawId = station.value.public_id || station.value.name || station.value.id || ''
-  return rawId.includes('-') ? rawId.split('-').slice(0, 2).join('-') : rawId
+  const rawId = String(station.value.public_id || station.value.name || station.value.id || '').trim()
+  return rawId.includes('-') ? rawId.split('-').slice(0, 2).join('-').toUpperCase() : rawId.toUpperCase()
 })
 
-const hasActiveTicket = computed(() => !!(station.value && station.value.active_ticket_id))
+// Pula zgłoszeń (Axon Connect + wewnętrzne Ekoen z Harmonogramu)
+const allAvailableTickets = computed(() => {
+  const primary = ticketsStore.tickets || []
+  const secondary = scheduleStore.tickets || []
+  return secondary.length ? [...primary, ...secondary] : primary
+})
 
-// ==== KULOODPORNA LOGIKA WYSZUKUJĄCA (ID + QP FALLBACK) ====
+const isClosedStatusStr = (stRaw) => {
+  const s = String(stRaw || '').toLowerCase()
+  return (
+    s.includes('zakończ') ||
+    s.includes('close') ||
+    s.includes('zamknięt') ||
+    s.includes('anulowan') ||
+    s.includes('wykonano') ||
+    (s.includes('rozliczone') && !s.includes('nierozliczone') && !s.includes('wstępn'))
+  )
+}
+
 const activeTicketDetails = computed(() => {
   if (!station.value) return null
-  const tickets = ticketsStore.tickets || []
+  const tickets = allAvailableTickets.value
 
-  // 1. Szukamy po konkretnym przypisanym ID
   if (station.value.active_ticket_id) {
-    const exactId = String(station.value.active_ticket_id).toLowerCase().trim()
-    const matchById = tickets.find(t => 
-      String(t.id).toLowerCase().trim() === exactId || 
-      String(t.ticket_code || t.ticket_number || '').toLowerCase().trim() === exactId
+    const exactId = String(station.value.active_ticket_id).replace(/^#/, '').toLowerCase().trim()
+    const matchById = tickets.find(t =>
+      [t.id, t.ticket_code, t.ticket_number, t.ekoen_code]
+        .filter(Boolean)
+        .some(code => String(code).replace(/^#/, '').toLowerCase().trim() === exactId)
     )
     if (matchById) return matchById
   }
 
-  // 2. Szukamy po numerze QP jako fallback
   const sId = shortId.value.toUpperCase().trim()
-  const matchByQp = tickets.find(t => {
+  if (!sId || sId === 'QP-0000') return null
+
+  return tickets.find(t => {
     const tQp = String(t.qp_id || t.qp_id_full || t.station_id || '').toUpperCase().trim()
-    const status = String(t.status || t.ticket_status || '').toLowerCase()
-    const isClosed = status.includes('zakończ') || status.includes('close') || 
-                     status.includes('zamknięt') || status.includes('anulowan') || 
-                     status.includes('wykonano') || status.includes('rozliczone')
-
-    return tQp && (tQp.includes(sId) || sId.includes(tQp)) && !isClosed
-  })
-
-  return matchByQp || null
+    const combinedStatus = `${t.status || ''} ${t.ticket_status || ''}`
+    return tQp && (tQp.includes(sId) || sId.includes(tQp)) && !isClosedStatusStr(combinedStatus)
+  }) || null
 })
 
-// Obliczanie wartości tekstowych na podstawie pobranego zgłoszenia (lub fallback)
+const hasActiveTicket = computed(() =>
+  Boolean(activeTicketDetails.value || (station.value?.active_ticket_id && !isClosedStatusStr(station.value?.ticket_status)))
+)
+
+const activeTicketCode = computed(() => {
+  const t = activeTicketDetails.value
+  if (t) return t.ekoen_code || t.ticket_code || t.ticket_number || t.id || 'ZLECENIE'
+  return station.value?.active_ticket_id || 'ZLECENIE'
+})
+
 const displayTicketStatus = computed(() => {
   if (activeTicketDetails.value) {
-    // Odczytujemy status ze znalezionego zgłoszenia
-    return activeTicketDetails.value.ticket_status || activeTicketDetails.value.status || station.value.ticket_status || 'Brak statusu'
+    return activeTicketDetails.value.ticket_status || activeTicketDetails.value.status || station.value?.ticket_status || 'Nowe'
   }
-  return station.value?.ticket_status || 'Brak statusu'
+  return station.value?.ticket_status || 'W toku'
 })
 
 const displayTicketTitle = computed(() => {
   if (activeTicketDetails.value) {
-    return activeTicketDetails.value.title || station.value.ticket_category || 'Brak tytułu'
+    return activeTicketDetails.value.title || activeTicketDetails.value.subject || station.value?.ticket_category || 'Zgłoszenie serwisowe'
   }
-  return station.value?.ticket_category || 'Brak aktywnego zgłoszenia'
+  return station.value?.ticket_category || 'Aktywne zgłoszenie serwisowe'
 })
 
 const displayTicketDesc = computed(() => {
   if (activeTicketDetails.value) {
-    return activeTicketDetails.value.description || 'To zgłoszenie nie posiada szczegółowego opisu.'
+    return activeTicketDetails.value.description || 'Zgłoszenie nie posiada dodatkowego opisu.'
   }
-  return 'Brak przypisanego zgłoszenia lub zostało zarchiwizowane.'
+  return 'Szczegóły zgłoszenia są synchronizowane z bazą.'
 })
-// ============================================================
 
 const ticketStatusColor = computed(() => {
   const status = displayTicketStatus.value.toLowerCase()
-  if (status.includes('części')) return 'bg-purple-50 border-purple-200 text-purple-600'
-  if (status.includes('realizację')) return 'bg-blue-50 border-blue-200 text-blue-600'
-  if (status.includes('wykonano')) return 'bg-[#f0f7f1] border-[#58b347]/30 text-[#58b347]'
-  if (status.includes('rozliczone')) return 'bg-amber-50 border-amber-200 text-amber-600'
-  if (status.includes('brak statusu')) return 'bg-slate-50 border-slate-300 text-slate-400'
-  return 'bg-sky-50 border-sky-200 text-sky-600'
+  const dark = isDark.value
+  if (status.includes('części') || status.includes('czesci')) {
+    return dark ? 'bg-purple-500/15 border-purple-500/40 text-purple-300' : 'bg-purple-50 border-purple-200 text-purple-700'
+  }
+  if (status.includes('realizację') || status.includes('realizacje')) {
+    return dark ? 'bg-sky-500/15 border-sky-500/40 text-sky-300' : 'bg-blue-50 border-blue-200 text-blue-700'
+  }
+  if (status.includes('wykonano')) {
+    return dark ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+  }
+  if (status.includes('rozliczone')) {
+    return dark ? 'bg-amber-500/15 border-amber-500/40 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-700'
+  }
+  return dark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-sky-50 border-sky-200 text-sky-700'
 })
 
-// Computed properties to handle fallback values for location data as seen in the original script
+// Tłumaczenie UUID klienta oraz techników na czytelne nazwy
+const resolveClientLabel = (rawVal) => {
+  const raw = String(rawVal || '').trim()
+  if (!raw) return '-'
+  const found = (store.clients || []).find(c => String(c.id).toLowerCase() === raw.toLowerCase())
+  return found?.name || raw
+}
+
+const resolveTechLabel = (rawVal) => {
+  const raw = String(rawVal || '').trim()
+  if (!raw) return '-'
+  return raw
+    .split(',')
+    .map(part => {
+      const token = part.trim()
+      const found = (store.techs || []).find(t => String(t.id).toLowerCase() === token.toLowerCase())
+      return found?.name || token
+    })
+    .filter(Boolean)
+    .join(', ')
+}
+
+const displayClientName = computed(() =>
+  resolveClientLabel(station.value?.client_name || station.value?.client || station.value?.client_id)
+)
+
+const displayTechnicians = computed(() =>
+  resolveTechLabel(station.value?.technician_id || station.value?.technician)
+)
+
+const resolveClusterItemSub = (item) => {
+  const clientTxt = resolveClientLabel(item.raw?.client_name || item.raw?.client_id)
+  const parts = [clientTxt !== '-' ? clientTxt : '', item.raw?.model].filter(Boolean)
+  return parts.join(' • ')
+}
+
+// Najbliższa zaplanowana wizyta z Harmonogramu dla tej stacji / zgłoszenia
+const upcomingVisit = computed(() => {
+  if (!station.value) return null
+  const todayIso = new Date().toISOString().slice(0, 10)
+  const qpKey = shortId.value.toLowerCase()
+  const tCodeKey = String(activeTicketCode.value || '').replace(/^#/, '').toLowerCase()
+
+  const candidates = (scheduleStore.events || []).filter(ev => {
+    if (String(ev.event_type || '').toLowerCase() === 'absence') return false
+    const dIso = String(ev.start_time || '').slice(0, 10)
+    if (!dIso || dIso < todayIso) return false
+    const evTid = String(ev.ticket_id || '').replace(/^#/, '').toLowerCase()
+    const evTitle = String(ev.title || '').toLowerCase()
+    return (tCodeKey && evTid === tCodeKey) || (qpKey && qpKey !== 'qp-0000' && evTitle.includes(qpKey))
+  }).sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)))
+
+  if (!candidates.length) return null
+  const nextEv = candidates[0]
+  const dIso = String(nextEv.start_time).slice(0, 10)
+  const dateLabel = new Date(`${dIso}T12:00:00`).toLocaleDateString('pl-PL', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short'
+  })
+  const techName = resolveTechLabel(nextEv.technician_id)
+  return {
+    dateLabel,
+    techName: techName !== '-' ? techName : ''
+  }
+})
+
+const parsedConnectors = computed(() => {
+  const rawConn = String(station.value?.connectors || station.value?.connector_types || '').trim()
+  if (rawConn) {
+    const tokens = rawConn.split(/[,;/+]+/).map(s => s.trim()).filter(Boolean).slice(0, 3)
+    if (tokens.length > 0) {
+      return tokens.map(lbl => ({ label: lbl.toUpperCase(), active: true }))
+    }
+  }
+  return [
+    { label: 'CCS 1', active: true },
+    { label: 'CCS 2', active: true },
+    { label: 'AC', active: false }
+  ]
+})
+
 const displayCity = computed(() => station.value?.city || 'Nieznane miasto')
 const displayCountry = computed(() => station.value?.country || 'Polska')
 const displayAddress = computed(() => station.value?.street_number || station.value?.street || 'Brak adresu')
-const displayGps = computed(() => {
-  if (station.value?.gps_lat && station.value?.gps_lng) {
-    return `${station.value.gps_lat}, ${station.value.gps_lng}`
-  }
-  return 'Brak koordynatów'
-})
+const hasValidCoords = computed(() => Boolean(station.value?.gps_lat && station.value?.gps_lng))
+const displayGps = computed(() =>
+  hasValidCoords.value ? `${station.value.gps_lat}, ${station.value.gps_lng}` : 'Brak koordynatów'
+)
 
 const clusterIssuesCount = computed(() =>
   clusterStations.value.filter(s => s.hasOpenTicket).length
@@ -416,7 +734,9 @@ const filteredClusterStations = computed(() => {
     .filter(item => {
       if (clusterOnlyIssues.value && !item.hasOpenTicket) return false
       if (!q) return true
-      return item.searchBlob ? item.searchBlob.includes(q) : `${item.shortQp} ${item.city} ${item.address}`.toLowerCase().includes(q)
+      return item.searchBlob
+        ? item.searchBlob.includes(q)
+        : `${item.shortQp} ${item.city} ${item.address}`.toLowerCase().includes(q)
     })
     .sort((a, b) => {
       if (Number(b.hasOpenTicket) !== Number(a.hasOpenTicket)) {
@@ -428,6 +748,30 @@ const filteredClusterStations = computed(() => {
       return String(a.shortQp).localeCompare(String(b.shortQp), 'pl')
     })
 })
+
+function copyToClipboard(text, fieldKey) {
+  if (!text) return
+  navigator.clipboard?.writeText(String(text)).then(() => {
+    copiedField.value = fieldKey
+    setTimeout(() => {
+      if (copiedField.value === fieldKey) copiedField.value = ''
+    }, 1800)
+  })
+}
+
+function openStationDriveFolder() {
+  if (!isGasEnv || !shortId.value || isOpeningDrive.value) return
+  isOpeningDrive.value = true
+  google.script.run
+    .withSuccessHandler((url) => {
+      isOpeningDrive.value = false
+      if (url) window.open(url, '_blank')
+    })
+    .withFailureHandler(() => {
+      isOpeningDrive.value = false
+    })
+    .getStationDriveFolderUrl(shortId.value)
+}
 
 function open(stationId, keepClusterHistory = false) {
   const found = store.stations.find(s => String(s.id) === String(stationId))
@@ -466,34 +810,61 @@ function close() {
 }
 
 function openNav() {
-  if (station.value && station.value.gps_lat && station.value.gps_lng) {
+  if (hasValidCoords.value) {
     window.open(`https://www.google.com/maps/dir/?api=1&destination=${station.value.gps_lat},${station.value.gps_lng}`, '_blank')
-  } else {
-    alert("Brak koordynatów GPS dla tej stacji.")
   }
 }
+
+const handleKeydown = (e) => {
+  if (!isOpen.value || e.key !== 'Escape') return
+  if (panelMode.value === 'cluster' && clusterSearch.value) {
+    clusterSearch.value = ''
+    return
+  }
+  close()
+}
+
+onMounted(() => window.addEventListener('keydown', handleKeydown))
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown)
+  clearTimeout(loadingGuardTimer)
+})
 
 defineExpose({ open, openCluster, close })
 </script>
 
 <style scoped>
-.ekoen-panel-dark .bg-white,
-.ekoen-panel-dark .bg-slate-50\/80,
-.ekoen-panel-dark .bg-slate-50 {
-  background-color: #1e293b !important;
-  border-color: #334155 !important;
+.sip-focus-input:focus {
+  border-color: var(--sip-accent);
 }
-.ekoen-panel-dark .bg-\[\#f4f6f8\],
-.ekoen-panel-dark .bg-slate-100\/90 {
-  background-color: #0f172a !important;
-  border-color: #1e293b !important;
+.sip-cluster-item:hover {
+  border-color: var(--sip-accent);
 }
-.ekoen-panel-dark .text-slate-800,
-.ekoen-panel-dark .text-slate-700 {
-  color: #f1f5f9 !important;
+.sip-cluster-item:hover .sip-hover-text,
+.group:hover > .sip-hover-text {
+  color: var(--sip-accent);
 }
-.ekoen-panel-dark .text-slate-600,
-.ekoen-panel-dark .text-slate-500 {
-  color: #94a3b8 !important;
+.sip-outline-btn:hover {
+  background-color: var(--sip-accent-soft);
 }
+.sip-secondary-btn:hover {
+  border-color: var(--sip-accent);
+  background-color: var(--sip-accent-soft);
+  color: var(--sip-accent);
+}
+
+.custom-scrollbar::-webkit-scrollbar { width: 5px; }
+.custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+.custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 10px; }
+
+@keyframes sipPulse {
+  0%, 100% { filter: saturate(1); }
+  50% { filter: saturate(1.18) brightness(1.04); }
+}
+@keyframes sipBreathe {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.06); }
+}
+.sip-fx-pulse .sip-accent-btn { animation: sipPulse 3s ease-in-out infinite; }
+.sip-fx-breathe .sip-accent-btn { animation: sipBreathe 4.8s ease-in-out infinite; }
 </style>

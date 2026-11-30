@@ -1,33 +1,54 @@
 import { defineStore } from 'pinia'
 import { ref, shallowRef } from 'vue'
+import { useSettingsStore } from './useSettingsStore'
+import { useMapStore } from './useMapStore'
+import { useScheduleStore } from './useScheduleStore'
+import { useStorageStore } from './useStorageStore'
+import { useTicketsStore } from './useTicketsStore'
+import { enqueueSyncTask } from '../composables/useModalIntelligence'
 
 const ICON_USERS = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTE2IDIxdi0yYTQgNCAwIDAgMC00LTRINmE0IDQgMCAwIDAtNCA0djIiLz48Y2lyY2xlIGN4PSI5IiBjeT0iNyIgcj0iNCIvPjxwYXRoIGQ9Ik0yMiAyMXYtMmE0IDQgMCAwIDAtMy0zLjg3Ii8+PHBhdGggZD0iTTE2IDMuMTNhNCA0IDAgMCAxIDAgNy43NSIvPjwvc3ZnPg=="
 const ICON_ALERT = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0ibTIxLjczIDE4LTgtMTRhMiAyIDAgMCAwLTMuNDggMGwtOCAxNEEyIDIgMCAwIDAgNCAyMWgxNmEyIDIgMCAwIDAgMS43My0zWiIvPjxsaW5lIHgxPSIxMiIgeTE9IjkiIHgyPSIxMiIgeTI9IjEzIi8+PGxpbmUgeDE9IjEyIiB5MT0iMTciIHgyPSIxMi4wMSIgeTI9IjE3Ii8+PC9zdmc+"
 const ICON_CONTRACT = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTE0LjUgMkg2YTIgMiAwIDAgMC0yIDJ2MTZhMiAyIDAgMCAwIDIgMmgxMmEyIDIgMCAwIDAgMi0yVjcuNUwxNC41IDJ6Ii8+PHBvbHlsaW5lIHBvaW50cz0iMTQgMiAxNCA4IDIwIDgiLz48L3N2Zz4="
+
+const CACHE_KEY = 'CACHE_TECHNICIANS_DATA'
+const isGasAvailable = () => typeof google !== 'undefined' && Boolean(google.script?.run)
+
+const runGasCall = (fnName, ...args) =>
+  new Promise((resolve, reject) => {
+    google.script.run
+      .withSuccessHandler(res => resolve(typeof res === 'string' ? JSON.parse(res) : res))
+      .withFailureHandler(err => reject(err))
+      [fnName](...args)
+  })
+
+const generateCleanId = () =>
+  'tech_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7)
 
 export const useTechniciansStore = defineStore('technicians', () => {
   const technicians = shallowRef([])
   const stations = shallowRef([])
   const isLoading = ref(false)
 
-  const activeTabs = ref(['ALL']) // <--- POPRAWKA: TABLICA ZAMIAST STRINGA!
+  const activeTabs = ref(['ALL'])
   const kpiTabs = ref([])
   const searchQueriesMain = ref([{ id: 'tq_m_' + Date.now(), logic: 'AND', text: '' }])
   const expandedIds = ref([])
 
-  const getDefaultTabs = () => {
-    return [
-      { id: 'ALL', name: 'WSZYSCY', filter: 'ALL', color: '#58b347', icon: ICON_USERS, customQueries: [] },
-      { id: 'SEP_ALERT', name: 'WYGASŁE SEP', filter: 'SYSTEM', color: '#ef4444', icon: ICON_ALERT, customQueries: [] },
-      { id: 'CONTRACT_ALERT', name: 'WYGASAJĄCE UMOWY', filter: 'SYSTEM', color: '#f97316', icon: ICON_CONTRACT, customQueries: [] }
-    ]
-  }
+  let inflightFetch = null
+  let activeWrites = 0
+
+  const getDefaultTabs = () => [
+    { id: 'ALL', name: 'WSZYSCY', filter: 'ALL', color: '#58b347', icon: ICON_USERS, customQueries: [] },
+    { id: 'SEP_ALERT', name: 'WYGASŁE SEP', filter: 'SYSTEM', color: '#ef4444', icon: ICON_ALERT, customQueries: [] },
+    { id: 'CONTRACT_ALERT', name: 'WYGASAJĄCE UMOWY', filter: 'SYSTEM', color: '#f97316', icon: ICON_CONTRACT, customQueries: [] }
+  ]
 
   const loadTabsConfiguration = () => {
     try {
       const localStore = JSON.parse(localStorage.getItem('EKOEN_TECHNICIANS_UI')) || {}
       const savedTabs = localStore.tabs || []
-      
+
       if (savedTabs.length > 0) {
         const defaults = getDefaultTabs()
         const updatedTabs = savedTabs.map(tab => {
@@ -37,7 +58,7 @@ export const useTechniciansStore = defineStore('technicians', () => {
           }
           return tab
         })
-        
+
         defaults.forEach(dTab => {
           if (!updatedTabs.find(sTab => sTab.id === dTab.id)) updatedTabs.push(dTab)
         })
@@ -45,7 +66,7 @@ export const useTechniciansStore = defineStore('technicians', () => {
       } else {
         kpiTabs.value = getDefaultTabs()
       }
-    } catch (e) {
+    } catch (_) {
       kpiTabs.value = getDefaultTabs()
     }
   }
@@ -55,117 +76,209 @@ export const useTechniciansStore = defineStore('technicians', () => {
       const localStore = JSON.parse(localStorage.getItem('EKOEN_TECHNICIANS_UI')) || {}
       localStore.tabs = kpiTabs.value
       localStorage.setItem('EKOEN_TECHNICIANS_UI', JSON.stringify(localStore))
-    } catch (e) {}
+
+      const settingsStore = useSettingsStore()
+      settingsStore.syncModuleState('techniciansUi', localStore, 'EKOEN_TECHNICIANS_UI')
+    } catch (_) {}
   }
 
-  const fetchTechniciansData = () => {
-    isLoading.value = true
+  const persistQuickCache = () => {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({
+        technicians: technicians.value,
+        stations: stations.value.slice(0, 1000)
+      }))
+    } catch (_) {}
+  }
+
+  // Synchronizacja listy serwisantów ze wszystkimi powiązanymi modułami w 0 ms
+  const syncTechsToOtherStores = (nextTechs) => {
+    try {
+      const mapStore = useMapStore()
+      const scheduleStore = useScheduleStore()
+      const storageStore = useStorageStore()
+      const ticketsStore = useTicketsStore()
+
+      if (Array.isArray(mapStore.techs) && mapStore.techs.length > 0) {
+        mapStore.techs = nextTechs.map(t => {
+          const existing = mapStore.techs.find(mt => String(mt.id) === String(t.id))
+          return existing ? { ...existing, ...t, zone_geometry: t.zone_geometry || existing.zone_geometry } : t
+        })
+      }
+      if (Array.isArray(scheduleStore.techList)) scheduleStore.techList = [...nextTechs]
+      if (Array.isArray(storageStore.techs)) storageStore.techs = [...nextTechs]
+      if (Array.isArray(ticketsStore.techList)) {
+        ticketsStore.techList = [...nextTechs]
+        ticketsStore.setupTechTabs?.()
+      }
+    } catch (_) {}
+  }
+
+  const fetchTechniciansData = async (silent = false) => {
     loadTabsConfiguration()
 
-    if (typeof google === 'undefined' || !google.script || !google.script.run) {
-      console.warn("Brak dostępu do google.script.run w fetchTechniciansData.");
-      setTimeout(() => { isLoading.value = false }, 500)
+    // 1. Natychmiastowe podstawienie danych z Cache lub z MapStore (0 ms)
+    if (technicians.value.length === 0) {
+      try {
+        const mapStore = useMapStore()
+        if (mapStore.techs?.length > 0) technicians.value = [...mapStore.techs]
+        if (mapStore.stations?.length > 0) stations.value = [...mapStore.stations]
+
+        const rawCache = localStorage.getItem(CACHE_KEY)
+        if (rawCache) {
+          const parsed = JSON.parse(rawCache)
+          if (parsed.technicians?.length > 0 && technicians.value.length === 0) {
+            technicians.value = parsed.technicians
+          }
+          if (parsed.stations?.length > 0 && stations.value.length === 0) {
+            stations.value = parsed.stations
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (technicians.value.length === 0 && !silent) {
+      isLoading.value = true
+    } else {
+      isLoading.value = false
+    }
+
+    if (!isGasAvailable()) {
+      isLoading.value = false
       return
     }
 
-    google.script.run
-      .withSuccessHandler((response) => {
-        try {
-          const res = typeof response === 'string' ? JSON.parse(response) : response
-          technicians.value = Array.isArray(res) ? res : (res && res.data ? res.data : [])
-        } catch (e) {
-          console.error("Błąd parsowania danych kadr:", e)
+    if (silent && activeWrites > 0) return
+    if (inflightFetch) return inflightFetch
+
+    // 2. Równoległe pobranie kadr i stacji w tle zamiast sekwencyjnej kaskady
+    inflightFetch = (async () => {
+      try {
+        const [techRes, mapRes] = await Promise.all([
+          runGasCall('getTechniciansFromBase'),
+          runGasCall('getMapData')
+        ])
+
+        if (activeWrites === 0) {
+          const parsedTechs = Array.isArray(techRes) ? techRes : (techRes?.data || [])
+          technicians.value = parsedTechs.filter(Boolean)
+          syncTechsToOtherStores(technicians.value)
         }
-        
-        google.script.run
-          .withSuccessHandler((mapRes) => {
-            try {
-              const parsedMap = typeof mapRes === 'string' ? JSON.parse(mapRes) : mapRes
-              stations.value = parsedMap.stations || []
-            } catch(e) {}
-            isLoading.value = false
-          })
-          .getMapData()
-      })
-      .withFailureHandler(() => {
-        alert("Błąd pobierania danych kadr!")
+
+        if (mapRes?.stations) {
+          stations.value = mapRes.stations.filter(Boolean)
+        }
+        persistQuickCache()
+      } catch (err) {
+        console.error('[useTechniciansStore] Błąd pobierania danych kadr:', err)
+      } finally {
         isLoading.value = false
-      })
-      .getTechniciansFromBase()
+        inflightFetch = null
+      }
+    })()
+
+    return inflightFetch
   }
 
   const saveTechnician = (payload, onSuccess) => {
-    const isEdit = !!payload.id
-    const tempId = payload.id || ('tech_' + Date.now())
-    const techRecord = { ...payload, id: tempId }
+    const isEdit = Boolean(payload.id && !String(payload.id).startsWith('TECH_TMP_'))
+    const stableId = isEdit ? String(payload.id) : generateCleanId()
+    const techRecord = {
+      ...payload,
+      id: stableId,
+      color: payload.zone_color || payload.color || '#3b82f6'
+    }
 
+    const prevSnapshot = [...technicians.value]
+
+    // 1. Natychmiastowa aktualizacja stanu (0 ms, bezpieczna dla shallowRef)
     if (isEdit) {
-      const idx = technicians.value.findIndex(t => String(t.id) === String(payload.id))
+      const idx = technicians.value.findIndex(t => String(t.id) === stableId)
       if (idx !== -1) {
-        const updated = [...technicians.value]
-        updated[idx] = { ...updated[idx], ...techRecord }
-        technicians.value = updated
+        const next = [...technicians.value]
+        next[idx] = { ...next[idx], ...techRecord }
+        technicians.value = next
+      } else {
+        technicians.value = [techRecord, ...technicians.value]
       }
     } else {
       technicians.value = [techRecord, ...technicians.value]
     }
 
-    const plainPayload = JSON.parse(JSON.stringify(payload))
-    if (typeof google !== 'undefined' && google.script) {
-      google.script.run
-        .withSuccessHandler((res) => {
-          if (!isEdit && res && res.id) {
-            const idx = technicians.value.findIndex(t => t.id === tempId)
-            if (idx !== -1) {
-              const updated = [...technicians.value]
-              updated[idx].id = res.id
-              technicians.value = updated
-            }
-          }
-          if(onSuccess) onSuccess()
-        })
-        .withFailureHandler((err) => {
-          alert("Błąd zapisu pracownika w Google Sheets: " + err.message)
-        })
-        .saveTechnicianToBase(plainPayload)
-    } else {
-      console.log("[MOCK] Zapisano pracownika:", techRecord)
-      if(onSuccess) onSuccess()
-    }
+    persistQuickCache()
+    syncTechsToOtherStores(technicians.value)
+    if (onSuccess) onSuccess()
+
+    if (!isGasAvailable()) return
+
+    // 2. Kolejkowany zapis w tle z tym samym ID (pełna spójność z Code.gs)
+    const plainPayload = JSON.parse(JSON.stringify(techRecord))
+    activeWrites++
+    enqueueSyncTask('technicians', () => runGasCall('saveTechnicianToBase', plainPayload), {
+      onRollback: () => {
+        technicians.value = prevSnapshot
+        persistQuickCache()
+        syncTechsToOtherStores(prevSnapshot)
+      }
+    }).finally(() => {
+      activeWrites = Math.max(0, activeWrites - 1)
+    })
   }
 
   const deleteTechnician = (id) => {
     const backup = [...technicians.value]
-    technicians.value = technicians.value.filter(t => t.id !== id)
+    technicians.value = technicians.value.filter(t => String(t.id) !== String(id))
+    persistQuickCache()
+    syncTechsToOtherStores(technicians.value)
 
-    if (typeof google !== 'undefined' && google.script) {
-      google.script.run
-        .withFailureHandler((err) => {
-          technicians.value = backup
-          alert("Błąd usuwania w Google Sheets: " + err.message)
-        })
-        .deleteTechnicianFromBase(id)
-    }
+    if (!isGasAvailable()) return
+
+    activeWrites++
+    enqueueSyncTask('technicians', () => runGasCall('deleteTechnicianFromBase', id), {
+      onRollback: () => {
+        technicians.value = backup
+        persistQuickCache()
+        syncTechsToOtherStores(backup)
+      }
+    }).finally(() => {
+      activeWrites = Math.max(0, activeWrites - 1)
+    })
   }
 
-  const massDeleteTechnicians = (idsArray) => {
+  const massDeleteTechnicians = (idsArray = []) => {
+    const idSet = new Set(idsArray.map(String))
     const backup = [...technicians.value]
-    technicians.value = technicians.value.filter(t => !idsArray.includes(t.id))
+    technicians.value = technicians.value.filter(t => !idSet.has(String(t.id)))
+    persistQuickCache()
+    syncTechsToOtherStores(technicians.value)
 
-    if (typeof google !== 'undefined' && google.script) {
-      google.script.run
-        .withFailureHandler((err) => {
-          technicians.value = backup
-          alert("Błąd usuwania masowego w Google Sheets: " + err.message)
-        })
-        .deleteTechniciansBulk(idsArray)
-    }
+    if (!isGasAvailable()) return
+
+    activeWrites++
+    enqueueSyncTask('technicians', () => runGasCall('deleteTechniciansBulk', Array.from(idsArray)), {
+      onRollback: () => {
+        technicians.value = backup
+        persistQuickCache()
+        syncTechsToOtherStores(backup)
+      }
+    }).finally(() => {
+      activeWrites = Math.max(0, activeWrites - 1)
+    })
   }
 
   return {
-    technicians, stations, isLoading,
-    activeTabs, kpiTabs, searchQueriesMain, expandedIds,
-    loadTabsConfiguration, saveTabsConfiguration, fetchTechniciansData, 
-    saveTechnician, deleteTechnician, massDeleteTechnicians
+    technicians,
+    stations,
+    isLoading,
+    activeTabs,
+    kpiTabs,
+    searchQueriesMain,
+    expandedIds,
+    loadTabsConfiguration,
+    saveTabsConfiguration,
+    fetchTechniciansData,
+    saveTechnician,
+    deleteTechnician,
+    massDeleteTechnicians
   }
 })

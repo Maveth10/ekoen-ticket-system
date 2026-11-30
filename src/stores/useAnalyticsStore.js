@@ -2,8 +2,17 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { useAuthStore } from './useAuthStore'
 import { useSettingsStore } from './useSettingsStore'
+import { useBillingsStore } from './useBillingsStore'
+import { useOffersStore } from './useOffersStore'
+import { useTicketsStore } from './useTicketsStore'
+import { useScheduleStore } from './useScheduleStore'
+import { useStationsStore } from './useStationsStore'
+import { useMapStore } from './useMapStore'
+import { useStorageStore } from './useStorageStore'
+import { enqueueSyncTask, normalizeShortQp } from '../composables/useModalIntelligence'
 
 const LOCAL_MODELS_KEY = 'ekoen_custom_analytics_models_v2'
+const HUB_CACHE_KEY = 'CACHE_ANALYTICS_HUB_V1'
 
 export const COLOR_THEMES = {
   EKOEN: { label: 'Ekoen Zielony', colors: ['#58b347', '#0284c7', '#0d9488', '#8b5cf6', '#f59e0b', '#2563eb', '#059669', '#e11d48', '#4f46e5', '#64748b'] },
@@ -321,7 +330,7 @@ export const DATASET_SCHEMAS = {
     label: 'Archiwum Wygenerowanych Raportów i Protokołów PDF',
     dateField: 'date',
     dimensions: [
-      { key: 'doc_type', label: 'Typ dokumentu (EEP / EKOEN / 5.1–5.4)' },
+      { key: 'doc_type', label: 'Typ dokumentu (EEP / EKOEN / 5.1–5.5)' },
       { key: 'tech', label: 'Serwisant' },
       { key: 'month', label: 'Miesiąc wizyty' },
       { key: 'client', label: 'Klient' },
@@ -376,9 +385,7 @@ const mkPreset = (id, category, name, isDynamic, cfg) => ({
   }
 })
 
-// 42 WBUDOWANE MODELE ANALITYCZNE (PO 7 W KAŻDEJ Z 6 KATEGORII)
 export const DEFAULT_ANALYTICS_MODELS = [
-  // ================= 1. KSIĘGOWOŚĆ I ROZLICZENIA (7) =================
   mkPreset('ACC_1', 'KSIĘGOWOŚĆ', 'Miesięczne rozliczenia EEP + EKOEN (2D)', false, {
     dataset: 'BILLINGS', chartType: 'STACKED_BAR', colorTheme: 'EKOEN',
     groupBy: 'month', subGroupBy: 'mode', metricKey: 'total_revenue_pln', secondaryMetricKey: 'count', sortBy: 'KEY_ASC', limit: 24
@@ -410,7 +417,6 @@ export const DEFAULT_ANALYTICS_MODELS = [
     groupBy: 'month', metricKey: 'km', secondaryMetricKey: 'visits_count', sortBy: 'KEY_ASC', limit: 24
   }),
 
-  // ================= 2. FINANSE I MARŻA (7) =================
   mkPreset('FIN_1', 'FINANSE', 'Ostatnie 12 mies.: Trend przychodów (PLN)', true, {
     dataset: 'BILLINGS', chartType: 'AREA', colorTheme: 'EKOEN', dynamicPeriod: 'LAST_12_MONTHS',
     groupBy: 'month', metricKey: 'total_revenue_pln', secondaryMetricKey: 'net_margin_pln', sortBy: 'KEY_ASC', limit: 24
@@ -440,7 +446,6 @@ export const DEFAULT_ANALYTICS_MODELS = [
     groupBy: 'qp', metricKey: 'total_revenue_pln', secondaryMetricKey: 'net_margin_pln', limit: 20
   }),
 
-  // ================= 3. SERWIS I ZGŁOSZENIA (7) =================
   mkPreset('SRV_1', 'SERWIS', 'Ostatnie 30 dni: Zgłoszenia wg statusów', true, {
     dataset: 'TICKETS', chartType: 'BAR', colorTheme: 'OCEAN', dynamicPeriod: 'LAST_30_DAYS',
     groupBy: 'status_work', metricKey: 'count', secondaryMetricKey: 'distinct_qp'
@@ -472,7 +477,6 @@ export const DEFAULT_ANALYTICS_MODELS = [
     groupBy: 'tech', subGroupBy: 'status_work', metricKey: 'count', limit: 15
   }),
 
-  // ================= 4. ZESPÓŁ I GRAFIK (7) =================
   mkPreset('TEA_1', 'ZESPÓŁ', 'Przerób finansowy i liczba zleceń na technika', false, {
     dataset: 'BILLINGS', chartType: 'COMBO', colorTheme: 'EKOEN',
     groupBy: 'tech', metricKey: 'total_revenue_pln', secondaryMetricKey: 'count', limit: 15
@@ -498,12 +502,11 @@ export const DEFAULT_ANALYTICS_MODELS = [
     dataset: 'BILLINGS', chartType: 'COMBO', colorTheme: 'AMBER',
     groupBy: 'tech', metricKey: 'km', secondaryMetricKey: 'rbh'
   }),
-  mkPreset('TEA_7', 'ZESPÓŁ', 'Wygenerowane protokoły PDF wg techników (5.1–5.4)', false, {
+  mkPreset('TEA_7', 'ZESPÓŁ', 'Wygenerowane protokoły PDF wg techników (5.1–5.5)', false, {
     dataset: 'REPORTS', chartType: 'STACKED_BAR', colorTheme: 'OCEAN',
     groupBy: 'tech', subGroupBy: 'doc_type', metricKey: 'count'
   }),
 
-  // ================= 5. OFERTY HANDLOWE CPQ (7) =================
   mkPreset('OFF_1', 'OFERTY', 'Lejek konwersji ofert handlowych (Wartość netto)', false, {
     dataset: 'OFFERS', chartType: 'FUNNEL', colorTheme: 'EKOEN',
     groupBy: 'status_offer', metricKey: 'total_netto', secondaryMetricKey: 'count'
@@ -538,7 +541,6 @@ export const DEFAULT_ANALYTICS_MODELS = [
     groupBy: 'author', metricKey: 'total_netto', secondaryMetricKey: 'count'
   }),
 
-  // ================= 6. INFRASTRUKTURA I MAGAZYN (7) =================
   mkPreset('INF_1', 'MAGAZYN_STACJE', 'Mapa drzewa wartości magazynu wg kategorii (PLN)', false, {
     dataset: 'PARTS', chartType: 'TREEMAP', colorTheme: 'EKOEN',
     groupBy: 'category', metricKey: 'stock_value_pln', secondaryMetricKey: 'total_stock'
@@ -611,12 +613,10 @@ export const resolveDynamicDateBounds = (cfg) => {
     }
   }
   if (mode === 'LAST_30_DAYS') {
-    const d30 = new Date(now.getTime() - 30 * 86400000)
-    return { from: fmt(d30), to: todayIso }
+    return { from: fmt(new Date(now.getTime() - 30 * 86400000)), to: todayIso }
   }
   if (mode === 'LAST_90_DAYS') {
-    const d90 = new Date(now.getTime() - 90 * 86400000)
-    return { from: fmt(d90), to: todayIso }
+    return { from: fmt(new Date(now.getTime() - 90 * 86400000)), to: todayIso }
   }
   if (mode === 'THIS_QUARTER') {
     const qMonth = Math.floor(now.getMonth() / 3) * 3
@@ -629,8 +629,7 @@ export const resolveDynamicDateBounds = (cfg) => {
     return { from: `${now.getFullYear()}-01-01`, to: todayIso }
   }
   if (mode === 'LAST_12_MONTHS') {
-    const d12 = new Date(now.getFullYear(), now.getMonth() - 11, 1)
-    return { from: fmt(d12), to: todayIso }
+    return { from: fmt(new Date(now.getFullYear(), now.getMonth() - 11, 1)), to: todayIso }
   }
   return { from: '', to: '' }
 }
@@ -660,6 +659,7 @@ const computeMetricValue = (rows, metricDef) => {
 
 export const useAnalyticsStore = defineStore('analytics', () => {
   const auth = useAuthStore()
+  const settingsStore = useSettingsStore()
 
   const rawDatasets = ref({
     BILLINGS: [],
@@ -680,16 +680,77 @@ export const useAnalyticsStore = defineStore('analytics', () => {
   const isExportingSheet = ref(false)
   const isSavingModel = ref(false)
 
-  const settingsStore = useSettingsStore()
-
-  const workspaceMode = ref('dashboard') // 'dashboard' | 'sheet' | 'gallery'
+  const workspaceMode = ref('dashboard')
   const activeCategory = ref('KSIĘGOWOŚĆ')
   const activeModelId = ref('ACC_1')
   const quickSearch = ref('')
   const searchQueriesMain = ref([{ id: 'aq_' + Date.now(), logic: 'AND', text: '' }])
   const activeConfig = ref(cloneDeep(DEFAULT_ANALYTICS_MODELS[0].config))
 
+  let inflightFetch = null
+  let activeModelWrites = 0
+
+  const isGasEnv = () => typeof google !== 'undefined' && Boolean(google.script?.run)
+
+  const runGas = (fnName, ...args) =>
+    new Promise((resolve, reject) => {
+      google.script.run
+        .withSuccessHandler(res => {
+          if (typeof res === 'string') {
+            try { resolve(JSON.parse(res)) } catch (_) { resolve({ success: false, error: res }) }
+          } else {
+            resolve(res || { success: false })
+          }
+        })
+        .withFailureHandler(err => reject(err))
+        [fnName](...args)
+    })
+
+  const loadLocalModels = () => {
+    try {
+      const raw = localStorage.getItem(LOCAL_MODELS_KEY)
+      if (raw) customModels.value = JSON.parse(raw) || []
+    } catch (_) {}
+  }
+
+  const persistLocalModels = () => {
+    try {
+      localStorage.setItem(LOCAL_MODELS_KEY, JSON.stringify(customModels.value))
+    } catch (_) {}
+  }
+
+  const hydrateHubFromCache = () => {
+    try {
+      const raw = localStorage.getItem(HUB_CACHE_KEY)
+      if (!raw) return false
+      const parsed = JSON.parse(raw)
+      if (parsed.datasets) {
+        rawDatasets.value = { ...rawDatasets.value, ...parsed.datasets }
+      }
+      if (parsed.generatedAt) generatedAt.value = parsed.generatedAt
+      if (parsed.nbpRate) nbpRate.value = Number(parsed.nbpRate) || 4.30
+      return Object.values(rawDatasets.value).some(arr => Array.isArray(arr) && arr.length > 0)
+    } catch (_) {
+      return false
+    }
+  }
+
+  const persistHubCache = () => {
+    try {
+      const trimmed = {}
+      Object.keys(rawDatasets.value).forEach(k => {
+        trimmed[k] = (rawDatasets.value[k] || []).slice(0, 900)
+      })
+      localStorage.setItem(HUB_CACHE_KEY, JSON.stringify({
+        datasets: trimmed,
+        generatedAt: generatedAt.value,
+        nbpRate: nbpRate.value
+      }))
+    } catch (_) {}
+  }
+
   const loadAnalyticsUiConfig = () => {
+    loadLocalModels()
     try {
       const saved = JSON.parse(localStorage.getItem('EKOEN_ANALYTICS_UI')) || {}
       if (saved.workspace_mode && ['dashboard', 'sheet', 'gallery'].includes(saved.workspace_mode)) {
@@ -719,86 +780,121 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     } catch (_) {}
   }
 
-  const isGasEnv = () => typeof google !== 'undefined' && google.script && google.script.run
-
-  const runGas = (fnName, ...args) => {
-    return new Promise((resolve, reject) => {
-      google.script.run
-        .withSuccessHandler(res => {
-          if (typeof res === 'string') {
-            try { resolve(JSON.parse(res)) } catch (_) { resolve({ success: false, error: res }) }
-          } else {
-            resolve(res || { success: false })
-          }
-        })
-        .withFailureHandler(err => reject(err))
-        [fnName](...args)
-    })
-  }
-
-  const loadLocalModels = () => {
-    try {
-      const raw = localStorage.getItem(LOCAL_MODELS_KEY)
-      if (raw) customModels.value = JSON.parse(raw) || []
-    } catch (_) {}
-  }
-
-  const persistLocalModels = () => {
-    try {
-      localStorage.setItem(LOCAL_MODELS_KEY, JSON.stringify(customModels.value))
-    } catch (_) {}
-  }
-
   const fetchNbpRate = () => {
     fetch('https://api.nbp.pl/api/exchangerates/rates/a/eur/?format=json')
       .then(r => r.json())
       .then(d => {
-        if (d?.rates?.[0]?.mid) nbpRate.value = Number(d.rates[0].mid)
+        if (d?.rates?.[0]?.mid) {
+          nbpRate.value = Number(d.rates[0].mid)
+          persistHubCache()
+        }
       })
       .catch(() => {})
   }
 
-  // Ciche odświeżanie (silent = true nie włącza loadera i nie przerywa pracy użytkownika)
   const fetchAnalyticsData = async (silent = false) => {
-    if (!silent) isLoading.value = true
-    if (!silent) loadLocalModels()
+    loadLocalModels()
+    const hadCache = hydrateHubFromCache()
     fetchNbpRate()
 
-    try {
-      if (isGasEnv()) {
-        const res = await runGas('getAnalyticsHubData')
-        if (res && res.success) {
-          rawDatasets.value = { ...rawDatasets.value, ...(res.datasets || {}) }
-          generatedAt.value = res.generatedAt || ''
-          lastSyncTime.value = new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-          if (Array.isArray(res.savedModels)) {
-            customModels.value = res.savedModels
-            persistLocalModels()
-          }
-        }
-      } else {
-        lastSyncTime.value = new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-        generatedAt.value = 'Tryb lokalny DEV'
-        if (rawDatasets.value.BILLINGS.length === 0) {
-          rawDatasets.value.BILLINGS = [
-            { id: '84210', mode: 'EEP', month: '2026-10', date: '2026-10-14', client: 'LIDL', qp: 'QP-20536', tech: 'Bartosz Poprawski', status: 'Rozliczone', offer_number: '-', invoice_issued: 'N/D (EEP)', eur: 445, pln: 0, internal_pln: 0, labor_pln: 0, order_cost_eur: 20, visits_count: 1, rbh: 2, km: 0, route: '', lodging: 'NIE', revisit: 'NIE', items_summary: 'AXE 1.3: 1.1, 2.4 + Dojazd', report_url: '' },
-            { id: 'EE_018', mode: 'EKOEN', month: '2026-11', date: '2026-11-08', client: 'MZA Warszawa', qp: 'QP-17424', tech: 'Jakub Fugiel', status: 'Rozliczone', offer_number: 'OES/042/2026', invoice_issued: 'NIE', eur: 0, pln: 5400, internal_pln: 0, labor_pln: 950, order_cost_eur: 0, visits_count: 2, rbh: 4, km: 410, route: 'ZG - WWA - ZG', lodging: 'TAK', revisit: 'NIE', items_summary: 'Oferta: OES/042/2026', report_url: '' },
-            { id: '84992', mode: 'EEP', month: '2026-11', date: '2026-11-19', client: 'ORLEN', qp: 'QP-19002', tech: 'Andrzej Kusoski', status: 'Wstępnie rozliczone', offer_number: '-', invoice_issued: 'N/D (EEP)', eur: 320, pln: 0, internal_pln: 0, labor_pln: 0, order_cost_eur: 0, visits_count: 1, rbh: 1.5, km: 180, route: '', lodging: 'NIE', revisit: 'TAK', items_summary: 'AXS DLBS: 1.1 + Dojazd', report_url: '' }
-          ]
-        }
-      }
-    } catch (err) {
-      console.error('Błąd synchronizacji danych analitycznych:', err)
-    } finally {
-      if (!silent) isLoading.value = false
+    if (!hadCache && !silent) {
+      isLoading.value = true
+    } else {
+      isLoading.value = false
     }
+
+    if (inflightFetch) return inflightFetch
+
+    inflightFetch = (async () => {
+      try {
+        if (isGasEnv()) {
+          const res = await runGas('getAnalyticsHubData')
+          if (res && res.success) {
+            rawDatasets.value = { ...rawDatasets.value, ...(res.datasets || {}) }
+            generatedAt.value = res.generatedAt || ''
+            lastSyncTime.value = new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+            if (Array.isArray(res.savedModels) && activeModelWrites === 0) {
+              customModels.value = res.savedModels
+              persistLocalModels()
+            }
+            persistHubCache()
+          }
+        } else {
+          const now = new Date()
+          lastSyncTime.value = now.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+          generatedAt.value = now.toISOString().slice(0, 16).replace('T', ' ')
+        }
+      } catch (err) {
+        console.error('[useAnalyticsStore] Błąd synchronizacji danych analitycznych:', err)
+      } finally {
+        isLoading.value = false
+        inflightFetch = null
+      }
+    })()
+
+    return inflightFetch
   }
 
-  // Wzbogacenie wszystkich zbiorów o dynamiczne pola pochodne (marża, kwartały, dni tygodnia, alerty)
+  // Żywe scalanie danych chmurowych ze świeżymi operacjami z otwartych store'ów (0 ms opóźnienia między panelami!)
   const enrichedDatasets = computed(() => {
     const rate = Number(nbpRate.value) || 4.30
 
-    const billings = (rawDatasets.value.BILLINGS || []).map(r => {
+    const billingsStore = useBillingsStore()
+    const offersStore = useOffersStore()
+    const ticketsStore = useTicketsStore()
+    const scheduleStore = useScheduleStore()
+    const stationsStore = useStationsStore()
+    const mapStore = useMapStore()
+    const storageStore = useStorageStore()
+
+    // 1. BILLINGS (połączenie danych z Hubu + świeżych zmian z billingsStore)
+    const billMap = new Map()
+    ;(rawDatasets.value.BILLINGS || []).forEach(r => {
+      if (r?.id) billMap.set(String(r.id).toLowerCase(), r)
+    })
+    ;(billingsStore.billings || []).forEach(b => {
+      const tid = String(b.ticket_id || b.id || '').trim()
+      if (!tid) return
+      const key = tid.toLowerCase()
+      const sd = b.saved_data || {}
+      const dIso = String(sd.date || b.closed_date || '').slice(0, 10)
+      if (!billMap.has(key) || sd.visits_array) {
+        const prev = billMap.get(key) || {}
+        const mode = sd.settlement_mode || b.settlement_mode || prev.mode || 'EEP'
+        const stTxt = String(sd.status_rozliczenia || b.ticket_status || prev.status || '')
+        const isPre = stTxt.toLowerCase().includes('wstępn') || b.billing_state === 'PRE_SETTLED'
+        const isSet = stTxt.toLowerCase().includes('rozliczone') && !isPre
+        billMap.set(key, {
+          ...prev,
+          id: tid,
+          date: dIso || prev.date || '',
+          month: (dIso || prev.date || '').slice(0, 7) || 'Brak daty',
+          mode,
+          status: isPre ? 'Wstępnie rozliczone' : (isSet ? 'Rozliczone' : (prev.status || 'Do rozliczenia')),
+          is_settled_num: isSet ? 1 : 0,
+          client: sd.client || b.client || prev.client || 'EKOEN',
+          qp: normalizeShortQp(sd.qp || b.qp || prev.qp) || '-',
+          tech: sd.tech || b.technician || prev.tech || 'Nieprzypisany',
+          offer_number: sd.offer_number || b.offer_number || prev.offer_number || '-',
+          eur: mode === 'EEP' ? (Number(sd.total_eur ?? b.total_eur ?? prev.eur) || 0) : 0,
+          order_cost_eur: mode === 'EEP' ? (Number(sd.order_cost_eur ?? prev.order_cost_eur) || 0) : 0,
+          pln: mode === 'EKOEN' ? (Number(sd.total_pln ?? b.total_pln ?? prev.pln) || 0) : 0,
+          internal_pln: mode === 'EKOEN' ? (Number(sd.internal_cost_pln ?? prev.internal_pln) || 0) : 0,
+          labor_pln: mode === 'EKOEN' ? (Number(sd.labor_cost_pln ?? prev.labor_pln) || 0) : 0,
+          invoice_issued: mode === 'EKOEN' ? (sd.invoice_issued || b.invoice_issued || 'NIE') : 'N/D (EEP)',
+          revisit: (sd.status_revisit === 'TAK' || sd.status_revisit === true) ? 'TAK' : (prev.revisit || 'NIE'),
+          rbh: Number(sd.rbh ?? prev.rbh) || 0,
+          km: Number(sd.km ?? prev.km) || 0,
+          route: sd.route || prev.route || '',
+          lodging: sd.lodging || prev.lodging || 'NIE',
+          visits_count: Array.isArray(sd.visits_array) ? sd.visits_array.length : (prev.visits_count || 1),
+          items_summary: prev.items_summary || String(sd.items_str || b.items_str || '-').replace(/\n+/g, ' | '),
+          report_url: sd.report_url || b.report_url || prev.report_url || ''
+        })
+      }
+    })
+
+    const billings = Array.from(billMap.values()).map(r => {
       const eur = Number(r.eur) || 0
       const pln = Number(r.pln) || 0
       const ordCostEur = Number(r.order_cost_eur) || 0
@@ -810,13 +906,8 @@ export const useAnalyticsStore = defineStore('analytics', () => {
       const totalCostsPln = Math.round(((ordCostEur * rate) + laborPln + internalPln) * 100) / 100
       const netMarginPln = Math.round((totalRevPln - ((ordCostEur * rate) + laborPln)) * 100) / 100
 
-      const isSettledFlag = r.is_settled_num !== undefined
-        ? Number(r.is_settled_num)
-        : ((String(r.status || '').toLowerCase().includes('rozliczone') && !String(r.status || '').toLowerCase().includes('wstępn') && !String(r.status || '').toLowerCase().includes('do rozliczenia')) ? 1 : 0)
-
       return {
         ...r,
-        is_settled_num: isSettledFlag,
         quarter: toQuarterLabel(r.date),
         year: r.date ? r.date.slice(0, 4) : 'Brak',
         has_report_flag: r.report_url ? 'Z raportem PDF' : 'Brak raportu PDF',
@@ -827,14 +918,63 @@ export const useAnalyticsStore = defineStore('analytics', () => {
       }
     })
 
-    const offers = (rawDatasets.value.OFFERS || []).map(o => ({
+    // 2. OFFERS (żywa synchronizacja z offersStore w 0 ms)
+    const liveOffersSource = (offersStore.offers && offersStore.offers.length > 0)
+      ? offersStore.offers.map(o => {
+          const dIso = String(o.offer_date || o.created_at || '').slice(0, 10)
+          const netto = Number(o.total_netto) || 0
+          return {
+            id: o.id,
+            offer_number: o.offer_number && o.offer_number !== '-' ? o.offer_number : 'Szkic roboczy',
+            date: dIso,
+            month: dIso ? dIso.slice(0, 7) : 'Brak daty',
+            client: o.client_name || 'Brak klienta',
+            qp: normalizeShortQp(o.station_qp) || '-',
+            project_name: String(o.project_name || o.description || '').slice(0, 120),
+            status_offer: String(o.status_offer || 'PRZYGOTOWANIE').toUpperCase(),
+            status_exec: String(o.status_exec || 'OCZEKUJE').toUpperCase(),
+            status_billing: String(o.status_billing || 'NIEROZLICZONE').toUpperCase(),
+            is_collective: o.is_collective ? 'TAK' : 'NIE',
+            author: o.author || '-',
+            total_netto: netto,
+            total_brutto: Math.round(netto * 1.23 * 100) / 100,
+            pdf_url: o.pdf_url || ''
+          }
+        })
+      : (rawDatasets.value.OFFERS || [])
+
+    const offers = liveOffersSource.map(o => ({
       ...o,
       quarter: toQuarterLabel(o.date),
       year: o.date ? o.date.slice(0, 4) : 'Brak',
       vat_pln: Math.round(((Number(o.total_brutto) || 0) - (Number(o.total_netto) || 0)) * 100) / 100
     }))
 
-    const tickets = (rawDatasets.value.TICKETS || []).map(t => {
+    // 3. TICKETS
+    const baseTickets = (rawDatasets.value.TICKETS && rawDatasets.value.TICKETS.length > 0)
+      ? rawDatasets.value.TICKETS
+      : (ticketsStore.tickets || []).map(t => {
+          const code = t.ekoen_code || t.ticket_code || t.ticket_number || t.id || '-'
+          const dIso = String(t.created_at || '').slice(0, 10)
+          const isEko = String(code).toUpperCase().startsWith('EE_')
+          return {
+            code,
+            module: isEko ? 'EKOEN (Własne / Komercyjne)' : 'AXON (Producent EEP)',
+            date: dIso,
+            month: dIso ? dIso.slice(0, 7) : 'Brak daty',
+            qp: normalizeShortQp(t.qp_id || t.station_id) || '-',
+            client: t.client || t.contact_name || 'EKOEN',
+            city: t.city || '-',
+            category: t.category || 'SERWIS',
+            status_sys: t.status || 'OPEN',
+            status_work: t.ticket_status || 'Nowe',
+            tech: t.technician_id || 'Nieprzypisany',
+            has_report: t.report_url ? 'TAK' : 'NIE',
+            report_url: t.report_url || ''
+          }
+        })
+
+    const tickets = baseTickets.map(t => {
       const wLow = String(t.status_work || '').toLowerCase()
       const sLow = String(t.status_sys || '').toLowerCase()
       const isDone = wLow.includes('zrealizowano') || wLow.includes('wykonano') || wLow.includes('rozlicz') || sLow.includes('closed')
@@ -847,19 +987,89 @@ export const useAnalyticsStore = defineStore('analytics', () => {
       }
     })
 
-    const schedule = (rawDatasets.value.SCHEDULE || []).map(s => ({
+    // 4. SCHEDULE (żywa synchronizacja z scheduleStore.events w 0 ms)
+    const liveScheduleSource = (scheduleStore.events && scheduleStore.events.length > 0)
+      ? scheduleStore.events.map(ev => {
+          const dIso = String(ev.start_time || '').slice(0, 10)
+          const isAbs = String(ev.event_type || '').toLowerCase() === 'absence'
+          let hrs = 2
+          if (ev.all_day === 'TAK') hrs = 8
+          else if (ev.start_time && ev.end_time) {
+            const sMs = new Date(String(ev.start_time).replace(' ', 'T')).getTime()
+            const eMs = new Date(String(ev.end_time).replace(' ', 'T')).getTime()
+            if (!isNaN(sMs) && !isNaN(eMs) && eMs > sMs) hrs = Math.round(((eMs - sMs) / 3600000) * 10) / 10
+          }
+          const qpMatch = String(ev.title || '').match(/QP-\d+/i)
+          return {
+            id: ev.id,
+            date: dIso,
+            month: dIso ? dIso.slice(0, 7) : 'Brak daty',
+            tech: ev.extendedProps?.technicianName || ev.technician_id || 'Nieprzypisany',
+            event_type: isAbs ? 'Urlop / Nieobecność' : 'Wizyta serwisowa',
+            subtype: ev.event_subtype || (isAbs ? 'Nieobecność' : 'Serwis'),
+            qp: qpMatch ? qpMatch[0].toUpperCase() : '-',
+            ticket_id: ev.ticket_id || '-',
+            title: ev.title || '',
+            hours: hrs
+          }
+        })
+      : (rawDatasets.value.SCHEDULE || [])
+
+    const schedule = liveScheduleSource.map(s => ({
       ...s,
       quarter: toQuarterLabel(s.date),
       day_of_week: toWeekdayLabel(s.date)
     }))
 
-    const stations = (rawDatasets.value.STATIONS || []).map(st => {
+    // 5. STATIONS
+    const liveStationsPool = stationsStore.stations?.length ? stationsStore.stations : (mapStore.stations || [])
+    const baseStations = (rawDatasets.value.STATIONS && rawDatasets.value.STATIONS.length > 0)
+      ? rawDatasets.value.STATIONS
+      : liveStationsPool.map(s => ({
+          qp: normalizeShortQp(s.public_id || s.id) || '-',
+          client: s.client_name || s.client_id || 'Brak klienta',
+          city: s.city || 'Nieznane miasto',
+          status: s.status || 'Działa',
+          model: s.model || 'Ekoenergetyka',
+          tech: s.technician_id || 'Nieprzypisany',
+          power_kw: Number(s.power_kw || s.power) || 0,
+          has_fault: s.active_ticket_id ? 'Awaria / Zgłoszenie' : 'Sprawna',
+          active_ticket_id: s.active_ticket_id || '-'
+        }))
+
+    const stations = baseStations.map(st => {
       const kw = Number(st.power_kw) || 0
       const powerSegment = kw >= 150 ? 'DC High Power (≥150 kW)' : (kw >= 50 ? 'DC Standard (50–149 kW)' : (kw > 0 ? 'AC / Mniejsze (<50 kW)' : 'Brak danych kW'))
       return { ...st, power_segment: powerSegment }
     })
 
-    const parts = (rawDatasets.value.PARTS || []).map(p => {
+    // 6. PARTS (żywa synchronizacja z Magazynem w 0 ms)
+    const baseParts = (storageStore.parts && storageStore.parts.length > 0)
+      ? storageStore.parts.filter(p => !p.vehicle_plate).map(p => {
+          const zg = parseInt(p.zg_stock, 10) || 0
+          const waw = parseInt(p.warsaw_stock, 10) || 0
+          let field = waw
+          ;(storageStore.techs || []).forEach(t => {
+            if (t?.name && p[t.name] !== undefined) field += (parseInt(p[t.name], 10) || 0)
+          })
+          const tot = zg + field
+          const uPrice = parseFloat(String(p.price || '0').replace(',', '.')) || 0
+          return {
+            sku: p.id_sku || p.sku || '-',
+            name: p.name || '-',
+            category: p.category || 'Inne',
+            zg_stock: zg,
+            field_stock: field,
+            total_stock: tot,
+            used_stock: parseInt(p.used_stock, 10) || 0,
+            unit_price: uPrice,
+            stock_value_pln: Math.round(tot * uPrice * 100) / 100,
+            stock_alert: zg <= (storageStore.lowStockThreshold || 3) ? 'Niski stan (≤3)' : 'W normie'
+          }
+        })
+      : (rawDatasets.value.PARTS || [])
+
+    const parts = baseParts.map(p => {
       const price = Number(p.unit_price) || 0
       return {
         ...p,
@@ -880,7 +1090,6 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     }
   })
 
-  // Uniwersalny silnik wyliczający dowolny model (używany na pulpicie oraz w podglądzie na żywo w modalu!)
   const evaluateConfig = (cfg, searchOverride = '', multiQueries = []) => {
     const schema = DATASET_SCHEMAS[cfg.dataset] || DATASET_SCHEMAS.BILLINGS
     const sourceRows = enrichedDatasets.value[schema.id] || []
@@ -929,13 +1138,13 @@ export const useAnalyticsStore = defineStore('analytics', () => {
         if (!pass) return false
       }
 
-      const rowHaystack = (q || (multiQueries && multiQueries.length > 0))
+      const validMulti = (multiQueries || []).filter(mq => String(mq?.text || '').trim() !== '')
+      const rowHaystack = (q || validMulti.length > 0)
         ? Object.values(row).join(' | ').toLowerCase()
         : ''
 
       if (q && !rowHaystack.includes(q)) return false
 
-      const validMulti = (multiQueries || []).filter(mq => String(mq.text || '').trim() !== '')
       if (validMulti.length > 0) {
         let mPass = rowHaystack.includes(String(validMulti[0].text).toLowerCase().trim())
         if (validMulti[0].logic === 'NOT') mPass = !mPass
@@ -954,7 +1163,6 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     const sDef = cfg.secondaryMetricKey ? (schema.metrics.find(m => m.key === cfg.secondaryMetricKey) || null) : null
     const groupKey = cfg.groupBy || schema.dimensions[0]?.key
 
-    // Czy używamy podziału 2D (subGroupBy)
     const needs2D = ['STACKED_BAR', 'GROUPED_BAR', 'HEATMAP'].includes(cfg.chartType)
     let subKeyField = cfg.subGroupBy || ''
     if (needs2D && !subKeyField) {
@@ -962,7 +1170,6 @@ export const useAnalyticsStore = defineStore('analytics', () => {
       subKeyField = fallbackDim ? fallbackDim.key : ''
     }
 
-    // Wyznaczenie najpopularniejszych podgrup 2D (maks. 8 czytelnych kolumn/serii + Inne)
     let subSeriesKeys = []
     if (subKeyField) {
       const subTotals = new Map()
@@ -970,7 +1177,7 @@ export const useAnalyticsStore = defineStore('analytics', () => {
         const sk = String(r[subKeyField] ?? '').trim() || 'Brak'
         subTotals.set(sk, (subTotals.get(sk) || 0) + 1)
       })
-      let sortedSub = Array.from(subTotals.keys())
+      const sortedSub = Array.from(subTotals.keys())
       if (subKeyField === 'month' || subKeyField === 'quarter' || subKeyField === 'date') {
         sortedSub.sort((a, b) => a.localeCompare(b, 'pl'))
         subSeriesKeys = sortedSub.slice(-12)
@@ -1043,7 +1250,6 @@ export const useAnalyticsStore = defineStore('analytics', () => {
       list = head
     }
 
-    // Tryb narastający (Cumulative)
     if (cfg.cumulative && list.length > 1) {
       let runVal = 0
       let runSec = 0
@@ -1128,57 +1334,71 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     activeModelId.value = 'ADHOC_CUSTOM'
   }
 
+  // Optymistyczny zapis własnego modelu w 0 ms + kolejka FIFO w tle
   const saveModel = async ({ id, name, category, config }) => {
     const cleanName = String(name || '').trim()
     if (!cleanName) return { success: false, error: 'Podaj nazwę raportu / wykresu.' }
 
-    isSavingModel.value = true
-    try {
-      const modelId = id || `MOD_${Date.now()}`
-      const entry = {
-        id: modelId,
-        name: cleanName,
-        category: category || 'MOJE RAPORTY',
-        isBuiltIn: false,
-        isDynamic: Boolean(config.dynamicPeriod && config.dynamicPeriod !== 'ALL' && config.dynamicPeriod !== 'CUSTOM'),
-        author: auth.user?.username || auth.user?.email || '',
-        isShared: true,
-        config: cloneDeep(config)
-      }
-
-      if (isGasEnv()) {
-        const res = await runGas('saveAnalyticsModelToCloud', entry)
-        if (!res || !res.success) {
-          return { success: false, error: res?.error || 'Błąd zapisu modelu w arkuszu.' }
-        }
-      }
-
-      const idx = customModels.value.findIndex(m => m.id === modelId)
-      if (idx > -1) customModels.value[idx] = entry
-      else customModels.value.push(entry)
-
-      persistLocalModels()
-      activeModelId.value = modelId
-      activeCategory.value = entry.category
-      activeConfig.value = cloneDeep(config)
-      return { success: true, id: modelId }
-    } finally {
-      isSavingModel.value = false
+    const modelId = id || `MOD_${Date.now()}`
+    const entry = {
+      id: modelId,
+      name: cleanName,
+      category: category || 'MOJE RAPORTY',
+      isBuiltIn: false,
+      isDynamic: Boolean(config.dynamicPeriod && config.dynamicPeriod !== 'ALL' && config.dynamicPeriod !== 'CUSTOM'),
+      author: auth.user?.username || auth.user?.email || '',
+      isShared: true,
+      config: cloneDeep(config)
     }
+
+    const prevModels = [...customModels.value]
+    const idx = customModels.value.findIndex(m => m.id === modelId)
+    if (idx > -1) customModels.value[idx] = entry
+    else customModels.value.push(entry)
+
+    persistLocalModels()
+    activeModelId.value = modelId
+    activeCategory.value = entry.category
+    activeConfig.value = cloneDeep(config)
+    persistAnalyticsUiConfig()
+
+    if (isGasEnv()) {
+      activeModelWrites++
+      enqueueSyncTask('analytics_models', () => runGas('saveAnalyticsModelToCloud', entry), {
+        onRollback: () => {
+          customModels.value = prevModels
+          persistLocalModels()
+        }
+      }).finally(() => {
+        activeModelWrites = Math.max(0, activeModelWrites - 1)
+      })
+    }
+
+    return { success: true, id: modelId }
   }
 
   const deleteUserModel = async (modelId) => {
+    const prevModels = [...customModels.value]
     customModels.value = customModels.value.filter(m => m.id !== modelId)
     persistLocalModels()
+
     if (activeModelId.value === modelId) {
       applyModel(DEFAULT_ANALYTICS_MODELS[0])
     }
+
     if (isGasEnv()) {
-      await runGas('deleteAnalyticsModelFromCloud', modelId)
+      activeModelWrites++
+      enqueueSyncTask('analytics_models', () => runGas('deleteAnalyticsModelFromCloud', modelId), {
+        onRollback: () => {
+          customModels.value = prevModels
+          persistLocalModels()
+        }
+      }).finally(() => {
+        activeModelWrites = Math.max(0, activeModelWrites - 1)
+      })
     }
   }
 
-  // Eksport CSV (działa zarówno dla głównego widoku, jak i bezpośrednio z podglądu w Modalu!)
   const exportEvaluationToCsv = (evalObj, mode = 'DETAILS', reportTitle = 'Raport_EKOEN') => {
     const esc = (val) => {
       if (val === null || val === undefined) return ''
@@ -1227,7 +1447,6 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     URL.revokeObjectURL(url)
   }
 
-  // Kopiowanie tabeli prosto do schowka (wklejenie Ctrl+V w Excelu / Google Sheets)
   const copyEvaluationToClipboard = async (evalObj, mode = 'DETAILS') => {
     const lines = []
     if (mode === 'SUMMARY') {
@@ -1249,11 +1468,10 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     return lines.length - 1
   }
 
-  // Eksport do sformatowanego Arkusza Google
   const exportEvaluationToGoogleSheet = async (evalObj, exportType = 'CUSTOM', customTitle = '') => {
     if (!isGasEnv()) {
-      alert('Tworzenie arkusza na Dysku Google działa w środowisku Google Apps Script. Lokalnie skorzystaj z CSV (Excel) lub Kopiuj do schowka.')
-      return null
+      exportEvaluationToCsv(evalObj, 'DETAILS', customTitle || 'Zestawienie_EKOEN')
+      return { success: true, fallbackCsv: true }
     }
 
     isExportingSheet.value = true

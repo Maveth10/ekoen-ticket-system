@@ -6,85 +6,257 @@
     <div
       v-if="showDraft"
       @click.self="$emit('close-draft')"
-      class="fixed inset-0 z-[2000] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 font-sans"
+      class="fixed inset-0 z-[2100] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 font-sans animate-fadeIn"
+      :style="accentVars"
     >
-      <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden flex flex-col max-h-[90vh]">
-        <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-          <h3 class="text-sm font-black uppercase tracking-widest text-slate-800">
-            Szybkie zlecenie robocze (Do wyceny)
-          </h3>
-          <button type="button" @click="$emit('close-draft')" class="p-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-400 hover:text-slate-700 cursor-pointer">✕</button>
+      <div
+        class="rounded-3xl shadow-2xl border w-full max-w-xl overflow-hidden flex flex-col max-h-[92vh] transition-colors"
+        :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+        @click="activeDraftDrop = ''"
+      >
+        <!-- Nagłówek -->
+        <div
+          class="px-6 py-4 border-b flex items-center justify-between gap-3 shrink-0"
+          :class="isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-100 bg-white'"
+        >
+          <div class="flex items-center gap-3 min-w-0">
+            <div
+              class="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
+              :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
+            >
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-sm font-black uppercase tracking-widest truncate" :class="isDark ? 'text-white' : 'text-slate-800'">
+                Szybkie zlecenie robocze (Do wyceny)
+              </h3>
+              <p class="text-[11px] font-semibold text-slate-400 mt-0.5 truncate">
+                <template v-if="detectedDraftModel">
+                  Wykryty model stacji: <span class="font-bold" :style="{ color: activeAccentHex }">{{ detectedDraftModel }}</span>
+                </template>
+                <template v-else>Wpisz numer QP lub ID zgłoszenia, aby pobrać dane automatycznie</template>
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            @click="$emit('close-draft')"
+            class="w-8 h-8 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-100'"
+          >✕</button>
         </div>
 
-        <form @submit.prevent="submitDraftForm" class="p-6 space-y-4 overflow-y-auto modal-scrollbar bg-slate-50/40">
-          <div>
-            <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Klient *</label>
+        <!-- Formularz -->
+        <form
+          @submit.prevent="submitDraftForm"
+          class="p-6 space-y-4 overflow-y-auto modal-scrollbar flex-1"
+          :class="isDark ? 'bg-[#0b1120]/60' : 'bg-[#f8fafc]'"
+        >
+          <!-- Klient z podpowiedziami -->
+          <div class="relative" @click.stop>
+            <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Klient / Operator *</label>
             <input
+              ref="draftClientInputRef"
               v-model="draftForm.client_name"
-              list="offersClientsDatalist"
+              @focus="activeDraftDrop = 'client'"
+              @input="activeDraftDrop = 'client'"
               required
               placeholder="Wybierz z bazy klientów lub wpisz..."
-              class="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-[#58b347]"
+              class="aux-input w-full h-10 px-3.5 rounded-xl border text-xs font-extrabold focus:outline-none transition-colors"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
             />
-            <datalist id="offersClientsDatalist">
-              <option v-for="c in store.clients" :key="c.id || c.name" :value="c.name" />
-            </datalist>
+            <div
+              v-if="activeDraftDrop === 'client' && clientSuggestions.length > 0"
+              class="absolute left-0 right-0 top-full mt-1 rounded-2xl border shadow-2xl z-40 max-h-48 overflow-y-auto modal-scrollbar divide-y"
+              :class="isDark ? 'bg-slate-900 border-slate-700 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'"
+            >
+              <button
+                v-for="c in clientSuggestions"
+                :key="c.name"
+                type="button"
+                @mousedown.prevent="pickDraftClient(c)"
+                class="w-full px-3.5 py-2 text-left flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer"
+                :class="isDark ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-slate-50 text-slate-700'"
+              >
+                <span class="font-extrabold truncate">{{ c.name }}</span>
+                <span v-if="c.stationsCount > 0" class="text-[10px] font-mono font-black shrink-0" :style="{ color: activeAccentHex }">{{ c.stationsCount }} QP</span>
+              </button>
+            </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Stacja (QP)</label>
-              <input v-model="draftForm.station_qp" type="text" placeholder="np. QP-20536" class="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-xs font-bold font-mono focus:outline-none focus:border-[#58b347]" />
+          <!-- Stacja QP + Lokalizacja (auto-uzupełnianie) -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="relative" @click.stop>
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Stacja (QP)</label>
+              <input
+                v-model="draftForm.station_qp"
+                @focus="activeDraftDrop = 'qp'"
+                @input="onDraftQpInput"
+                type="text"
+                placeholder="np. QP-20536"
+                class="aux-input w-full h-10 px-3.5 rounded-xl border text-xs font-black font-mono focus:outline-none transition-colors"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
+              />
+              <div
+                v-if="activeDraftDrop === 'qp' && stationSuggestions.length > 0"
+                class="absolute left-0 right-0 top-full mt-1 w-72 rounded-2xl border shadow-2xl z-40 max-h-52 overflow-y-auto modal-scrollbar divide-y"
+                :class="isDark ? 'bg-slate-900 border-slate-700 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'"
+              >
+                <button
+                  v-for="st in stationSuggestions"
+                  :key="st.id || st.qp"
+                  type="button"
+                  @mousedown.prevent="pickDraftStation(st)"
+                  class="w-full px-3 py-2 text-left transition-colors cursor-pointer"
+                  :class="isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-50'"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-mono font-black" :style="{ color: activeAccentHex }">{{ st.qp }}</span>
+                    <span v-if="st.model && st.model !== '-'" class="text-[9.5px] font-bold text-slate-400 truncate">{{ st.model }}</span>
+                  </div>
+                  <div class="text-[10.5px] font-semibold truncate mt-0.5" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                    {{ [st.clientName, st.location].filter(Boolean).join(' • ') }}
+                  </div>
+                </button>
+              </div>
             </div>
+
             <div>
-              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Lokalizacja</label>
-              <input v-model="draftForm.station_location" type="text" placeholder="Miasto, ulica" class="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-xs font-bold focus:outline-none focus:border-[#58b347]" />
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Lokalizacja</label>
+              <input
+                v-model="draftForm.station_location"
+                type="text"
+                placeholder="Miasto, ulica"
+                class="aux-input w-full h-10 px-3.5 rounded-xl border text-xs font-bold focus:outline-none transition-colors"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
+              />
             </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Powiązane zgłoszenie (ID)</label>
-              <input v-model="draftForm.ticket_ids" type="text" placeholder="np. 83340 lub EE_014" class="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-xs font-bold font-mono focus:outline-none focus:border-[#58b347]" />
+          <!-- Powiązane zgłoszenie + Zamówienie EEP -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="relative" @click.stop>
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Powiązane zgłoszenie (ID)</label>
+              <input
+                v-model="draftForm.ticket_ids"
+                @focus="activeDraftDrop = 'ticket'"
+                @input="onDraftTicketInput"
+                type="text"
+                placeholder="np. 83340 lub EE_014"
+                class="aux-input w-full h-10 px-3.5 rounded-xl border text-xs font-bold font-mono focus:outline-none transition-colors"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
+              />
+              <div
+                v-if="activeDraftDrop === 'ticket' && ticketSuggestions.length > 0"
+                class="absolute left-0 top-full mt-1 w-80 rounded-2xl border shadow-2xl z-40 max-h-52 overflow-y-auto modal-scrollbar divide-y"
+                :class="isDark ? 'bg-slate-900 border-slate-700 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'"
+              >
+                <button
+                  v-for="tk in ticketSuggestions"
+                  :key="tk.code"
+                  type="button"
+                  @mousedown.prevent="pickDraftTicket(tk)"
+                  class="w-full px-3 py-2 text-left transition-colors cursor-pointer"
+                  :class="isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-50'"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-mono font-black" :class="isDark ? 'text-white' : 'text-slate-800'">#{{ tk.code }}</span>
+                    <span v-if="tk.qp" class="text-[10px] font-mono font-black" :style="{ color: activeAccentHex }">{{ tk.qp }}</span>
+                  </div>
+                  <div class="text-[10.5px] font-semibold text-slate-400 truncate mt-0.5">
+                    {{ tk.title || tk.clientName || tk.location }}
+                  </div>
+                </button>
+              </div>
             </div>
+
             <div>
-              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Zamówienie EEP / AC</label>
-              <input v-model="draftForm.eep_order" type="text" placeholder="Opcjonalnie" class="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-xs font-bold font-mono focus:outline-none focus:border-[#58b347]" />
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Zamówienie EEP / AC</label>
+              <input
+                v-model="draftForm.eep_order"
+                type="text"
+                placeholder="Opcjonalnie"
+                class="aux-input w-full h-10 px-3.5 rounded-xl border text-xs font-bold font-mono focus:outline-none transition-colors"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
+              />
+            </div>
+          </div>
+
+          <!-- Tytuł prac + Szybkie chipy Ekoenergetyka -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400">Tytuł / Przedmiot prac</label>
+            </div>
+            <input
+              v-model="draftForm.project_name"
+              type="text"
+              placeholder="np. Wymiana przewodu CCS2 — Axon Easy"
+              class="aux-input w-full h-10 px-3.5 rounded-xl border text-xs font-bold focus:outline-none transition-colors"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
+            />
+            <div class="flex flex-wrap gap-1.5 mt-2">
+              <button
+                v-for="chip in DRAFT_QUICK_SCOPES"
+                :key="chip"
+                type="button"
+                @click="draftForm.project_name = draftForm.station_qp ? `${chip} — ${draftForm.station_qp}` : chip"
+                class="px-2 py-0.5 rounded-md border text-[9.5px] font-bold transition-colors cursor-pointer"
+                :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white hover:border-slate-600' : 'bg-white border-slate-200 text-slate-500 hover:text-slate-800 hover:border-slate-300'"
+              >
+                + {{ chip }}
+              </button>
             </div>
           </div>
 
           <div>
-            <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Tytuł / Przedmiot prac</label>
-            <input v-model="draftForm.project_name" type="text" placeholder="np. Wymiana przewodu CCS" class="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-xs font-bold focus:outline-none focus:border-[#58b347]" />
+            <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Opis zakresu prac</label>
+            <textarea
+              v-model="draftForm.description"
+              rows="2"
+              placeholder="Opis usterki, potrzebnych części i pomiarów..."
+              class="aux-input w-full p-3 rounded-xl border text-xs font-medium focus:outline-none resize-none transition-colors"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-700'"
+            ></textarea>
           </div>
 
           <div>
-            <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Opis zakresu prac</label>
-            <textarea v-model="draftForm.description" rows="2" placeholder="Opis usterki, potrzebnych części..." class="w-full p-3 rounded-xl border border-slate-200 bg-white text-xs font-medium focus:outline-none focus:border-[#58b347] resize-none"></textarea>
+            <label class="block text-[10px] font-black uppercase tracking-widest text-rose-500 mb-1.5">Notatka wewnętrzna</label>
+            <input
+              v-model="draftForm.internal_notes"
+              type="text"
+              placeholder="Uwagi robocze dla działu wycen..."
+              class="aux-input w-full h-10 px-3.5 rounded-xl border text-xs font-bold focus:outline-none transition-colors"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-700'"
+            />
           </div>
 
-          <div>
-            <label class="block text-[10px] font-black uppercase tracking-widest text-rose-500 mb-1">Notatka wewnętrzna</label>
-            <input v-model="draftForm.internal_notes" type="text" placeholder="Uwagi robocze..." class="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-xs font-bold focus:outline-none focus:border-[#58b347]" />
-          </div>
-
-          <label class="flex items-center gap-2 text-xs font-extrabold text-violet-700 cursor-pointer">
-            <input type="checkbox" v-model="draftForm.is_collective" class="rounded accent-violet-600" />
+          <label class="flex items-center gap-2 text-xs font-extrabold cursor-pointer select-none" :style="{ color: activeAccentHex }">
+            <input type="checkbox" v-model="draftForm.is_collective" class="rounded" :style="{ accentColor: activeAccentHex }" />
             <span>Rozliczenie w fakturze zbiorczej</span>
           </label>
         </form>
 
-        <div class="px-6 py-4 border-t border-slate-100 bg-white flex justify-end gap-2.5">
-          <button type="button" @click="$emit('close-draft')" class="px-5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer">
+        <!-- Stopka -->
+        <div
+          class="px-6 py-4 border-t flex justify-end gap-2.5 shrink-0"
+          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
+        >
+          <button
+            type="button"
+            @click="$emit('close-draft')"
+            class="px-5 py-2.5 rounded-xl border text-xs font-extrabold uppercase tracking-wider transition-colors cursor-pointer"
+            :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'"
+          >
             Anuluj
           </button>
           <button
             type="button"
-            :disabled="store.isSaving || !draftForm.client_name.trim()"
+            :disabled="!draftForm.client_name.trim()"
             @click="submitDraftForm"
-            class="px-5 py-2.5 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-xs font-black uppercase tracking-wider cursor-pointer disabled:opacity-50"
+            class="px-6 py-2.5 rounded-xl text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-45 hover:brightness-95 transition-all"
+            :style="{ backgroundColor: activeAccentHex }"
           >
-            {{ store.isSaving ? 'Zapisywanie...' : 'Zapisz szkic' }}
+            Zapisz szkic
           </button>
         </div>
       </div>
@@ -96,40 +268,78 @@
     <div
       v-if="showMerge"
       @click.self="$emit('close-merge')"
-      class="fixed inset-0 z-[2120] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 font-sans"
+      class="fixed inset-0 z-[2120] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 font-sans animate-fadeIn"
+      :style="accentVars"
     >
-      <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden flex flex-col max-h-[88vh]">
-        <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
-          <h3 class="text-xs font-black uppercase tracking-widest">
-            Włącz zlecenie robocze do istniejącej oferty OES
-          </h3>
-          <button type="button" @click="$emit('close-merge')" class="text-slate-400 hover:text-white cursor-pointer">✕</button>
+      <div
+        class="rounded-3xl shadow-2xl border w-full max-w-2xl overflow-hidden flex flex-col max-h-[88vh] transition-colors"
+        :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+      >
+        <div
+          class="px-6 py-4 border-b flex items-center justify-between gap-3 shrink-0"
+          :class="isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-100 bg-white'"
+        >
+          <div class="flex items-center gap-3">
+            <div
+              class="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
+              :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
+            >
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            </div>
+            <div>
+              <h3 class="text-sm font-black uppercase tracking-widest" :class="isDark ? 'text-white' : 'text-slate-800'">
+                Włącz zlecenie robocze do oferty OES
+              </h3>
+              <p class="text-[11px] font-semibold text-slate-400 mt-0.5">
+                Połączy stacje QP oraz powiązane zgłoszenia w jedną ofertę zbiorczą
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            @click="$emit('close-merge')"
+            class="w-8 h-8 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-100'"
+          >✕</button>
         </div>
 
-        <div class="p-6 space-y-4 overflow-y-auto modal-scrollbar">
-          <div v-if="mergeDraftOffer" class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs">
-            <span class="text-slate-400 font-bold uppercase text-[10px] block mb-0.5">Łączona pozycja robocza:</span>
-            <span class="font-black text-slate-800">{{ mergeDraftOffer.client_name || 'Brak klienta' }}</span>
-            <span v-if="mergeDraftOffer.station_qp" class="ml-2 font-mono font-black text-[#499b3a]">{{ mergeDraftOffer.station_qp }}</span>
-            <span v-if="mergeDraftOffer.ticket_ids" class="ml-2 font-mono font-bold text-sky-700">#{{ mergeDraftOffer.ticket_ids }}</span>
+        <div
+          class="p-6 space-y-4 overflow-y-auto modal-scrollbar flex-1"
+          :class="isDark ? 'bg-[#0b1120]/60' : 'bg-[#f8fafc]'"
+        >
+          <div
+            v-if="mergeDraftOffer"
+            class="p-3.5 rounded-2xl border text-xs"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          >
+            <span class="text-slate-400 font-black uppercase text-[9.5px] tracking-wider block mb-0.5">Łączona pozycja robocza:</span>
+            <span class="font-black" :class="isDark ? 'text-white' : 'text-slate-800'">{{ mergeDraftOffer.client_name || 'Brak klienta' }}</span>
+            <span v-if="mergeDraftOffer.station_qp" class="ml-2 font-mono font-black" :style="{ color: activeAccentHex }">{{ mergeDraftOffer.station_qp }}</span>
+            <span v-if="mergeDraftOffer.ticket_ids" class="ml-2 font-mono font-bold text-sky-500">#{{ mergeDraftOffer.ticket_ids }}</span>
           </div>
 
           <input
             v-model="mergeSearchQuery"
             type="text"
             placeholder="Filtruj oferty docelowe po numerze OES, kliencie lub QP..."
-            class="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-[#58b347]"
+            class="aux-input w-full h-10 px-3.5 rounded-xl border text-xs font-bold focus:outline-none transition-colors"
+            :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
           />
 
-          <div class="border border-slate-200 rounded-2xl divide-y divide-slate-100 max-h-72 overflow-y-auto modal-scrollbar">
+          <div
+            class="border rounded-2xl divide-y max-h-72 overflow-y-auto modal-scrollbar"
+            :class="isDark ? 'bg-slate-900 border-slate-800 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'"
+          >
             <div v-if="mergeCandidates.length === 0" class="py-8 text-center text-xs font-bold text-slate-400">
               Brak aktywnych ofert z nadanym numerem OES.
             </div>
             <label
               v-for="cand in mergeCandidates"
               :key="cand.id"
-              class="p-3 flex items-center justify-between gap-3 cursor-pointer transition-colors"
-              :class="selectedMergeTargetId === cand.id ? 'bg-[#f0f7f1]' : 'hover:bg-slate-50'"
+              class="p-3.5 flex items-center justify-between gap-3 cursor-pointer transition-colors"
+              :style="selectedMergeTargetId === cand.id ? { backgroundColor: `${activeAccentHex}14` } : {}"
+              :class="selectedMergeTargetId === cand.id ? '' : (isDark ? 'hover:bg-slate-800/70' : 'hover:bg-slate-50')"
             >
               <div class="flex items-start gap-2.5 min-w-0">
                 <input
@@ -137,41 +347,52 @@
                   name="mergeTargetRadio"
                   :value="cand.id"
                   v-model="selectedMergeTargetId"
-                  class="mt-1 accent-[#58b347]"
+                  class="mt-1"
+                  :style="{ accentColor: activeAccentHex }"
                 />
                 <div class="min-w-0">
                   <div class="flex items-center gap-2 flex-wrap">
-                    <span class="font-black font-mono text-xs text-slate-800">{{ cand.offer_number }}</span>
+                    <span class="font-black font-mono text-xs" :class="isDark ? 'text-white' : 'text-slate-800'">{{ cand.offer_number }}</span>
                     <span
                       v-if="isSameMergeClient(cand)"
-                      class="px-2 py-0.2 rounded-full bg-sky-100 text-sky-800 text-[9.5px] font-black uppercase"
+                      class="px-2 py-0.2 rounded-full text-[9.5px] font-black uppercase"
+                      :style="{ backgroundColor: `${activeAccentHex}20`, color: activeAccentHex }"
                     >
                       Ten sam klient
                     </span>
                   </div>
-                  <div class="text-[11px] text-slate-500 font-semibold truncate mt-0.5">
-                    {{ cand.client_name }} • <span class="font-mono text-[#499b3a]">{{ cand.station_qp || '-' }}</span> • {{ cand.offer_date || '-' }}
+                  <div class="text-[11px] text-slate-400 font-semibold truncate mt-0.5">
+                    {{ cand.client_name }} • <span class="font-mono" :style="{ color: activeAccentHex }">{{ cand.station_qp || '-' }}</span> • {{ cand.offer_date || '-' }}
                   </div>
                 </div>
               </div>
-              <div class="font-mono font-black text-xs text-emerald-700 shrink-0">
+              <div class="font-mono font-black text-xs shrink-0" :class="isDark ? 'text-slate-200' : 'text-slate-800'">
                 {{ formatMoney(cand.total_netto) }}
               </div>
             </label>
           </div>
         </div>
 
-        <div class="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-2.5">
-          <button type="button" @click="$emit('close-merge')" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600 cursor-pointer">
+        <div
+          class="px-6 py-4 border-t flex justify-end gap-2.5 shrink-0"
+          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
+        >
+          <button
+            type="button"
+            @click="$emit('close-merge')"
+            class="px-5 py-2.5 rounded-xl border text-xs font-extrabold uppercase tracking-wider cursor-pointer"
+            :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'"
+          >
             Anuluj
           </button>
           <button
             type="button"
-            :disabled="!selectedMergeTargetId || store.isSaving"
+            :disabled="!selectedMergeTargetId"
             @click="confirmMergeOffer"
-            class="px-5 py-2 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-xs font-black uppercase tracking-wider cursor-pointer disabled:opacity-50"
+            class="px-6 py-2.5 rounded-xl text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-45 hover:brightness-95 transition-all"
+            :style="{ backgroundColor: activeAccentHex }"
           >
-            {{ store.isSaving ? 'Łączenie...' : 'Połącz z wybraną ofertą' }}
+            Połącz z wybraną ofertą
           </button>
         </div>
       </div>
@@ -183,22 +404,45 @@
     <div
       v-if="showCaseFolder"
       @click.self="$emit('close-case-folder')"
-      class="fixed inset-0 z-[2120] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 font-sans"
+      class="fixed inset-0 z-[2120] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 font-sans animate-fadeIn"
+      :style="accentVars"
     >
-      <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden flex flex-col max-h-[88vh]">
-        <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between gap-3">
-          <div class="min-w-0">
-            <h3 class="text-xs font-black uppercase tracking-widest truncate">
-              Teczka Sprawy: {{ caseOffer?.offer_number && caseOffer?.offer_number !== '-' ? caseOffer.offer_number : (caseOffer?.client_name || 'Szkic') }}
-            </h3>
-            <div class="text-[11px] font-mono text-slate-400 truncate mt-0.5">
-              {{ caseState.folderName || 'Ładowanie ścieżki na Dysku Google...' }}
+      <div
+        class="rounded-3xl shadow-2xl border w-full max-w-2xl overflow-hidden flex flex-col max-h-[88vh] transition-colors"
+        :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+      >
+        <div
+          class="px-6 py-4 border-b flex items-center justify-between gap-3 shrink-0"
+          :class="isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-100 bg-white'"
+        >
+          <div class="flex items-center gap-3 min-w-0">
+            <div
+              class="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
+              :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
+            >
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-sm font-black uppercase tracking-widest truncate" :class="isDark ? 'text-white' : 'text-slate-800'">
+                Teczka Sprawy: {{ caseOffer?.offer_number && caseOffer?.offer_number !== '-' ? caseOffer.offer_number : (caseOffer?.client_name || 'Szkic') }}
+              </h3>
+              <div class="text-[11px] font-mono text-slate-400 truncate mt-0.5">
+                {{ caseState.folderName || 'Ładowanie ścieżki na Dysku Google...' }}
+              </div>
             </div>
           </div>
-          <button type="button" @click="$emit('close-case-folder')" class="text-slate-400 hover:text-white cursor-pointer shrink-0">✕</button>
+          <button
+            type="button"
+            @click="$emit('close-case-folder')"
+            class="w-8 h-8 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-100'"
+          >✕</button>
         </div>
 
-        <div class="px-6 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between flex-wrap gap-2">
+        <div
+          class="px-6 py-3 border-b flex items-center justify-between flex-wrap gap-2 shrink-0"
+          :class="isDark ? 'bg-slate-950/50 border-slate-800' : 'bg-slate-50 border-slate-200/80'"
+        >
           <input
             ref="caseFileInputRef"
             type="file"
@@ -211,7 +455,8 @@
               type="button"
               :disabled="caseState.uploading"
               @click="triggerCaseUpload('[RAPORT]')"
-              class="px-3 py-1.5 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-50"
+              class="px-3.5 py-1.5 rounded-xl text-white text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-50 hover:brightness-95 transition-all"
+              :style="{ backgroundColor: activeAccentHex }"
             >
               + Wgraj Raport
             </button>
@@ -219,7 +464,8 @@
               type="button"
               :disabled="caseState.uploading"
               @click="triggerCaseUpload('[DIAGNOZA]')"
-              class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-50"
+              class="px-3.5 py-1.5 rounded-xl border text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-50 transition-colors"
+              :class="isDark ? 'border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200' : 'border-slate-300 bg-white hover:bg-slate-100 text-slate-700'"
             >
               + Wgraj Załącznik / Zdjęcie
             </button>
@@ -231,7 +477,8 @@
               :href="caseState.ofertyFolderUrl"
               target="_blank"
               rel="noopener noreferrer"
-              class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-[10px] font-black uppercase tracking-wider"
+              class="px-3 py-1.5 rounded-xl border text-[10px] font-black uppercase tracking-wider transition-colors"
+              :class="isDark ? 'border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200' : 'border-slate-300 bg-white hover:bg-slate-100 text-slate-700'"
             >
               Folder Ofert QP
             </a>
@@ -240,19 +487,23 @@
               :href="caseState.folderUrl"
               target="_blank"
               rel="noopener noreferrer"
-              class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-[10px] font-black uppercase tracking-wider"
+              class="px-3 py-1.5 rounded-xl border text-[10px] font-black uppercase tracking-wider transition-colors"
+              :style="{ borderColor: activeAccentHex, color: activeAccentHex }"
             >
               Dysk Google ↗
             </a>
           </div>
         </div>
 
-        <div class="p-6 flex-1 overflow-y-auto modal-scrollbar space-y-2">
+        <div
+          class="p-6 flex-1 overflow-y-auto modal-scrollbar space-y-2"
+          :class="isDark ? 'bg-[#0b1120]/60' : 'bg-[#f8fafc]'"
+        >
           <div v-if="caseState.loading || caseState.uploading" class="py-12 text-center text-xs font-bold text-slate-400 animate-pulse">
             {{ caseState.uploading ? 'Przesyłanie pliku do Teczki Sprawy na Dysku Google...' : 'Pobieranie zawartości teczki z Dysku Google...' }}
           </div>
 
-          <div v-else-if="caseState.error" class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
+          <div v-else-if="caseState.error" class="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-bold text-rose-500">
             {{ caseState.error }}
           </div>
 
@@ -264,25 +515,35 @@
             v-else
             v-for="f in caseState.files"
             :key="f.id"
-            class="p-3 rounded-2xl border border-slate-200 bg-white hover:border-slate-300 flex items-center justify-between gap-3"
+            class="p-3 rounded-2xl border flex items-center justify-between gap-3 transition-colors"
+            :class="isDark ? 'bg-slate-900 border-slate-800 hover:border-slate-700' : 'bg-white border-slate-200 hover:border-slate-300'"
           >
             <div class="flex items-center gap-3 min-w-0">
               <img
                 v-if="f.thumbUrl"
                 :src="f.thumbUrl"
                 alt=""
-                class="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                class="w-10 h-10 rounded-lg object-cover border shrink-0"
+                :class="isDark ? 'border-slate-700' : 'border-slate-200'"
               />
               <div
                 v-else
-                class="w-10 h-10 rounded-lg flex items-center justify-center text-[10px] font-black shrink-0"
-                :class="f.category === 'OFERTA' ? 'bg-rose-50 text-rose-700 border border-rose-200' : (f.category === 'RAPORT' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600')"
+                class="w-10 h-10 rounded-lg flex items-center justify-center text-[9.5px] font-black shrink-0 border"
+                :class="f.category === 'OFERTA'
+                  ? 'bg-rose-500/10 text-rose-500 border-rose-500/30'
+                  : (f.category === 'RAPORT' ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/30' : (isDark ? 'bg-slate-800 text-slate-400 border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-200'))"
               >
                 {{ f.category }}
               </div>
 
               <div class="min-w-0">
-                <a :href="f.url" target="_blank" rel="noopener noreferrer" class="font-extrabold text-xs text-slate-800 hover:text-[#58b347] truncate block">
+                <a
+                  :href="f.url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="font-extrabold text-xs truncate block transition-colors"
+                  :class="isDark ? 'text-slate-100 hover:text-white' : 'text-slate-800 hover:text-slate-950'"
+                >
                   {{ f.name }}
                 </a>
                 <div class="text-[10px] font-semibold text-slate-400 mt-0.5">
@@ -295,7 +556,8 @@
               :href="f.url"
               target="_blank"
               rel="noopener noreferrer"
-              class="px-3 py-1.5 rounded-xl border border-slate-200 hover:border-[#58b347] text-slate-700 hover:text-[#499b3a] text-[10px] font-black uppercase shrink-0"
+              class="px-3 py-1.5 rounded-xl border text-[10px] font-black uppercase shrink-0 transition-colors"
+              :class="isDark ? 'border-slate-700 text-slate-200 hover:bg-slate-800' : 'border-slate-200 text-slate-700 hover:bg-slate-50'"
             >
               Otwórz
             </a>
@@ -307,8 +569,20 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useOffersStore } from '../stores/useOffersStore'
+import { useAuthStore } from '../stores/useAuthStore'
+import { useSettingsStore } from '../stores/useSettingsStore'
+import { useTheme } from '../composables/useTheme'
+import { useModalIntelligence } from '../composables/useModalIntelligence'
+
+const DRAFT_QUICK_SCOPES = [
+  'Wymiana przewodu CCS2',
+  'Moduł mocy DC',
+  'Pomiary UDT',
+  'Przegląd roczny',
+  'Uszkodzenie mechaniczne'
+]
 
 const props = defineProps({
   showDraft: Boolean,
@@ -326,13 +600,34 @@ const emit = defineEmits([
 ])
 
 const store = useOffersStore()
+const authStore = useAuthStore()
+const settingsStore = useSettingsStore()
+const { isDark, primaryColor } = useTheme()
+const {
+  ensureReferenceData,
+  suggestClients,
+  suggestStations,
+  findStationByQp,
+  suggestTickets,
+  findTicketByCode
+} = useModalIntelligence()
 
-const formatMoney = (val) => {
-  const num = Number(val) || 0
-  return num.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' zł'
-}
+const activeAccentHex = computed(() => {
+  if (!authStore.isDev) return '#58b347'
+  const c = primaryColor?.value || settingsStore.mainColor || '#58b347'
+  return /^#[0-9A-Fa-f]{6}$/.test(c) ? c : '#58b347'
+})
 
-// 1. Szkic roboczy
+const accentVars = computed(() => ({ '--aux-accent': activeAccentHex.value }))
+
+const formatMoney = (val) =>
+  (Number(val) || 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' zł'
+
+// 1. Szkic roboczy + inteligentne podpowiedzi
+const draftClientInputRef = ref(null)
+const activeDraftDrop = ref('')
+const detectedDraftModel = ref('')
+
 const draftForm = ref({
   client_name: '',
   station_qp: '',
@@ -345,15 +640,79 @@ const draftForm = ref({
   is_collective: false
 })
 
+const clientSuggestions = computed(() => suggestClients(draftForm.value.client_name, 8))
+const stationSuggestions = computed(() => suggestStations(draftForm.value.station_qp, draftForm.value.client_name, 8))
+const ticketSuggestions = computed(() => suggestTickets(draftForm.value.ticket_ids, draftForm.value.station_qp, 8))
+
+const pickDraftClient = (c) => {
+  draftForm.value.client_name = c.name
+  activeDraftDrop.value = ''
+}
+
+const pickDraftStation = (st) => {
+  draftForm.value.station_qp = st.qp
+  if (st.location) draftForm.value.station_location = st.location
+  if (!draftForm.value.client_name && st.clientName) draftForm.value.client_name = st.clientName
+  detectedDraftModel.value = (st.model && st.model !== '-') ? st.model : ''
+  if (!draftForm.value.ticket_ids && st.activeTicketId) {
+    draftForm.value.ticket_ids = String(st.activeTicketId)
+  }
+  activeDraftDrop.value = ''
+}
+
+const onDraftQpInput = () => {
+  activeDraftDrop.value = 'qp'
+  const exact = findStationByQp(draftForm.value.station_qp)
+  if (exact) {
+    if (!draftForm.value.station_location && exact.location) draftForm.value.station_location = exact.location
+    if (!draftForm.value.client_name && exact.clientName) draftForm.value.client_name = exact.clientName
+    detectedDraftModel.value = (exact.model && exact.model !== '-') ? exact.model : ''
+  } else {
+    detectedDraftModel.value = ''
+  }
+}
+
+const pickDraftTicket = (tk) => {
+  draftForm.value.ticket_ids = tk.code
+  if (tk.qp) draftForm.value.station_qp = tk.qp
+  if (tk.location) draftForm.value.station_location = tk.location
+  if (!draftForm.value.client_name && tk.clientName) draftForm.value.client_name = tk.clientName
+  if (!draftForm.value.eep_order && tk.eepOrder) draftForm.value.eep_order = tk.eepOrder
+  if (!draftForm.value.project_name && tk.title) draftForm.value.project_name = tk.title
+  if (!draftForm.value.description) {
+    draftForm.value.description = [tk.description, tk.diagnosis ? `Diagnoza: ${tk.diagnosis}` : '', tk.partsStr ? `Części: ${tk.partsStr}` : '']
+      .filter(Boolean)
+      .join('\n')
+  }
+  detectedDraftModel.value = (tk.model && tk.model !== '-') ? tk.model : detectedDraftModel.value
+  activeDraftDrop.value = ''
+}
+
+const onDraftTicketInput = () => {
+  activeDraftDrop.value = 'ticket'
+  const hit = findTicketByCode(draftForm.value.ticket_ids)
+  if (hit) {
+    if (!draftForm.value.station_qp && hit.qp) draftForm.value.station_qp = hit.qp
+    if (!draftForm.value.station_location && hit.location) draftForm.value.station_location = hit.location
+    if (!draftForm.value.client_name && hit.clientName) draftForm.value.client_name = hit.clientName
+    if (!draftForm.value.project_name && hit.title) draftForm.value.project_name = hit.title
+  }
+}
+
 watch(
   () => props.showDraft,
   (isOpen) => {
     if (!isOpen) return
+    ensureReferenceData()
+    activeDraftDrop.value = ''
     const p = props.draftPrefill || {}
+    const stHit = p.station_qp ? findStationByQp(p.station_qp) : null
+    detectedDraftModel.value = (stHit?.model && stHit.model !== '-') ? stHit.model : ''
+
     draftForm.value = {
-      client_name: p.client_name || '',
+      client_name: p.client_name || stHit?.clientName || '',
       station_qp: p.station_qp || '',
-      station_location: p.station_location || '',
+      station_location: p.station_location || stHit?.location || '',
       ticket_ids: p.ticket_ids || '',
       eep_order: p.eep_order || '',
       project_name: p.project_name || '',
@@ -361,6 +720,7 @@ watch(
       internal_notes: p.internal_notes || '',
       is_collective: false
     }
+    nextTick(() => draftClientInputRef.value?.focus())
   }
 )
 
@@ -499,9 +859,22 @@ const onCaseFileSelected = (e) => {
   }
   reader.readAsDataURL(file)
 }
+
+const handleKeydown = (e) => {
+  if (e.key !== 'Escape') return
+  if (props.showDraft) emit('close-draft')
+  else if (props.showMerge) emit('close-merge')
+  else if (props.showCaseFolder) emit('close-case-folder')
+}
+
+onMounted(() => window.addEventListener('keydown', handleKeydown))
+onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
 </script>
 
 <style scoped>
+.aux-input:focus {
+  border-color: var(--aux-accent);
+}
 .modal-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
 .modal-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .modal-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 10px; }
