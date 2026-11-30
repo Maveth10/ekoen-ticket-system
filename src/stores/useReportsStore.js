@@ -64,20 +64,51 @@ export const useReportsStore = defineStore('reports', () => {
         [fnName](...args)
     })
 
-  const hydrateFromLocalCache = () => {
-    try {
-      const raw = localStorage.getItem(INIT_CACHE_KEY)
-      if (!raw) return false
-      const parsed = JSON.parse(raw)
-      if (parsed.technicians?.length) technicians.value = parsed.technicians
-      if (parsed.priceLists && Object.keys(parsed.priceLists).length) priceLists.value = parsed.priceLists
-      if (parsed.eurRate) eurRate.value = Number(parsed.eurRate) || 4.30
-      if (parsed.partsCatalog?.length) partsCatalog.value = parsed.partsCatalog
-      return Boolean(technicians.value.length || Object.keys(priceLists.value).length)
-    } catch (_) {
-      return false
+    const REPORT_DRAFTS_STORAGE_KEY = 'CACHE_REPORT_DRAFTS_V1'
+    const reportDraftsByTicket = ref((() => {
+      try { return JSON.parse(localStorage.getItem(REPORT_DRAFTS_STORAGE_KEY) || '{}') } catch (_) { return {} }
+    })())
+  
+    const saveReportDraftForTicket = (keys = [], draftData = {}) => {
+      const validKeys = keys
+        .filter(Boolean)
+        .map(k => String(k).replace(/^#/, '').trim().toLowerCase())
+        .filter(k => k && k !== '-')
+      if (validKeys.length === 0) return
+  
+      const next = { ...reportDraftsByTicket.value }
+      const snapshot = JSON.parse(JSON.stringify({ ...draftData, savedAt: Date.now() }))
+      validKeys.forEach(k => { next[k] = snapshot })
+      reportDraftsByTicket.value = next
+      try { localStorage.setItem(REPORT_DRAFTS_STORAGE_KEY, JSON.stringify(next)) } catch (_) {}
     }
-  }
+  
+    const getReportDraftForTicket = (keys = []) => {
+      const list = Array.isArray(keys) ? keys : [keys]
+      for (const raw of list) {
+        const k = String(raw || '').replace(/^#/, '').trim().toLowerCase()
+        if (k && reportDraftsByTicket.value[k]) {
+          return reportDraftsByTicket.value[k]
+        }
+      }
+      return null
+    }
+  
+    const hydrateFromLocalCache = () => {
+      try {
+        const raw = localStorage.getItem(INIT_CACHE_KEY)
+        if (!raw) return false
+        const parsed = JSON.parse(raw)
+        if (parsed.technicians?.length) technicians.value = parsed.technicians
+        if (parsed.priceLists && Object.keys(parsed.priceLists).length) priceLists.value = parsed.priceLists
+        if (parsed.eurRate) eurRate.value = Number(parsed.eurRate) || 4.30
+        if (parsed.partsCatalog?.length) partsCatalog.value = parsed.partsCatalog
+        // Zwracamy true TYLKO gdy w cache są niepuste cenniki (eliminuje zablokowanie na "Wpis ręczny")
+        return Boolean(technicians.value.length && Object.keys(priceLists.value).length > 0)
+      } catch (_) {
+        return false
+      }
+    }
 
   const persistInitCache = () => {
     try {
@@ -397,6 +428,9 @@ export const useReportsStore = defineStore('reports', () => {
     isGeneratingPreview,
     isCommitting,
     isSavingSettlement,
+    reportDraftsByTicket,
+    saveReportDraftForTicket,
+    getReportDraftForTicket,
     ensureInitialized,
     fetchTicketReportsIndex,
     registerLocalReportEntry,

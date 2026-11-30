@@ -307,15 +307,27 @@
                         <h4 class="text-[11px] font-black uppercase tracking-widest" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
                           Wykonane Usługi (Cenniki Ekoenergetyka)
                         </h4>
-                        <button
-                          v-if="recommendedPricelist && (!activeVisit.pricelists || !activeVisit.pricelists.includes(recommendedPricelist))"
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                          <button
+                            v-if="linkedReportDraft && linkedReportDraft.actionRows?.length > 0"
+                            type="button"
+                            @click="applyReportDraftToActiveVisit(linkedReportDraft)"
+                            class="px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase cursor-pointer transition-colors"
+                            :style="{ backgroundColor: `${activeAccentHex}16`, borderColor: `${activeAccentHex}45`, color: activeAccentHex }"
+                            title="Zaznacz w cenniku czynności wpisane wcześniej w Generatorze Raportu PDF"
+                          >
+                            ↻ Pobierz czynności z Raportu ({{ linkedReportDraft.actionRows.length }})
+                          </button>
+                          <button
+                            v-if="recommendedPricelist && (!activeVisit.pricelists || !activeVisit.pricelists.includes(recommendedPricelist))"
                           type="button"
                           @click="selectedPricelistId = recommendedPricelist; addPricelistBlock()"
                           class="px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase cursor-pointer transition-colors"
                           :style="{ backgroundColor: `${activeAccentHex}14`, borderColor: `${activeAccentHex}40`, color: activeAccentHex }"
                         >
                           + Podpowiedź dla modelu: {{ recommendedPricelist }}
-                        </button>
+                          </button>
+                        </div>
                       </div>
 
                       <div class="flex gap-2.5 flex-wrap sm:flex-nowrap">
@@ -785,6 +797,7 @@ import { useBillingsStore } from '../stores/useBillingsStore'
 import { useTicketsStore } from '../stores/useTicketsStore'
 import { useScheduleStore } from '../stores/useScheduleStore'
 import { useOffersStore } from '../stores/useOffersStore'
+import { useReportsStore } from '../stores/useReportsStore'
 import { useTechniciansStore } from '../stores/useTechniciansStore'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useSettingsStore } from '../stores/useSettingsStore'
@@ -805,6 +818,7 @@ const store = useBillingsStore()
 const ticketsStore = useTicketsStore()
 const scheduleStore = useScheduleStore()
 const offersStore = useOffersStore()
+const reportsStore = useReportsStore()
 const techniciansStore = useTechniciansStore()
 const authStore = useAuthStore()
 const settingsStore = useSettingsStore()
@@ -1096,7 +1110,102 @@ const initData = () => {
   if (!store.pricelists || Object.keys(store.pricelists).length === 0) {
     store.fetchBillingsData?.()
   }
+
+  // Jeśli zlecenie nie miało jeszcze zapisanych pozycji w rozliczeniu, a istnieje wygenerowany Raport -> zaciągnij dane automatycznie!
+  const hasSavedVisits = Boolean(sd && Array.isArray(sd.visits_array) && sd.visits_array.length > 0)
+  if (!hasSavedVisits && linkedReportDraft.value) {
+    applyReportDraftToActiveVisit(linkedReportDraft.value)
+  }
 }
+
+const linkedReportDraft = computed(() =>
+  reportsStore.getReportDraftForTicket([
+    props.ticketId,
+    currentTicketDisplayId.value,
+    currentTicket.value?.id,
+    currentTicket.value?.ticket_code,
+    currentTicket.value?.ekoen_code
+  ])
+)
+
+const applyReportDraftToActiveVisit = (draft) => {
+  if (!draft || !activeVisit.value) return
+  const v = activeVisit.value
+
+  if (draft.client && (!v.client || v.client === 'EKOEN')) v.client = draft.client
+  if (draft.technician) v.tech = draft.technician
+  if (draft.date) v.date = draft.date
+  if (draft.visitType) v.type = String(draft.visitType).toLowerCase().includes('nieplanowana') ? 'Awaryjne' : 'Planowane'
+  v.status_fixed = draft.docType === 'PRZEGLAD' ? 'PRZEGLĄD' : (draft.restored === 'NIE' ? 'NIE' : 'TAK')
+  if (draft.pdfUrl) v.report_url = draft.pdfUrl
+  if (draft.comments && !v.notes) v.notes = draft.comments
+
+  if (!Array.isArray(draft.actionRows) || draft.actionRows.length === 0) return
+
+  if (!v.pricelists) v.pricelists = []
+  if (!v.checkboxes) v.checkboxes = []
+  if (!v.selected_services) v.selected_services = []
+
+  const regionIdx = Number(v.region) || 2
+  const manualNotes = []
+
+  draft.actionRows.forEach((act, idx) => {
+    const rawList = String(act.listKey || '').replace(/^cennik\s+/i, '').trim()
+    const matchedPl = availablePricelists.value.find(p => p.toLowerCase() === rawList.toLowerCase()) || ''
+    const qty = Math.max(1, Number(act.qty) || 1)
+
+    if (matchedPl && act.itemNum) {
+      const plItems = store.pricelists?.[matchedPl] || []
+      const itemIdx = plItems.findIndex(it => String(it.lp || '').trim() === String(act.itemNum).trim())
+
+      if (itemIdx > -1 && qty === 1) {
+        const orig = plItems[itemIdx]
+        const chkId = `mas_chk_${matchedPl.replace(/[^a-zA-Z0-9]/g, '_')}_${itemIdx}`
+        const price = Number(orig.prices && orig.prices.length >= regionIdx ? orig.prices[regionIdx - 1] : (orig.price || act.itemPrice || 0))
+        const dispName = orig.lp ? `[${orig.lp}] ${orig.name}` : orig.name
+
+        if (!v.pricelists.includes(matchedPl)) v.pricelists.push(matchedPl)
+        if (!v.checkboxes.includes(chkId)) {
+          v.checkboxes.push(chkId)
+          v.selected_services.push({ id: chkId, plname: matchedPl, lp: orig.lp || '', name: dispName, price })
+        }
+        expandedPricelist.value = matchedPl
+        return
+      }
+    }
+
+    // Wiersze z ilością > 1 lub spoza standardowego cennika
+    const totalPrice = (Number(act.itemPrice) || 0) * qty
+    if (totalPrice > 0) {
+      if (!v.pricelists.includes('Dodatkowe')) v.pricelists.push('Dodatkowe')
+      const customId = `mas_chk_CUSTOM_REP_${Date.now()}_${idx}`
+      const prefix = matchedPl && act.itemNum ? `[${matchedPl} #${act.itemNum}] ` : ''
+      const qtySuffix = qty > 1 ? ` (x${qty})` : ''
+      v.checkboxes.push(customId)
+      v.selected_services.push({
+        id: customId,
+        plname: 'Dodatkowe',
+        lp: act.itemNum || '',
+        name: `${prefix}${act.cleanText || act.displayText}${qtySuffix}`,
+        price: totalPrice
+      })
+      if (!expandedPricelist.value) expandedPricelist.value = 'Dodatkowe'
+    } else if (act.cleanText) {
+      manualNotes.push(act.cleanText)
+    }
+  })
+
+  if (manualNotes.length > 0 && !v.notes) {
+    v.notes = manualNotes.join('\n')
+  }
+}
+
+// Jeśli cenniki w billingsStore załadują się chwilę po otwarciu modala, ponów automatyczne zaznaczenie checkboxów z raportu
+watch(() => availablePricelists.value.length, (len) => {
+  if (props.show && len > 0 && linkedReportDraft.value && (!activeVisit.value.selected_services || activeVisit.value.selected_services.length === 0)) {
+    applyReportDraftToActiveVisit(linkedReportDraft.value)
+  }
+})
 
 watch(() => props.show, (isOpen) => {
   if (isOpen) initData()

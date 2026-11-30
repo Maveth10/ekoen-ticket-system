@@ -675,7 +675,17 @@
                     <span class="text-[11px] font-black uppercase tracking-widest" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
                       3. Wykonane działania (do Raportu PDF)
                     </span>
-                    <div class="flex items-center gap-1.5">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        v-if="hasExistingSettlementActions"
+                        type="button"
+                        @click="pullActionsFromExistingSettlement(true)"
+                        class="px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase cursor-pointer transition-colors"
+                        :style="{ backgroundColor: `${activeAccentHex}14`, borderColor: `${activeAccentHex}40`, color: activeAccentHex }"
+                        title="Załaduj pozycje cennikowe wybrane wcześniej w Rozliczeniu tego zlecenia"
+                      >
+                        ↻ Pobierz z rozliczenia
+                      </button>
                       <button
                         v-if="rawTicketDiagnosis && form.docType === 'STANDARD'"
                         type="button"
@@ -2012,7 +2022,55 @@ const activeOrderRef = computed(() =>
     : (form.value.orderId || form.value.ekoId)
 )
 
-const availablePriceListKeys = computed(() => Object.keys(store.priceLists || {}))
+// Wspólny słownik cenników łączący w 0 ms moduł Rozliczeń (billingsStore.pricelists) oraz reportsStore.priceLists
+const unifiedPriceLists = computed(() => {
+  const out = {}
+
+  Object.entries(billingsStore.pricelists || {}).forEach(([rawKey, items]) => {
+    const cleanKey = String(rawKey || '').replace(/^cennik\s+/i, '').trim()
+    if (!cleanKey || !Array.isArray(items) || items.length === 0) return
+    out[cleanKey] = items
+      .filter(it => it && !String(it.lp || '').includes('L.p') && !String(it.name || '').toLowerCase().includes('aktywnoś'))
+      .map((it, idx) => ({
+        num: String(it.lp || it.num || idx + 1).trim(),
+        lp: String(it.lp || it.num || idx + 1).trim(),
+        name: String(it.name || '').trim(),
+        price: Array.isArray(it.prices)
+          ? (Number(it.prices[1]) || Number(it.prices[0]) || 0)
+          : (Number(it.price) || 0)
+      }))
+  })
+
+  Object.entries(store.priceLists || {}).forEach(([rawKey, items]) => {
+    const cleanKey = String(rawKey || '').replace(/^cennik\s+/i, '').trim()
+    if (!cleanKey || out[cleanKey] || !Array.isArray(items) || items.length === 0) return
+    out[cleanKey] = items.map((it, idx) => ({
+      num: String(it.num || it.lp || idx + 1).trim(),
+      lp: String(it.lp || it.num || idx + 1).trim(),
+      name: String(it.name || '').trim(),
+      price: Number(it.price) || 0
+    }))
+  })
+
+  return out
+})
+
+const availablePriceListKeys = computed(() => Object.keys(unifiedPriceLists.value))
+
+// Gdy cenniki doładują się w tle, automatycznie przełącz puste wiersze z "Wpis ręczny" na właściwy cennik stacji
+watch(availablePriceListKeys, (keys) => {
+  if (keys.length > 0 && form.value.docType !== 'INTERNAL') {
+    onStationModelChange()
+    const defKey = resolveDefaultListKey()
+    if (defKey !== 'MANUAL') {
+      form.value.actionRows.forEach(act => {
+        if (act.listKey === 'MANUAL' && !act.displayText && !act.cleanText) {
+          act.listKey = defKey
+        }
+      })
+    }
+  }
+})
 
 // Połączona lista techników ze wszystkich store'ów (0 ms)
 const mergedTechniciansList = computed(() => {
@@ -2334,10 +2392,10 @@ const onActionTextInput = (act) => {
 }
 
 const getActionSuggestions = (act) => {
-  const items = (store.priceLists || {})[act.listKey] || []
+  const items = unifiedPriceLists.value[act.listKey] || []
   const q = String(act.displayText || '').trim().toLowerCase()
-  if (!q) return items.slice(0, 25)
-  return items.filter(it => `${it.num} ${it.name}`.toLowerCase().includes(q)).slice(0, 25)
+  if (!q) return items.slice(0, 35)
+  return items.filter(it => `${it.num} ${it.name}`.toLowerCase().includes(q)).slice(0, 35)
 }
 
 const applyActionSuggestion = (act, it) => {
@@ -2499,6 +2557,188 @@ const handleClipboardPaste = (e) => {
   if (imgFiles.length > 0) appendCompressedFiles(imgFiles)
 }
 
+// --- PARSERY DIAGNOZY, CZĘŚCI I ISTNIEJĄCYCH ROZLICZEŃ (0 ms) ---
+const cleanVisitHeadersFromText = (rawStr) => {
+  const s = String(rawStr || '').trim()
+  if (!s) return ''
+  const blocks = s.split(/---\s*WIZYTA[^-\n]*---/gi).map(b => b.trim()).filter(Boolean)
+  return blocks.length > 0 ? blocks[blocks.length - 1] : s
+}
+
+const parseTicketPartsForReport = (partsStr, ticketKeys = []) => {
+  const out = []
+  const seen = new Set()
+
+  const addParsedPart = (nameRaw, qtyRaw, indexRaw) => {
+    const cleanName = String(nameRaw || '').trim()
+    if (!cleanName) return
+    let idx = String(indexRaw || '').trim()
+    if (!idx) {
+      const catHit = mergedPartsCatalog.value.find(c => String(c.name || '').toLowerCase() === cleanName.toLowerCase())
+      if (catHit?.index) idx = catHit.index
+    }
+    const dedup = `${idx.toLowerCase()}|${cleanName.toLowerCase()}`
+    if (seen.has(dedup)) return
+    seen.add(dedup)
+    out.push({ uid: nextUid(), name: cleanName, qty: Number(qtyRaw) || 1, index: idx, type: 'MK1' })
+  }
+
+  String(partsStr || '')
+    .split(/\r?\n/)
+    .map(l => l.replace(/^[•\-*]\s*/, '').trim())
+    .filter(l => l && !/^---\s*WIZYTA/i.test(l))
+    .forEach(line => {
+      let idx = ''
+      let rest = line
+      const mSku = rest.match(/^\[([^\]]+)\]\s*(.+)$/)
+      if (mSku) { idx = mSku[1].trim(); rest = mSku[2].trim() }
+      rest = rest.replace(/\s*\((?:Auto:[^)]+|ZG|WAW|WA|Terenowy|Magazyn[^)]*)\)\s*$/i, '').trim()
+
+      let qty = 1
+      const mTrailX = rest.match(/^(.+?)\s+x(\d+(?:[.,]\d+)?)$/i)
+      const mStartX = rest.match(/^(\d+(?:[.,]\d+)?)\s*(?:x|szt\.?)\s+(.+)$/i)
+      if (mTrailX) { rest = mTrailX[1].trim(); qty = parseFloat(mTrailX[2].replace(',', '.')) || 1 }
+      else if (mStartX) { qty = parseFloat(mStartX[1].replace(',', '.')) || 1; rest = mStartX[2].trim() }
+
+      if (!idx) {
+        const mDash = rest.match(/^([A-Z0-9._-]{4,})\s+-\s+(.+)$/i)
+        if (mDash) { idx = mDash[1].trim(); rest = mDash[2].trim() }
+      }
+      addParsedPart(rest, qty, idx)
+    })
+
+  // Dołączenie części wydanych przez operację ZUŻYCIE w module Magazyn (0 ms)
+  const normKeys = ticketKeys.filter(Boolean).map(k => String(k).replace(/^#/, '').trim().toLowerCase())
+  if (normKeys.length > 0) {
+    ;(storageStore.logs || []).forEach(lg => {
+      if (String(lg.operation_type || '').toUpperCase() !== 'ZUŻYCIE') return
+      const lgCode = String(lg.ticket_id || '').split(/\s+/)[0].replace(/^#/, '').trim().toLowerCase()
+      if (!lgCode || !normKeys.includes(lgCode)) return
+      const sku = String(lg.part_sku || '').trim()
+      const partObj = (storageStore.parts || []).find(p => String(p.id_sku || p.sku || '').toLowerCase() === sku.toLowerCase())
+      addParsedPart(partObj?.name || sku, parseInt(lg.quantity, 10) || 1, partObj ? sku : '')
+    })
+  }
+
+  return out
+}
+
+// Wyszukuje zapisane wcześniej rozliczenie (z SettlementModal / billingsStore / ticket.saved_data)
+const cachedSettlementData = ref(null)
+
+const findExistingSettlementInMemory = (keys = []) => {
+  const needles = keys.filter(Boolean).map(k => String(k).replace(/^#/, '').trim().toLowerCase())
+  if (props.ticket?.saved_data) {
+    const sd = typeof props.ticket.saved_data === 'string'
+      ? (() => { try { return JSON.parse(props.ticket.saved_data) } catch (_) { return null } })()
+      : props.ticket.saved_data
+    if (sd && Array.isArray(sd.visits_array) && sd.visits_array.length > 0) return sd
+  }
+
+  const hit = (billingsStore.billings || []).find(b =>
+    [b.id, b.ticket_id, b.ticket_code].filter(Boolean).some(c => needles.includes(String(c).replace(/^#/, '').trim().toLowerCase()))
+  )
+  if (!hit?.saved_data) return null
+  return typeof hit.saved_data === 'string'
+    ? (() => { try { return JSON.parse(hit.saved_data) } catch (_) { return null } })()
+    : hit.saved_data
+}
+
+const hasExistingSettlementActions = computed(() => {
+  const visits = cachedSettlementData.value?.visits_array
+  return Boolean(Array.isArray(visits) && visits.some(v => Array.isArray(v.selected_services) && v.selected_services.length > 0))
+})
+
+const pullActionsFromExistingSettlement = (forceOverwrite = false) => {
+  const sd = cachedSettlementData.value
+  if (!sd || !Array.isArray(sd.visits_array) || sd.visits_array.length === 0) return
+  const lastV = sd.visits_array[sd.visits_array.length - 1] || sd.visits_array[0]
+
+  // 1. Zaciągnięcie parametrów rozliczeniowych do Kroku 2
+  const mode = String(lastV.settlement_mode || sd.settlement_mode || '').toUpperCase() === 'EKOEN' ? 'EKOEN' : 'EEP'
+  settlement.value.mode = mode
+  if (lastV.travel_type === 'km') {
+    settlement.value.travelType = 'KM'
+    settlement.value.travelKm = Number(lastV.travel_km) || 0
+    settlement.value.travelRate = Number(lastV.travel_rate) || 0.60
+  } else if (Number(lastV.travel_flat) === 0) {
+    settlement.value.travelType = 'NONE'
+  } else if (Number(lastV.travel_flat) && Number(lastV.travel_flat) !== 120) {
+    settlement.value.travelType = 'MANUAL'
+    settlement.value.manualTravelEur = Number(lastV.travel_flat)
+  }
+  if (lastV.rbg_qty !== undefined) settlement.value.rbhHours = Number(lastV.rbg_qty) || 0
+  if (lastV.rbg_rate !== undefined) settlement.value.rbhRate = Number(lastV.rbg_rate) || 60
+  if (lastV.order_cost_eur !== undefined) settlement.value.orderCostEur = Number(lastV.order_cost_eur) || 0
+  if (lastV.status_fixed) {
+    settlement.value.stationStatus = lastV.status_fixed
+    form.value.restored = lastV.status_fixed === 'NIE' ? 'NIE' : 'TAK'
+  }
+  settlement.value.statusRevisit = Boolean(lastV.status_revisit)
+  if (lastV.offer_number || sd.offer_number) settlement.value.offerNumber = lastV.offer_number || sd.offer_number
+  if (lastV.total_pln) settlement.value.totalPln = Number(lastV.total_pln) || 0
+  if (lastV.internal_cost_pln) settlement.value.internalCostPln = Number(lastV.internal_cost_pln) || 0
+  if (lastV.labor_cost_pln) settlement.value.laborCostPln = Number(lastV.labor_cost_pln) || 0
+  if (lastV.invoice_issued) settlement.value.invoiceIssued = lastV.invoice_issued
+  if (lastV.route) settlement.value.route = lastV.route
+  if (lastV.km) settlement.value.km = Number(lastV.km) || 0
+  if (lastV.lodging) settlement.value.lodging = lastV.lodging
+  if (lastV.notes && !settlement.value.comment) settlement.value.comment = lastV.notes
+
+  if (!form.value.technician && lastV.tech) form.value.technician = resolveTechHumanName(lastV.tech)
+  if (lastV.date) form.value.date = String(lastV.date).slice(0, 10)
+  if (!form.value.comments && lastV.notes) form.value.comments = lastV.notes
+
+  // 2. Zaciągnięcie wybranych pozycji cennikowych do Sekcji 3 (Wykonane działania w Raporcie PDF)
+  const services = lastV.selected_services || []
+  const isActionsEmpty = form.value.actionRows.length === 0 ||
+    (form.value.actionRows.length === 1 && !form.value.actionRows[0].cleanText && !form.value.actionRows[0].displayText)
+
+  if (services.length > 0 && (forceOverwrite || isActionsEmpty)) {
+    const builtRows = services.map(svc => {
+      const rawName = String(svc.name || '').trim()
+      const qtyMatch = rawName.match(/\s*\(x(\d+(?:[.,]\d+)?)\)\s*$/i)
+      const qty = qtyMatch ? (parseFloat(qtyMatch[1]) || 1) : 1
+      const cleanText = rawName
+        .replace(/^\[[^\]]+\]\s*/, '')
+        .replace(/\s*\(x\d+(?:[.,]\d+)?\)\s*$/i, '')
+        .trim()
+
+      const rawPl = String(svc.plname || '').replace(/^cennik\s+/i, '').trim()
+      const matchedPlKey = availablePriceListKeys.value.find(k => k.toLowerCase() === rawPl.toLowerCase()) || ''
+      const lp = String(svc.lp || '').trim()
+      const unitPrice = (Number(svc.price) || 0) / qty
+
+      if (matchedPlKey && (lp || matchedPlKey !== 'Dodatkowe')) {
+        return {
+          uid: nextUid(),
+          listKey: matchedPlKey,
+          displayText: lp ? `${lp}. ${cleanText}` : cleanText,
+          cleanText,
+          itemNum: lp,
+          itemPrice: unitPrice,
+          qty
+        }
+      }
+
+      return {
+        uid: nextUid(),
+        listKey: 'MANUAL',
+        displayText: cleanText,
+        cleanText,
+        itemNum: lp,
+        itemPrice: unitPrice,
+        qty
+      }
+    })
+
+    if (builtRows.length > 0) {
+      form.value.actionRows = builtRows
+      invalidatePreview()
+    }
+  }
+}
+
 // --- POBRANIE KONTEKSTU Z BAZY ---
 const applyBackendOrderContext = (ctx) => {
   if (!ctx || !ctx.success) return
@@ -2529,7 +2769,9 @@ const applyBackendOrderContext = (ctx) => {
 
   if (ctx.diagnosis) {
     rawTicketDiagnosis.value = ctx.diagnosis
-    if (!form.value.diagnosis) form.value.diagnosis = ctx.diagnosis
+    const cleanedDiag = cleanVisitHeadersFromText(ctx.diagnosis)
+    if (!form.value.diagnosis) form.value.diagnosis = cleanedDiag
+    if (!form.value.comments) form.value.comments = cleanedDiag
   }
 
   if (ctx.assignedTech && !form.value.technician) {
@@ -2546,7 +2788,8 @@ const applyBackendOrderContext = (ctx) => {
     }]
   }
 
-  if (Array.isArray(ctx.prefilledParts) && ctx.prefilledParts.length > 0) {
+  const isPartsCurrentlyEmpty = form.value.parts.length === 0 || (form.value.parts.length === 1 && !form.value.parts[0].name)
+  if (isPartsCurrentlyEmpty && Array.isArray(ctx.prefilledParts) && ctx.prefilledParts.length > 0) {
     form.value.parts = ctx.prefilledParts.map(p => ({
       uid: nextUid(),
       name: p.name || '',
@@ -2557,6 +2800,11 @@ const applyBackendOrderContext = (ctx) => {
   }
 
   orderSettlementHistory.value = ctx.settlementHistory || { found: false }
+  if (ctx.settlementHistory?.savedData && !cachedSettlementData.value) {
+    cachedSettlementData.value = ctx.settlementHistory.savedData
+    pullActionsFromExistingSettlement(false)
+  }
+
   if (ctx.offerNumber) settlement.value.offerNumber = ctx.offerNumber
   else if (!settlement.value.offerNumber) settlement.value.offerNumber = ctx.ekoId || ctx.orderId || ''
   if (Number(ctx.offerNettoPln) > 0 && !settlement.value.totalPln) {
@@ -2586,6 +2834,13 @@ const handleFetchOrder = async () => {
 
 const initFromTicketProp = async () => {
   ensureReferenceData()
+  if (!Object.keys(billingsStore.pricelists || {}).length) {
+    billingsStore.fetchBillingsData(true)
+  }
+  if (!storageStore.parts?.length) {
+    storageStore.fetchStorageData(true)
+  }
+
   previewBase64.value = ''
   previewFileName.value = ''
   localPreviewHtmlDoc.value = ''
@@ -2600,6 +2855,7 @@ const initFromTicketProp = async () => {
   settlementStatusMsg.value = ''
   alsoSaveSettlementOnCommit.value = true
   orderSettlementHistory.value = { found: false }
+  cachedSettlementData.value = null
 
   const t = props.ticket
   const isOwnEkoen = props.module === 'ekoen' && !t?.axon_ticket_id
@@ -2642,10 +2898,28 @@ const initFromTicketProp = async () => {
 
   await store.ensureInitialized()
 
-  const defaultTech = resolveTechHumanName(t?.technician_id || t?.technician) ||
+  // Wykrycie wizyty w Harmonogramie w 0 ms (data + godziny pracy + serwisant)
+  const ticketMatchKeys = [codeStr, t?.id, t?.ticket_code, t?.ticket_number, t?.ekoen_code].filter(Boolean)
+  const schedEv = (scheduleStore.events || []).find(ev =>
+    ev.event_type !== 'absence' &&
+    ticketMatchKeys.some(k => String(k).replace(/^#/, '').toLowerCase() === String(ev.ticket_id || '').replace(/^#/, '').toLowerCase())
+  )
+
+  const defaultTech =
+    resolveTechHumanName(t?.technician_id || t?.technician || schedEv?.technician_id) ||
     (mergedTechniciansList.value.includes(auth.user?.username) ? auth.user.username : '')
 
+  const visitDateMem = schedEv?.start_time ? String(schedEv.start_time).slice(0, 10) : store.today
+  const startHrMem = (schedEv?.start_time && String(schedEv.start_time).includes('T'))
+    ? String(schedEv.start_time).split('T')[1].slice(0, 5)
+    : '08:00'
+  const endHrMem = (schedEv?.end_time && String(schedEv.end_time).includes('T'))
+    ? String(schedEv.end_time).split('T')[1].slice(0, 5)
+    : '16:00'
+
   rawTicketDiagnosis.value = t?.raw_diagnoza || ''
+  const cleanedDiag = cleanVisitHeadersFromText(t?.raw_diagnoza || '')
+  const instantParts = parseTicketPartsForReport(t?.parts_str || '', ticketMatchKeys)
 
   form.value = {
     docType: initialDocType,
@@ -2670,14 +2944,14 @@ const initFromTicketProp = async () => {
     certNumber: '',
     uprE: '',
     uprD: '',
-    date: store.today,
+    date: visitDateMem,
     visitType: 'Pierwsza wizyta',
     description: t?.description || '',
-    diagnosis: t?.raw_diagnoza || '',
-    parts: [{ uid: nextUid(), name: '', qty: 1, index: '', type: 'MK1' }],
+    diagnosis: cleanedDiag,
+    parts: instantParts.length > 0 ? instantParts : [{ uid: nextUid(), name: '', qty: 1, index: '', type: 'MK1' }],
     actionRows: [],
-    workTimes: [{ uid: nextUid(), name: defaultTech, date: store.today, start: '08:00', end: '16:00' }],
-    comments: '',
+    workTimes: [{ uid: nextUid(), name: defaultTech, date: visitDateMem, start: startHrMem, end: endHrMem }],
+    comments: cleanedDiag,
     restored: 'TAK',
     clientSign: '',
     poDataPoprz: '',
@@ -2688,6 +2962,13 @@ const initFromTicketProp = async () => {
   onStationModelChange()
   addActionRow()
   if (CHECKLIST_DEFS[initialDocType]) initChecklistDefaults(initialDocType)
+
+  // Natychmiastowe wczytanie czynności z istniejącego rozliczenia (jeśli było już zrobione w Rozliczeniach / Wstępnym)
+  const memSettlement = findExistingSettlementInMemory(ticketMatchKeys)
+  if (memSettlement) {
+    cachedSettlementData.value = memSettlement
+    pullActionsFromExistingSettlement(false)
+  }
 
   if (codeStr || shortQp) {
     orderSearchInput.value = codeStr || shortQp
@@ -2862,9 +3143,37 @@ const validateForm = () => {
   return true
 }
 
+const persistDraftForSettlementModal = (committedPdfUrl = '') => {
+  store.saveReportDraftForTicket(
+    [form.value.orderId, form.value.ekoId, form.value.manualOrderId, form.value.internalTicketId],
+    {
+      docType: form.value.docType,
+      client: form.value.client,
+      qpNumber: form.value.qpNumber,
+      technician: form.value.technician,
+      date: form.value.date,
+      visitType: form.value.visitType,
+      restored: form.value.restored,
+      comments: form.value.comments || form.value.diagnosis || '',
+      pdfUrl: committedPdfUrl,
+      actionRows: form.value.actionRows
+        .filter(a => String(a.cleanText || a.displayText || '').trim())
+        .map(a => ({
+          listKey: a.listKey,
+          itemNum: a.itemNum,
+          cleanText: a.cleanText || a.displayText,
+          displayText: a.displayText,
+          itemPrice: Number(a.itemPrice) || 0,
+          qty: Math.max(1, Number(a.qty) || 1)
+        }))
+    }
+  )
+}
+
 const handleGeneratePreview = async () => {
   if (!validateForm()) return
   previewError.value = ''
+  persistDraftForSettlementModal('')
   const payload = buildReportPayload()
   const res = await store.previewReportPdf(payload)
 
@@ -3025,6 +3334,7 @@ const handleCommitAndSave = async () => {
 
   const commitRes = await store.commitReportPdf(payload)
   if (commitRes && commitRes.success) {
+    persistDraftForSettlementModal(commitRes.pdfUrl || '')
     if (previewBase64.value) {
       triggerBrowserDownload(previewBase64.value, commitRes.fileName)
     }
