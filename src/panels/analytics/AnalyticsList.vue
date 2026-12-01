@@ -1,11 +1,11 @@
 <template>
-  <div :style="accentCssVars" class="w-full min-w-0 flex flex-col gap-4">
+  <div :style="accentCssVars" class="w-full max-w-full min-w-0 overflow-x-hidden flex flex-col gap-4">
 
     <!-- ================================================================ -->
     <!-- TRYB 1: WYKRES I ANALIZA (INTERAKTYWNY KOKPIT BI)                -->
     <!-- ================================================================ -->
     <template v-if="workspaceMode === 'dashboard'">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 w-full min-w-0">
 
         <!-- Karta Głównej Wizualizacji -->
         <div
@@ -246,7 +246,7 @@
     <!-- ================================================================ -->
     <div
       v-if="workspaceMode === 'dashboard' || workspaceMode === 'sheet'"
-      class="analytics-card rounded-2xl border shadow-sm flex flex-col min-w-0 transition-colors"
+      class="analytics-card w-full max-w-full min-w-0 overflow-hidden rounded-2xl border shadow-sm flex flex-col transition-colors"
       :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
     >
       <!-- Nagłówek sekcji rekordów -->
@@ -355,16 +355,36 @@
             </div>
           </div>
         </div>
+
+        <!-- Niewidoczny czujnik cichego doczytywania na mobile (< 768px) -->
+        <div
+          v-if="hasMoreDetailRows"
+          ref="mobileSentinelRef"
+          class="h-1 w-full pointer-events-none"
+          aria-hidden="true"
+        ></div>
       </div>
 
-      <!-- B. WIDOK TABELI DESKTOPOWEJ (>= 768px — WZMOCNIONA ZEBRA + O(1) TFOOT) -->
+      <!-- B. WIDOK TABELI DESKTOPOWEJ (>= 768px — ZAMKNIĘTY W EKRANIE + CICHY INFINITY SCROLL) -->
       <div
-        class="hidden md:block w-full list-scrollbar"
-        :class="ev.tableColumns.length > 11 ? 'overflow-x-auto max-h-[82vh] overflow-y-auto' : ''"
+        ref="desktopTableWrapRef"
+        @scroll.passive="onDesktopTableScroll"
+        class="hidden md:block w-full max-w-full overflow-x-auto overflow-y-auto max-h-[75vh] list-scrollbar relative"
       >
-        <table class="w-full text-left border-collapse table-auto select-none text-xs">
+        <table
+          class="w-full text-left border-collapse select-none text-[11.5px]"
+          :class="ev.tableColumns.length <= 10 ? 'table-fixed' : 'table-auto'"
+        >
+          <colgroup v-if="ev.tableColumns.length <= 10">
+            <col
+              v-for="col in ev.tableColumns"
+              :key="'cg_' + col.key"
+              :style="getCompactColWidthStyle(col)"
+            />
+          </colgroup>
+
           <thead
-            class="border-b text-[10px] font-black uppercase tracking-widest sticky top-0 z-[80] shadow-sm"
+            class="border-b text-[9.5px] font-black uppercase tracking-wider sticky top-0 z-[40] shadow-xs"
             :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'"
           >
             <tr>
@@ -372,10 +392,10 @@
                 v-for="col in ev.tableColumns"
                 :key="col.key"
                 @click="sortDetailBy(col.key)"
-                class="py-3.5 px-3.5 border-r last:border-r-0 whitespace-nowrap cursor-pointer transition-colors"
+                class="py-2.5 px-2.5 border-r last:border-r-0 leading-tight cursor-pointer transition-colors align-middle"
                 :class="[
                   isDark ? 'border-slate-800 hover:bg-slate-900' : 'border-slate-200/70 hover:bg-slate-200/60',
-                  ['money_pln', 'money_eur', 'number'].includes(col.type) ? 'text-right' : ''
+                  ['money_pln', 'money_eur', 'number'].includes(col.type) ? 'text-right whitespace-nowrap' : 'whitespace-normal max-w-[145px]'
                 ]"
               >
                 <span>{{ col.label }}</span>
@@ -402,10 +422,10 @@
               <td
                 v-for="col in ev.tableColumns"
                 :key="col.key"
-                class="py-2.5 px-3.5 border-r last:border-r-0 align-middle"
+                class="py-2 px-2.5 border-r last:border-r-0 align-middle"
                 :class="[
                   isDark ? 'border-slate-800/80' : 'border-slate-200/60',
-                  ['money_pln', 'money_eur', 'number'].includes(col.type) ? 'text-right font-mono whitespace-nowrap' : ''
+                  ['money_pln', 'money_eur', 'number'].includes(col.type) ? 'text-right font-mono whitespace-nowrap' : 'min-w-0'
                 ]"
               >
                 <template v-if="col.type === 'link'">
@@ -414,7 +434,7 @@
                     :href="r[col.key]"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="px-2 py-0.5 rounded-md border text-[10px] font-black uppercase inline-block transition-colors"
+                    class="px-2 py-0.5 rounded-md border text-[9.5px] font-black uppercase inline-block whitespace-nowrap transition-colors"
                     :class="isDark ? 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border-rose-500/35' : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'"
                   >
                     PDF ↗
@@ -437,11 +457,12 @@
                 <template v-else-if="col.type === 'code'">
                   <span
                     @click="r[col.key] && r[col.key] !== '-' ? $emit('copy-cell', r[col.key]) : null"
-                    class="font-mono font-black transition-colors"
+                    class="font-mono font-black transition-colors block max-w-[130px] truncate"
                     :class="[
                       isDark ? 'text-slate-100' : 'text-slate-800',
                       r[col.key] && r[col.key] !== '-' ? 'cursor-pointer hover:text-[var(--acc)]' : ''
                     ]"
+                    :title="String(r[col.key] || '')"
                   >
                     {{ r[col.key] || '-' }}
                   </span>
@@ -449,16 +470,24 @@
 
                 <template v-else-if="col.type === 'badge'">
                   <span
-                    class="px-2.5 py-0.5 rounded-md text-[9.5px] font-black uppercase tracking-wider border whitespace-nowrap inline-block"
+                    class="px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider border max-w-[138px] truncate inline-block align-middle"
                     :class="isDark ? 'text-slate-100' : 'text-slate-800'"
                     :style="getPillInlineStyle(r[col.key])"
+                    :title="String(r[col.key] || '')"
                   >
                     {{ r[col.key] || '-' }}
                   </span>
                 </template>
 
                 <template v-else>
-                  <span class="font-semibold block max-w-[280px] truncate" :class="isDark ? 'text-slate-200' : 'text-slate-700'" :title="String(r[col.key] ?? '')">
+                  <span
+                    class="font-semibold block truncate"
+                    :class="[
+                      isDark ? 'text-slate-200' : 'text-slate-700',
+                      ev.tableColumns.length > 10 ? 'max-w-[180px] xl:max-w-[220px]' : 'w-full'
+                    ]"
+                    :title="String(r[col.key] ?? '')"
+                  >
                     {{ r[col.key] ?? '-' }}
                   </span>
                 </template>
@@ -466,17 +495,17 @@
             </tr>
           </tbody>
 
-          <!-- Przyklejony wiersz podsumowania sum kolumn liczbowych / walutowych (O(1)) -->
+          <!-- Przyklejony wiersz podsumowania sum kolumn liczbowych / walutowych (zawsze widoczny na dole tabeli) -->
           <tfoot
             v-if="displayedDetailRows.length > 0"
-            class="border-t-2 text-xs font-black"
+            class="border-t-2 text-[11px] font-black sticky bottom-0 z-[30]"
             :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-100 border-slate-300 text-slate-800'"
           >
             <tr>
               <td
                 v-for="(col, cIdx) in ev.tableColumns"
                 :key="'sum_' + col.key"
-                class="py-3 px-3.5 whitespace-nowrap"
+                class="py-2.5 px-2.5 whitespace-nowrap"
                 :class="['money_pln', 'money_eur', 'number'].includes(col.type) ? 'text-right font-mono' : ''"
               >
                 <template v-if="cIdx === 0">
@@ -497,28 +526,13 @@
         </table>
       </div>
 
-      <div
-        v-if="displayedDetailRows.length > detailLimit"
-        class="p-3.5 border-t text-center"
-        :class="isDark ? 'border-slate-800 bg-[#0b1120]/50' : 'border-slate-100 bg-slate-50/50'"
-      >
-        <button
-          type="button"
-          @click="detailLimit += 100"
-          class="px-5 py-2 rounded-xl border hover:border-[var(--acc)] hover:text-[var(--acc)] text-xs font-extrabold cursor-pointer shadow-2xs transition-colors"
-          :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-600'"
-        >
-          Pokaż kolejne wiersze ({{ paginatedDetailRows.length }} z {{ displayedDetailRows.length }})
-        </button>
-      </div>
-
     </div>
 
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { CHART_TYPES_META, DATASET_SCHEMAS } from '../../stores/useAnalyticsStore'
 import { useModalIntelligence } from '../../composables/useModalIntelligence'
 import AnalyticsChart from './AnalyticsChart.vue'
@@ -553,12 +567,21 @@ defineEmits([
 
 const { isDark, accentCssVars } = useModalIntelligence()
 
-const detailLimit = ref(100)
+const PAGE_BATCH_SIZE = 100
+const detailLimit = ref(PAGE_BATCH_SIZE)
 const tableSort = ref({ key: '', dir: 'desc' })
+const desktopTableWrapRef = ref(null)
+const mobileSentinelRef = ref(null)
 
-watch(() => [props.activeModelId, props.drill.group, props.drill.subGroup], () => {
-  detailLimit.value = 100
-})
+const getCompactColWidthStyle = (col) => {
+  if (col.type === 'link') return { width: '64px' }
+  if (col.type === 'number') return { width: '72px' }
+  if (col.key === 'date' || col.key === 'month' || col.key === 'quarter') return { width: '92px' }
+  if (col.type === 'code') return { width: '104px' }
+  if (col.type === 'badge') return { width: '116px' }
+  if (col.type === 'money_eur' || col.type === 'money_pln') return { width: '112px' }
+  return { width: 'auto' }
+}
 
 const getGroupZebraClass = (label, rIdx) => {
   if (props.drill.group === label) {
@@ -591,6 +614,98 @@ const sortedDetailRows = computed(() => {
 const paginatedDetailRows = computed(() =>
   sortedDetailRows.value.slice(0, detailLimit.value)
 )
+
+const hasMoreDetailRows = computed(() =>
+  detailLimit.value < sortedDetailRows.value.length
+)
+
+let isAppendingBatch = false
+
+const ensureDesktopScrollableBuffer = () => {
+  const el = desktopTableWrapRef.value
+  if (!el || !hasMoreDetailRows.value || el.clientHeight === 0) return
+  if (el.scrollHeight - el.scrollTop - el.clientHeight < 300) {
+    loadMoreRowsSilently()
+  }
+}
+
+const loadMoreRowsSilently = () => {
+  if (isAppendingBatch || !hasMoreDetailRows.value) return
+  isAppendingBatch = true
+  detailLimit.value = Math.min(
+    sortedDetailRows.value.length,
+    detailLimit.value + PAGE_BATCH_SIZE
+  )
+  nextTick(() => {
+    isAppendingBatch = false
+    ensureDesktopScrollableBuffer()
+  })
+}
+
+const onDesktopTableScroll = (e) => {
+  const el = e?.target || desktopTableWrapRef.value
+  if (!el || !hasMoreDetailRows.value) return
+  if (el.scrollHeight - el.scrollTop - el.clientHeight < 650) {
+    loadMoreRowsSilently()
+  }
+}
+
+let mobileIo = null
+const disconnectMobileIo = () => {
+  if (mobileIo) {
+    mobileIo.disconnect()
+    mobileIo = null
+  }
+}
+
+const setupMobileIo = (el) => {
+  disconnectMobileIo()
+  if (!el || typeof IntersectionObserver === 'undefined') return
+  const scrollRoot = el.closest('.analytics-custom-scrollbar') || null
+  mobileIo = new IntersectionObserver(
+    (entries) => {
+      if (entries.some(en => en.isIntersecting)) {
+        loadMoreRowsSilently()
+      }
+    },
+    { root: scrollRoot, rootMargin: '800px 0px' }
+  )
+  mobileIo.observe(el)
+}
+
+watch(mobileSentinelRef, (el) => {
+  setupMobileIo(el)
+})
+
+watch(
+  () => [
+    props.activeModelId,
+    props.drill.group,
+    props.drill.subGroup,
+    props.cfg?.dataset,
+    props.cfg?.dynamicPeriod,
+    tableSort.value.key,
+    tableSort.value.dir
+  ],
+  () => {
+    detailLimit.value = PAGE_BATCH_SIZE
+    if (desktopTableWrapRef.value) {
+      desktopTableWrapRef.value.scrollTop = 0
+    }
+    nextTick(() => ensureDesktopScrollableBuffer())
+  }
+)
+
+onMounted(() => {
+  nextTick(() => {
+    ensureDesktopScrollableBuffer()
+    if (mobileSentinelRef.value) setupMobileIo(mobileSentinelRef.value)
+  })
+})
+
+onBeforeUnmount(() => {
+  disconnectMobileIo()
+})
 
 const sortDetailBy = (colKey) => {
   if (tableSort.value.key === colKey) {

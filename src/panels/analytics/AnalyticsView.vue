@@ -8,7 +8,7 @@
     ]"
     @click="closeAllPopovers"
   >
-    <div class="w-full flex flex-col pb-16 min-h-full">
+    <div class="w-full max-w-full min-w-0 flex flex-col pb-16 min-h-full overflow-x-hidden">
 
       <!-- ================================================================ -->
       <!-- 1. UNIWERSALNE KPI (MODELE W AKTYWNEJ KATEGORII)                 -->
@@ -408,7 +408,7 @@
       <!-- ================================================================ -->
       <!-- 4. GŁÓWNA PRZESTRZEŃ ROBOCZA (AnalyticsList.vue)                 -->
       <!-- ================================================================ -->
-      <div class="px-3.5 sm:px-6 pt-4 pb-8 flex-1 flex flex-col relative shrink-0 w-full min-w-0">
+      <div class="px-3.5 sm:px-6 pt-4 pb-8 flex-1 flex flex-col relative shrink-0 w-full max-w-full min-w-0 overflow-x-hidden">
         <div v-if="isInitialColdLoading" class="flex-1 flex flex-col gap-3 w-full">
           <SkeletonCard v-for="n in 4" :key="n" />
         </div>
@@ -576,10 +576,9 @@ const activeCategoryLabel = computed(() =>
   CATEGORY_TABS.find(c => c.id === store.activeCategory)?.label || 'Analityka BI'
 )
 
-const headerSubtitle = computed(() => {
-  const syncTxt = store.lastSyncTime ? ` • Live Sync (${store.lastSyncTime})` : ''
-  return `${activeCategoryLabel.value} • Kurs EUR: ${Number(store.nbpRate || 4.3).toFixed(4)} PLN${syncTxt}`
-})
+const headerSubtitle = computed(() =>
+  `${activeCategoryLabel.value} • Kurs EUR: ${Number(store.nbpRate || 4.3).toFixed(4)} PLN`
+)
 
 const activePeriodShortLabel = computed(() => {
   const found = quickPeriodButtons.find(b => b.id === cfg.value.dynamicPeriod)

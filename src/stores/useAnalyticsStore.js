@@ -5,7 +5,7 @@ import { useSettingsStore } from './useSettingsStore'
 import { useBillingsStore } from './useBillingsStore'
 import { useOffersStore } from './useOffersStore'
 import { useTicketsStore } from './useTicketsStore'
-import { useScheduleStore } from './useScheduleStore'
+import { useScheduleStore, canViewTechAbsenceDetails, resolveAbsenceDisplayMeta } from './useScheduleStore'
 import { useStationsStore } from './useStationsStore'
 import { useMapStore } from './useMapStore'
 import { useStorageStore } from './useStorageStore'
@@ -814,12 +814,22 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     } catch (_) {}
   }
 
-  const fetchNbpRate = () => {
+  let lastNbpFetchTs = 0
+  const datasetSignatures = {}
+  let lastSavedModelsSig = ''
+
+  const hasInMemoryData = () =>
+    Object.values(rawDatasets.value).some(arr => Array.isArray(arr) && arr.length > 0)
+
+  const fetchNbpRate = (force = false) => {
+    if (!force && Date.now() - lastNbpFetchTs < 1800000) return
+    lastNbpFetchTs = Date.now()
     fetch('https://api.nbp.pl/api/exchangerates/rates/a/eur/?format=json')
       .then(r => r.json())
       .then(d => {
-        if (d?.rates?.[0]?.mid) {
-          nbpRate.value = Number(d.rates[0].mid)
+        const nextMid = Number(d?.rates?.[0]?.mid)
+        if (nextMid > 0 && Math.abs((Number(nbpRate.value) || 0) - nextMid) > 0.00005) {
+          nbpRate.value = nextMid
           persistHubCache()
         }
       })
@@ -827,14 +837,16 @@ export const useAnalyticsStore = defineStore('analytics', () => {
   }
 
   const fetchAnalyticsData = async (silent = false) => {
-    loadLocalModels()
-    const hadCache = hydrateHubFromCache()
-    fetchNbpRate()
+    if (!silent) {
+      if (customModels.value.length === 0) loadLocalModels()
+      const alreadyLoaded = hasInMemoryData()
+      const hadCache = alreadyLoaded ? true : hydrateHubFromCache()
+      isLoading.value = !hadCache
+    }
 
-    isLoading.value = !hadCache && !silent
+    fetchNbpRate(!silent && !lastNbpFetchTs)
 
     if (silent && (activeModelWrites > 0 || isChannelBusy('analytics_models'))) {
-      isLoading.value = false
       return
     }
     if (inflightFetch) return inflightFetch
@@ -846,24 +858,42 @@ export const useAnalyticsStore = defineStore('analytics', () => {
         if (isGasEnv()) {
           const res = await runGas('getAnalyticsHubData')
           if (res && !res.__mockSkipped && res.success !== false) {
-            rawDatasets.value = { ...rawDatasets.value, ...(res.datasets || {}) }
-            generatedAt.value = res.generatedAt || ''
-            lastSyncTime.value = new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-            if (Array.isArray(res.savedModels) && activeModelWrites === 0 && modelWriteVersion === fetchStartModelVer) {
-              customModels.value = res.savedModels
-              persistLocalModels()
+            const incoming = res.datasets || {}
+            let anyDatasetChanged = false
+            const nextDatasets = { ...rawDatasets.value }
+
+            Object.keys(incoming).forEach(dsKey => {
+              const nextArr = Array.isArray(incoming[dsKey]) ? incoming[dsKey] : []
+              const sig = JSON.stringify(nextArr)
+              if (datasetSignatures[dsKey] !== sig) {
+                datasetSignatures[dsKey] = sig
+                nextDatasets[dsKey] = nextArr
+                anyDatasetChanged = true
+              }
+            })
+
+            if (anyDatasetChanged) {
+              rawDatasets.value = nextDatasets
+              if (res.generatedAt) generatedAt.value = res.generatedAt
+              persistHubCache()
             }
-            persistHubCache()
+
+            if (Array.isArray(res.savedModels) && activeModelWrites === 0 && modelWriteVersion === fetchStartModelVer) {
+              const modelsSig = JSON.stringify(res.savedModels)
+              if (modelsSig !== lastSavedModelsSig) {
+                lastSavedModelsSig = modelsSig
+                customModels.value = res.savedModels
+                persistLocalModels()
+              }
+            }
           }
-        } else {
-          const now = new Date()
-          lastSyncTime.value = now.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-          generatedAt.value = now.toISOString().slice(0, 16).replace('T', ' ')
+        } else if (!generatedAt.value) {
+          generatedAt.value = new Date().toISOString().slice(0, 16).replace('T', ' ')
         }
       } catch (err) {
         console.error('[useAnalyticsStore] Błąd synchronizacji danych analitycznych:', err)
       } finally {
-        isLoading.value = false
+        if (isLoading.value) isLoading.value = false
         inflightFetch = null
       }
     })()
@@ -1046,7 +1076,11 @@ export const useAnalyticsStore = defineStore('analytics', () => {
       }
     }))
 
-    // 4. SCHEDULE
+    // 4. SCHEDULE (z uwzględnieniem widoczności powodów nieobecności wg roli i właściciela)
+    void auth.user?.role
+    void auth.user?.username
+    void auth.user?.email
+
     const liveScheduleSource = (scheduleStore.events && scheduleStore.events.length > 0)
       ? scheduleStore.events.map(ev => {
           const dIso = String(ev.start_time || '').slice(0, 10)
@@ -1058,21 +1092,34 @@ export const useAnalyticsStore = defineStore('analytics', () => {
             const eMs = new Date(String(ev.end_time).replace(' ', 'T')).getTime()
             if (!isNaN(sMs) && !isNaN(eMs) && eMs > sMs) hrs = Math.round(((eMs - sMs) / 3600000) * 10) / 10
           }
-          const qpMatch = String(ev.title || '').match(/QP-\d+/i)
+          const techLabel = ev.extendedProps?.technicianName || ev.technician_id || 'Nieprzypisany'
+          const absMeta = isAbs ? resolveAbsenceDisplayMeta(ev, scheduleStore.techList, techLabel) : null
+          const qpMatch = !isAbs ? String(ev.title || '').match(/QP-\d+/i) : null
           return {
             id: ev.id,
             date: dIso,
             month: dIso ? dIso.slice(0, 7) : 'Brak daty',
-            tech: ev.extendedProps?.technicianName || ev.technician_id || 'Nieprzypisany',
+            tech: techLabel,
             event_type: isAbs ? 'Urlop / Nieobecność' : 'Wizyta serwisowa',
-            subtype: ev.event_subtype || (isAbs ? 'Nieobecność' : 'Serwis'),
+            subtype: isAbs ? absMeta.subtype : (ev.event_subtype || 'Serwis'),
             qp: qpMatch ? qpMatch[0].toUpperCase() : '-',
-            ticket_id: ev.ticket_id || '-',
-            title: ev.title || '',
+            ticket_id: isAbs ? '-' : (ev.ticket_id || '-'),
+            title: isAbs ? absMeta.title : (ev.title || ''),
             hours: hrs
           }
         })
-      : (rawDatasets.value.SCHEDULE || [])
+      : (rawDatasets.value.SCHEDULE || []).map(r => {
+          const evTypeLow = String(r.event_type || '').toLowerCase()
+          const isAbsRow = evTypeLow.includes('urlop') || evTypeLow.includes('nieobec')
+          if (!isAbsRow) return r
+          const canSee = canViewTechAbsenceDetails(r.tech, scheduleStore.techList, r.tech)
+          if (canSee) return r
+          return {
+            ...r,
+            subtype: 'Nieobecność',
+            title: 'Nieobecność'
+          }
+        })
 
     const schedule = attachFastHaystack(liveScheduleSource.map(s => ({
       ...s,
