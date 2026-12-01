@@ -142,7 +142,7 @@
                 @focus="activeDraftDrop = 'ticket'"
                 @input="onDraftTicketInput"
                 type="text"
-                placeholder="np. 83340 lub EE_014"
+                placeholder="np. 83340 lub EKO-2026-014"
                 class="aux-input w-full h-10 px-3.5 rounded-xl border text-xs font-bold font-mono focus:outline-none transition-colors"
                 :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
               />

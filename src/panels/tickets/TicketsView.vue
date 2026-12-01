@@ -73,6 +73,38 @@
           </template>
         </UniversalSearch>
 
+        <!-- PASEK AKTYWNEGO FILTRA ZE SKOKU (Z OFERT LUB HARMONOGRAMU) -->
+        <div v-if="store.activeJumpBanner" class="px-4 sm:px-6 lg:px-8 pt-2 pb-1">
+          <div class="rounded-2xl border border-[#58b347]/35 bg-[#f0f7f1] px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap shadow-2xs animate-fadeIn">
+            <div class="flex items-center gap-2 text-xs font-bold text-slate-800 min-w-0 flex-wrap">
+              <span class="w-2 h-2 rounded-full bg-[#58b347] shrink-0"></span>
+              <span class="text-slate-500 uppercase text-[10px] font-black tracking-wider">Filtr ze skoku:</span>
+              <span class="font-mono font-black text-[#2c6623] truncate">{{ store.activeJumpBanner.searchStr }}</span>
+              <span v-if="store.activeJumpBanner.returnOfferLabel" class="text-[11px] text-slate-500 truncate">
+                (z oferty {{ store.activeJumpBanner.returnOfferLabel }})
+              </span>
+            </div>
+
+            <div class="flex items-center gap-2 ml-auto shrink-0">
+              <button
+                type="button"
+                @click="clearTicketJumpFilter"
+                class="px-3 py-1 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+              >
+                Pokaż wszystkie zgłoszenia ✕
+              </button>
+              <button
+                v-if="store.activeJumpBanner.fromView === 'offers'"
+                type="button"
+                @click="returnToOfferFromTicketJump"
+                class="px-3 py-1 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors shadow-2xs"
+              >
+                ← Wróć do {{ store.activeJumpBanner.returnOfferLabel || 'Ofert' }}
+              </button>
+            </div>
+          </div>
+        </div>
+
         <TicketsList
           ref="ticketsListRef"
           :tickets="paginatedTickets"
@@ -91,6 +123,8 @@
           @open-storage-op="openStorageOperationForTicket"
           @open-settlement="openSettlementFromDiagnose"
           @jump-to-billing="handleJumpToBilling"
+          @open-offer-editor="openOfferEditorFromTicket"
+          @jump-to-offer="handleJumpToOfferFromTicket"
           @open-analytics="qp => { selectedStationQp = qp; showAnalyticsModal = true }"
           @toggle-drop="toggleInlineDrop"
           @change-status="changeStatus"
@@ -219,6 +253,34 @@
                 class="h-9 px-4 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-xs font-black uppercase tracking-wider shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
               >
                 <span>+ Nowe</span>
+              </button>
+            </div>
+          </div>
+
+          <div v-if="store.activeJumpBanner" class="mt-2.5 rounded-2xl border border-[#58b347]/35 bg-[#f0f7f1] px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap shadow-2xs animate-fadeIn">
+            <div class="flex items-center gap-2 text-xs font-bold text-slate-800 min-w-0 flex-wrap">
+              <span class="w-2 h-2 rounded-full bg-[#58b347] shrink-0"></span>
+              <span class="text-slate-500 uppercase text-[10px] font-black tracking-wider">Filtr ze skoku:</span>
+              <span class="font-mono font-black text-[#2c6623] truncate">{{ store.activeJumpBanner.searchStr }}</span>
+              <span v-if="store.activeJumpBanner.returnOfferLabel" class="text-[11px] text-slate-500 truncate">
+                (z oferty {{ store.activeJumpBanner.returnOfferLabel }})
+              </span>
+            </div>
+            <div class="flex items-center gap-2 ml-auto shrink-0">
+              <button
+                type="button"
+                @click="clearTicketJumpFilter"
+                class="px-3 py-1 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+              >
+                Pokaż wszystkie zgłoszenia ✕
+              </button>
+              <button
+                v-if="store.activeJumpBanner.fromView === 'offers'"
+                type="button"
+                @click="returnToOfferFromTicketJump"
+                class="px-3 py-1 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors shadow-2xs"
+              >
+                ← Wróć do {{ store.activeJumpBanner.returnOfferLabel || 'Ofert' }}
               </button>
             </div>
           </div>
@@ -437,6 +499,8 @@
                       module="ekoen"
                       :displayCode="getTicketCodeLabel(t, idx)"
                       fullWidth
+                      @open-offer-editor="openOfferEditorFromTicket"
+                      @jump-to-offer="handleJumpToOfferFromTicket"
                     />
                   </td>
 
@@ -824,6 +888,8 @@
                       :module="store.activeModule === 'ekoen' ? 'ekoen' : 'axon'"
                       :displayCode="getTicketCodeLabel(t, idx)"
                       fullWidth
+                      @open-offer-editor="openOfferEditorFromTicket"
+                      @jump-to-offer="handleJumpToOfferFromTicket"
                     />
                   </td>
                 </tr>
@@ -902,6 +968,34 @@
             >
               + Nowe zgłoszenie
             </button>
+          </div>
+
+          <div v-if="store.activeJumpBanner" class="mt-2.5 rounded-2xl border border-[#58b347]/35 bg-[#f0f7f1] px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap shadow-2xs animate-fadeIn">
+            <div class="flex items-center gap-2 text-xs font-bold text-slate-800 min-w-0 flex-wrap">
+              <span class="w-2 h-2 rounded-full bg-[#58b347] shrink-0"></span>
+              <span class="text-slate-500 uppercase text-[10px] font-black tracking-wider">Filtr ze skoku:</span>
+              <span class="font-mono font-black text-[#2c6623] truncate">{{ store.activeJumpBanner.searchStr }}</span>
+              <span v-if="store.activeJumpBanner.returnOfferLabel" class="text-[11px] text-slate-500 truncate">
+                (z oferty {{ store.activeJumpBanner.returnOfferLabel }})
+              </span>
+            </div>
+            <div class="flex items-center gap-2 ml-auto shrink-0">
+              <button
+                type="button"
+                @click="clearTicketJumpFilter"
+                class="px-3 py-1 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+              >
+                Pokaż wszystkie zgłoszenia ✕
+              </button>
+              <button
+                v-if="store.activeJumpBanner.fromView === 'offers'"
+                type="button"
+                @click="returnToOfferFromTicketJump"
+                class="px-3 py-1 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors shadow-2xs"
+              >
+                ← Wróć do {{ store.activeJumpBanner.returnOfferLabel || 'Ofert' }}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1442,6 +1536,8 @@
                   :module="store.activeModule === 'ekoen' ? 'ekoen' : 'axon'"
                   :displayCode="getTicketCodeLabel(currentDetailTicket, 0)"
                   fullWidth
+                  @open-offer-editor="openOfferEditorFromTicket"
+                  @jump-to-offer="handleJumpToOfferFromTicket"
                 />
               </div>
 
@@ -1807,6 +1903,16 @@
       @open-settlement="openSettlementFromDiagnose"
     />
 
+    <OfferCreatorModal
+      :show="showInlineOfferCreator"
+      :initialOffer="inlineOfferCreatorObj"
+      :isCopy="false"
+      :prefillTicket="inlineOfferPrefillTicket"
+      @close="closeInlineOfferCreator"
+      @saved="onInlineOfferCreatorSaved"
+      @delete-version="promptDeleteInlineOfferVersion"
+    />
+
   </div>
 </template>
 
@@ -1814,6 +1920,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useTicketsStore } from '../../stores/useTicketsStore'
 import { useBillingsStore } from '../../stores/useBillingsStore'
+import { useOffersStore } from '../../stores/useOffersStore'
 import { useReportsStore } from '../../stores/useReportsStore'
 import { useStorageStore } from '../../stores/useStorageStore'
 import { useScheduleStore } from '../../stores/useScheduleStore'
@@ -1838,11 +1945,13 @@ import SettlementModal from '../../modals/SettlementModal.vue'
 import ScheduleFormModal from '../../modals/ScheduleFormModal.vue'
 import StorageMovementModal from '../../modals/StorageMovementModal.vue'
 import ReportGeneratorModal from '../../modals/ReportGeneratorModal.vue'
+import OfferCreatorModal from '../../modals/OfferCreatorModal.vue'
 
 const emit = defineEmits(['switch-view'])
 
 const store = useTicketsStore()
 const billingsStore = useBillingsStore()
+const offersStore = useOffersStore()
 const reportsStore = useReportsStore()
 const storageStore = useStorageStore()
 const scheduleStore = useScheduleStore()
@@ -3517,6 +3626,7 @@ const saveSettlement = (payload) => {
 }
 
 const switchModule = (mod) => {
+  store.activeJumpBanner = null
   store.activeModule = mod
   store.activeTabs = ['ALL']
   currentDetailId.value = null
@@ -3700,6 +3810,208 @@ const saveUserConfig = () => {
   persistTicketsUiConfig()
 }
 
+// --- HYBRYDA OFERTY W ZGŁOSZENIACH (MODAL EDYCJI NA MIEJSCU + SKOK ↗ DO OFERT) ---
+const showInlineOfferCreator = ref(false)
+const inlineOfferCreatorObj = ref(null)
+const inlineOfferPrefillTicket = ref(null)
+
+const buildPrefillFromTicketRow = (t, displayCode = '', moduleHint = '') => {
+  const shortQp = formatShortQp(t?.qp_id || t?.station_id)
+  const code = String(displayCode || getTicketCodeLabel(t, 0)).replace(/^#/, '').trim()
+  const loc = [t?.city, t?.address || t?.street].filter(Boolean).join(', ')
+  const mod = moduleHint || (store.activeModule === 'ekoen' ? 'ekoen' : 'axon')
+  return {
+    client_name: t?.client || (mod === 'ekoen' ? 'EKOEN' : ''),
+    client_contact: [t?.contact_person || t?.contact_name, t?.contact_email, t?.contact_phone].filter(Boolean).join(' | '),
+    station_qp: shortQp !== '-' ? shortQp : (t?.qp_id || t?.station_id || ''),
+    station_location: loc,
+    ticket_ids: code,
+    ticket_module: mod,
+    eep_order: mod === 'axon' ? code : (t?.axon_ticket_id || ''),
+    project_name: t?.title || t?.subject || '',
+    description: [t?.description, t?.raw_diagnoza ? `Diagnoza: ${t.raw_diagnoza}` : ''].filter(Boolean).join('\n\n')
+  }
+}
+
+const findMatchingOfferInStore = (offerHint, ticket, displayCode) => {
+  const pool = offersStore.offers || []
+  if (offerHint?.id) {
+    const byId = pool.find(o => String(o.id) === String(offerHint.id))
+    if (byId) return byId
+  }
+  const numNeedle = String(offerHint?.offer_number || ticket?.offer_number || '').trim().toLowerCase()
+  if (numNeedle && numNeedle !== '-') {
+    const byNum = pool.find(o => String(o.offer_number || '').trim().toLowerCase() === numNeedle)
+    if (byNum) return byNum
+  }
+  const codeNeedles = [displayCode, ticket?.ekoen_code, ticket?.ticket_code, ticket?.ticket_number, ticket?.id]
+    .filter(Boolean)
+    .map(k => String(k).replace(/^#/, '').trim().toLowerCase())
+
+  return pool.find(o => {
+    if (o.status_offer === 'ANULOWANE') return false
+    const toks = String(o.ticket_ids || '').split(/[,;\s]+/).map(s => s.replace(/^#/, '').trim().toLowerCase())
+    return codeNeedles.some(n => toks.includes(n))
+  }) || null
+}
+
+const openOfferEditorFromTicket = async (payload = {}) => {
+  if (!offersStore.offers?.length && offersStore.fetchOffersData) {
+    await offersStore.fetchOffersData(true)
+  }
+
+  const t = payload.ticket || null
+  const dispCode = String(payload.displayCode || (t ? getTicketCodeLabel(t, 0) : '')).replace(/^#/, '').trim()
+  const mod = payload.module || (store.activeModule === 'ekoen' ? 'ekoen' : 'axon')
+  const matchedOffer = findMatchingOfferInStore(payload.offer, t, dispCode)
+
+  if (matchedOffer) {
+    if (!authStore.offerPermissions?.canEdit) {
+      if (matchedOffer.pdf_url) {
+        window.open(matchedOffer.pdf_url, '_blank')
+      } else if (authStore.offerPermissions?.canViewPanel) {
+        handleJumpToOfferFromTicket({ offer: matchedOffer, ticket: t, displayCode: dispCode, module: mod })
+      }
+      return
+    }
+
+    if (Array.isArray(matchedOffer.versions) && matchedOffer.versions.length > 0 && offersStore.getOfferVersionChain) {
+      const chain = offersStore.getOfferVersionChain(matchedOffer)
+      const activeNode = chain[0]
+      offersStore.activeVersionInspection = {
+        parentOfferId: matchedOffer.id,
+        parentOffer: matchedOffer,
+        selectedVersionId: activeNode?.version_id || '',
+        isHistorical: false,
+        versionNo: activeNode?.version_no || 1,
+        previousVersionNo: activeNode?.previousVersionNo || null,
+        savedAt: activeNode?.saved_at || '',
+        author: activeNode?.author || '',
+        pdfUrl: activeNode?.pdf_url || '',
+        diff: activeNode?.diff || null,
+        chain
+      }
+    } else {
+      offersStore.activeVersionInspection = null
+    }
+
+    inlineOfferCreatorObj.value = matchedOffer
+    inlineOfferPrefillTicket.value = null
+    showInlineOfferCreator.value = true
+    return
+  }
+
+  const prefill = payload.prefillTicket || buildPrefillFromTicketRow(t, dispCode, mod)
+  if (authStore.offerPermissions?.canGeneratePdf) {
+    offersStore.activeVersionInspection = null
+    inlineOfferCreatorObj.value = null
+    inlineOfferPrefillTicket.value = prefill
+    showInlineOfferCreator.value = true
+  } else if (authStore.offerPermissions?.canViewPanel) {
+    offersStore.openNewOfferFromTicket(prefill)
+    window.dispatchEvent(new CustomEvent('ekoen:switch-view', { detail: 'offers' }))
+    emit('switch-view', 'offers')
+  }
+}
+
+const closeInlineOfferCreator = () => {
+  showInlineOfferCreator.value = false
+  offersStore.activeVersionInspection = null
+}
+
+const onInlineOfferCreatorSaved = () => {
+  offersStore.activeVersionInspection = null
+  showInlineOfferCreator.value = false
+  toast.value = { show: true, msg: 'Zapisano wycenę i zaktualizowano powiązaną ofertę!' }
+  setTimeout(() => { toast.value.show = false }, 2800)
+}
+
+const promptDeleteInlineOfferVersion = ({ offer, version }) => {
+  if (!offer || !version) return
+  confirmModal.value = {
+    show: true,
+    message: `Usunąć zapisaną wersję historyczną v${version.version_no} tej oferty?`,
+    onConfirm: async () => {
+      const res = await offersStore.deleteOfferVersion(offer.id, version.version_id)
+      if (res?.success) {
+        const fresh = (offersStore.offers || []).find(x => x.id === offer.id)
+        if (fresh) openOfferEditorFromTicket({ offer: fresh })
+        toast.value = { show: true, msg: `Usunięto wersję v${version.version_no}!` }
+        setTimeout(() => { toast.value.show = false }, 2500)
+      }
+    }
+  }
+}
+
+const handleJumpToOfferFromTicket = async (payload = {}) => {
+  if (!authStore.offerPermissions?.canViewPanel) {
+    const fallbackUrl = payload.offer?.pdf_url
+    if (fallbackUrl) window.open(fallbackUrl, '_blank')
+    return
+  }
+
+  if (!offersStore.offers?.length && offersStore.fetchOffersData) {
+    await offersStore.fetchOffersData(true)
+  }
+
+  const t = payload.ticket || null
+  const dispCode = String(payload.displayCode || (t ? getTicketCodeLabel(t, 0) : '')).replace(/^#/, '').trim()
+  const mod = payload.module || (store.activeModule === 'ekoen' ? 'ekoen' : 'axon')
+  const matchedOffer = findMatchingOfferInStore(payload.offer, t, dispCode)
+
+  const jumpMeta = {
+    offerId: matchedOffer?.id || payload.offer?.id || '',
+    offerNumber: (matchedOffer?.offer_number && matchedOffer.offer_number !== '-')
+      ? matchedOffer.offer_number
+      : (payload.offer?.offer_number || ''),
+    returnTicketCode: dispCode,
+    returnModule: mod,
+    openEditor: false,
+    ts: Date.now()
+  }
+
+  try { localStorage.setItem('EKOEN_OFFERS_JUMP', JSON.stringify(jumpMeta)) } catch (_) {}
+  offersStore.pendingOpenOfferId = jumpMeta.offerId || jumpMeta.offerNumber || dispCode
+  window.dispatchEvent(new CustomEvent('ekoen:jump-offer', { detail: jumpMeta }))
+  window.dispatchEvent(new CustomEvent('ekoen:switch-view', { detail: 'offers' }))
+  emit('switch-view', 'offers')
+}
+
+const clearTicketJumpFilter = () => {
+  store.clearJumpBanner()
+  currentPage.value = 1
+}
+
+const returnToOfferFromTicketJump = () => {
+  const banner = store.activeJumpBanner
+  if (!banner) return
+  const jumpMeta = {
+    offerId: banner.returnOfferId || '',
+    offerNumber: banner.returnOfferLabel && !banner.returnOfferLabel.startsWith('Szkic') ? banner.returnOfferLabel : '',
+    returnTicketCode: '',
+    openEditor: false,
+    ts: Date.now()
+  }
+  store.clearJumpBanner()
+  try { localStorage.setItem('EKOEN_OFFERS_JUMP', JSON.stringify(jumpMeta)) } catch (_) {}
+  offersStore.pendingOpenOfferId = jumpMeta.offerId || jumpMeta.offerNumber
+  window.dispatchEvent(new CustomEvent('ekoen:jump-offer', { detail: jumpMeta }))
+  window.dispatchEvent(new CustomEvent('ekoen:switch-view', { detail: 'offers' }))
+  emit('switch-view', 'offers')
+}
+
+watch(
+  () => JSON.stringify(store.searchQueriesMain),
+  () => {
+    if (store.activeJumpBanner) {
+      const curTxt = String(store.searchQueriesMain?.[0]?.text || '').trim()
+      if (curTxt !== store.activeJumpBanner.searchStr) {
+        store.activeJumpBanner = null
+      }
+    }
+  }
+)
+
 const consumePendingTicketJump = async () => {
   const jmp = store.pendingTicketJump
   if (!jmp) return
@@ -3729,7 +4041,7 @@ const consumePendingTicketJump = async () => {
         .filter(Boolean)
         .some(v => String(v).replace(/^#/, '').trim().toLowerCase() === needle)
     )
-    if (matched && isClosedTicket(matched)) {
+    if (!matched || isClosedTicket(matched)) {
       store.activeModule = 'historia'
       persistTicketsUiConfig()
       await store.fetchTicketsData()
@@ -3758,6 +4070,9 @@ onMounted(() => {
   if (!scheduleStore.events?.length) scheduleStore.fetchScheduleData()
   if (!storageStore.parts?.length) storageStore.fetchStorageData(true)
   if (!billingsStore.billings?.length) billingsStore.fetchBillingsData(true)
+  if (!offersStore.offers?.length && authStore.offerPermissions?.canViewPanel) {
+    offersStore.fetchOffersData(true)
+  }
   window.addEventListener('keydown', handleKeydown)
 
   silentTicketsTimer = setInterval(() => {
@@ -3765,6 +4080,7 @@ onMounted(() => {
       showAddTicketModal.value ||
       showDiagnoseModal.value ||
       showSettlementModal.value ||
+      showInlineOfferCreator.value ||
       showQuickScheduleModal.value ||
       showTicketStorageOpModal.value ||
       showStandaloneReportModal.value ||

@@ -4,7 +4,7 @@
       <button
         type="button"
         @click.stop="handlePrimaryClick(primaryOffer)"
-        class="flex-1 min-w-0 rounded-xl px-2.5 py-1 text-left border transition-all flex items-center justify-between gap-1.5"
+        class="flex-1 min-w-0 rounded-xl px-2 py-1 text-left border transition-all flex items-center justify-between gap-1"
         :class="[
           getOfferBadgeClass(primaryOffer),
           (auth.offerPermissions.canViewPanel || !isPricedOffer(primaryOffer)) ? 'cursor-pointer' : 'cursor-default'
@@ -27,6 +27,16 @@
         >
           +{{ linkedOffers.length - 1 }}
         </span>
+        <svg
+          v-else-if="auth.offerPermissions.canEdit"
+          class="w-2.5 h-2.5 shrink-0 opacity-70"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.4"
+        >
+          <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+        </svg>
       </button>
 
       <a
@@ -35,7 +45,7 @@
         target="_blank"
         rel="noopener noreferrer"
         @click.stop
-        class="px-2 py-1 rounded-xl border text-[9px] font-black uppercase tracking-wider shrink-0 transition-colors"
+        class="px-1.5 h-[26px] rounded-xl border text-[8.5px] font-black uppercase tracking-wider flex items-center justify-center shrink-0 transition-colors"
         :class="isDark
           ? 'border-rose-500/35 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300'
           : 'border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700'"
@@ -43,6 +53,17 @@
       >
         PDF
       </a>
+
+      <button
+        v-if="auth.offerPermissions.canViewPanel"
+        type="button"
+        @click.stop="handleJumpToOfferClick(primaryOffer)"
+        class="w-7 h-[26px] rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+        :class="getOfferJumpBtnClass(primaryOffer)"
+        title="Przejdź do tej pozycji w odfiltrowanym module Oferty i Wyceny"
+      >
+        <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M7 17L17 7M17 7H7M17 7v10"/></svg>
+      </button>
     </div>
 
     <button
@@ -113,7 +134,7 @@ const getSharedTokenIndex = (offersStore) => {
 </script>
 
 <script setup>
-import { ref, computed as vueComputed, onMounted } from 'vue'
+import { ref, computed as vueComputed, onMounted, getCurrentInstance } from 'vue'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useSettingsStore } from '../stores/useSettingsStore'
 import { useTheme } from '../composables/useTheme'
@@ -125,6 +146,9 @@ const props = defineProps({
   displayCode: { type: String, default: '' },
   fullWidth: { type: Boolean, default: false }
 })
+
+const emit = defineEmits(['open-offer-editor', 'jump-to-offer'])
+const instance = getCurrentInstance()
 
 const offersStore = useOffersStore()
 const auth = useAuthStore()
@@ -293,12 +317,38 @@ const getOfferBadgeClass = (off) => {
     : 'bg-sky-50 border-sky-300 text-slate-700 hover:bg-sky-100'
 }
 
+const getOfferJumpBtnClass = (off) => {
+  const st = String(off?.status_offer || '').toUpperCase()
+  const dark = isDark.value
+  if (!isPricedOffer(off) && st === 'PRZYGOTOWANIE') {
+    return dark
+      ? 'border-violet-500/40 bg-violet-500/15 text-violet-300 hover:bg-violet-500/25'
+      : 'border-violet-300 bg-violet-50 text-violet-700 hover:bg-violet-100'
+  }
+  if (st === 'ZAAKCEPTOWANA') {
+    return dark
+      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+      : 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+  }
+  if (st === 'OCZEKUJE NA AKCEPTACJE') {
+    return dark
+      ? 'border-indigo-500/40 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/25'
+      : 'border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+  }
+  return dark
+    ? 'border-sky-500/40 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
+    : 'border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100'
+}
+
 const getOfferTooltip = (off) => {
   if (auth.offerPermissions.canViewPanel) {
     const num = isPricedOffer(off) ? off.offer_number : 'Szkic / Prośba z serwisu'
     const price = Number(off.total_netto) > 0 ? ` • ${off.amountStr || (off.total_netto + ' zł netto')}` : ''
     const note = off.project_name ? `\nZakres: ${off.project_name}` : ''
-    return `${num} (${off.status_offer})${price}${note}\nKliknij, aby otworzyć w panelu Ofert`
+    const actionHint = auth.offerPermissions.canEdit
+      ? '\nKliknij pigułkę, aby edytować wycenę • ↗ przełącza do tabeli Ofert'
+      : '\nKliknij, aby przejść do tej pozycji w module Ofert'
+    return `${num} (${off.status_offer})${price}${note}${actionHint}`
   }
   return `${getPrimaryLabel(off)}${off.project_name ? ' — ' + off.project_name : ''}`
 }
@@ -319,11 +369,61 @@ const buildPrefillPayload = () => {
   }
 }
 
+const handleJumpToOfferClick = (off) => {
+  if (!auth.offerPermissions.canViewPanel || !off) return
+  const payload = {
+    offer: off,
+    ticket: props.ticket,
+    displayCode: normalizedMeta.value.primaryId,
+    module: props.module
+  }
+  if (instance?.vnode?.props?.onJumpToOffer) {
+    emit('jump-to-offer', payload)
+    return
+  }
+  try {
+    localStorage.setItem('EKOEN_OFFERS_JUMP', JSON.stringify({
+      offerId: off.id,
+      offerNumber: isPricedOffer(off) ? off.offer_number : '',
+      returnTicketCode: normalizedMeta.value.primaryId,
+      returnModule: props.module,
+      openEditor: false,
+      ts: Date.now()
+    }))
+  } catch (_) {}
+  offersStore.openOfferInPanel(off.id)
+}
+
 const handlePrimaryClick = (off) => {
-  if (auth.offerPermissions.canViewPanel) {
+  if (auth.offerPermissions.canEdit) {
+    if (instance?.vnode?.props?.onOpenOfferEditor) {
+      emit('open-offer-editor', {
+        offer: off,
+        ticket: props.ticket,
+        displayCode: normalizedMeta.value.primaryId,
+        module: props.module
+      })
+      return
+    }
+    try {
+      localStorage.setItem('EKOEN_OFFERS_JUMP', JSON.stringify({
+        offerId: off.id,
+        offerNumber: isPricedOffer(off) ? off.offer_number : '',
+        returnTicketCode: normalizedMeta.value.primaryId,
+        returnModule: props.module,
+        openEditor: true,
+        ts: Date.now()
+      }))
+    } catch (_) {}
     offersStore.openOfferInPanel(off.id)
     return
   }
+
+  if (auth.offerPermissions.canViewPanel) {
+    handleJumpToOfferClick(off)
+    return
+  }
+
   if (!isPricedOffer(off)) {
     existingRequestOffer.value = off
     modalInitialData.value = {
@@ -336,7 +436,18 @@ const handlePrimaryClick = (off) => {
 }
 
 const handleCreateOfferInPanel = () => {
-  offersStore.openNewOfferFromTicket(buildPrefillPayload())
+  const prefill = buildPrefillPayload()
+  if (instance?.vnode?.props?.onOpenOfferEditor) {
+    emit('open-offer-editor', {
+      offer: null,
+      ticket: props.ticket,
+      displayCode: normalizedMeta.value.primaryId,
+      module: props.module,
+      prefillTicket: prefill
+    })
+    return
+  }
+  offersStore.openNewOfferFromTicket(prefill)
 }
 
 const openRequestModal = () => {

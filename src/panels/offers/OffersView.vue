@@ -287,6 +287,42 @@
         </template>
       </UniversalSearch>
 
+      <!-- PASEK AKTYWNEGO FILTRA ZE SKOKU (NP. ZE ZGŁOSZEŃ) -->
+      <div v-if="activeOfferJumpContext && activeOfferView !== 'catalog'" class="px-3.5 sm:px-6 pt-2.5 shrink-0">
+        <div
+          class="rounded-2xl border px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap shadow-2xs animate-fadeIn"
+          :class="isDark ? 'bg-slate-900/95 border-[var(--acc-border)] text-slate-100' : 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-slate-800'"
+        >
+          <div class="flex items-center gap-2 text-xs font-bold min-w-0 flex-wrap">
+            <span class="w-2 h-2 rounded-full bg-[var(--acc)] shrink-0"></span>
+            <span class="text-slate-400 uppercase text-[10px] font-black tracking-wider">Filtr ze skoku:</span>
+            <span class="font-mono font-black text-[var(--acc)] truncate">{{ activeOfferJumpContext.label }}</span>
+            <span v-if="activeOfferJumpContext.returnTicketCode" class="text-[11px] text-slate-400 truncate">
+              (ze zgłoszenia #{{ activeOfferJumpContext.returnTicketCode }})
+            </span>
+          </div>
+
+          <div class="flex items-center gap-2 ml-auto shrink-0">
+            <button
+              type="button"
+              @click="clearOfferJumpFilter"
+              class="px-3 py-1 rounded-xl border text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+              :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'"
+            >
+              Pokaż wszystkie oferty ✕
+            </button>
+            <button
+              v-if="activeOfferJumpContext.returnTicketCode"
+              type="button"
+              @click="returnToTicketFromOfferJump"
+              class="px-3 py-1 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-all shadow-2xs"
+            >
+              ← Wróć do #{{ activeOfferJumpContext.returnTicketCode }}
+            </button>
+          </div>
+        </div>
+      </div>
+
       <!-- Rozwijany pasek dodawania nowej pozycji do cennika -->
       <div v-if="activeOfferView === 'catalog' && showAddCatalogBar && auth.offerPermissions.canEditCatalog" class="px-3.5 sm:px-6 pt-3">
         <form
@@ -454,6 +490,7 @@
           @copy="copyToClipboard"
           @mark-group-collective="markGroupAsCollective"
           @send-to-tickets="promptSendToTickets"
+          @jump-to-ticket="handleJumpToTicketFromOffer"
           @open-creator="openCreatorModal"
           @open-merge="openMergeModal"
           @open-case-folder="openCaseFolderModal"
@@ -763,11 +800,32 @@ const switchOfferView = (nextView) => {
   persistOffersUiConfig()
 }
 
-// --- LOGIKA WYSZUKIWANIA (UWZGLĘDNIA RÓWNIEŻ DANE Z POPRZEDNICH WERSJI!) ---
+const activeOfferJumpContext = ref(null)
+
+// --- LOGIKA WYSZUKIWANIA (UWZGLĘDNIA RÓWNIEŻ DANE Z POPRZEDNICH WERSJI ORAZ SKOKI #ID) ---
 const checkOfferSearch = (o, rawQuery) => {
   const raw = String(rawQuery || '').trim()
   if (!raw) return true
   const low = raw.toLowerCase()
+
+  if (raw.startsWith('#') && raw.length > 1) {
+    if (activeOfferJumpContext.value?.strictOfferId && activeOfferJumpContext.value.queryText === raw) {
+      return String(o.id) === String(activeOfferJumpContext.value.strictOfferId)
+    }
+    const needle = raw.slice(1).trim().toLowerCase()
+    const exactTokens = [
+      o.id,
+      o.offer_number,
+      o.eep_order,
+      ...String(o.ticket_ids || '').split(/[,;\s]+/)
+    ]
+      .filter(Boolean)
+      .map(s => String(s).replace(/^#/, '').trim().toLowerCase())
+
+    if (exactTokens.includes(needle)) return true
+    if (o.offer_number && o.offer_number !== '-' && String(o.offer_number).toLowerCase().includes(needle)) return true
+    return false
+  }
 
   if (low.startsWith('klient:')) return String(o.client_name || '').toLowerCase().includes(low.slice(7).trim())
   if (low.startsWith('qp:')) return String(o.station_qp || '').toLowerCase().includes(low.slice(3).trim())
@@ -1180,6 +1238,12 @@ watch(() => settingsStore.cloudSyncVersion, () => {
 
 watch(() => JSON.stringify(searchQueriesMain.value), () => {
   currentPage.value = 1
+  if (activeOfferJumpContext.value) {
+    const firstTxt = String(searchQueriesMain.value?.[0]?.text || '').trim()
+    if (firstTxt !== activeOfferJumpContext.value.queryText) {
+      activeOfferJumpContext.value = null
+    }
+  }
 })
 
 // --- AKCJE BIZNESOWE + OTWIERANIE AKTUALNEJ LUB HISTORYCZNEJ WERSJI Z DIFFEM ---
@@ -1396,19 +1460,145 @@ const copyWarehousePartToCatalog = async (wp) => {
   }
 }
 
-const consumePendingNavigation = () => {
-  if (store.pendingOpenOfferId) {
-    const target = (store.offers || []).find(o => o.id === store.pendingOpenOfferId)
-    if (target) {
-      searchQueriesMain.value = [{ id: 'oq_' + Date.now(), logic: 'AND', text: '' }]
-      resetExtraFilters()
-      activeOfferView.value = store.isOfferArchived(target) ? 'archive' : 'offers'
-      activeKpiTabs.value = ['ALL']
-      syncToSidebarState()
-      highlightedOfferId.value = target.id
-      setTimeout(() => { highlightedOfferId.value = '' }, 5000)
+const clearOfferJumpFilter = () => {
+  activeOfferJumpContext.value = null
+  searchQueriesMain.value = [{ id: 'oq_' + Date.now(), logic: 'AND', text: '' }]
+}
+
+const handleJumpToTicketFromOffer = ({ ticketCode, offer }) => {
+  const cleanCode = String(ticketCode || '').replace(/^#/, '').trim()
+  if (!cleanCode) return
+
+  const linkedHit = (offer?.linkedTickets || []).find(
+    lt => String(lt.code || lt.id || '').replace(/^#/, '').trim().toLowerCase() === cleanCode.toLowerCase()
+  )
+  const isEko =
+    /^(EKO-|EE_|EKOEN)/i.test(cleanCode) ||
+    linkedHit?.module === 'ekoen' ||
+    (offer?.ticket_module === 'ekoen' && !/^\d+$/.test(cleanCode))
+
+  const stLow = `${linkedHit?.status || ''} ${linkedHit?.ticketStatus || ''}`.toLowerCase()
+  const isAlreadyClosed =
+    stLow.includes('zakończ') ||
+    stLow.includes('zamknięt') ||
+    stLow.includes('closed') ||
+    stLow.includes('anulow')
+
+  const targetModule = isAlreadyClosed ? 'historia' : (isEko ? 'ekoen' : 'axon')
+  const firstQp = String(offer?.station_qp || '').split(/[\n,;]+/)[0]?.trim() || ''
+  const offerLabel = (offer?.offer_number && offer.offer_number !== '-')
+    ? offer.offer_number
+    : `Szkic (${firstQp || offer?.client_name || 'Oferta'})`
+
+  ticketsStore.requestTicketJump({
+    ticketCode: cleanCode,
+    qp: firstQp,
+    targetModule,
+    fromView: 'offers',
+    returnOfferId: offer?.id || '',
+    returnOfferLabel: offerLabel
+  })
+
+  window.dispatchEvent(new CustomEvent('ekoen:switch-view', { detail: 'tickets' }))
+}
+
+const returnToTicketFromOfferJump = () => {
+  const ctx = activeOfferJumpContext.value
+  if (!ctx?.returnTicketCode) return
+  const code = String(ctx.returnTicketCode).replace(/^#/, '').trim()
+  const mod = ctx.returnModule || (/^(EKO-|EE_|EKOEN)/i.test(code) ? 'ekoen' : 'axon')
+
+  activeOfferJumpContext.value = null
+  searchQueriesMain.value = [{ id: 'oq_' + Date.now(), logic: 'AND', text: '' }]
+
+  ticketsStore.requestTicketJump({
+    ticketCode: code,
+    targetModule: mod
+  })
+  window.dispatchEvent(new CustomEvent('ekoen:switch-view', { detail: 'tickets' }))
+}
+
+const applyOfferFilterJump = (targetOffer, jmpMeta = null) => {
+  if (!targetOffer && !jmpMeta) return false
+
+  resetExtraFilters()
+  activeOfferView.value = (targetOffer && store.isOfferArchived(targetOffer)) ? 'archive' : 'offers'
+  activeKpiTabs.value = ['ALL']
+  syncToSidebarState()
+
+  const firstLinkedTicket = String(targetOffer?.ticket_ids || '')
+    .split(/[,;\s]+/)
+    .map(s => s.replace(/^#/, '').trim())
+    .filter(Boolean)[0] || ''
+
+  const rawRef =
+    (targetOffer?.offer_number && targetOffer.offer_number !== '-' ? targetOffer.offer_number : '') ||
+    jmpMeta?.offerNumber ||
+    jmpMeta?.returnTicketCode ||
+    firstLinkedTicket ||
+    targetOffer?.id ||
+    ''
+
+  const queryText = `#${String(rawRef).replace(/^#/, '').trim()}`
+  const dispLabel = (targetOffer?.offer_number && targetOffer.offer_number !== '-')
+    ? targetOffer.offer_number
+    : (jmpMeta?.offerNumber || `Szkic (${targetOffer?.station_qp || targetOffer?.client_name || rawRef})`)
+
+  activeOfferJumpContext.value = {
+    strictOfferId: targetOffer?.id || jmpMeta?.offerId || '',
+    queryText,
+    label: dispLabel,
+    returnTicketCode: String(jmpMeta?.returnTicketCode || '').replace(/^#/, '').trim(),
+    returnModule: jmpMeta?.returnModule || ''
+  }
+
+  searchQueriesMain.value = [{ id: 'oq_jmp_' + Date.now(), logic: 'AND', text: queryText }]
+
+  if (targetOffer?.id) {
+    highlightedOfferId.value = targetOffer.id
+    setTimeout(() => { highlightedOfferId.value = '' }, 5000)
+  }
+  return true
+}
+
+const consumePendingNavigation = (allowDeferIfEmpty = false) => {
+  let jmpMeta = null
+  try {
+    const rawJmp = localStorage.getItem('EKOEN_OFFERS_JUMP')
+    if (rawJmp) jmpMeta = JSON.parse(rawJmp)
+  } catch (_) {}
+
+  const targetId = store.pendingOpenOfferId || jmpMeta?.offerId || ''
+
+  if (targetId || jmpMeta?.offerNumber || jmpMeta?.returnTicketCode) {
+    const offersPool = store.offers || []
+    if (allowDeferIfEmpty && offersPool.length === 0) {
+      return
     }
+
+    const needleId = String(targetId || '').trim().toLowerCase()
+    const needleNum = String(jmpMeta?.offerNumber || '').replace(/^#/, '').trim().toLowerCase()
+    const needleTck = String(jmpMeta?.returnTicketCode || '').replace(/^#/, '').trim().toLowerCase()
+
+    const target = offersPool.find(o => {
+      if (needleId && String(o.id || '').toLowerCase() === needleId) return true
+      if (needleNum && o.offer_number && String(o.offer_number).toLowerCase() === needleNum) return true
+      if (needleTck) {
+        const toks = String(o.ticket_ids || '').split(/[,;\s]+/).map(s => s.replace(/^#/, '').trim().toLowerCase())
+        return toks.includes(needleTck)
+      }
+      return false
+    }) || null
+
+    try { localStorage.removeItem('EKOEN_OFFERS_JUMP') } catch (_) {}
     store.pendingOpenOfferId = null
+
+    if (jmpMeta?.openEditor && target && auth.offerPermissions.canEdit) {
+      applyOfferFilterJump(target, jmpMeta)
+      openCreatorModal({ offer: target, isCopy: false })
+    } else {
+      applyOfferFilterJump(target, jmpMeta)
+    }
   }
 
   if (store.pendingDraftFromTicket) {
@@ -1422,17 +1612,28 @@ const consumePendingNavigation = () => {
   }
 }
 
+const handleExternalOfferJumpEvent = (ev) => {
+  const detail = ev?.detail || null
+  if (detail) {
+    try { localStorage.setItem('EKOEN_OFFERS_JUMP', JSON.stringify(detail)) } catch (_) {}
+  }
+  consumePendingNavigation(false)
+}
+
 watch(
   () => [store.pendingOpenOfferId, store.pendingDraftFromTicket],
-  () => consumePendingNavigation()
+  () => consumePendingNavigation(false)
 )
 
 let silentOffersTimer = null
 
 onMounted(async () => {
   loadOffersUiConfig()
+  window.addEventListener('ekoen:jump-offer', handleExternalOfferJumpEvent)
+
+  consumePendingNavigation(true)
   await store.fetchOffersData(store.offers?.length > 0)
-  consumePendingNavigation()
+  consumePendingNavigation(false)
 
   silentOffersTimer = setInterval(() => {
     const busy =
@@ -1456,6 +1657,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('ekoen:jump-offer', handleExternalOfferJumpEvent)
   if (silentOffersTimer) {
     clearInterval(silentOffersTimer)
     silentOffersTimer = null

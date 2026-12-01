@@ -83,6 +83,22 @@
                 <span v-if="o.station_location" class="text-slate-400 truncate">• {{ String(o.station_location).replace(/\n+/g, ', ') }}</span>
               </div>
 
+              <div v-if="o.ticket_ids" class="flex flex-wrap gap-1">
+                <button
+                  v-for="tid in splitTokens(o.ticket_ids)"
+                  :key="'mtid_' + tid"
+                  type="button"
+                  @click.stop="$emit('jump-to-ticket', { ticketCode: tid, offer: o })"
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-black font-mono cursor-pointer transition-all hover:brightness-95"
+                  :class="isDark ? 'text-sky-200' : 'text-slate-800'"
+                  style="background-color: rgba(14, 165, 233, 0.20); border-color: rgba(14, 165, 233, 0.50);"
+                  :title="`Przejdź do zgłoszenia #${tid} w Centrum Zgłoszeń`"
+                >
+                  <span>#{{ tid }}</span>
+                  <span class="text-[9px] opacity-75">↗</span>
+                </button>
+              </div>
+
               <div v-if="o.project_name || o.description" class="text-[11px] line-clamp-2" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
                 {{ o.project_name || o.description }}
               </div>
@@ -541,17 +557,19 @@
                     <!-- 5. Zgłoszenia / Grafik / Raporty -->
                     <template v-else-if="col.id === 'relations'">
                       <div v-if="o.ticket_ids" class="flex flex-wrap gap-1 mb-1.5">
-                        <span
+                        <button
                           v-for="tid in splitTokens(o.ticket_ids)"
                           :key="tid"
-                          @click.stop="$emit('copy', tid)"
-                          class="px-2 py-0.5 rounded-md border text-[10px] font-black font-mono cursor-pointer hover:brightness-95"
+                          type="button"
+                          @click.stop="$emit('jump-to-ticket', { ticketCode: tid, offer: o })"
+                          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-black font-mono cursor-pointer transition-all hover:scale-[1.02] hover:brightness-95"
                           :class="isDark ? 'text-sky-200' : 'text-slate-800'"
                           style="background-color: rgba(14, 165, 233, 0.20); border-color: rgba(14, 165, 233, 0.50);"
-                          title="Kliknij, aby skopiować ID zlecenia"
+                          :title="`Przejdź do zgłoszenia #${tid} w Centrum Zgłoszeń`"
                         >
-                          #{{ tid }}
-                        </span>
+                          <span>#{{ tid }}</span>
+                          <span class="text-[9px] opacity-75">↗</span>
+                        </button>
                       </div>
                       <button
                         v-else-if="auth.offerPermissions.canEdit && o.status_offer !== 'ANULOWANE'"
@@ -560,9 +578,9 @@
                         @click.stop="$emit('send-to-tickets', o)"
                         class="w-full mb-1.5 px-2 py-1 rounded-lg border border-sky-400/50 bg-sky-500/15 hover:bg-sky-600 hover:text-white text-[9.5px] font-black uppercase tracking-wider transition-all cursor-pointer disabled:opacity-50 truncate"
                         :class="isDark ? 'text-sky-300' : 'text-sky-800'"
-                        title="Utwórz zgłoszenie EE_XXX w Zgłoszeniach i Backlogu Harmonogramu"
+                        title="Utwórz zgłoszenie EKO-RRRR-XXX w Zgłoszeniach i Backlogu Harmonogramu"
                       >
-                        {{ sendingTicketOfferId === o.id ? 'Tworzenie EE...' : '+ Do realizacji (EE)' }}
+                        {{ sendingTicketOfferId === o.id ? 'Tworzenie EKO...' : '+ Do realizacji (EKO)' }}
                       </button>
 
                       <div v-if="o.scheduledVisits && o.scheduledVisits.length > 0" class="flex flex-col gap-1">
@@ -1120,7 +1138,7 @@ const props = defineProps({
 
 const emit = defineEmits([
   'sort', 'drag-start', 'drop-col', 'copy',
-  'mark-group-collective', 'send-to-tickets',
+  'mark-group-collective', 'send-to-tickets', 'jump-to-ticket',
   'open-creator', 'open-merge', 'open-case-folder',
   'delete-offer', 'delete-version',
   'update-catalog-row', 'delete-catalog-item', 'copy-warehouse-part',
@@ -1267,7 +1285,8 @@ const formatDateTime = (raw) => {
   })
 }
 
-const splitTokens = (raw) => String(raw || '').split(/[,;\s]+/).map(s => s.trim()).filter(Boolean)
+const splitTokens = (raw) =>
+  String(raw || '').split(/[,;\s]+/).map(s => s.replace(/^#/, '').trim()).filter(Boolean)
 
 const isMergedDraft = (offer) => String(offer?.internal_notes || '').toLowerCase().includes('włączono do oferty')
 

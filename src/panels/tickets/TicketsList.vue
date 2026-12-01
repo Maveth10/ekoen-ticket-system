@@ -165,6 +165,8 @@
             :module="resolveRowModule(t)"
             :displayCode="getTicketIdDisplay(t, idx)"
             fullWidth
+            @open-offer-editor="$emit('open-offer-editor', $event)"
+            @jump-to-offer="$emit('jump-to-offer', $event)"
           />
 
           <div class="col-span-2 sm:col-span-1 flex items-center gap-1">
@@ -781,6 +783,8 @@
                   :module="resolveRowModule(t)"
                   :displayCode="getTicketIdDisplay(t, idx)"
                   fullWidth
+                  @open-offer-editor="$emit('open-offer-editor', $event)"
+                  @jump-to-offer="$emit('jump-to-offer', $event)"
                 />
 
                 <!-- 3. ROZLICZENIE (KALKULATOR NA MIEJSCU + SKOK DO MODUŁU ROZLICZENIA) -->
@@ -1020,7 +1024,8 @@ const emit = defineEmits([
   'open-attachments', 'open-diagnose', 'open-storage-op', 'open-analytics', 'open-schedule-modal',
   'toggle-drop', 'change-status', 'drag-start', 'drop-col',
   'update-attention', 'change-tech', 'update-axon-transfer', 'update-offer',
-  'report-created', 'open-settlement', 'jump-to-billing'
+  'report-created', 'open-settlement', 'jump-to-billing',
+  'open-offer-editor', 'jump-to-offer'
 ])
 
 const store = useTicketsStore()

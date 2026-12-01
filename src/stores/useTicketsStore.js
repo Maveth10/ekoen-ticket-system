@@ -88,7 +88,8 @@ export const useTicketsStore = defineStore('tickets', {
     searchQueriesMain: [{ id: 'tq_m_' + Date.now(), logic: 'AND', text: '' }],
     ekoenAxonLinks: {},
     moduleMemory: { axon: null, ekoen: null, historia: null },
-    pendingTicketJump: null
+    pendingTicketJump: null,
+    activeJumpBanner: null
   }),
 
   actions: {
@@ -802,13 +803,23 @@ export const useTicketsStore = defineStore('tickets', {
         }))
       } catch (_) {}
 
-      this.pendingTicketJump = {
+      const jumpMeta = {
         ticketCode: cleanCode,
         qp: cleanQp,
         searchStr,
         targetModule,
+        fromView: jumpPayload.fromView || '',
+        returnOfferId: jumpPayload.returnOfferId || '',
+        returnOfferLabel: jumpPayload.returnOfferLabel || '',
         ts: Date.now()
       }
+      this.pendingTicketJump = jumpMeta
+      this.activeJumpBanner = jumpMeta
+    },
+
+    clearJumpBanner() {
+      this.activeJumpBanner = null
+      this.searchQueriesMain = [{ id: 'tq_m_' + Date.now(), logic: 'AND', text: '' }]
     }
   }
 })
