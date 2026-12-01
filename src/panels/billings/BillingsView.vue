@@ -699,11 +699,32 @@ const normalizeAndSyncBillingsPool = () => {
 }
 
 const checkBillingSearchEnhanced = (item, queryStr) => {
-  const qUp = String(queryStr?.text ?? queryStr ?? '').trim().toUpperCase()
+  const rawQ = String(queryStr?.text ?? queryStr ?? '').trim()
   const meta = parseBillingMeta(item)
+
+  if (rawQ.startsWith('#') && rawQ.length > 1) {
+    const exactNeedle = rawQ.slice(1).trim().toLowerCase()
+    return [
+      item?.ticket_id,
+      item?.id,
+      item?.ticket_code,
+      meta.sd?.ticket_id,
+      meta.sd?.eko_id,
+      meta.sd?.offer_number
+    ]
+      .filter(Boolean)
+      .some(val =>
+        String(val)
+          .split(/[,;\s]+/)
+          .map(s => s.replace(/^#/, '').trim().toLowerCase())
+          .includes(exactNeedle)
+      )
+  }
+
+  const qUp = rawQ.toUpperCase()
   if (qUp === 'STATUS:ROZLICZONE' || qUp === 'SETTLED') return meta.isSettled
   if (qUp === 'STATUS:DO ROZLICZENIA' || qUp === 'UNSETTLED') return !meta.isSettled
-  return checkBillingSearch(item, queryStr?.text ?? queryStr)
+  return checkBillingSearch(item, rawQ)
 }
 
 store.getBaseList = () => store.billings
@@ -865,9 +886,19 @@ const groupedBillings = computed(() => {
   return Object.values(groups).sort((a, b) => b.key.localeCompare(a.key))
 })
 
-// Przy pierwszym wejściu (gdy brak jeszcze zapisanego stanu akordeonów) otwieramy pierwszą grupę automatycznie
+// Automatyczne otwarcie akordeonu przy pierwszym wejściu oraz przy skoku po #ID zlecenia
 watch(groupedBillings, (groups) => {
-  if (!hasRestoredAccordions.value && groups.length > 0 && openAccordions.value.length === 0) {
+  if (groups.length === 0) return
+  const firstQuery = String(store.searchQueriesMain?.[0]?.text || '').trim()
+  if (firstQuery.startsWith('#')) {
+    const missingKeys = groups.map(g => g.key).filter(k => !openAccordions.value.includes(k))
+    if (missingKeys.length > 0) {
+      openAccordions.value = [...openAccordions.value, ...missingKeys]
+    }
+    hasRestoredAccordions.value = true
+    return
+  }
+  if (!hasRestoredAccordions.value && openAccordions.value.length === 0) {
     openAccordions.value = [groups[0].key]
     hasRestoredAccordions.value = true
   }
@@ -1262,11 +1293,41 @@ watch(() => settingsStore.cloudSyncVersion, () => {
   loadBillingsUiConfig()
 })
 
+const consumePendingBillingJump = (evOrPayload = null) => {
+  let jmp = evOrPayload?.detail || evOrPayload || null
+  if (!jmp) {
+    try {
+      const raw = localStorage.getItem('EKOEN_BILLINGS_JUMP')
+      if (raw) jmp = JSON.parse(raw)
+    } catch (_) {}
+  }
+  if (!jmp) return false
+  try { localStorage.removeItem('EKOEN_BILLINGS_JUMP') } catch (_) {}
+
+  const cleanCode = String(jmp.ticketCode || jmp.billingId || '').replace(/^#/, '').trim()
+  if (!cleanCode) return false
+
+  activeBillingMode.value = 'ALL'
+  quickBillingFilter.value = 'ALL'
+  store.activeTabs = ['ALL']
+  store.searchQueriesMain = [{ id: 'bq_jmp_' + Date.now(), logic: 'AND', text: `#${cleanCode}` }]
+
+  normalizeAndSyncBillingsPool()
+  if (groupedBillings.value.length > 0) {
+    openAccordions.value = groupedBillings.value.map(g => g.key)
+    hasRestoredAccordions.value = true
+  }
+  return true
+}
+
 let silentBillingsTimer = null
 
 onMounted(() => {
   loadBillingsUiConfig()
   store.syncAccentColorOnTabs()
+  consumePendingBillingJump()
+  window.addEventListener('ekoen:jump-billing', consumePendingBillingJump)
+
   store.fetchBillingsData(store.billings?.length > 0)
 
   if ((!ticketsStore.tickets || ticketsStore.tickets.length === 0) && ticketsStore.fetchTicketsData) {
@@ -1291,6 +1352,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('ekoen:jump-billing', consumePendingBillingJump)
   if (silentBillingsTimer) {
     clearInterval(silentBillingsTimer)
     silentBillingsTimer = null

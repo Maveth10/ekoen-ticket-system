@@ -114,7 +114,7 @@
         </div>
 
         <!-- Dolny pasek akcji mobilnych -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-slate-100 items-center">
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 border-t border-slate-100 items-center">
           <button
             type="button"
             @click="$emit('open-diagnose', t.id || t.ticket_code || t.ticket_number)"
@@ -166,6 +166,28 @@
             :displayCode="getTicketIdDisplay(t, idx)"
             fullWidth
           />
+
+          <div class="col-span-2 sm:col-span-1 flex items-center gap-1">
+            <button
+              type="button"
+              @click="openRowSettlement(t, idx)"
+              class="flex-1 min-w-0 h-8 px-2.5 rounded-xl border text-[10px] font-black uppercase tracking-wider flex items-center justify-between gap-1 cursor-pointer transition-colors"
+              :class="rowSettlement(t).badgeClass"
+              :title="rowSettlement(t).title"
+            >
+              <span class="truncate">{{ rowSettlement(t).label }}</span>
+              <span>{{ rowSettlement(t).hasSettlement ? '✎' : '+' }}</span>
+            </button>
+            <button
+              type="button"
+              @click="jumpToRowBilling(t, idx)"
+              class="h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+              :class="rowSettlement(t).jumpBtnClass"
+              title="Otwórz w module Rozliczenia i Biling"
+            >
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M7 17L17 7M17 7H7M17 7v10"/></svg>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -761,12 +783,47 @@
                   fullWidth
                 />
 
-                <!-- 3. ROZLICZENIE -->
-                <div
-                  class="w-full rounded-xl px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wider border text-center truncate"
-                  :class="getSettlementInfo(t).badgeClass"
-                >
-                  {{ getSettlementInfo(t).label }}
+                <!-- 3. ROZLICZENIE (KALKULATOR NA MIEJSCU + SKOK DO MODUŁU ROZLICZENIA) -->
+                <div class="flex items-center gap-1 w-full">
+                  <button
+                    type="button"
+                    @click.stop="openRowSettlement(t, idx)"
+                    class="flex-1 min-w-0 rounded-xl px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wider border flex items-center justify-between gap-1 transition-all cursor-pointer"
+                    :class="rowSettlement(t).badgeClass"
+                    :title="rowSettlement(t).title"
+                  >
+                    <span class="truncate">{{ rowSettlement(t).label }}</span>
+                    <svg
+                      v-if="rowSettlement(t).hasSettlement"
+                      class="w-2.5 h-2.5 shrink-0 opacity-75"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.4"
+                    >
+                      <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+                    </svg>
+                    <svg
+                      v-else
+                      class="w-2.5 h-2.5 shrink-0 opacity-70"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.5"
+                    >
+                      <path d="M12 5v14"/><path d="M5 12h14"/>
+                    </svg>
+                  </button>
+
+                  <button
+                    type="button"
+                    @click.stop="jumpToRowBilling(t, idx)"
+                    class="w-7 h-[26px] rounded-xl border flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                    :class="rowSettlement(t).jumpBtnClass"
+                    title="Otwórz to zlecenie w module Rozliczenia i Biling"
+                  >
+                    <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M7 17L17 7M17 7H7M17 7v10"/></svg>
+                  </button>
                 </div>
 
                 <!-- 3. WYMAGA UWAGI (zależne od roli) -->
@@ -963,7 +1020,7 @@ const emit = defineEmits([
   'open-attachments', 'open-diagnose', 'open-storage-op', 'open-analytics', 'open-schedule-modal',
   'toggle-drop', 'change-status', 'drag-start', 'drop-col',
   'update-attention', 'change-tech', 'update-axon-transfer', 'update-offer',
-  'report-created', 'open-settlement'
+  'report-created', 'open-settlement', 'jump-to-billing'
 ])
 
 const store = useTicketsStore()
@@ -1220,64 +1277,189 @@ const getCombinedPartsText = (t) => {
   return direct || extraLines.join('\n')
 }
 
-// Słownik O(1) żywych rozliczeń z useBillingsStore (natychmiastowa reakcja po rozliczeniu w innym panelu)
+// Słownik O(1) żywych rozliczeń z useBillingsStore (natychmiastowa reakcja w 0 ms)
 const liveBillingsMap = computed(() => {
   const map = new Map()
   ;(billingsStore.billings || []).forEach(b => {
-    const st = String(b.billing_state || b.status || b.ticket_status || '').toUpperCase()
-    if (!st || st === 'NEW' || st === 'NOWE') return
+    const bState = String(b.billing_state || '').toUpperCase().trim()
+    if (bState === 'NEW' || bState === 'UNSETTLED') return
+
     let sd = b.saved_data
     if (typeof sd === 'string') {
       try { sd = JSON.parse(sd) } catch (_) { sd = null }
     }
-    const isPrelim = st === 'PRE_SETTLED' || st.includes('WSTĘPN')
-    const mode = String(sd?.settlement_mode || b.settlement_mode || '').toUpperCase() === 'EKOEN' ? 'EKOEN' : 'EEP'
-    const amountTxt = mode === 'EKOEN'
-      ? (parseFloat(sd?.total_pln ?? b.total_pln) > 0 ? `${parseFloat(sd?.total_pln ?? b.total_pln).toFixed(0)} zł` : '')
-      : (parseFloat(sd?.total_eur ?? b.total_eur) > 0 ? `${parseFloat(sd?.total_eur ?? b.total_eur).toFixed(0)} €` : '')
+    const sdState = String(sd?.billing_state || '').toUpperCase().trim()
+    const combined = [
+      bState,
+      sdState,
+      b.billing_status,
+      sd?.status_rozliczenia,
+      sd?.ticket_status,
+      b.status,
+      b.ticket_status
+    ].filter(Boolean).join(' | ').toUpperCase()
 
-    ;[b.id, b.ticket_id, b.ticket_code, sd?.eko_id].forEach(k => {
+    if (!combined || combined === 'NOWE') return
+
+    const isPrelim =
+      bState === 'PRE_SETTLED' ||
+      sdState === 'PRE_SETTLED' ||
+      combined.includes('WSTĘPN') ||
+      combined.includes('WSTEPN')
+
+    const rawMode = String(sd?.settlement_mode || b.settlement_mode || '').toUpperCase()
+    const dispRef = String(b.ticket_id || b.id || '').toUpperCase().trim()
+    const mode = rawMode === 'EKOEN' || (!rawMode && /^(EKO-|EE_|OES\/)/.test(dispRef)) ? 'EKOEN' : 'EEP'
+
+    const amountNum = mode === 'EKOEN'
+      ? (parseFloat(sd?.total_pln ?? b.total_pln) || parseFloat(sd?.internal_cost_pln) || 0)
+      : (parseFloat(sd?.total_eur ?? b.total_eur) || 0)
+
+    const amountTxt = amountNum > 0
+      ? (mode === 'EKOEN' ? `${amountNum.toFixed(0)} zł` : `${amountNum.toFixed(0)} €`)
+      : ''
+
+    const hasExplicitSettled =
+      bState === 'SETTLED' ||
+      bState === 'CORRECTED' ||
+      sdState === 'SETTLED' ||
+      sdState === 'CORRECTED' ||
+      combined.includes('POPRAWION') ||
+      (combined.includes('ROZLICZON') && !combined.includes('NIEROZLICZON') && !combined.includes('DO ROZLICZENIA') && !isPrelim)
+
+    const isSettled = Boolean((hasExplicitSettled || amountNum > 0) && !isPrelim)
+    if (!isPrelim && !isSettled) return
+
+    const visitsCount = Array.isArray(sd?.visits_array) ? sd.visits_array.length : 0
+    const entry = { isPrelim, isSettled, amountTxt, mode, visitsCount }
+
+    ;[b.id, b.ticket_id, b.ticket_code, sd?.ticket_id, sd?.eko_id].forEach(k => {
       const clean = String(k || '').replace(/^#/, '').trim().toLowerCase()
-      if (clean) map.set(clean, { isPrelim, amountTxt })
+      if (clean) map.set(clean, entry)
     })
   })
   return map
 })
 
 const getSettlementInfo = (t) => {
-  const keys = [t.id, t.ticket_code, t.ticket_number, t.ekoen_code]
+  const keys = [t?.id, t?.ticket_code, t?.ticket_number, t?.ekoen_code]
     .filter(Boolean)
     .map(k => String(k).replace(/^#/, '').trim().toLowerCase())
 
   for (const k of keys) {
     const liveHit = liveBillingsMap.value.get(k)
     if (liveHit) {
+      const visitsNote = liveHit.visitsCount > 0 ? ` • wizyt: ${liveHit.visitsCount}` : ''
       if (liveHit.isPrelim) {
-        return { label: 'Wstępnie rozlicz.', badgeClass: 'bg-orange-50 text-orange-600 border-orange-200' }
+        return {
+          hasSettlement: true,
+          label: liveHit.amountTxt ? `Wstępnie (${liveHit.amountTxt})` : 'Wstępnie rozlicz.',
+          badgeClass: 'bg-orange-50 text-orange-800 border-orange-300 hover:bg-orange-100 shadow-2xs',
+          jumpBtnClass: 'border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100',
+          title: `Wstępnie rozliczone (${liveHit.mode}${visitsNote}) — kliknij, aby poprawić lub zatwierdzić kalkulację`
+        }
       }
       return {
+        hasSettlement: true,
         label: liveHit.amountTxt ? `Rozlicz. (${liveHit.amountTxt})` : 'Rozliczone',
-        badgeClass: 'bg-green-50 text-green-700 border-green-300'
+        badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100 shadow-2xs',
+        jumpBtnClass: 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100',
+        title: `Rozliczone (${liveHit.mode}${visitsNote}) — kliknij, aby edytować rozliczenie lub dodać wizytę`
       }
     }
   }
 
-  const sett = String(t.settlement_status || '').trim()
-  const workStatus = String(t.ticket_status || '').toLowerCase()
+  const sett = String(t?.settlement_status || '').trim()
+  const settLow = sett.toLowerCase()
+  const workStatus = String(t?.ticket_status || '').toLowerCase()
 
-  if (sett) {
-    return { label: sett, badgeClass: 'bg-green-50 text-green-700 border-green-300' }
+  if (sett && !settLow.includes('nierozlicz') && !settLow.includes('do rozliczenia')) {
+    if (settLow.includes('wstępn') || settLow.includes('wstepn')) {
+      return {
+        hasSettlement: true,
+        label: sett,
+        badgeClass: 'bg-orange-50 text-orange-800 border-orange-300 hover:bg-orange-100 shadow-2xs',
+        jumpBtnClass: 'border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100',
+        title: 'Kliknij, aby poprawić lub zatwierdzić wstępne rozliczenie'
+      }
+    }
+    return {
+      hasSettlement: true,
+      label: sett,
+      badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100 shadow-2xs',
+      jumpBtnClass: 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100',
+      title: 'Kliknij, aby otworzyć i edytować rozliczenie tego zlecenia'
+    }
   }
-  if (workStatus.includes('rozliczone') && !workStatus.includes('wstępnie') && !workStatus.includes('wstepnie')) {
-    return { label: 'Rozliczone', badgeClass: 'bg-green-50 text-green-700 border-green-300' }
+
+  if (workStatus.includes('rozliczone') && !workStatus.includes('wstępnie') && !workStatus.includes('wstepnie') && !workStatus.includes('nierozliczone')) {
+    return {
+      hasSettlement: true,
+      label: 'Rozliczone',
+      badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100 shadow-2xs',
+      jumpBtnClass: 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100',
+      title: 'Kliknij, aby otworzyć i edytować rozliczenie tego zlecenia'
+    }
   }
+
   if (workStatus.includes('wstępnie rozlicz') || workStatus.includes('wstepnie rozlicz')) {
-    return { label: 'Wstępnie rozlicz.', badgeClass: 'bg-orange-50 text-orange-600 border-orange-200' }
+    return {
+      hasSettlement: true,
+      label: 'Wstępnie rozlicz.',
+      badgeClass: 'bg-orange-50 text-orange-800 border-orange-300 hover:bg-orange-100 shadow-2xs',
+      jumpBtnClass: 'border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100',
+      title: 'Kliknij, aby uzupełnić lub poprawić wstępne rozliczenie'
+    }
   }
+
   if (workStatus.includes('wykonano')) {
-    return { label: 'Do rozliczenia', badgeClass: 'bg-amber-50 text-amber-700 border-amber-200' }
+    return {
+      hasSettlement: false,
+      label: 'Brak rozliczenia!',
+      badgeClass: 'bg-red-50 text-red-600 border-red-200 hover:bg-red-100',
+      jumpBtnClass: 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700',
+      title: 'Zlecenie wykonane bez rozliczenia w systemie — kliknij, aby dodać kalkulację'
+    }
   }
-  return { label: 'Nierozliczone', badgeClass: 'bg-slate-50 text-slate-400 border-slate-200' }
+
+  return {
+    hasSettlement: false,
+    label: 'Rozlicz zlecenie',
+    badgeClass: 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100 hover:text-slate-700',
+    jumpBtnClass: 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700',
+    title: 'Otwórz kalkulator rozliczenia (EEP EUR / EKOEN PLN) dla tego zlecenia'
+  }
+}
+
+const settlementInfoByRowMap = computed(() => {
+  const map = new Map()
+  ;(props.tickets || []).forEach(t => {
+    if (t) map.set(t.id, getSettlementInfo(t))
+  })
+  return map
+})
+
+const rowSettlement = (t) =>
+  settlementInfoByRowMap.value.get(t?.id) || getSettlementInfo(t)
+
+const openRowSettlement = (t, idx = 0) => {
+  closeLocalPopovers()
+  emit('toggle-drop', null)
+  emit('open-settlement', {
+    ...t,
+    __displayCode: getTicketIdDisplay(t, idx),
+    __rowModule: resolveRowModule(t)
+  })
+}
+
+const jumpToRowBilling = (t, idx = 0) => {
+  closeLocalPopovers()
+  emit('toggle-drop', null)
+  emit('jump-to-billing', {
+    ticket: t,
+    displayCode: getTicketIdDisplay(t, idx),
+    module: resolveRowModule(t)
+  })
 }
 
 // --- LOGIKA: WYMAGA UWAGI ---

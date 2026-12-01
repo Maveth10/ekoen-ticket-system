@@ -90,6 +90,7 @@
           @open-diagnose="openDiagnose"
           @open-storage-op="openStorageOperationForTicket"
           @open-settlement="openSettlementFromDiagnose"
+          @jump-to-billing="handleJumpToBilling"
           @open-analytics="qp => { selectedStationQp = qp; showAnalyticsModal = true }"
           @toggle-drop="toggleInlineDrop"
           @change-status="changeStatus"
@@ -369,14 +370,25 @@
                       >AC ↗</a>
                     </div>
 
-                    <button
-                      type="button"
-                      @click="openSettlementFromDiagnose(t)"
-                      class="px-2.5 py-1 rounded-lg border text-[10px] font-extrabold uppercase tracking-wider cursor-pointer transition-colors w-fit block"
-                      :class="getRowSettlementBadge(t).badgeClass"
-                    >
-                      {{ getRowSettlementBadge(t).label }}
-                    </button>
+                    <div class="flex items-center gap-1 w-full">
+                      <button
+                        type="button"
+                        @click="openSettlementFromDiagnose({ ...t, __displayCode: getTicketCodeLabel(t, idx), __rowModule: 'ekoen' })"
+                        class="flex-1 min-w-0 px-2.5 py-1 rounded-lg border text-[10px] font-extrabold uppercase tracking-wider cursor-pointer transition-colors flex items-center justify-between gap-1"
+                        :class="getRowSettlementBadge(t).badgeClass"
+                        :title="getRowSettlementBadge(t).title"
+                      >
+                        <span class="truncate">{{ getRowSettlementBadge(t).label }}</span>
+                        <span>{{ getRowSettlementBadge(t).hasSettlement ? '✎' : '+' }}</span>
+                      </button>
+                      <button
+                        type="button"
+                        @click="handleJumpToBilling({ ticket: t, displayCode: getTicketCodeLabel(t, idx), module: 'ekoen' })"
+                        class="w-7 h-[26px] rounded-lg border text-[10px] font-black flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                        :class="getRowSettlementBadge(t).jumpBtnClass"
+                        title="Otwórz to zlecenie w module Rozliczenia i Biling"
+                      >↗</button>
+                    </div>
                   </td>
 
                   <!-- 4. AKCJE & OFERTA -->
@@ -677,14 +689,25 @@
                       <option value="Wykonano">Wykonano</option>
                     </select>
 
-                    <button
-                      type="button"
-                      @click="openSettlementFromDiagnose(t)"
-                      class="w-full py-1 px-2 rounded-lg border text-[9.5px] font-extrabold uppercase truncate cursor-pointer"
-                      :class="getRowSettlementBadge(t).badgeClass"
-                    >
-                      {{ getRowSettlementBadge(t).label }}
-                    </button>
+                    <div class="flex items-center gap-1 w-full">
+                      <button
+                        type="button"
+                        @click="openSettlementFromDiagnose({ ...t, __displayCode: getTicketCodeLabel(t, idx), __rowModule: store.activeModule === 'ekoen' ? 'ekoen' : 'axon' })"
+                        class="flex-1 min-w-0 py-1 px-2 rounded-lg border text-[9.5px] font-extrabold uppercase cursor-pointer transition-colors flex items-center justify-between gap-1"
+                        :class="getRowSettlementBadge(t).badgeClass"
+                        :title="getRowSettlementBadge(t).title"
+                      >
+                        <span class="truncate">{{ getRowSettlementBadge(t).label }}</span>
+                        <span>{{ getRowSettlementBadge(t).hasSettlement ? '✎' : '+' }}</span>
+                      </button>
+                      <button
+                        type="button"
+                        @click="handleJumpToBilling({ ticket: t, displayCode: getTicketCodeLabel(t, idx), module: store.activeModule === 'ekoen' ? 'ekoen' : 'axon' })"
+                        class="w-6 h-[25px] rounded-lg border text-[10px] font-black flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                        :class="getRowSettlementBadge(t).jumpBtnClass"
+                        title="Otwórz to zlecenie w module Rozliczenia i Biling"
+                      >↗</button>
+                    </div>
                   </td>
 
                   <!-- 6. NARZĘDZIA -->
@@ -1425,17 +1448,32 @@
               <div class="pt-2 border-t border-slate-100">
                 <div class="flex items-center justify-between mb-2">
                   <span class="text-[10px] font-black uppercase tracking-wider text-slate-400">Status bilingowy (sys_billings)</span>
-                  <span class="px-2.5 py-0.5 rounded-lg border text-[10px] font-black uppercase" :class="getRowSettlementBadge(currentDetailTicket).badgeClass">
+                  <button
+                    type="button"
+                    @click="openSettlementFromDiagnose({ ...currentDetailTicket, __displayCode: getTicketCodeLabel(currentDetailTicket, 0) })"
+                    class="px-2.5 py-0.5 rounded-lg border text-[10px] font-black uppercase cursor-pointer transition-colors"
+                    :class="getRowSettlementBadge(currentDetailTicket).badgeClass"
+                  >
                     {{ getRowSettlementBadge(currentDetailTicket).label }}
-                  </span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  @click="openSettlementFromDiagnose(currentDetailTicket)"
-                  class="w-full h-9 rounded-xl border border-slate-200 hover:border-[#58b347] bg-slate-50 hover:bg-[#f0f7f1] text-slate-700 hover:text-[#2c6623] text-[11px] font-black uppercase tracking-wider cursor-pointer transition-colors"
-                >
-                  Otwórz kalkulator rozliczenia
-                </button>
+                <div class="flex items-center gap-2">
+                  <button
+                    type="button"
+                    @click="openSettlementFromDiagnose({ ...currentDetailTicket, __displayCode: getTicketCodeLabel(currentDetailTicket, 0) })"
+                    class="flex-1 h-9 px-3 rounded-xl border border-slate-200 hover:border-[#58b347] bg-slate-50 hover:bg-[#f0f7f1] text-slate-700 hover:text-[#2c6623] text-[11px] font-black uppercase tracking-wider cursor-pointer transition-colors truncate"
+                  >
+                    {{ getRowSettlementBadge(currentDetailTicket).hasSettlement ? '✎ Edytuj rozliczenie' : '+ Dodaj rozliczenie' }}
+                  </button>
+                  <button
+                    type="button"
+                    @click="handleJumpToBilling({ ticket: currentDetailTicket, displayCode: getTicketCodeLabel(currentDetailTicket, 0) })"
+                    class="h-9 px-3 rounded-xl border border-slate-200 hover:border-[#58b347] bg-white hover:bg-[#f0f7f1] text-slate-600 hover:text-[#2c6623] text-[11px] font-black uppercase cursor-pointer transition-colors shrink-0"
+                    title="Przejdź do tego zlecenia w module Rozliczenia i Biling"
+                  >
+                    Biling ↗
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -1800,6 +1838,8 @@ import SettlementModal from '../../modals/SettlementModal.vue'
 import ScheduleFormModal from '../../modals/ScheduleFormModal.vue'
 import StorageMovementModal from '../../modals/StorageMovementModal.vue'
 import ReportGeneratorModal from '../../modals/ReportGeneratorModal.vue'
+
+const emit = defineEmits(['switch-view'])
 
 const store = useTicketsStore()
 const billingsStore = useBillingsStore()
@@ -2234,22 +2274,41 @@ const formatSchedFull = (isoStr) => {
   return isNaN(d.getTime()) ? String(isoStr).slice(0, 10) : d.toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
-// Rozliczenia i Raporty O(1) dla V2 / V3
+// Rozliczenia i Raporty O(1) dla V2 / V3 (z pominięciem szkiców UNSETTLED i podglądem kwoty)
 const liveBillingsByKeyMap = computed(() => {
   const map = new Map()
   ;(billingsStore.billings || []).forEach(b => {
-    const st = String(b.billing_state || b.status_rozliczenia || '').toUpperCase()
-    if (!st || st === 'NEW' || st === 'NOWE') return
+    const bState = String(b.billing_state || '').toUpperCase().trim()
+    if (bState === 'NEW' || bState === 'UNSETTLED') return
     let sd = b.saved_data
     if (typeof sd === 'string') { try { sd = JSON.parse(sd) } catch (_) { sd = null } }
-    const isPrelim = st === 'PRE_SETTLED' || st.includes('WSTĘPN')
-    const mode = String(sd?.settlement_mode || b.settlement_mode || '').toUpperCase() === 'EKOEN' ? 'EKOEN' : 'EEP'
-    const amountTxt = mode === 'EKOEN'
-      ? (parseFloat(sd?.total_pln ?? b.total_pln) > 0 ? `${parseFloat(sd?.total_pln ?? b.total_pln).toFixed(0)} zł` : '')
-      : (parseFloat(sd?.total_eur ?? b.total_eur) > 0 ? `${parseFloat(sd?.total_eur ?? b.total_eur).toFixed(0)} €` : '')
-    ;[b.id, b.ticket_id, b.ticket_code, sd?.eko_id].forEach(k => {
+    const sdState = String(sd?.billing_state || '').toUpperCase().trim()
+    const combined = [
+      bState, sdState, b.billing_status, sd?.status_rozliczenia, sd?.ticket_status, b.status, b.ticket_status
+    ].filter(Boolean).join(' | ').toUpperCase()
+    if (!combined || combined === 'NOWE') return
+
+    const isPrelim = bState === 'PRE_SETTLED' || sdState === 'PRE_SETTLED' || combined.includes('WSTĘPN') || combined.includes('WSTEPN')
+    const rawMode = String(sd?.settlement_mode || b.settlement_mode || '').toUpperCase()
+    const dispRef = String(b.ticket_id || b.id || '').toUpperCase().trim()
+    const mode = rawMode === 'EKOEN' || (!rawMode && /^(EKO-|EE_|OES\/)/.test(dispRef)) ? 'EKOEN' : 'EEP'
+
+    const amountNum = mode === 'EKOEN'
+      ? (parseFloat(sd?.total_pln ?? b.total_pln) || parseFloat(sd?.internal_cost_pln) || 0)
+      : (parseFloat(sd?.total_eur ?? b.total_eur) || 0)
+    const amountTxt = amountNum > 0 ? (mode === 'EKOEN' ? `${amountNum.toFixed(0)} zł` : `${amountNum.toFixed(0)} €`) : ''
+
+    const hasExplicitSettled =
+      bState === 'SETTLED' || bState === 'CORRECTED' || sdState === 'SETTLED' || sdState === 'CORRECTED' ||
+      combined.includes('POPRAWION') ||
+      (combined.includes('ROZLICZON') && !combined.includes('NIEROZLICZON') && !combined.includes('DO ROZLICZENIA') && !isPrelim)
+
+    const isSettled = Boolean((hasExplicitSettled || amountNum > 0) && !isPrelim)
+    if (!isPrelim && !isSettled) return
+
+    ;[b.id, b.ticket_id, b.ticket_code, sd?.ticket_id, sd?.eko_id].forEach(k => {
       const clean = String(k || '').replace(/^#/, '').trim().toLowerCase()
-      if (clean) map.set(clean, { isPrelim, amountTxt })
+      if (clean) map.set(clean, { isPrelim, isSettled, amountTxt })
     })
   })
   return map
@@ -2261,12 +2320,51 @@ const getRowSettlementBadge = (t) => {
   for (const k of keys) {
     const hit = liveBillingsByKeyMap.value.get(k)
     if (hit) {
-      if (hit.isPrelim) return { label: 'Wstępnie rozlicz.', badgeClass: 'bg-orange-50 text-orange-700 border-orange-200' }
-      return { label: hit.amountTxt ? `Rozlicz. (${hit.amountTxt})` : 'Rozliczone', badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-300' }
+      if (hit.isPrelim) {
+        return {
+          hasSettlement: true,
+          label: hit.amountTxt ? `Wstępnie (${hit.amountTxt})` : 'Wstępnie rozlicz.',
+          badgeClass: 'bg-orange-50 text-orange-800 border-orange-300 hover:bg-orange-100',
+          jumpBtnClass: 'border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100',
+          title: 'Kliknij, aby poprawić lub zatwierdzić wstępne rozliczenie'
+        }
+      }
+      return {
+        hasSettlement: true,
+        label: hit.amountTxt ? `Rozlicz. (${hit.amountTxt})` : 'Rozliczone',
+        badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100',
+        jumpBtnClass: 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100',
+        title: 'Kliknij, aby edytować rozliczenie lub dodać kolejną wizytę'
+      }
     }
   }
-  if (t?.settlement_status) return { label: t.settlement_status, badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-300' }
-  return { label: 'Nierozliczone', badgeClass: 'bg-slate-50 text-slate-500 border-slate-200 hover:border-slate-300' }
+  const sett = String(t?.settlement_status || '').trim()
+  const workLow = String(t?.ticket_status || '').toLowerCase()
+  if (sett && !sett.toLowerCase().includes('nierozlicz')) {
+    return {
+      hasSettlement: true,
+      label: sett,
+      badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100',
+      jumpBtnClass: 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100',
+      title: 'Kliknij, aby edytować rozliczenie zlecenia'
+    }
+  }
+  if (workLow.includes('wykonano')) {
+    return {
+      hasSettlement: false,
+      label: 'Brak rozliczenia!',
+      badgeClass: 'bg-red-50 text-red-600 border-red-200 hover:bg-red-100',
+      jumpBtnClass: 'border-slate-200 bg-slate-50 text-slate-500 hover:border-[#58b347] hover:text-[#2c6623]',
+      title: 'Zlecenie wykonane bez rozliczenia — kliknij, aby dodać kalkulację'
+    }
+  }
+  return {
+    hasSettlement: false,
+    label: 'Rozlicz zlecenie',
+    badgeClass: 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100 hover:text-slate-700',
+    jumpBtnClass: 'border-slate-200 bg-slate-50 text-slate-500 hover:border-[#58b347] hover:text-[#2c6623]',
+    title: 'Otwórz kalkulator rozliczenia dla tego zlecenia'
+  }
 }
 
 const getRowReportInfo = (t, idx = 0) => {
@@ -3191,68 +3289,230 @@ const saveDiagnose = (updatedTicket) => {
   setTimeout(() => { toast.value.show = false }, 3000)
 }
 
-const openSettlementFromDiagnose = (payload) => {
-  showDiagnoseModal.value = false
-  let ticketId = null
-  let t = null
-
-  if (typeof payload === 'object' && payload !== null) {
-    ticketId = payload.id || payload.ticket_code
-    t = payload
-  } else {
-    ticketId = payload
-    const reqId = String(ticketId).toLowerCase().trim()
-    t = store.tickets.find(x => String(x.id).toLowerCase().trim() === reqId || String(x.ticket_code || '').toLowerCase().trim() === reqId)
+const ensureBillingEntryForTicket = (rawPayload) => {
+  if (!Object.keys(billingsStore.pricelists || {}).length && billingsStore.fetchBillingsData) {
+    billingsStore.fetchBillingsData(true)
   }
 
-  if (t) {
-    const tIdx = store.tickets.findIndex(x => String(x.id) === String(t.id) || String(x.ticket_code) === String(t.ticket_code))
-    if (tIdx > -1) store.tickets[tIdx] = t
+  let passedCode = ''
+  let rowModuleHint = ''
+  let t = null
 
-    const reqId = String(t.id).toLowerCase().trim()
-    const reqCode = String(t.ticket_code || t.id).toLowerCase().trim()
-    const existsInBillings = billingsStore.billings.find(b => String(b.id).toLowerCase() === reqId || String(b.ticket_id).toLowerCase() === reqCode)
+  if (typeof rawPayload === 'object' && rawPayload !== null) {
+    passedCode = String(rawPayload.__displayCode || '').replace(/^#/, '').trim()
+    rowModuleHint = String(rawPayload.__rowModule || '').trim()
+    const lookupKeys = [passedCode, rawPayload.id, rawPayload.ticket_code, rawPayload.ticket_number, rawPayload.ekoen_code]
+      .filter(Boolean)
+      .map(k => String(k).replace(/^#/, '').trim().toLowerCase())
 
-    if (!existsInBillings) {
-      billingsStore.billings.unshift({
-        ...JSON.parse(JSON.stringify(t)),
-        billing_state: 'PRE_SETTLED',
-        ticket_status: 'Wstępnie rozliczone',
-        status: 'Wstępnie rozliczone',
-        total_eur: 0,
-        saved_data: {
-          raw_diagnoza: t.raw_diagnoza,
-          notes: t.notes,
-          parts_str: t.parts_str
-        }
-      })
-    } else {
-      existsInBillings.saved_data = existsInBillings.saved_data || {}
-      existsInBillings.saved_data.raw_diagnoza = t.raw_diagnoza
-      existsInBillings.saved_data.notes = t.notes
+    t = (store.tickets || []).find(x =>
+      [x.id, x.ticket_code, x.ticket_number, x.ekoen_code]
+        .filter(Boolean)
+        .some(xk => lookupKeys.includes(String(xk).replace(/^#/, '').trim().toLowerCase()))
+    ) || rawPayload
+  } else {
+    const reqStr = String(rawPayload || '').replace(/^#/, '').trim()
+    const reqLow = reqStr.toLowerCase()
+    t = (store.tickets || []).find(x =>
+      [x.id, x.ticket_code, x.ticket_number, x.ekoen_code]
+        .filter(Boolean)
+        .some(xk => String(xk).replace(/^#/, '').trim().toLowerCase() === reqLow)
+    ) || null
+    passedCode = reqStr
+  }
+
+  const cleanCode = String(
+    passedCode || (t ? getTicketCodeLabel(t, 0) : '')
+  ).replace(/^#/, '').trim()
+
+  const candidateKeys = [cleanCode, t?.id, t?.ticket_code, t?.ticket_number, t?.ekoen_code]
+    .filter(Boolean)
+    .map(k => String(k).replace(/^#/, '').trim().toLowerCase())
+
+  let billingItem = (billingsStore.billings || []).find(b => {
+    let sd = b?.saved_data
+    if (typeof sd === 'string') { try { sd = JSON.parse(sd) } catch (_) { sd = null } }
+    return [b?.id, b?.ticket_id, b?.ticket_code, sd?.ticket_id, sd?.eko_id]
+      .filter(Boolean)
+      .some(bk => candidateKeys.includes(String(bk).replace(/^#/, '').trim().toLowerCase()))
+  })
+
+  if (billingItem) {
+    if (typeof billingItem.saved_data === 'string') {
+      try { billingItem.saved_data = JSON.parse(billingItem.saved_data) } catch (_) { billingItem.saved_data = {} }
+    }
+    billingItem.saved_data = billingItem.saved_data || {}
+    if (t?.raw_diagnoza) billingItem.saved_data.raw_diagnoza = t.raw_diagnoza
+    if (t?.notes) billingItem.saved_data.notes = t.notes
+    if (t?.parts_str && !billingItem.saved_data.parts_str) billingItem.saved_data.parts_str = t.parts_str
+    if (t?.report_url && !billingItem.report_url) billingItem.report_url = t.report_url
+
+    return {
+      targetBillingId: billingItem.id || billingItem.ticket_id,
+      cleanCode: billingItem.ticket_id || cleanCode
     }
   }
 
-  selectedTicketIdForSettlement.value = ticketId
-  setTimeout(() => { showSettlementModal.value = true }, 150)
+  const isEko =
+    /^(EKO-|EE_|OES\/)/i.test(cleanCode) ||
+    rowModuleHint === 'ekoen' ||
+    (store.activeModule === 'ekoen' && !t?.axon_ticket_id)
+
+  const shortQp = formatShortQp(t?.qp_id || t?.station_id)
+  const stubId = cleanCode || String(t?.id || '')
+  const safeTicketStatus = (!t?.ticket_status || String(t.ticket_status).toLowerCase() === 'nowe')
+    ? 'Do rozliczenia'
+    : t.ticket_status
+
+  const parsedSavedData = t?.saved_data
+    ? (typeof t.saved_data === 'string'
+        ? (() => { try { return JSON.parse(t.saved_data) } catch (_) { return {} } })()
+        : { ...t.saved_data })
+    : {
+        eko_id: isEko ? cleanCode : (t?.linked_ekoen_id || ''),
+        settlement_mode: isEko ? 'EKOEN' : 'EEP',
+        raw_diagnoza: t?.raw_diagnoza || '',
+        notes: t?.notes || '',
+        parts_str: t?.parts_str || '',
+        report_url: t?.report_url || ''
+      }
+
+  billingItem = {
+    id: stubId,
+    ticket_id: cleanCode || stubId,
+    raw_id: t?.id || stubId,
+    client: t?.client || (isEko ? 'EKOEN' : ''),
+    qp: shortQp !== '-' ? shortQp : (t?.qp_id || t?.station_id || 'QP-'),
+    technician: getTechName(t?.technician_id) || t?.technician_id || '',
+    technician_id: t?.technician_id || '',
+    country: t?.country || 'Polska',
+    created_date: t?.created_at || '',
+    closed_date: t?.date_closed || t?.updated_at || t?.created_at || new Date().toISOString().slice(0, 10),
+    billing_state: 'UNSETTLED',
+    status: 'Do rozliczenia',
+    ticket_status: safeTicketStatus,
+    settlement_mode: isEko ? 'EKOEN' : 'EEP',
+    total_eur: '0.00',
+    report_url: t?.report_url || '',
+    raw_diagnoza: t?.raw_diagnoza || '',
+    notes: t?.notes || '',
+    saved_data: parsedSavedData
+  }
+
+  billingsStore.billings.unshift(billingItem)
+  return {
+    targetBillingId: billingItem.id,
+    cleanCode: billingItem.ticket_id
+  }
+}
+
+const openSettlementFromDiagnose = (payload) => {
+  showDiagnoseModal.value = false
+  const { targetBillingId } = ensureBillingEntryForTicket(payload)
+  if (!targetBillingId) return
+  selectedTicketIdForSettlement.value = targetBillingId
+  setTimeout(() => { showSettlementModal.value = true }, 60)
+}
+
+const handleJumpToBilling = ({ ticket, displayCode, module }) => {
+  const { targetBillingId, cleanCode } = ensureBillingEntryForTicket({
+    ...(ticket || {}),
+    __displayCode: displayCode,
+    __rowModule: module
+  })
+  const refCode = cleanCode || targetBillingId
+  if (!refCode) return
+
+  const jumpPayload = {
+    ticketCode: refCode,
+    billingId: targetBillingId,
+    ts: Date.now()
+  }
+  try {
+    localStorage.setItem('EKOEN_BILLINGS_JUMP', JSON.stringify(jumpPayload))
+  } catch (_) {}
+
+  window.dispatchEvent(new CustomEvent('ekoen:jump-billing', { detail: jumpPayload }))
+  window.dispatchEvent(new CustomEvent('ekoen:switch-view', { detail: 'billings' }))
+  emit('switch-view', 'billings')
 }
 
 const saveSettlement = (payload) => {
   showSettlementModal.value = false
-  const tIdx = store.tickets.findIndex(t => String(t.id) === String(payload.raw_id) || String(t.ticket_code) === String(payload.raw_id))
+  if (!payload) return
+
+  // 1. Natychmiastowa aktualizacja w billingsStore (0 ms) + zapis FIFO w sys_billings
+  billingsStore.saveSettlementToCloud(
+    payload,
+    () => {},
+    (err) => {
+      toast.value = { show: true, msg: `Cofnięto zapis bilingu: ${err?.message || err}` }
+      setTimeout(() => { toast.value.show = false }, 3500)
+    }
+  )
+
+  // 2. Synchronizacja ze zgłoszeniem w store.tickets
+  const matchNeedles = [payload.raw_id, payload.ticket_id, payload.eko_id]
+    .filter(Boolean)
+    .map(v => String(v).replace(/^#/, '').trim().toLowerCase())
+
+  const tIdx = store.tickets.findIndex(t =>
+    [t.id, t.ticket_code, t.ticket_number, t.ekoen_code]
+      .filter(Boolean)
+      .some(k => matchNeedles.includes(String(k).replace(/^#/, '').trim().toLowerCase()))
+  )
+
   if (tIdx > -1) {
     const target = store.tickets[tIdx]
-    target.saved_data = JSON.parse(JSON.stringify(payload))
-    const autoInfo = getAutoTicketStatusInfo(target)
 
+    if (payload.is_deleted) {
+      target.saved_data = null
+      target.settlement_status = ''
+      if (String(target.ticket_status || '').toLowerCase().includes('rozlicz')) {
+        target.ticket_status = 'Wykonano'
+      }
+      store.saveTicketToBase(JSON.parse(JSON.stringify(target)))
+      toast.value = { show: true, msg: 'Wyczyszczono rozliczenie — zlecenie wróciło do puli.' }
+      setTimeout(() => { toast.value.show = false }, 2800)
+      return
+    }
+
+    target.saved_data = JSON.parse(JSON.stringify(payload))
+    const isPrelim =
+      payload.billing_state === 'PRE_SETTLED' ||
+      String(payload.status_rozliczenia || payload.ticket_status || '').toLowerCase().includes('wstępn')
+
+    const mode = String(payload.settlement_mode || '').toUpperCase() === 'EKOEN' ? 'EKOEN' : 'EEP'
+    const amt = mode === 'EKOEN'
+      ? (parseFloat(payload.total_pln) || parseFloat(payload.internal_cost_pln) || 0)
+      : (parseFloat(payload.total_eur) || 0)
+    const amtTxt = amt > 0 ? (mode === 'EKOEN' ? `${amt.toFixed(0)} zł` : `${amt.toFixed(0)} €`) : ''
+
+    target.settlement_status = isPrelim
+      ? (amtTxt ? `Wstępnie (${amtTxt})` : 'Wstępnie rozliczone')
+      : (amtTxt ? `Rozlicz. (${amtTxt})` : 'Rozliczone')
+
+    const autoInfo = getAutoTicketStatusInfo(target)
     if (autoInfo.effectiveStatus === 'Rozliczone') {
       target.ticket_status = 'Rozliczone'
       store.saveTicketToBase(JSON.parse(JSON.stringify(target)))
       toast.value = { show: true, msg: 'Komplet dokumentów — zlecenie Rozliczone!' }
     } else {
-      toast.value = { show: true, msg: `Wstępnie rozliczone (${autoInfo.reasons[0] || 'do weryfikacji'})` }
+      if (!target.ticket_status || String(target.ticket_status).toLowerCase() === 'nowe') {
+        target.ticket_status = 'Wstępnie rozliczone'
+      }
+      store.persistModuleCache?.(store.activeModule, store.tickets)
+      toast.value = {
+        show: true,
+        msg: isPrelim
+          ? 'Zapisano wstępne rozliczenie w sys_billings!'
+          : `Zapisano rozliczenie (${autoInfo.reasons[0] || 'zaktualizowano biling'})`
+      }
     }
     setTimeout(() => { toast.value.show = false }, 3000)
+  } else {
+    toast.value = { show: true, msg: payload.is_deleted ? 'Wyczyszczono rozliczenie!' : 'Zapisano rozliczenie w sys_billings!' }
+    setTimeout(() => { toast.value.show = false }, 2800)
   }
 }
 
