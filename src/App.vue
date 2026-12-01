@@ -427,7 +427,70 @@ const formEmail = ref('')
 const formPassword = ref('')
 const showPassword = ref(false)
 
+// --- AUTOMATYCZNE DOPISYWANIE AUTORA USUNIĘCIA DLA ARCHIWUM (sys_trash) ---
+const TRASH_TRACKED_DELETE_FNS = new Set([
+  'deleteClientFromBase',
+  'deleteTechnicianFromBase',
+  'deleteTechniciansBulk',
+  'deletePartFromBase',
+  'deleteStationFromBase',
+  'deleteStationsBulk',
+  'deleteAreaFromBase',
+  'deleteEkoenTicketFromBase',
+  'deleteCalendarEvent',
+  'deleteOfferCatalogItem',
+  'deleteOfferRecord',
+  'deleteAnalyticsModelFromCloud'
+])
+
+const getActiveTrashActor = () =>
+  authStore.user?.email || authStore.user?.username || userEmail.value || ''
+
+const wrapGasRunnerWithActor = (runner) => {
+  if (!runner || typeof runner !== 'object' || runner.__trashActorWrapped) return runner
+  return new Proxy(runner, {
+    get(target, prop) {
+      if (prop === '__trashActorWrapped') return true
+      const orig = target[prop]
+      if (typeof orig !== 'function') return orig
+
+      if (prop === 'withSuccessHandler' || prop === 'withFailureHandler' || prop === 'withUserObject') {
+        return (...args) => wrapGasRunnerWithActor(orig.apply(target, args))
+      }
+
+      if (TRASH_TRACKED_DELETE_FNS.has(prop)) {
+        return (...args) => {
+          const actor = getActiveTrashActor()
+          const nextArgs = (args.length === 1 && actor) ? [args[0], actor] : args
+          return orig.apply(target, nextArgs)
+        }
+      }
+
+      if (prop === 'saveSettlementToSysBillings' || prop === 'saveUnifiedSettlement') {
+        return (...args) => {
+          const actor = getActiveTrashActor()
+          if (actor && args[0] && typeof args[0] === 'object' && args[0].is_deleted && !args[0].deleted_by) {
+            args[0] = { ...args[0], deleted_by: actor }
+          }
+          return orig.apply(target, args)
+        }
+      }
+
+      return (...args) => orig.apply(target, args)
+    }
+  })
+}
+
+const installGasTrashActorProxy = () => {
+  try {
+    if (typeof window !== 'undefined' && window.google?.script?.run && !window.google.script.run.__trashActorWrapped) {
+      window.google.script.run = wrapGasRunnerWithActor(window.google.script.run)
+    }
+  } catch (_) {}
+}
+
 onMounted(() => {
+  installGasTrashActorProxy()
   window.addEventListener('ekoen:open-logistics', handleOpenLogisticsJump)
   window.addEventListener('ekoen:switch-view', handleGlobalSwitchView)
 

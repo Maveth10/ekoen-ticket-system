@@ -811,6 +811,9 @@ export const useTicketsStore = defineStore('tickets', {
         fromView: jumpPayload.fromView || '',
         returnOfferId: jumpPayload.returnOfferId || '',
         returnOfferLabel: jumpPayload.returnOfferLabel || '',
+        returnScheduleDate: jumpPayload.returnScheduleDate || '',
+        returnScheduleView: jumpPayload.returnScheduleView || '',
+        returnScheduleLabel: jumpPayload.returnScheduleLabel || '',
         ts: Date.now()
       }
       this.pendingTicketJump = jumpMeta

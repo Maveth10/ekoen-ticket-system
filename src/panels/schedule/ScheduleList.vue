@@ -346,12 +346,16 @@
 
                 <div class="flex flex-wrap items-center gap-1 mb-0.5 w-full mt-0.5 pointer-events-none">
                   <template v-if="ev.extendedProps.event_type === 'service'">
-                    <span
-                      class="rounded px-1 text-[8px] border truncate font-mono"
+                    <button
+                      v-if="ev.extendedProps.ticketCode"
+                      type="button"
+                      @click.stop="jumpToTicketFromMatrix(ev)"
+                      class="pointer-events-auto cursor-pointer rounded px-1 text-[8px] border truncate font-mono transition-colors hover:border-[var(--acc)] hover:text-[var(--acc)]"
                       :class="isDark ? 'bg-[#0b1120] text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-200'"
+                      :title="`Przejdź do zlecenia #${ev.extendedProps.ticketCode} w Centrum Zgłoszeń`"
                     >
-                      {{ ev.extendedProps.ticketCode }}
-                    </span>
+                      {{ ev.extendedProps.ticketCode }} ↗
+                    </button>
                     <span v-if="ev.extendedProps.qpCode" class="text-[var(--acc)] bg-[var(--acc-soft)] rounded px-1 text-[8px] border border-[var(--acc-border)] truncate font-mono">
                       {{ ev.extendedProps.qpCode }}
                     </span>
@@ -768,12 +772,16 @@
 
               <div class="flex flex-wrap items-center gap-1 mb-1 shrink-0 pointer-events-none">
                 <template v-if="ev.extendedProps.event_type === 'service'">
-                  <span
-                    class="font-black font-mono text-[9px] truncate px-1.5 py-0.5 rounded border shadow-2xs"
+                  <button
+                    v-if="ev.extendedProps.ticketCode"
+                    type="button"
+                    @click.stop="jumpToTicketFromMatrix(ev)"
+                    class="pointer-events-auto cursor-pointer font-black font-mono text-[9px] truncate px-1.5 py-0.5 rounded border shadow-2xs transition-colors hover:border-[var(--acc)] hover:text-[var(--acc)]"
                     :class="isDark ? 'bg-[#0b1120] text-slate-200 border-slate-700' : 'bg-white text-slate-600 border-slate-200'"
+                    :title="`Przejdź do zlecenia #${ev.extendedProps.ticketCode} w Centrum Zgłoszeń`"
                   >
-                    {{ ev.extendedProps.ticketCode }}
-                  </span>
+                    {{ ev.extendedProps.ticketCode }} ↗
+                  </button>
                   <span v-if="ev.extendedProps.qpCode" class="font-black font-mono text-[9px] truncate bg-[var(--acc-soft)] px-1.5 py-0.5 rounded text-[var(--acc)] border border-[var(--acc-border)]">
                     {{ ev.extendedProps.qpCode }}
                   </span>
@@ -1254,7 +1262,8 @@ const jumpToTicketFromMatrix = (ev) => {
     ticketCode: meta.ticketCode || '',
     qp: meta.qp || '',
     sourceBrand: meta.sourceBrand || '',
-    eventId: ev.id
+    eventId: ev.id,
+    startDate: ev.start_time || ''
   })
 }
 

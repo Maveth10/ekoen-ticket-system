@@ -83,6 +83,9 @@
               <span v-if="store.activeJumpBanner.returnOfferLabel" class="text-[11px] text-slate-500 truncate">
                 (z oferty {{ store.activeJumpBanner.returnOfferLabel }})
               </span>
+              <span v-else-if="store.activeJumpBanner.fromView === 'schedule'" class="text-[11px] text-slate-500 truncate">
+                (z {{ store.activeJumpBanner.returnScheduleLabel || 'Harmonogramu' }})
+              </span>
             </div>
 
             <div class="flex items-center gap-2 ml-auto shrink-0">
@@ -100,6 +103,14 @@
                 class="px-3 py-1 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors shadow-2xs"
               >
                 ← Wróć do {{ store.activeJumpBanner.returnOfferLabel || 'Ofert' }}
+              </button>
+              <button
+                v-else-if="store.activeJumpBanner.fromView === 'schedule'"
+                type="button"
+                @click="returnToScheduleFromTicketJump"
+                class="px-3 py-1 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors shadow-2xs"
+              >
+                ← Wróć do {{ store.activeJumpBanner.returnScheduleLabel || 'Harmonogramu' }}
               </button>
             </div>
           </div>
@@ -265,6 +276,9 @@
               <span v-if="store.activeJumpBanner.returnOfferLabel" class="text-[11px] text-slate-500 truncate">
                 (z oferty {{ store.activeJumpBanner.returnOfferLabel }})
               </span>
+              <span v-else-if="store.activeJumpBanner.fromView === 'schedule'" class="text-[11px] text-slate-500 truncate">
+                (z {{ store.activeJumpBanner.returnScheduleLabel || 'Harmonogramu' }})
+              </span>
             </div>
             <div class="flex items-center gap-2 ml-auto shrink-0">
               <button
@@ -281,6 +295,14 @@
                 class="px-3 py-1 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors shadow-2xs"
               >
                 ← Wróć do {{ store.activeJumpBanner.returnOfferLabel || 'Ofert' }}
+              </button>
+              <button
+                v-else-if="store.activeJumpBanner.fromView === 'schedule'"
+                type="button"
+                @click="returnToScheduleFromTicketJump"
+                class="px-3 py-1 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors shadow-2xs"
+              >
+                ← Wróć do {{ store.activeJumpBanner.returnScheduleLabel || 'Harmonogramu' }}
               </button>
             </div>
           </div>
@@ -729,9 +751,9 @@
 
                       <span
                         v-if="!getCombinedPartsText(t) && getParsedPartsBlocks(t.raw_info, t.req_status).length === 0"
-                        class="inline-block px-2 py-1 rounded-md bg-slate-100 border border-slate-200 text-[9.5px] font-bold text-slate-500"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-dashed border-slate-300 hover:border-[#58b347] hover:bg-white text-[9.5px] font-extrabold uppercase tracking-wider text-slate-400 hover:text-[#58b347] transition-all"
                       >
-                        brak uzupełnienia
+                        + Dodaj części
                       </span>
                     </div>
                   </td>
@@ -978,6 +1000,9 @@
               <span v-if="store.activeJumpBanner.returnOfferLabel" class="text-[11px] text-slate-500 truncate">
                 (z oferty {{ store.activeJumpBanner.returnOfferLabel }})
               </span>
+              <span v-else-if="store.activeJumpBanner.fromView === 'schedule'" class="text-[11px] text-slate-500 truncate">
+                (z {{ store.activeJumpBanner.returnScheduleLabel || 'Harmonogramu' }})
+              </span>
             </div>
             <div class="flex items-center gap-2 ml-auto shrink-0">
               <button
@@ -994,6 +1019,14 @@
                 class="px-3 py-1 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors shadow-2xs"
               >
                 ← Wróć do {{ store.activeJumpBanner.returnOfferLabel || 'Ofert' }}
+              </button>
+              <button
+                v-else-if="store.activeJumpBanner.fromView === 'schedule'"
+                type="button"
+                @click="returnToScheduleFromTicketJump"
+                class="px-3 py-1 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors shadow-2xs"
+              >
+                ← Wróć do {{ store.activeJumpBanner.returnScheduleLabel || 'Harmonogramu' }}
               </button>
             </div>
           </div>
@@ -3998,6 +4031,21 @@ const returnToOfferFromTicketJump = () => {
   window.dispatchEvent(new CustomEvent('ekoen:jump-offer', { detail: jumpMeta }))
   window.dispatchEvent(new CustomEvent('ekoen:switch-view', { detail: 'offers' }))
   emit('switch-view', 'offers')
+}
+
+const returnToScheduleFromTicketJump = () => {
+  const banner = store.activeJumpBanner
+  if (!banner) return
+  const retMeta = {
+    date: banner.returnScheduleDate || '',
+    view: banner.returnScheduleView || '',
+    ts: Date.now()
+  }
+  store.clearJumpBanner()
+  try { localStorage.setItem('EKOEN_SCHEDULE_RETURN', JSON.stringify(retMeta)) } catch (_) {}
+  window.dispatchEvent(new CustomEvent('ekoen:jump-schedule', { detail: retMeta }))
+  window.dispatchEvent(new CustomEvent('ekoen:switch-view', { detail: 'schedule' }))
+  emit('switch-view', 'schedule')
 }
 
 watch(

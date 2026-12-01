@@ -1157,6 +1157,288 @@
           </div>
         </div>
 
+        <!-- ================================================================ -->
+        <!-- ZAKŁADKA 6: ARCHIWUM / KOSZ SYSTEMOWY (WYŁĄCZNIE DLA DEV L0)     -->
+        <!-- ================================================================ -->
+        <div v-else-if="activeTab === 'trash' && authStore.isDev" class="p-5 sm:p-8 animate-fadeIn space-y-5">
+          <!-- Nagłówek i akcje globalne Kosza -->
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <div>
+              <h2 class="text-base sm:text-lg font-black flex items-center gap-2.5" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                <svg class="w-5 h-5 text-[var(--acc)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                Archiwum Usuniętych Elementów (sys_trash)
+              </h2>
+              <p class="text-xs text-slate-400 font-semibold mt-1">
+                Każdy usunięty w aplikacji rekord trafia najpierw tutaj. Możesz kliknąć pozycję, aby podejrzeć komplet jej pól, przywrócić ją 1-klikiem lub usunąć bezpowrotnie.
+              </p>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                :disabled="isTrashLoading || isTrashMutating"
+                @click="fetchTrashItems(false)"
+                class="h-9 px-3.5 rounded-xl border text-xs font-extrabold hover:border-[var(--acc)] hover:text-[var(--acc)] transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
+              >
+                <span>↻ Odśwież</span>
+              </button>
+
+              <button
+                v-if="trashItems.length > 0"
+                type="button"
+                :disabled="isTrashMutating"
+                @click="confirmPurgeTrashSelection(['ALL'], `Opróżnić bezpowrotnie całe Archiwum / Kosz (${trashItems.length} poz.)? Tej operacji nie można cofnąć.`)"
+                class="h-9 px-3.5 rounded-xl border text-xs font-black uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50"
+                :class="isDark ? 'bg-rose-500/15 border-rose-500/35 text-rose-300 hover:bg-rose-500/25' : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'"
+              >
+                Opróżnij kosz ({{ trashItems.length }})
+              </button>
+            </div>
+          </div>
+
+          <!-- Pasek wyszukiwania i filtrowania po module -->
+          <div
+            class="p-3.5 rounded-2xl border flex flex-wrap items-center gap-2.5"
+            :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200/90'"
+          >
+            <div class="flex-1 min-w-[220px] relative">
+              <input
+                v-model="trashSearchQuery"
+                type="text"
+                placeholder="Szukaj po ID, nazwie, kliencie, QP, osobie usuwającej lub dacie..."
+                class="w-full h-9 px-3.5 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)]"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
+              />
+              <button
+                v-if="trashSearchQuery"
+                type="button"
+                @click="trashSearchQuery = ''"
+                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-black text-slate-400 hover:text-rose-500 cursor-pointer"
+              >✕</button>
+            </div>
+
+            <select
+              v-model="trashModuleFilter"
+              class="h-9 px-3 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-700'"
+            >
+              <option v-for="mOpt in trashModuleOptions" :key="mOpt.id" :value="mOpt.id">
+                {{ mOpt.label }} ({{ mOpt.count }})
+              </option>
+            </select>
+
+            <span
+              class="h-9 px-3 rounded-xl border text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5"
+              :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-white border-slate-200 text-slate-500'"
+            >
+              Widoczne: <strong class="text-[var(--acc)] font-mono">{{ filteredTrashItems.length }}</strong>
+            </span>
+          </div>
+
+          <!-- Pasek akcji masowych (po zaznaczeniu checkboxów) -->
+          <div
+            v-if="selectedTrashIds.length > 0"
+            class="px-4 py-2.5 rounded-2xl border border-[var(--acc-border)] bg-[var(--acc-soft)] flex items-center justify-between gap-3 flex-wrap animate-fadeIn"
+          >
+            <div class="flex items-center gap-2.5 text-xs font-black">
+              <span class="px-2 py-0.5 rounded-md bg-[var(--acc)] text-white font-mono">{{ selectedTrashIds.length }}</span>
+              <span :class="isDark ? 'text-slate-100' : 'text-slate-800'">Zaznaczone pozycje w archiwum</span>
+              <button
+                type="button"
+                @click="selectedTrashIds = []"
+                class="text-[10.5px] font-extrabold uppercase text-slate-400 hover:text-slate-200 underline cursor-pointer ml-1"
+              >
+                Odznacz
+              </button>
+            </div>
+
+            <div class="flex items-center gap-2 ml-auto">
+              <button
+                type="button"
+                :disabled="isTrashMutating"
+                @click="restoreTrashSelection(selectedTrashIds)"
+                class="px-3.5 py-1.5 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[11px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-50 shadow-xs"
+              >
+                ↺ Przywróć zaznaczone ({{ selectedTrashIds.length }})
+              </button>
+              <button
+                type="button"
+                :disabled="isTrashMutating"
+                @click="confirmPurgeTrashSelection(selectedTrashIds)"
+                class="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-50 shadow-xs"
+              >
+                Usuń trwale ({{ selectedTrashIds.length }})
+              </button>
+            </div>
+          </div>
+
+          <!-- Tabela Archiwum / Kosza -->
+          <div
+            class="rounded-2xl border overflow-hidden"
+            :class="isDark ? 'border-slate-800 bg-[#0b1120]/40' : 'border-slate-200 bg-white'"
+          >
+            <div v-if="isTrashLoading && trashItems.length === 0" class="py-16 text-center text-xs font-bold text-slate-400 animate-pulse">
+              Pobieranie historii usuniętych rekordów z sys_trash...
+            </div>
+
+            <div v-else-if="filteredTrashItems.length === 0" class="py-16 text-center space-y-1">
+              <div class="text-sm font-black" :class="isDark ? 'text-slate-300' : 'text-slate-700'">
+                {{ trashItems.length === 0 ? 'Archiwum usuniętych wpisów jest puste' : 'Brak wpisów pasujących do filtra' }}
+              </div>
+              <div class="text-xs text-slate-400 font-medium">
+                {{ trashItems.length === 0 ? 'Usunięte zlecenia, oferty, rozliczenia czy wizyty pojawią się w tym miejscu.' : 'Zmień frazę wyszukiwania lub wybierz „Wszystkie moduły”.' }}
+              </div>
+            </div>
+
+            <div v-else class="overflow-x-auto custom-scrollbar">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead
+                  class="border-b text-[10px] font-black uppercase tracking-widest"
+                  :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'"
+                >
+                  <tr>
+                    <th class="py-3 px-3.5 w-10 text-center">
+                      <input
+                        type="checkbox"
+                        :checked="isAllVisibleTrashSelected"
+                        @change="toggleSelectAllVisibleTrash"
+                        class="w-4 h-4 rounded accent-[var(--acc)] cursor-pointer"
+                        title="Zaznacz / odznacz wszystkie widoczne"
+                      />
+                    </th>
+                    <th class="py-3 px-3 w-40 whitespace-nowrap">Data usunięcia</th>
+                    <th class="py-3 px-3 w-44">Usunął(ęła)</th>
+                    <th class="py-3 px-3 w-36">Moduł</th>
+                    <th class="py-3 px-3">Usunięty wpis (kliknij, aby podejrzeć pola)</th>
+                    <th class="py-3 px-3.5 w-44 text-right">Akcje</th>
+                  </tr>
+                </thead>
+
+                <tbody class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
+                  <template v-for="(item, tIdx) in filteredTrashItems" :key="item.id">
+                    <tr
+                      @click="toggleExpandTrashPreview(item.id)"
+                      class="transition-colors cursor-pointer hover:bg-[var(--acc-soft)] align-middle"
+                      :class="[
+                        selectedTrashIds.includes(item.id) ? 'bg-[var(--acc-soft)]' : getZebraRowBg(tIdx)
+                      ]"
+                    >
+                      <td class="py-3 px-3.5 text-center" @click.stop>
+                        <input
+                          type="checkbox"
+                          :checked="selectedTrashIds.includes(item.id)"
+                          @change="toggleSelectTrashOne(item.id)"
+                          class="w-4 h-4 rounded accent-[var(--acc)] cursor-pointer"
+                        />
+                      </td>
+
+                      <td class="py-3 px-3 font-mono font-bold whitespace-nowrap text-[11px]" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                        {{ formatTrashDate(item.deleted_at) }}
+                      </td>
+
+                      <td class="py-3 px-3">
+                        <div class="font-extrabold truncate max-w-[170px]" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                          {{ formatTrashActor(item.deleted_by) }}
+                        </div>
+                        <div
+                          v-if="item.deleted_by && item.deleted_by.includes('@')"
+                          class="text-[10px] font-mono text-slate-400 truncate max-w-[170px]"
+                        >
+                          {{ item.deleted_by }}
+                        </div>
+                      </td>
+
+                      <td class="py-3 px-3 whitespace-nowrap">
+                        <span
+                          class="px-2 py-0.5 rounded-md border text-[9.5px] font-black uppercase tracking-wider inline-block"
+                          :class="getTrashModuleBadgeClass(item.source_table)"
+                        >
+                          {{ item.module_label }}
+                        </span>
+                        <span
+                          v-if="item.has_versions_backup"
+                          class="ml-1 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 text-[9px] font-black"
+                          title="Zawiera kopię zapasową historii wersji oferty"
+                        >
+                          +Wersje
+                        </span>
+                      </td>
+
+                      <td class="py-3 px-3 min-w-[240px]">
+                        <div class="flex items-center gap-2 flex-wrap">
+                          <span class="font-mono font-black text-[11.5px] text-[var(--acc)]">
+                            #{{ item.record_id }}
+                          </span>
+                          <span class="font-bold truncate max-w-[420px]" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                            {{ item.record_label }}
+                          </span>
+                          <span class="text-[10px] font-black text-slate-400 ml-auto shrink-0">
+                            {{ expandedTrashId === item.id ? 'Zwiń ▲' : 'Szczegóły ▼' }}
+                          </span>
+                        </div>
+                      </td>
+
+                      <td class="py-3 px-3.5 text-right whitespace-nowrap" @click.stop>
+                        <div class="inline-flex items-center gap-1.5 justify-end">
+                          <button
+                            type="button"
+                            :disabled="isTrashMutating"
+                            @click="restoreTrashSelection([item.id])"
+                            class="px-2.5 py-1.5 rounded-lg bg-[var(--acc)] hover:brightness-95 text-white text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-50 transition-all"
+                            title="Przywróć rekord z powrotem do macierzystej tabeli"
+                          >
+                            ↺ Przywróć
+                          </button>
+                          <button
+                            type="button"
+                            :disabled="isTrashMutating"
+                            @click="confirmPurgeTrashSelection([item.id], `Usunąć bezpowrotnie wpis #${item.record_id} (${item.module_label}) z archiwum?`)"
+                            class="px-2.5 py-1.5 rounded-lg border text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-50 transition-colors"
+                            :class="isDark ? 'border-slate-700 bg-slate-900 text-rose-400 hover:bg-rose-600 hover:text-white hover:border-rose-600' : 'border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white'"
+                            title="Usuń trwale z sys_trash"
+                          >
+                            ✕ Usuń
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+
+                    <!-- Rozwinięty podgląd wszystkich niepustych pól usuniętego wiersza -->
+                    <tr
+                      v-if="expandedTrashId === item.id"
+                      :class="isDark ? 'bg-[#0b1120]' : 'bg-slate-50/90'"
+                    >
+                      <td colspan="6" class="px-5 py-4 border-l-4 border-l-[var(--acc)]">
+                        <div class="flex items-center justify-between mb-2.5">
+                          <span class="text-[10px] font-black uppercase tracking-widest text-[var(--acc)]">
+                            Zapisana zawartość wiersza (tabela docelowa: {{ item.source_table }})
+                          </span>
+                          <span class="text-[10px] font-mono text-slate-400">ID kosza: {{ item.id }}</span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                          <div
+                            v-for="(val, key) in (item.preview || {})"
+                            :key="key"
+                            class="p-2.5 rounded-xl border text-[11px]"
+                            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+                          >
+                            <div class="text-[9.5px] font-mono font-black uppercase text-slate-400 truncate">{{ key }}</div>
+                            <div class="font-semibold break-words mt-0.5" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                              {{ val }}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
       </div>
     </div>
 
@@ -1183,12 +1465,22 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
+import { useTicketsStore } from '../../stores/useTicketsStore'
+import { useOffersStore } from '../../stores/useOffersStore'
+import { useBillingsStore } from '../../stores/useBillingsStore'
+import { useScheduleStore } from '../../stores/useScheduleStore'
+import { useStationsStore } from '../../stores/useStationsStore'
+import { useMapStore } from '../../stores/useMapStore'
+import { useStorageStore } from '../../stores/useStorageStore'
+import { useTechniciansStore } from '../../stores/useTechniciansStore'
+import { useAnalyticsStore } from '../../stores/useAnalyticsStore'
 import { useScheduleLayout } from '../../composables/useCalendar'
 import { useTheme } from '../../composables/useTheme'
 import { useModalIntelligence } from '../../composables/useModalIntelligence'
+import { formatAccountName } from '../../composables/userFormat'
 import SystemCredits from '../../common/SystemCredits.vue'
 import ConfirmModal from '../../common/ConfirmModal.vue'
 
@@ -1619,36 +1911,304 @@ onUnmounted(() => {
   window.removeEventListener('resize', updateViewportCheck)
 })
 
+// =========================================================================
+// LOGIKA ARCHIWUM / KOSZA SYSTEMOWEGO (sys_trash — TYLKO DEV)
+// =========================================================================
+const ticketsStore = useTicketsStore()
+const offersStore = useOffersStore()
+const billingsStore = useBillingsStore()
+const scheduleStore = useScheduleStore()
+const stationsStore = useStationsStore()
+const mapStore = useMapStore()
+const storageStore = useStorageStore()
+const techniciansStore = useTechniciansStore()
+const analyticsStore = useAnalyticsStore()
+
+const trashItems = ref([])
+const isTrashLoading = ref(false)
+const isTrashMutating = ref(false)
+const trashSearchQuery = ref('')
+const trashModuleFilter = ref('ALL')
+const selectedTrashIds = ref([])
+const expandedTrashId = ref('')
+
+const runTrashGasCall = (fnName, ...args) =>
+  new Promise((resolve, reject) => {
+    if (typeof google === 'undefined' || !google.script?.run || typeof google.script.run[fnName] !== 'function') {
+      resolve({ success: true, items: [], __localSkip: true })
+      return
+    }
+    google.script.run
+      .withSuccessHandler((raw) => {
+        try {
+          const parsed = typeof raw === 'string' ? JSON.parse(raw) : (raw || { success: false })
+          resolve(parsed)
+        } catch (e) {
+          reject(e)
+        }
+      })
+      .withFailureHandler((err) => reject(err))
+      [fnName](...args)
+  })
+
+const fetchTrashItems = async (silent = false) => {
+  if (!authStore.isDev) return
+  if (!silent) isTrashLoading.value = true
+  try {
+    const res = await runTrashGasCall('getTrashData')
+    if (res && res.success !== false && Array.isArray(res.items)) {
+      trashItems.value = res.items
+      const validIds = new Set(res.items.map(x => x.id))
+      selectedTrashIds.value = selectedTrashIds.value.filter(id => validIds.has(id))
+    }
+  } catch (err) {
+    if (!silent) showToast(`Błąd pobierania archiwum: ${err?.message || err}`, 3200)
+  } finally {
+    isTrashLoading.value = false
+  }
+}
+
+const trashModuleOptions = computed(() => {
+  const counts = new Map()
+  const labels = new Map()
+  trashItems.value.forEach(it => {
+    const key = it.source_table || 'other'
+    counts.set(key, (counts.get(key) || 0) + 1)
+    labels.set(key, it.module_label || key)
+  })
+  const opts = [{ id: 'ALL', label: 'Wszystkie moduły', count: trashItems.value.length }]
+  Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .forEach(([key, count]) => {
+      opts.push({ id: key, label: labels.get(key), count })
+    })
+  return opts
+})
+
+const filteredTrashItems = computed(() => {
+  const q = trashSearchQuery.value.toLowerCase().trim()
+  return trashItems.value.filter(it => {
+    if (trashModuleFilter.value !== 'ALL' && it.source_table !== trashModuleFilter.value) return false
+    if (!q) return true
+    const actorNice = formatAccountName(it.deleted_by || '')
+    const hay = `${it.record_id} ${it.record_label} ${it.deleted_by} ${actorNice} ${it.module_label} ${it.source_table} ${it.deleted_at}`.toLowerCase()
+    return hay.includes(q)
+  })
+})
+
+const isAllVisibleTrashSelected = computed(() =>
+  filteredTrashItems.value.length > 0 &&
+  filteredTrashItems.value.every(it => selectedTrashIds.value.includes(it.id))
+)
+
+const toggleSelectTrashOne = (id) => {
+  if (selectedTrashIds.value.includes(id)) {
+    selectedTrashIds.value = selectedTrashIds.value.filter(x => x !== id)
+  } else {
+    selectedTrashIds.value = [...selectedTrashIds.value, id]
+  }
+}
+
+const toggleSelectAllVisibleTrash = () => {
+  const visIds = filteredTrashItems.value.map(it => it.id)
+  if (isAllVisibleTrashSelected.value) {
+    const visSet = new Set(visIds)
+    selectedTrashIds.value = selectedTrashIds.value.filter(id => !visSet.has(id))
+  } else {
+    selectedTrashIds.value = Array.from(new Set([...selectedTrashIds.value, ...visIds]))
+  }
+}
+
+const toggleExpandTrashPreview = (id) => {
+  expandedTrashId.value = expandedTrashId.value === id ? '' : id
+}
+
+const formatTrashDate = (rawIso) => {
+  if (!rawIso) return '-'
+  const d = new Date(rawIso)
+  if (isNaN(d.getTime())) return String(rawIso).slice(0, 19).replace('T', ' ')
+  return d.toLocaleString('pl-PL', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  })
+}
+
+const formatTrashActor = (rawActor) => {
+  if (!rawActor) return 'Użytkownik systemu'
+  return formatAccountName(rawActor) || rawActor
+}
+
+const getTrashModuleBadgeClass = (sourceTable) => {
+  const dark = isDark.value
+  if (sourceTable === 'sys_offers' || sourceTable === 'sys_offer_catalog') {
+    return dark ? 'bg-violet-500/15 text-violet-300 border-violet-500/35' : 'bg-violet-50 text-violet-700 border-violet-200'
+  }
+  if (sourceTable === 'sys_tickets') {
+    return dark ? 'bg-sky-500/15 text-sky-300 border-sky-500/35' : 'bg-sky-50 text-sky-700 border-sky-200'
+  }
+  if (sourceTable === 'sys_billings') {
+    return dark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+  }
+  if (sourceTable === 'sys_calendar_events') {
+    return dark ? 'bg-amber-500/15 text-amber-300 border-amber-500/35' : 'bg-amber-50 text-amber-800 border-amber-200'
+  }
+  return dark ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-200'
+}
+
+const refreshStoresAfterRestore = (restoredTables = []) => {
+  const tblSet = new Set(restoredTables)
+  if (tblSet.has('sys_tickets')) {
+    try { localStorage.removeItem('CACHE_TICKETS_EKOEN') } catch (_) {}
+    ticketsStore.fetchTicketsData?.(true)
+    scheduleStore.fetchScheduleData?.(true)
+  }
+  if (tblSet.has('sys_offers') || tblSet.has('sys_offer_catalog')) {
+    offersStore.fetchOffersData?.(true)
+  }
+  if (tblSet.has('sys_billings')) {
+    billingsStore.fetchBillingsData?.(true)
+    ticketsStore.fetchTicketsData?.(true)
+  }
+  if (tblSet.has('sys_calendar_events')) {
+    try { localStorage.removeItem('CACHE_SCHEDULE_DATA') } catch (_) {}
+    scheduleStore.fetchScheduleData?.(true)
+  }
+  if (tblSet.has('sys_stations') || tblSet.has('sys_area')) {
+    stationsStore.fetchStationsData?.(true)
+    mapStore.fetchMapData?.(true)
+  }
+  if (tblSet.has('sys_clients')) {
+    try { localStorage.removeItem('CACHE_CLIENTS_DATA') } catch (_) {}
+  }
+  if (tblSet.has('sys_parts')) {
+    storageStore.fetchStorageData?.(true)
+  }
+  if (tblSet.has('sys_technicians')) {
+    techniciansStore.fetchTechniciansData?.(true)
+    scheduleStore.fetchScheduleData?.(true)
+  }
+  if (tblSet.has('sys_analytics_models') || tblSet.size > 0) {
+    analyticsStore.fetchAnalyticsData?.(true)
+  }
+}
+
+const restoreTrashSelection = async (idsArray) => {
+  const ids = Array.isArray(idsArray) ? [...idsArray] : []
+  if (ids.length === 0 || isTrashMutating.value) return
+
+  isTrashMutating.value = true
+  try {
+    const res = await runTrashGasCall('restoreTrashItems', ids)
+    if (res && res.success !== false) {
+      const removedSet = new Set(ids)
+      trashItems.value = trashItems.value.filter(it => !removedSet.has(it.id))
+      selectedTrashIds.value = selectedTrashIds.value.filter(id => !removedSet.has(id))
+      if (removedSet.has(expandedTrashId.value)) expandedTrashId.value = ''
+      refreshStoresAfterRestore(res.restoredTables || [])
+      showToast(`Przywrócono do systemu: ${res.restoredCount ?? ids.length} poz.!`, 2800)
+    } else {
+      showToast(res?.error || 'Nie udało się przywrócić zaznaczonych pozycji.', 3200)
+    }
+  } catch (err) {
+    showToast(`Błąd przywracania: ${err?.message || err}`, 3200)
+  } finally {
+    isTrashMutating.value = false
+  }
+}
+
+const confirmPurgeTrashSelection = (idsArray, customMessage = '') => {
+  const ids = Array.isArray(idsArray) ? [...idsArray] : []
+  if (ids.length === 0) return
+
+  const isPurgeAll = ids.includes('ALL')
+  confirmModal.value = {
+    show: true,
+    message: customMessage || `Usunąć bezpowrotnie zaznaczone pozycje (${ids.length}) z archiwum sys_trash? Tej operacji nie można cofnąć.`,
+    onConfirm: async () => {
+      isTrashMutating.value = true
+      try {
+        const res = await runTrashGasCall('purgeTrashItems', ids)
+        if (res && res.success !== false) {
+          if (isPurgeAll) {
+            trashItems.value = []
+            selectedTrashIds.value = []
+            expandedTrashId.value = ''
+          } else {
+            const purgedSet = new Set(ids)
+            trashItems.value = trashItems.value.filter(it => !purgedSet.has(it.id))
+            selectedTrashIds.value = selectedTrashIds.value.filter(id => !purgedSet.has(id))
+            if (purgedSet.has(expandedTrashId.value)) expandedTrashId.value = ''
+          }
+          showToast(`Trwale usunięto z kosza: ${res.deletedCount ?? ids.length} poz.`)
+        } else {
+          showToast(res?.error || 'Nie udało się usunąć pozycji z kosza.', 3200)
+        }
+      } catch (err) {
+        showToast(`Błąd usuwania: ${err?.message || err}`, 3200)
+      } finally {
+        isTrashMutating.value = false
+      }
+    }
+  }
+}
+
 const activeTab = ref('appearance')
 
-const tabs = [
-  {
-    id: 'appearance',
-    name: 'Wygląd i Układ',
-    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M12 18v4"/><path d="M4.93 4.93l2.83 2.83"/><path d="M16.24 16.24l2.83 2.83"/><path d="M2 12h4"/><path d="M18 12h4"/><path d="M4.93 19.07l2.83-2.83"/><path d="M16.24 7.76l2.83-2.83"/></svg>'
-  },
-  {
-    id: 'mobile',
-    name: 'Tryb Terenowy',
-    badge: 'Mockup',
-    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>'
-  },
-  {
-    id: 'navigation',
-    name: 'Nawigacja i Moduły',
-    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>'
-  },
-  {
-    id: 'notifications',
-    name: 'Powiadomienia',
-    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>'
-  },
-  {
-    id: 'account',
-    name: 'Bezpieczeństwo',
-    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
+watch(activeTab, (tabId) => {
+  if (tabId === 'trash' && authStore.isDev) {
+    fetchTrashItems(false)
   }
-]
+})
+
+if (authStore.isDev) {
+  fetchTrashItems(true)
+}
+
+const tabs = computed(() => {
+  const base = [
+    {
+      id: 'appearance',
+      name: 'Wygląd i Układ',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M12 18v4"/><path d="M4.93 4.93l2.83 2.83"/><path d="M16.24 16.24l2.83 2.83"/><path d="M2 12h4"/><path d="M18 12h4"/><path d="M4.93 19.07l2.83-2.83"/><path d="M16.24 7.76l2.83-2.83"/></svg>'
+    },
+    {
+      id: 'mobile',
+      name: 'Tryb Terenowy',
+      badge: 'Mockup',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>'
+    },
+    {
+      id: 'navigation',
+      name: 'Nawigacja i Moduły',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>'
+    },
+    {
+      id: 'notifications',
+      name: 'Powiadomienia',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>'
+    },
+    {
+      id: 'account',
+      name: 'Bezpieczeństwo',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
+    }
+  ]
+
+  if (authStore.isDev) {
+    base.push({
+      id: 'trash',
+      name: 'Archiwum / Kosz',
+      badge: trashItems.value.length > 0 ? String(trashItems.value.length) : 'DEV',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>'
+    })
+  }
+
+  return base
+})
 </script>
 
 <style scoped>

@@ -306,7 +306,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useScheduleStore, SCHEDULE_UI_KEY, resolveAbsenceDisplayMeta } from '../../stores/useScheduleStore'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useTicketsStore } from '../../stores/useTicketsStore'
@@ -462,10 +462,20 @@ const handleJumpToTicket = (payload) => {
 
   const targetModule = isClosed ? 'historia' : (isEkoen ? 'ekoen' : 'axon')
 
+  const rawDateRef = payload?.startDate || activeCalendarDate.value.toISOString()
+  const parsedDate = parseSafeScheduleDate(rawDateRef) || activeCalendarDate.value
+  const shortDatePl = parsedDate instanceof Date && !isNaN(parsedDate.getTime())
+    ? parsedDate.toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric' })
+    : ''
+
   ticketsStore.requestTicketJump({
     ticketCode: cleanCode,
     qp: cleanQp,
-    targetModule
+    targetModule,
+    fromView: 'schedule',
+    returnScheduleDate: parsedDate instanceof Date && !isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : String(rawDateRef || ''),
+    returnScheduleView: isMatrixLayout.value ? 'matrix' : store.currentView,
+    returnScheduleLabel: shortDatePl ? `Harmonogramu (${shortDatePl})` : 'Harmonogramu'
   })
 
   if (typeof settingsStore.requestTicketJump === 'function') {
@@ -1142,6 +1152,33 @@ watch(activeAccentHex, () => {
   store.syncAccentColorOnTabs()
 })
 
+const consumePendingScheduleReturn = (evOrPayload = null) => {
+  let ret = evOrPayload?.detail || evOrPayload || null
+  if (!ret) {
+    try {
+      const raw = localStorage.getItem('EKOEN_SCHEDULE_RETURN')
+      if (raw) ret = JSON.parse(raw)
+    } catch (_) {}
+  }
+  if (!ret) return false
+  try { localStorage.removeItem('EKOEN_SCHEDULE_RETURN') } catch (_) {}
+
+  if (ret.view && ret.view !== 'matrix' && ['month', 'week', 'day'].includes(ret.view)) {
+    store.currentView = ret.view
+    store.saveTabsConfiguration()
+  }
+
+  nextTick(() => {
+    if (ret.date && scheduleListRef.value?.jumpToDate) {
+      scheduleListRef.value.jumpToDate(
+        ret.date,
+        ret.view === 'matrix' ? null : (ret.view || store.currentView)
+      )
+    }
+  })
+  return true
+}
+
 let silentScheduleTimer = null
 
 onMounted(() => {
@@ -1152,9 +1189,13 @@ onMounted(() => {
 
   window.addEventListener('mousedown', handleOutsidePointerDown, true)
   window.addEventListener('keydown', handleGlobalKeydown)
+  window.addEventListener('ekoen:jump-schedule', consumePendingScheduleReturn)
 
   store.fetchScheduleData(false)
-  setTimeout(focusToday, 300)
+  const restoredFromJump = consumePendingScheduleReturn()
+  if (!restoredFromJump) {
+    setTimeout(focusToday, 300)
+  }
 
   silentScheduleTimer = setInterval(() => {
     if (!showTabModal.value && !confirmModal.value.show && store.pendingSyncCount === 0 && !scheduleListRef.value?.isBusyInteracting?.()) {
@@ -1202,6 +1243,7 @@ watch(
 onUnmounted(() => {
   window.removeEventListener('mousedown', handleOutsidePointerDown, true)
   window.removeEventListener('keydown', handleGlobalKeydown)
+  window.removeEventListener('ekoen:jump-schedule', consumePendingScheduleReturn)
   if (silentScheduleTimer) {
     clearInterval(silentScheduleTimer)
     silentScheduleTimer = null

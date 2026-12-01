@@ -597,51 +597,68 @@
               <!-- ZAPOTRZEBOWANIE I ZUŻYTE CZĘŚCI (NASZE ZUŻYCIE ZAWSZE NA GÓRZE + KOMPLETACJE PONIŻEJ) -->
               <div
                 v-else-if="col.id === 'used_parts'"
-                class="h-[148px] overflow-y-auto ticket-custom-scrollbar pr-1 flex flex-col gap-2 pt-1 cursor-pointer hover:bg-slate-50/80 transition-colors rounded-xl"
+                class="h-[148px] overflow-y-auto ticket-custom-scrollbar px-1.5 pt-1 pb-1 rounded-xl flex flex-col gap-2 cursor-pointer hover:bg-[#f0f7f1]/70 transition-colors group/parts"
                 @click.stop="$emit('open-storage-op', t)"
                 title="Kliknij, aby zarejestrować zużycie części z magazynu dla tego zlecenia"
               >
-                <!-- 1. NASZE ZUŻYCIE Z MAGAZYNU (ZAWSZE NA SAMEJ GÓRZE) -->
-                <div v-if="getCombinedPartsText(t)" class="bg-[#f0f7f1] border border-[#58b347]/30 p-2.5 rounded-xl shadow-2xs pointer-events-none">
-                  <span class="inline-block px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-widest bg-[#58b347] text-white mb-1.5">Zużyte z magazynu</span>
-                  <div class="text-[10px] font-bold text-slate-700 whitespace-pre-wrap leading-relaxed">{{ getCombinedPartsText(t) }}</div>
-                </div>
-
-                <!-- 2. WPISY Z KOMPLETACJI (PONIŻEJ NASZEGO ZUŻYCIA, Z KOPIOWANIEM LISTU PRZEWOZOWEGO) -->
-                <div v-if="getParsedPartsBlocks(t.raw_info, t.req_status).length > 0" class="flex flex-col gap-2">
-                  <div
-                    v-for="(blk, bIdx) in getParsedPartsBlocks(t.raw_info, t.req_status)"
-                    :key="bIdx"
-                    class="bg-white border border-slate-200 p-2.5 rounded-xl shadow-2xs flex flex-col w-full"
-                  >
-                    <div v-if="blk.status" class="mb-2 pointer-events-none">
-                      <span class="inline-block px-2 py-0.5 rounded-md text-[9.5px] font-black uppercase tracking-widest border shadow-2xs" :class="blk.statusColor">
-                        {{ blk.status }}
-                      </span>
+                <template v-if="getCombinedPartsText(t) || getParsedPartsBlocks(t.raw_info, t.req_status).length > 0">
+                  <!-- 1. NASZE ZUŻYCIE Z MAGAZYNU (ZAWSZE NA SAMEJ GÓRZE) -->
+                  <div v-if="getCombinedPartsText(t)" class="bg-[#f0f7f1] border border-[#58b347]/30 p-2.5 rounded-xl shadow-2xs pointer-events-none">
+                    <div class="flex items-center justify-between gap-1 mb-1.5">
+                      <span class="inline-block px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-widest bg-[#58b347] text-white">Zużyte z magazynu</span>
+                      <span class="text-[8.5px] font-black uppercase tracking-wider text-[#58b347] opacity-0 group-hover/parts:opacity-100 transition-opacity">+ Dodaj</span>
                     </div>
-
-                    <div class="flex flex-col pointer-events-none">
-                      <div
-                        v-for="(ln, lIdx) in blk.lines"
-                        :key="lIdx"
-                        :class="ln.isIndex ? 'text-[11px] leading-tight text-slate-800 font-bold mb-1' : 'text-[10px] leading-relaxed text-slate-500 font-medium'"
-                      >
-                        {{ ln.text }}
-                      </div>
-                    </div>
-
-                    <!-- Klikalny List Przewozowy (copy on click) -->
-                    <button
-                      v-if="blk.trackingCopyVal"
-                      type="button"
-                      @click.stop="copyTrackingNumber(blk.trackingCopyVal)"
-                      class="mt-1.5 pt-1.5 border-t border-slate-100 text-left flex items-center justify-between gap-1.5 text-[10px] leading-tight font-mono font-extrabold text-sky-700 hover:text-sky-900 hover:bg-sky-50/70 px-1.5 py-1 -mx-1 rounded-lg transition-colors cursor-pointer group/trk"
-                      title="Kliknij, aby skopiować numer listu przewozowego"
-                    >
-                      <span class="truncate">{{ blk.trackingLabel }}</span>
-                      <svg class="w-3 h-3 shrink-0 opacity-50 group-hover/trk:opacity-100 transition-opacity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                    </button>
+                    <div class="text-[10px] font-bold text-slate-700 whitespace-pre-wrap leading-relaxed">{{ getCombinedPartsText(t) }}</div>
                   </div>
+
+                  <!-- 2. WPISY Z KOMPLETACJI (PONIŻEJ NASZEGO ZUŻYCIA, Z KOPIOWANIEM LISTU PRZEWOZOWEGO) -->
+                  <div v-if="getParsedPartsBlocks(t.raw_info, t.req_status).length > 0" class="flex flex-col gap-2">
+                    <div
+                      v-for="(blk, bIdx) in getParsedPartsBlocks(t.raw_info, t.req_status)"
+                      :key="bIdx"
+                      class="bg-white border border-slate-200 p-2.5 rounded-xl shadow-2xs flex flex-col w-full"
+                    >
+                      <div class="flex items-center justify-between gap-1 mb-2 pointer-events-none">
+                        <span v-if="blk.status" class="inline-block px-2 py-0.5 rounded-md text-[9.5px] font-black uppercase tracking-widest border shadow-2xs" :class="blk.statusColor">
+                          {{ blk.status }}
+                        </span>
+                        <span
+                          v-if="!getCombinedPartsText(t) && bIdx === 0"
+                          class="text-[8.5px] font-black uppercase tracking-wider text-[#58b347] opacity-0 group-hover/parts:opacity-100 transition-opacity ml-auto"
+                        >
+                          + Wydaj z mag.
+                        </span>
+                      </div>
+
+                      <div class="flex flex-col pointer-events-none">
+                        <div
+                          v-for="(ln, lIdx) in blk.lines"
+                          :key="lIdx"
+                          :class="ln.isIndex ? 'text-[11px] leading-tight text-slate-800 font-bold mb-1' : 'text-[10px] leading-relaxed text-slate-500 font-medium'"
+                        >
+                          {{ ln.text }}
+                        </div>
+                      </div>
+
+                      <!-- Klikalny List Przewozowy (copy on click) -->
+                      <button
+                        v-if="blk.trackingCopyVal"
+                        type="button"
+                        @click.stop="copyTrackingNumber(blk.trackingCopyVal)"
+                        class="mt-1.5 pt-1.5 border-t border-slate-100 text-left flex items-center justify-between gap-1.5 text-[10px] leading-tight font-mono font-extrabold text-sky-700 hover:text-sky-900 hover:bg-sky-50/70 px-1.5 py-1 -mx-1 rounded-lg transition-colors cursor-pointer group/trk"
+                        title="Kliknij, aby skopiować numer listu przewozowego"
+                      >
+                        <span class="truncate">{{ blk.trackingLabel }}</span>
+                        <svg class="w-3 h-3 shrink-0 opacity-50 group-hover/trk:opacity-100 transition-opacity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                </template>
+
+                <div v-else class="flex-1 flex items-center justify-start py-1 pointer-events-none">
+                  <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-dashed border-slate-300 group-hover/parts:border-[#58b347] group-hover/parts:bg-white text-[9.5px] font-extrabold uppercase tracking-wider text-slate-400 group-hover/parts:text-[#58b347] transition-all">
+                    + Dodaj części
+                  </span>
                 </div>
               </div>
 
