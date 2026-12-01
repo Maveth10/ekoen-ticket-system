@@ -1106,6 +1106,106 @@ export const useOffersStore = defineStore('offers', () => {
     pendingDraftFromTicket.value = ticketData
   }
 
+  // USUWANIE CAŁEJ OFERTY (0 ms UI + KOLEJKA FIFO + ROLLBACK)
+  const deleteOffer = async (offerId) => {
+    if (!auth.offerPermissions.canEdit) {
+      return { success: false, error: 'Brak uprawnień do usuwania ofert.' }
+    }
+
+    const resolvedId = resolveOfferId(offerId)
+    const idx = offers.value.findIndex(o => o.id === offerId || o.id === resolvedId)
+    if (idx === -1) return { success: false, error: 'Nie znaleziono oferty.' }
+
+    writeVersion++
+    const removedOffer = JSON.parse(JSON.stringify(offers.value[idx]))
+    const prevVersionsCache = readCachedVersionsMap()[String(removedOffer.id)] || []
+
+    offers.value.splice(idx, 1)
+    expandedOfferIds.value = expandedOfferIds.value.filter(id => id !== String(offerId) && id !== String(resolvedId))
+    if (activeVersionInspection.value?.parentOfferId === offerId || activeVersionInspection.value?.parentOfferId === resolvedId) {
+      activeVersionInspection.value = null
+    }
+
+    const cacheMap = readCachedVersionsMap()
+    delete cacheMap[String(offerId)]
+    delete cacheMap[String(resolvedId)]
+    writeCachedVersionsMap(cacheMap)
+    persistProdSnapshot()
+
+    if (!isGasEnv()) {
+      persistDevCache()
+      return { success: true }
+    }
+
+    activeWriteJobs++
+    enqueueSyncTask('offers', () => runGas('deleteOfferRecord', resolvedId), {
+      onRollback: () => {
+        writeVersion++
+        offers.value.splice(Math.min(idx, offers.value.length), 0, removedOffer)
+        persistSingleOfferVersionsLocal(removedOffer.id, prevVersionsCache)
+        persistProdSnapshot()
+      }
+    }).finally(() => {
+      activeWriteJobs = Math.max(0, activeWriteJobs - 1)
+    })
+
+    return { success: true }
+  }
+
+  // USUWANIE POJEDYNCZEJ WERSJI HISTORYCZNEJ OFERTY (0 ms UI + KOLEJKA FIFO + ROLLBACK)
+  const deleteOfferVersion = async (offerId, versionId) => {
+    if (!auth.offerPermissions.canEdit) {
+      return { success: false, error: 'Brak uprawnień do usuwania wersji oferty.' }
+    }
+
+    const resolvedId = resolveOfferId(offerId)
+    const target = offers.value.find(o => o.id === offerId || o.id === resolvedId)
+    if (!target || !Array.isArray(target.versions)) {
+      return { success: false, error: 'Nie znaleziono wersji oferty.' }
+    }
+
+    const prevVersions = JSON.parse(JSON.stringify(target.versions))
+    const prevVerNo = target.current_version_no
+    const verToDelete = prevVersions.find(v => v.version_id === versionId)
+    if (!verToDelete) return { success: false, error: 'Wersja została już usunięta.' }
+
+    writeVersion++
+    const remaining = target.versions.filter(v => v.version_id !== versionId)
+    target.versions = remaining
+    target.current_version_no = remaining.length > 0
+      ? Math.max(...remaining.map(v => Number(v.version_no) || 1)) + 1
+      : 1
+
+    if (remaining.length === 0) {
+      expandedOfferIds.value = expandedOfferIds.value.filter(id => id !== String(target.id))
+    }
+
+    persistSingleOfferVersionsLocal(target.id, remaining)
+    persistProdSnapshot()
+
+    if (!isGasEnv()) {
+      persistDevCache()
+      return { success: true }
+    }
+
+    activeWriteJobs++
+    enqueueSyncTask('offers', () =>
+      runGas('deleteOfferVersionExt', versionId, resolvedId, verToDelete.pdf_url || ''),
+    {
+      onRollback: () => {
+        writeVersion++
+        target.versions = prevVersions
+        target.current_version_no = prevVerNo
+        persistSingleOfferVersionsLocal(target.id, prevVersions)
+        persistProdSnapshot()
+      }
+    }).finally(() => {
+      activeWriteJobs = Math.max(0, activeWriteJobs - 1)
+    })
+
+    return { success: true }
+  }
+
   return {
     offers,
     catalog,
@@ -1129,6 +1229,8 @@ export const useOffersStore = defineStore('offers', () => {
     fetchOffersData,
     requestOfferFromTicket,
     saveOffer,
+    deleteOffer,
+    deleteOfferVersion,
     updateOfferField,
     toggleCollective,
     toggleFlag,

@@ -160,6 +160,15 @@
                   >
                     {{ o.pdf_url || o.snapshot ? 'Edytuj' : 'Wycena PDF' }}
                   </button>
+                  <button
+                    type="button"
+                    @click.stop="$emit('delete-offer', o)"
+                    class="w-7 h-7 rounded-lg border flex items-center justify-center text-rose-500 hover:bg-rose-500 hover:text-white transition-colors cursor-pointer"
+                    :class="isDark ? 'border-slate-700 bg-slate-900' : 'border-rose-200 bg-rose-50/60'"
+                    title="Usuń ofertę"
+                  >
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                  </button>
                 </div>
               </div>
             </div>
@@ -197,8 +206,16 @@
                     </span>
                   </div>
                 </div>
-                <div class="text-right shrink-0">
+                <div class="flex items-center gap-2 shrink-0">
                   <div class="font-mono font-black text-xs" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ formatMoney(ver.total_netto) }}</div>
+                  <button
+                    v-if="auth.offerPermissions.canEdit"
+                    type="button"
+                    @click.stop="$emit('delete-version', { offer: o, version: ver })"
+                    class="w-6 h-6 rounded-md border flex items-center justify-center text-rose-500 hover:bg-rose-500 hover:text-white transition-colors cursor-pointer"
+                    :class="isDark ? 'border-slate-700 bg-slate-800' : 'border-rose-200 bg-rose-50'"
+                    :title="`Usuń wersję v${ver.version_no}`"
+                  >✕</button>
                 </div>
               </div>
             </div>
@@ -746,14 +763,27 @@
                           {{ o.pdf_url || o.snapshot ? 'Edytuj' : 'Wycena PDF' }}
                         </button>
 
-                        <button
-                          type="button"
-                          @click="emitOpenOffer(o, true, null)"
-                          class="w-full px-2 py-1 rounded-lg border text-[10px] font-bold transition-colors cursor-pointer truncate hover:border-[var(--acc)] hover:text-[var(--acc)]"
-                          :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-300' : 'border-slate-200 bg-white text-slate-600'"
-                        >
-                          Kopiuj nową
-                        </button>
+                        <div class="flex items-center gap-1">
+                          <button
+                            type="button"
+                            @click="emitOpenOffer(o, true, null)"
+                            class="flex-1 min-w-0 px-1.5 py-1 rounded-lg border text-[10px] font-bold transition-colors cursor-pointer truncate hover:border-[var(--acc)] hover:text-[var(--acc)]"
+                            :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-300' : 'border-slate-200 bg-white text-slate-600'"
+                            title="Utwórz nową ofertę na bazie tej pozycji"
+                          >
+                            Kopiuj
+                          </button>
+
+                          <button
+                            type="button"
+                            @click.stop="$emit('delete-offer', o)"
+                            class="w-7 h-[26px] rounded-lg border flex items-center justify-center shrink-0 text-rose-500 hover:bg-rose-600 hover:text-white hover:border-rose-600 transition-colors cursor-pointer"
+                            :class="isDark ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'"
+                            title="Usuń ofertę wraz z historią"
+                          >
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                          </button>
+                        </div>
 
                         <button
                           v-if="(!o.offer_number || o.offer_number === '-') && o.status_offer !== 'ANULOWANE'"
@@ -901,6 +931,17 @@
                             >
                               PDF v{{ ver.version_no }}
                             </a>
+
+                            <button
+                              v-if="auth.offerPermissions.canEdit"
+                              type="button"
+                              @click.stop="$emit('delete-version', { offer: o, version: ver })"
+                              class="w-7 h-7 rounded-lg border flex items-center justify-center text-slate-400 hover:text-white hover:bg-rose-600 hover:border-rose-600 transition-colors cursor-pointer"
+                              :class="isDark ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'"
+                              :title="`Usuń wersję historyczną v${ver.version_no}`"
+                            >
+                              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                            </button>
                           </div>
                         </div>
                       </div>
@@ -1081,6 +1122,7 @@ const emit = defineEmits([
   'sort', 'drag-start', 'drop-col', 'copy',
   'mark-group-collective', 'send-to-tickets',
   'open-creator', 'open-merge', 'open-case-folder',
+  'delete-offer', 'delete-version',
   'update-catalog-row', 'delete-catalog-item', 'copy-warehouse-part',
   'editing-state-change'
 ])

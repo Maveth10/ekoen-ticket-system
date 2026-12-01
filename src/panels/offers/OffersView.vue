@@ -457,6 +457,8 @@
           @open-creator="openCreatorModal"
           @open-merge="openMergeModal"
           @open-case-folder="openCaseFolderModal"
+          @delete-offer="promptDeleteOffer"
+          @delete-version="promptDeleteOfferVersion"
           @update-catalog-row="({ item, patch }) => onUpdateCatalogRow(item, patch)"
           @delete-catalog-item="promptDeleteCatalogItem"
           @copy-warehouse-part="copyWarehousePartToCatalog"
@@ -519,6 +521,7 @@
       :prefillTicket="creatorPrefillTicket"
       @close="handleCloseCreatorModal"
       @saved="onCreatorSaved"
+      @delete-version="promptDeleteOfferVersion"
     />
   </div>
 </template>
@@ -1325,6 +1328,45 @@ const onUpdateCatalogRow = async (item, patch) => {
   if (nextCode === item.code && nextName === item.name && nextPrice === item.unit_price_pln) return
   await store.saveCatalogItem({ ...item, code: nextCode, name: nextName, unit_price_pln: nextPrice })
   showToast('Zaktualizowano cennik')
+}
+
+const promptDeleteOffer = (offer) => {
+  if (!offer) return
+  const label = offer.offer_number && offer.offer_number !== '-' ? offer.offer_number : (offer.client_name || 'Szkic oferty')
+  confirmModal.value = {
+    show: true,
+    message: `Usunąć bezpowrotnie ofertę "${label}" wraz z całą historią jej wersji?`,
+    onConfirm: async () => {
+      const res = await store.deleteOffer(offer.id)
+      if (res?.success) {
+        showCreatorModal.value = false
+        showToast('Usunięto ofertę z rejestru!')
+      } else {
+        showToast(res?.error || 'Nie udało się usunąć oferty.', 3400)
+      }
+    }
+  }
+}
+
+const promptDeleteOfferVersion = ({ offer, version }) => {
+  if (!offer || !version) return
+  const label = offer.offer_number && offer.offer_number !== '-' ? offer.offer_number : (offer.client_name || offer.id)
+  confirmModal.value = {
+    show: true,
+    message: `Usunąć zapisaną wersję historyczną v${version.version_no} dla oferty "${label}"?`,
+    onConfirm: async () => {
+      const res = await store.deleteOfferVersion(offer.id, version.version_id)
+      if (res?.success) {
+        if (showCreatorModal.value) {
+          const freshOffer = store.offers.find(x => x.id === offer.id)
+          if (freshOffer) openCreatorModal({ offer: freshOffer, isCopy: false })
+        }
+        showToast(`Usunięto wersję v${version.version_no}!`)
+      } else {
+        showToast(res?.error || 'Nie udało się usunąć wersji.', 3400)
+      }
+    }
+  }
 }
 
 const promptDeleteCatalogItem = (item) => {

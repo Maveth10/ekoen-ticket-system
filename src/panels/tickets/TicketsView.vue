@@ -1658,20 +1658,32 @@
                       Wizyta #{{ group.items.length - fIdx }}
                     </span>
 
-                    <div class="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity z-20" @click.stop>
-                      <a :href="f.url" target="_blank" rel="noopener noreferrer" class="w-7 h-7 rounded-lg bg-white/95 hover:bg-blue-600 text-slate-700 hover:text-white shadow flex items-center justify-center transition-colors">
+                    <div class="absolute top-2 right-2 flex gap-1 z-20" @click.stop>
+                      <a
+                        :href="f.url"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="w-7 h-7 rounded-lg bg-white/95 hover:bg-blue-600 text-slate-700 hover:text-white shadow flex items-center justify-center transition-colors"
+                        title="Otwórz w nowej karcie"
+                      >
                         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M7 17L17 7M17 7H7M17 7v10"/></svg>
                       </a>
-                      <button type="button" @click="archiveCaseFile(f)" class="w-7 h-7 rounded-lg bg-white/95 hover:bg-red-600 text-red-600 hover:text-white shadow flex items-center justify-center transition-colors">
-                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
-                      </button>
                     </div>
                   </div>
 
                   <div class="flex-1 p-3 flex flex-col justify-between border-t border-slate-100">
                     <div class="text-[11px] font-bold text-slate-700 truncate group-hover:text-[#58b347]" :title="f.name">{{ f.name }}</div>
-                    <div class="flex items-center justify-between text-[9px] font-semibold text-slate-400">
-                      <span class="truncate">{{ f.description || f.updated || '' }}</span>
+                    <div class="flex items-center justify-between gap-2 pt-1">
+                      <span class="text-[9px] font-semibold text-slate-400 truncate">{{ f.description || f.updated || '' }}</span>
+                      <button
+                        type="button"
+                        @click.stop="archiveCaseFile(f)"
+                        class="px-2 py-0.5 rounded-md border border-red-200 bg-red-50 hover:bg-red-600 text-red-600 hover:text-white text-[9.5px] font-black uppercase tracking-wider flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                        :title="group.key === 'RAPORT' ? 'Usuń ten raport i odepnij go ze zlecenia' : 'Usuń ten plik z Teczki Sprawy'"
+                      >
+                        <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
+                        <span>Usuń</span>
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -2669,29 +2681,61 @@ const submitCaseVisitReport = async () => {
 }
 
 const archiveCaseFile = (file) => {
+  const isRep = file.category === 'RAPORT'
   confirmModal.value = {
     show: true,
-    message: `Przenieść plik "${file.name}" do podfolderu _ARCHIWUM_USUNIETE?`,
+    message: isRep
+      ? `Usunąć raport "${file.name}" z Teczki Sprawy oraz odpiąć go od zgłoszenia i rozliczeń?`
+      : `Usunąć plik "${file.name}" z Teczki Sprawy (przenieść do _ARCHIWUM_USUNIETE)?`,
     onConfirm: () => {
+      const prevFiles = [...attachmentsModal.value.files]
+      const nextFiles = prevFiles.filter(f => f.id !== file.id && f.url !== file.url)
+
+      // 1. Natychmiastowa aktualizacja w 0 ms (UI Teczki + wiersz zgłoszenia + rozliczenia)
+      syncCaseResultToTicket({
+        files: nextFiles,
+        folderName: attachmentsModal.value.folderName,
+        folderUrl: attachmentsModal.value.folderUrl,
+        stationFolderUrl: attachmentsModal.value.stationFolderUrl
+      })
+
+      if (isRep && file.url) {
+        ;(billingsStore.billings || []).forEach(b => {
+          if (b.report_url === file.url) b.report_url = ''
+          if (b.saved_data && typeof b.saved_data === 'object' && b.saved_data.report_url === file.url) {
+            b.saved_data.report_url = ''
+          }
+        })
+      }
+
+      toast.value = { show: true, msg: isRep ? 'Usunięto raport z Teczki Sprawy!' : 'Usunięto plik z Teczki Sprawy!' }
+      setTimeout(() => { toast.value.show = false }, 2500)
+
       if (typeof google === 'undefined' || !google.script) return
-      attachmentsModal.value.loading = true
+
+      // 2. Zapis i archiwizacja na Dysku Google w tle (z rollbackiem w razie błędu)
       google.script.run
         .withSuccessHandler((resRaw) => {
           const res = typeof resRaw === 'string' ? JSON.parse(resRaw) : resRaw
           if (res && res.success) {
             syncCaseResultToTicket(res)
-            toast.value = { show: true, msg: 'Przeniesiono plik do archiwum' }
-            setTimeout(() => { toast.value.show = false }, 2500)
+          } else {
+            attachmentsModal.value.files = prevFiles
           }
-          attachmentsModal.value.loading = false
         })
-        .withFailureHandler(() => { attachmentsModal.value.loading = false })
+        .withFailureHandler(() => {
+          attachmentsModal.value.files = prevFiles
+          toast.value = { show: true, msg: 'Błąd usuwania pliku na Dysku Google — przywrócono wpis.' }
+          setTimeout(() => { toast.value.show = false }, 3200)
+        })
         .archiveFileInCaseFolder({
           ticketId: attachmentsModal.value.ticketCode || attachmentsModal.value.ticketId,
           internalId: attachmentsModal.value.ticketId,
+          qpId: attachmentsModal.value.qp,
           attachmentsUrl: attachmentsModal.value.folderUrl || attachmentsModal.value.attachmentsUrl,
           module: store.activeModule,
-          fileId: file.id
+          fileId: file.id,
+          fileUrl: file.url || ''
         })
     }
   }

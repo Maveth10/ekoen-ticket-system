@@ -1368,6 +1368,14 @@
 
             <template v-if="isViewingHistorical">
               <button
+                v-if="auth.offerPermissions.canEdit && activeInspectedNode"
+                type="button"
+                @click="emit('delete-version', { offer: parentOfferRef, version: activeInspectedNode })"
+                class="px-4 py-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 hover:bg-rose-600 text-rose-500 hover:text-white text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
+              >
+                Usuń wersję v{{ viewingVersionNo }}
+              </button>
+              <button
                 type="button"
                 @click="restoreHistoricalVersionToEdit"
                 class="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer transition-all"
@@ -1445,7 +1453,7 @@ const props = defineProps({
   prefillTicket: { type: Object, default: null }
 })
 
-const emit = defineEmits(['close', 'saved'])
+const emit = defineEmits(['close', 'saved', 'delete-version'])
 
 const store = useOffersStore()
 const auth = useAuthStore()
