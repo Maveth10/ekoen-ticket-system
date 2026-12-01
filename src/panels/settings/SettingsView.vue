@@ -1439,6 +1439,449 @@
           </div>
         </div>
 
+        <!-- ================================================================ -->
+        <!-- ZAKŁADKA 7: CHANGELOG I FEEDBACK / CZAT Z OBRAZKAMI              -->
+        <!-- ================================================================ -->
+        <div v-else-if="activeTab === 'changelog'" class="p-5 sm:p-8 animate-fadeIn space-y-5">
+
+          <!-- Nagłówek zakładki -->
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <div>
+              <h2 class="text-base sm:text-lg font-black flex items-center gap-2.5" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                <svg class="w-5 h-5 text-[var(--acc)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                Changelog i Pomysły / Feedback
+              </h2>
+              <p class="text-xs text-slate-400 font-semibold mt-1">
+                Lista najnowszych zmian w systemie oraz bezpośredni czat do zgłaszania pomysłów, poprawek i zrzutów ekranu.
+              </p>
+            </div>
+
+            <div class="flex items-center gap-2 flex-wrap shrink-0">
+              <button
+                type="button"
+                :disabled="isFeedbackLoading"
+                @click="fetchChangelogAndFeedback(false)"
+                class="h-9 px-3.5 rounded-xl border text-xs font-extrabold hover:border-[var(--acc)] hover:text-[var(--acc)] transition-colors cursor-pointer disabled:opacity-50"
+                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
+              >
+                ↻ Odśwież
+              </button>
+
+              <!-- Dla zwykłego użytkownika: przycisk otwierający jego okno czatu z DEV -->
+              <button
+                v-if="!authStore.isDev"
+                type="button"
+                @click="openUserFeedbackModal"
+                class="h-9 px-4 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider shadow-sm cursor-pointer transition-all flex items-center gap-2"
+              >
+                <span>💬 Napisz pomysł / Czat z DEV</span>
+                <span
+                  v-if="myFeedbackMessages.length > 0"
+                  class="px-1.5 py-0.2 rounded-md bg-black/20 text-[10px] font-mono"
+                >
+                  {{ myFeedbackMessages.length }}
+                </span>
+              </button>
+
+              <!-- Dla DEV: przełącznik Changelog <-> Skrzynka próśb użytkowników -->
+              <div
+                v-else
+                class="flex items-center p-1 rounded-xl border h-9"
+                :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-100 border-slate-200'"
+              >
+                <button
+                  type="button"
+                  @click="changelogSubTab = 'list'"
+                  class="px-3 h-full rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                  :class="changelogSubTab === 'list' ? 'bg-[var(--acc)] text-white shadow-2xs' : 'text-slate-400 hover:text-slate-200'"
+                >
+                  Changelog ({{ changelogEntries.length }})
+                </button>
+                <button
+                  type="button"
+                  @click="changelogSubTab = 'inbox'; scrollDevChatToBottom()"
+                  class="px-3 h-full rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5"
+                  :class="changelogSubTab === 'inbox' ? 'bg-[var(--acc)] text-white shadow-2xs' : 'text-slate-400 hover:text-slate-200'"
+                >
+                  <span>Prośby i Czat ({{ sortedFeedbackThreads.length }})</span>
+                  <span
+                    v-if="awaitingDevReplyCount > 0"
+                    class="px-1.5 py-0.2 rounded-full text-[9px] font-mono font-black"
+                    :class="changelogSubTab === 'inbox' ? 'bg-white text-slate-900' : 'bg-amber-500 text-white'"
+                  >
+                    {{ awaitingDevReplyCount }}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- ============================================================ -->
+          <!-- WIDOK A: LISTA CHANGELOGU (+ FORMULARZ DODAWANIA DLA DEV)    -->
+          <!-- ============================================================ -->
+          <div v-if="!authStore.isDev || changelogSubTab === 'list'" class="space-y-4">
+
+            <!-- Przycisk / Formularz dodawania wpisu do Changelogu (tylko DEV) -->
+            <div v-if="authStore.isDev" class="space-y-3">
+              <div class="flex justify-end">
+                <button
+                  type="button"
+                  @click="showNewChangelogForm = !showNewChangelogForm"
+                  class="px-4 py-2 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider cursor-pointer transition-all shadow-xs"
+                >
+                  {{ showNewChangelogForm ? '✕ Zamknij formularz' : '+ Dodaj wpis do Changelogu' }}
+                </button>
+              </div>
+
+              <form
+                v-if="showNewChangelogForm"
+                @submit.prevent="submitChangelogEntry"
+                class="p-5 rounded-2xl border border-[var(--acc-border)] space-y-3 animate-fadeIn"
+                :class="isDark ? 'bg-[#0b1120]/80' : 'bg-[var(--acc-soft)]'"
+              >
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Wersja / Data</label>
+                    <input
+                      v-model="newChangelogForm.version"
+                      type="text"
+                      placeholder="np. v2.4"
+                      class="w-full h-9 px-3 rounded-xl border text-xs font-mono font-black focus:outline-none focus:border-[var(--acc)]"
+                      :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Kategoria</label>
+                    <select
+                      v-model="newChangelogForm.category"
+                      class="w-full h-9 px-3 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+                      :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                    >
+                      <option value="NOWOŚĆ">NOWOŚĆ</option>
+                      <option value="ULEPSZENIE">ULEPSZENIE</option>
+                      <option value="POPRAWKA">POPRAWKA</option>
+                    </select>
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Tytuł zmiany *</label>
+                    <input
+                      v-model="newChangelogForm.title"
+                      type="text"
+                      required
+                      placeholder="np. Archiwum usuniętych elementów i skoki między ofertami"
+                      class="w-full h-9 px-3 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)]"
+                      :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Opis zmian (możesz użyć myślników w kolejnych liniach)</label>
+                  <textarea
+                    v-model="newChangelogForm.description"
+                    rows="3"
+                    placeholder="- Dodano szybki podgląd ofert ze zgłoszeń&#10;- Poprawiono infinite scroll w analityce..."
+                    class="w-full p-3 rounded-xl border text-xs font-medium focus:outline-none focus:border-[var(--acc)] resize-y"
+                    :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                  ></textarea>
+                </div>
+
+                <div class="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    @click="showNewChangelogForm = false"
+                    class="px-4 py-2 rounded-xl border text-xs font-bold cursor-pointer"
+                    :class="isDark ? 'border-slate-700 text-slate-300 hover:bg-slate-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'"
+                  >
+                    Anuluj
+                  </button>
+                  <button
+                    type="submit"
+                    :disabled="isSavingChangelog"
+                    class="px-5 py-2 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider cursor-pointer disabled:opacity-50"
+                  >
+                    {{ isSavingChangelog ? 'Publikowanie...' : 'Opublikuj w Changelogu' }}
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Karta podsumowania statusu czatu dla zwykłego pracownika -->
+            <div
+              v-if="!authStore.isDev && myFeedbackMessages.length > 0"
+              @click="openUserFeedbackModal"
+              class="p-4 rounded-2xl border border-[var(--acc-border)] bg-[var(--acc-soft)] flex items-center justify-between gap-3 cursor-pointer hover:brightness-98 transition-all"
+            >
+              <div class="min-w-0">
+                <div class="text-[10px] font-black uppercase tracking-widest text-[var(--acc)] flex items-center gap-2">
+                  <span>Twój wątek feedbacku</span>
+                  <span
+                    v-if="myFeedbackMessages[myFeedbackMessages.length - 1]?.senderRole === 'DEV'"
+                    class="px-2 py-0.2 rounded-full bg-[var(--acc)] text-white text-[9px]"
+                  >
+                    Nowa odpowiedź DEV!
+                  </span>
+                </div>
+                <div class="text-xs font-bold truncate mt-0.5" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                  {{ myFeedbackMessages[myFeedbackMessages.length - 1]?.text || '📷 Wysłano zrzut ekranu' }}
+                </div>
+              </div>
+              <span class="text-xs font-black text-[var(--acc)] shrink-0">Otwórz czat →</span>
+            </div>
+
+            <!-- Lista wpisów Changelogu -->
+            <div v-if="isFeedbackLoading && changelogEntries.length === 0" class="py-16 text-center text-xs font-bold text-slate-400 animate-pulse">
+              Pobieranie historii zmian z sys_changelog...
+            </div>
+
+            <div
+              v-else-if="changelogEntries.length === 0"
+              class="py-14 text-center rounded-2xl border border-dashed space-y-1.5"
+              :class="isDark ? 'border-slate-800 bg-[#0b1120]/40' : 'border-slate-200 bg-slate-50/70'"
+            >
+              <div class="text-sm font-black" :class="isDark ? 'text-slate-300' : 'text-slate-700'">Brak opublikowanych wpisów w Changelogu</div>
+              <div class="text-xs text-slate-400 font-medium">
+                {{ authStore.isDev ? 'Kliknij „+ Dodaj wpis do Changelogu”, aby opublikować pierwszą aktualizację dla zespołu.' : 'Gdy pojawią się nowe funkcje lub poprawki, ich lista będzie widoczna w tym miejscu.' }}
+              </div>
+            </div>
+
+            <div v-else class="space-y-3">
+              <div
+                v-for="(entry, cIdx) in changelogEntries"
+                :key="entry.id || cIdx"
+                class="p-4 sm:p-5 rounded-2xl border transition-colors"
+                :class="getZebraItemClass(cIdx)"
+              >
+                <div class="flex items-center justify-between gap-2 flex-wrap mb-2">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="px-2.5 py-0.5 rounded-lg bg-[var(--acc)] text-white font-mono font-black text-[10.5px]">
+                      {{ entry.version || 'Aktualizacja' }}
+                    </span>
+                    <span
+                      class="px-2 py-0.5 rounded-md border text-[9.5px] font-black uppercase tracking-wider"
+                      :class="getChangelogCategoryClass(entry.category)"
+                    >
+                      {{ entry.category || 'NOWOŚĆ' }}
+                    </span>
+                    <h3 class="text-sm font-black" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                      {{ entry.title }}
+                    </h3>
+                  </div>
+
+                  <span class="text-[10.5px] font-mono font-bold text-slate-400">
+                    {{ entry.created_at }}
+                  </span>
+                </div>
+
+                <div
+                  v-if="entry.description"
+                  class="text-xs font-medium whitespace-pre-line leading-relaxed"
+                  :class="isDark ? 'text-slate-300' : 'text-slate-600'"
+                >
+                  {{ entry.description }}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ============================================================ -->
+          <!-- WIDOK B: SKRZYNKA PROŚB I CZAT Z UŻYTKOWNIKAMI (TYLKO DEV)   -->
+          <!-- ============================================================ -->
+          <div
+            v-else-if="authStore.isDev && changelogSubTab === 'inbox'"
+            class="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[540px] lg:h-[64vh]"
+          >
+            <!-- LEWA KOLUMNA: LISTA WĄTKÓW UŻYTKOWNIKÓW (KOLUMNY Z sys_feedback) -->
+            <div
+              class="lg:col-span-4 rounded-2xl border flex flex-col overflow-hidden"
+              :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200'"
+            >
+              <div class="p-3 border-b flex items-center justify-between gap-2" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
+                <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                  Wątki pracowników ({{ sortedFeedbackThreads.length }})
+                </span>
+              </div>
+
+              <div v-if="isFeedbackLoading && sortedFeedbackThreads.length === 0" class="p-8 text-center text-xs font-bold text-slate-400 animate-pulse">
+                Ładowanie wątków...
+              </div>
+
+              <div v-else-if="sortedFeedbackThreads.length === 0" class="p-8 text-center text-xs font-bold text-slate-400">
+                Brak przesłanych próśb lub pomysłów.
+              </div>
+
+              <div v-else class="flex-1 overflow-y-auto custom-scrollbar divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
+                <button
+                  v-for="th in sortedFeedbackThreads"
+                  :key="th.userEmail"
+                  type="button"
+                  @click="selectDevFeedbackThread(th.userEmail)"
+                  class="w-full p-3.5 text-left transition-colors cursor-pointer flex flex-col gap-1"
+                  :class="selectedDevThreadEmail.toLowerCase() === th.userEmail.toLowerCase()
+                    ? 'bg-[var(--acc-soft)] border-l-4 border-l-[var(--acc)]'
+                    : (isDark ? 'hover:bg-slate-900' : 'hover:bg-white')"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-black truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                      {{ formatAccountName(th.userEmail) }}
+                    </span>
+                    <span
+                      v-if="th.lastSenderRole === 'USER'"
+                      class="px-1.5 py-0.2 rounded bg-amber-500 text-white text-[8.5px] font-black uppercase shrink-0"
+                    >
+                      Czeka na odp.
+                    </span>
+                    <span
+                      v-else
+                      class="px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 text-[8.5px] font-black uppercase shrink-0"
+                    >
+                      Odpisano
+                    </span>
+                  </div>
+                  <div class="text-[10px] font-mono text-slate-400 truncate">{{ th.userEmail }}</div>
+                  <div class="text-[11px] font-semibold truncate mt-0.5" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                    <span v-if="th.lastSenderRole === 'DEV'" class="text-[var(--acc)] font-black">Ty: </span>
+                    {{ th.lastPreview || 'Brak treści' }}
+                  </div>
+                  <div class="text-[9.5px] font-mono text-slate-400 mt-0.5 flex items-center justify-between">
+                    <span>{{ th.lastMessageAt || '-' }}</span>
+                    <span>{{ th.messageCount }} wiad.</span>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <!-- PRAWA KOLUMNA: KONWERSACJA Z WYBRANYM UŻYTKOWNIKIEM + WKLEJANIE SCREENÓW -->
+            <div
+              class="lg:col-span-8 rounded-2xl border flex flex-col overflow-hidden min-h-[420px]"
+              :class="isDark ? 'bg-[#0b1120]/50 border-slate-800' : 'bg-white border-slate-200'"
+            >
+              <div
+                v-if="!activeDevThread"
+                class="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400 text-xs font-bold"
+              >
+                Wybierz wątek z listy po lewej, aby przeczytać wiadomości i odpowiedzieć użytkownikowi.
+              </div>
+
+              <template v-else>
+                <!-- Górna belka aktywnego wątku -->
+                <div
+                  class="px-4 py-3 border-b flex items-center justify-between gap-2 shrink-0"
+                  :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'"
+                >
+                  <div class="min-w-0">
+                    <div class="text-xs font-black truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                      {{ formatAccountName(activeDevThread.userEmail) }}
+                    </div>
+                    <div class="text-[10px] font-mono text-slate-400 truncate">
+                      Kolumna w sys_feedback: {{ activeDevThread.userEmail }}
+                    </div>
+                  </div>
+                  <span class="px-2.5 py-1 rounded-lg border text-[10px] font-mono font-black" :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'">
+                    Wiadomości: {{ activeDevThread.messages.length }}
+                  </span>
+                </div>
+
+                <!-- Lista dymków czatu -->
+                <div ref="devChatScrollRef" class="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-3">
+                  <div
+                    v-for="msg in activeDevThread.messages"
+                    :key="msg.id"
+                    class="flex flex-col max-w-[84%]"
+                    :class="msg.senderRole === 'DEV' ? 'ml-auto items-end' : 'mr-auto items-start'"
+                  >
+                    <div class="text-[9.5px] font-bold text-slate-400 mb-1 px-1 flex items-center gap-1.5">
+                      <span>{{ msg.senderRole === 'DEV' ? 'Ty (DEV)' : formatAccountName(activeDevThread.userEmail) }}</span>
+                      <span v-if="msg.createdAt" class="font-mono opacity-75">• {{ msg.createdAt }}</span>
+                    </div>
+
+                    <div
+                      class="rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-2xs space-y-2 border"
+                      :class="msg.senderRole === 'DEV'
+                        ? 'bg-[var(--acc)] text-white border-[var(--acc)] rounded-tr-sm'
+                        : (isDark ? 'bg-slate-900 text-slate-100 border-slate-700 rounded-tl-sm' : 'bg-slate-100 text-slate-800 border-slate-200 rounded-tl-sm')"
+                    >
+                      <div v-if="msg.text" class="whitespace-pre-wrap break-words font-medium">{{ msg.text }}</div>
+                      <img
+                        v-if="msg.thumbUrl || msg.imageUrl"
+                        :src="msg.thumbUrl || msg.imageUrl"
+                        :alt="msg.imageName || 'Załączony zrzut ekranu'"
+                        @click="openFeedbackLightbox(msg)"
+                        class="max-h-56 max-w-full rounded-xl border border-black/15 cursor-zoom-in hover:brightness-95 transition-all object-contain bg-black/10"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Pole odpowiedzi DEV (obsługuje Ctrl+V, Drag&Drop oraz przycisk 📷) -->
+                <div
+                  @dragover.prevent
+                  @drop.prevent="handleFeedbackDrop"
+                  class="p-3 border-t space-y-2 shrink-0"
+                  :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'"
+                >
+                  <!-- Podgląd wklejonego obrazka przed wysłaniem -->
+                  <div
+                    v-if="pendingFeedbackImage"
+                    class="flex items-center gap-3 p-2 rounded-xl border animate-fadeIn"
+                    :class="isDark ? 'bg-[#0b1120] border-slate-700' : 'bg-white border-slate-200'"
+                  >
+                    <img
+                      :src="pendingFeedbackImage.dataUrl"
+                      alt="Podgląd załącznika"
+                      class="w-14 h-14 rounded-lg object-cover border border-black/10 shrink-0"
+                    />
+                    <div class="min-w-0 flex-1">
+                      <div class="text-[11px] font-black truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                        {{ pendingFeedbackImage.name }}
+                      </div>
+                      <div class="text-[10px] font-bold text-[var(--acc)]">Obrazek gotowy do wysłania</div>
+                    </div>
+                    <button
+                      type="button"
+                      @click="pendingFeedbackImage = null"
+                      class="w-7 h-7 rounded-lg border text-xs font-black text-rose-500 hover:bg-rose-500 hover:text-white transition-colors cursor-pointer shrink-0"
+                      :class="isDark ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-slate-50'"
+                    >✕</button>
+                  </div>
+
+                  <div class="flex items-end gap-2">
+                    <button
+                      type="button"
+                      @click="triggerFeedbackImagePicker"
+                      class="h-10 w-10 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)] transition-colors"
+                      :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-500'"
+                      title="Dodaj obrazek z dysku (lub wklej Ctrl+V bezpośrednio w pole tekstu)"
+                    >
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                    </button>
+
+                    <textarea
+                      v-model="feedbackDraftText"
+                      rows="2"
+                      @paste="handleFeedbackPaste"
+                      @keydown.enter.exact.prevent="submitFeedbackMessage('DEV', activeDevThread.userEmail)"
+                      placeholder="Odpisz użytkownikowi... (Enter wysyła, Shift+Enter nowa linia, Ctrl+V wkleja zrzut ekranu)"
+                      class="flex-1 px-3.5 py-2 rounded-xl border text-xs font-medium focus:outline-none focus:border-[var(--acc)] resize-none"
+                      :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
+                    ></textarea>
+
+                    <button
+                      type="button"
+                      :disabled="isSendingFeedback || (!feedbackDraftText.trim() && !pendingFeedbackImage)"
+                      @click="submitFeedbackMessage('DEV', activeDevThread.userEmail)"
+                      class="h-10 px-4 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider cursor-pointer disabled:opacity-45 shrink-0 transition-all"
+                    >
+                      {{ isSendingFeedback ? '...' : 'Wyślij' }}
+                    </button>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+
+        </div>
+
       </div>
     </div>
 
@@ -1455,6 +1898,192 @@
       <span class="text-xs sm:text-[13px] font-black uppercase tracking-widest truncate">{{ toast.msg }}</span>
     </div>
 
+    <!-- Ukryty input wyboru obrazka dla czatu feedbackowego -->
+    <input
+      ref="feedbackFileInputRef"
+      type="file"
+      accept="image/*"
+      class="hidden"
+      @change="handleFeedbackFileSelect"
+    />
+
+    <!-- OKNO CZATU FEEDBACKU / POMYSŁÓW DLA UŻYTKOWNIKA -->
+    <Teleport to="body">
+      <div
+        v-if="showUserFeedbackModal"
+        :style="accentCssVars"
+        @click.self="showUserFeedbackModal = false"
+        class="fixed inset-0 z-[2140] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4 font-sans animate-fadeIn"
+      >
+        <div
+          class="rounded-3xl shadow-2xl border w-full max-w-2xl h-[80vh] max-h-[720px] overflow-hidden flex flex-col"
+          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+        >
+          <!-- Nagłówek modala czatu -->
+          <div
+            class="px-5 py-4 border-b flex items-center justify-between gap-3 shrink-0"
+            :class="isDark ? 'border-slate-800 bg-[#0b1120]/70' : 'border-slate-100 bg-slate-50/80'"
+          >
+            <div>
+              <h3 class="text-sm font-black uppercase tracking-wider flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-[var(--acc)]"></span>
+                <span>Pomysły, Feedback i Kontakt z DEV</span>
+              </h3>
+              <p class="text-[11px] font-semibold text-slate-400 mt-0.5">
+                Opisz pomysł lub problem — możesz wkleić zrzut ekranu przez <strong>Ctrl+V</strong> prosto w pole wiadomości.
+              </p>
+            </div>
+            <button
+              type="button"
+              @click="showUserFeedbackModal = false"
+              class="w-8 h-8 rounded-xl border flex items-center justify-center text-slate-400 hover:text-rose-500 cursor-pointer shrink-0"
+              :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
+            >✕</button>
+          </div>
+
+          <!-- Historia rozmowy użytkownika -->
+          <div
+            ref="userChatScrollRef"
+            class="flex-1 overflow-y-auto custom-scrollbar p-4 sm:p-5 space-y-3"
+            :class="isDark ? 'bg-[#0b1120]/50' : 'bg-slate-50/60'"
+          >
+            <div v-if="isFeedbackLoading && myFeedbackMessages.length === 0" class="py-16 text-center text-xs font-bold text-slate-400 animate-pulse">
+              Pobieranie historii wiadomości...
+            </div>
+
+            <div v-else-if="myFeedbackMessages.length === 0" class="py-14 text-center space-y-1.5">
+              <div class="text-sm font-black" :class="isDark ? 'text-slate-200' : 'text-slate-700'">Masz pomysł na usprawnienie lub zauważyłeś błąd?</div>
+              <div class="text-xs text-slate-400 font-medium max-w-md mx-auto">
+                Napisz wiadomość poniżej albo wklej screen ze schowka (Ctrl+V). Odpowiedź od DEV pojawi się bezpośrednio w tym oknie.
+              </div>
+            </div>
+
+            <div
+              v-for="msg in myFeedbackMessages"
+              :key="msg.id"
+              class="flex flex-col max-w-[85%]"
+              :class="msg.senderRole === 'USER' ? 'ml-auto items-end' : 'mr-auto items-start'"
+            >
+              <div class="text-[9.5px] font-bold text-slate-400 mb-1 px-1 flex items-center gap-1.5">
+                <span>{{ msg.senderRole === 'DEV' ? 'DEV / Administrator' : 'Ty' }}</span>
+                <span v-if="msg.createdAt" class="font-mono opacity-75">• {{ msg.createdAt }}</span>
+              </div>
+
+              <div
+                class="rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-2xs space-y-2 border"
+                :class="msg.senderRole === 'USER'
+                  ? 'bg-[var(--acc)] text-white border-[var(--acc)] rounded-tr-sm'
+                  : (isDark ? 'bg-slate-900 text-slate-100 border-slate-700 rounded-tl-sm' : 'bg-white text-slate-800 border-slate-200 rounded-tl-sm')"
+              >
+                <div v-if="msg.text" class="whitespace-pre-wrap break-words font-medium">{{ msg.text }}</div>
+                <img
+                  v-if="msg.thumbUrl || msg.imageUrl"
+                  :src="msg.thumbUrl || msg.imageUrl"
+                  :alt="msg.imageName || 'Załączony zrzut ekranu'"
+                  @click="openFeedbackLightbox(msg)"
+                  class="max-h-56 max-w-full rounded-xl border border-black/15 cursor-zoom-in hover:brightness-95 transition-all object-contain bg-black/10"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- Composer wiadomości z obsługą Ctrl+V i Drag&Drop -->
+          <div
+            @dragover.prevent
+            @drop.prevent="handleFeedbackDrop"
+            class="p-3.5 border-t space-y-2 shrink-0"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          >
+            <div
+              v-if="pendingFeedbackImage"
+              class="flex items-center gap-3 p-2 rounded-xl border animate-fadeIn"
+              :class="isDark ? 'bg-[#0b1120] border-slate-700' : 'bg-slate-50 border-slate-200'"
+            >
+              <img
+                :src="pendingFeedbackImage.dataUrl"
+                alt="Podgląd obrazka"
+                class="w-14 h-14 rounded-lg object-cover border border-black/10 shrink-0"
+              />
+              <div class="min-w-0 flex-1">
+                <div class="text-[11px] font-black truncate">{{ pendingFeedbackImage.name }}</div>
+                <div class="text-[10px] font-bold text-[var(--acc)]">Zrzut gotowy do wysłania</div>
+              </div>
+              <button
+                type="button"
+                @click="pendingFeedbackImage = null"
+                class="w-7 h-7 rounded-lg border text-xs font-black text-rose-500 hover:bg-rose-500 hover:text-white transition-colors cursor-pointer shrink-0"
+                :class="isDark ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'"
+              >✕</button>
+            </div>
+
+            <div class="flex items-end gap-2">
+              <button
+                type="button"
+                @click="triggerFeedbackImagePicker"
+                class="h-10 w-10 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)] transition-colors"
+                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-500'"
+                title="Dodaj obrazek z dysku (lub wklej Ctrl+V)"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+              </button>
+
+              <textarea
+                v-model="feedbackDraftText"
+                rows="2"
+                @paste="handleFeedbackPaste"
+                @keydown.enter.exact.prevent="submitFeedbackMessage('USER', currentUserEmail)"
+                placeholder="Wpisz wiadomość lub wklej screen (Ctrl+V)..."
+                class="flex-1 px-3.5 py-2 rounded-xl border text-xs font-medium focus:outline-none focus:border-[var(--acc)] resize-none"
+                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
+              ></textarea>
+
+              <button
+                type="button"
+                :disabled="isSendingFeedback || (!feedbackDraftText.trim() && !pendingFeedbackImage)"
+                @click="submitFeedbackMessage('USER', currentUserEmail)"
+                class="h-10 px-4 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider cursor-pointer disabled:opacity-45 shrink-0 transition-all"
+              >
+                {{ isSendingFeedback ? '...' : 'Wyślij' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- LIGHTBOX PEŁNOEKRANOWY DLA OBRAZKÓW Z CZATU -->
+      <div
+        v-if="feedbackLightbox.show"
+        @click.self="feedbackLightbox.show = false"
+        class="fixed inset-0 z-[2200] bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-4 sm:p-8 animate-fadeIn"
+      >
+        <div class="w-full max-w-5xl flex items-center justify-between gap-3 mb-3 text-white">
+          <span class="text-xs font-mono font-bold truncate opacity-85">{{ feedbackLightbox.name || 'Podgląd zrzutu ekranu' }}</span>
+          <div class="flex items-center gap-2 shrink-0">
+            <a
+              v-if="feedbackLightbox.origUrl"
+              :href="feedbackLightbox.origUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-black uppercase tracking-wider transition-colors"
+            >
+              Otwórz na Drive ↗
+            </a>
+            <button
+              type="button"
+              @click="feedbackLightbox.show = false"
+              class="w-9 h-9 rounded-xl bg-white/10 hover:bg-rose-600 text-white text-sm font-black cursor-pointer transition-colors"
+            >✕</button>
+          </div>
+        </div>
+
+        <img
+          :src="feedbackLightbox.src"
+          :alt="feedbackLightbox.name"
+          class="max-w-full max-h-[82vh] object-contain rounded-2xl shadow-2xl border border-white/10"
+        />
+      </div>
+    </Teleport>
+
     <ConfirmModal
       :show="confirmModal.show"
       :message="confirmModal.message"
@@ -1465,7 +2094,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useTicketsStore } from '../../stores/useTicketsStore'
@@ -2156,17 +2785,336 @@ const confirmPurgeTrashSelection = (idsArray, customMessage = '') => {
   }
 }
 
+// =========================================================================
+// LOGIKA CHANGELOGU ORAZ CZATU FEEDBACKOWEGO Z OBRAZKAMI (Ctrl+V)
+// =========================================================================
+const currentUserEmail = computed(() =>
+  String(authStore.user?.email || authStore.user?.username || 'uzytkownik@ekoen.pl').trim()
+)
+
+const changelogEntries = ref([])
+const myFeedbackMessages = ref([])
+const feedbackThreads = ref([])
+const isFeedbackLoading = ref(false)
+const isSendingFeedback = ref(false)
+const isSavingChangelog = ref(false)
+
+const changelogSubTab = ref('list') // 'list' | 'inbox' (dla DEV)
+const showNewChangelogForm = ref(false)
+const newChangelogForm = ref({ version: '', category: 'NOWOŚĆ', title: '', description: '' })
+
+const showUserFeedbackModal = ref(false)
+const selectedDevThreadEmail = ref('')
+const feedbackDraftText = ref('')
+const pendingFeedbackImage = ref(null)
+const feedbackFileInputRef = ref(null)
+const userChatScrollRef = ref(null)
+const devChatScrollRef = ref(null)
+
+const feedbackLightbox = ref({ show: false, src: '', origUrl: '', name: '' })
+
+const openFeedbackLightbox = (msg) => {
+  feedbackLightbox.value = {
+    show: true,
+    src: msg.thumbUrl || msg.imageUrl,
+    origUrl: msg.imageUrl || msg.thumbUrl,
+    name: msg.imageName || 'Zrzut ekranu'
+  }
+}
+
+const sortedFeedbackThreads = computed(() =>
+  [...feedbackThreads.value].sort((a, b) =>
+    String(b.lastMessageAt || '').localeCompare(String(a.lastMessageAt || ''))
+  )
+)
+
+const awaitingDevReplyCount = computed(() =>
+  feedbackThreads.value.filter(t => t.lastSenderRole === 'USER').length
+)
+
+const activeDevThread = computed(() => {
+  const needle = selectedDevThreadEmail.value.toLowerCase().trim()
+  if (!needle) return sortedFeedbackThreads.value[0] || null
+  return sortedFeedbackThreads.value.find(t => t.userEmail.toLowerCase() === needle) || sortedFeedbackThreads.value[0] || null
+})
+
+const getChangelogCategoryClass = (cat) => {
+  const c = String(cat || '').toUpperCase()
+  const dark = isDark.value
+  if (c.includes('POPRAWK') || c.includes('FIX')) {
+    return dark ? 'bg-amber-500/15 text-amber-300 border-amber-500/35' : 'bg-amber-50 text-amber-800 border-amber-200'
+  }
+  if (c.includes('ULEPSZ')) {
+    return dark ? 'bg-sky-500/15 text-sky-300 border-sky-500/35' : 'bg-sky-50 text-sky-700 border-sky-200'
+  }
+  return dark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+}
+
+const scrollUserChatToBottom = () => {
+  nextTick(() => {
+    if (userChatScrollRef.value) {
+      userChatScrollRef.value.scrollTop = userChatScrollRef.value.scrollHeight
+    }
+  })
+}
+
+const scrollDevChatToBottom = () => {
+  nextTick(() => {
+    if (devChatScrollRef.value) {
+      devChatScrollRef.value.scrollTop = devChatScrollRef.value.scrollHeight
+    }
+  })
+}
+
+const fetchChangelogAndFeedback = async (silent = false) => {
+  if (!silent) isFeedbackLoading.value = true
+  try {
+    const res = await runTrashGasCall('getChangelogAndFeedbackData', currentUserEmail.value)
+    if (res && res.success !== false && !res.__localSkip) {
+      changelogEntries.value = Array.isArray(res.changelog) ? res.changelog : []
+      myFeedbackMessages.value = Array.isArray(res.myMessages) ? res.myMessages : []
+      feedbackThreads.value = Array.isArray(res.threads) ? res.threads : []
+
+      if (authStore.isDev && !selectedDevThreadEmail.value && sortedFeedbackThreads.value.length > 0) {
+        selectedDevThreadEmail.value = sortedFeedbackThreads.value[0].userEmail
+      }
+      if (showUserFeedbackModal.value) scrollUserChatToBottom()
+      if (changelogSubTab.value === 'inbox') scrollDevChatToBottom()
+    }
+  } catch (err) {
+    if (!silent) showToast(`Błąd pobierania danych Changelogu: ${err?.message || err}`, 3200)
+  } finally {
+    isFeedbackLoading.value = false
+  }
+}
+
+const openUserFeedbackModal = () => {
+  showUserFeedbackModal.value = true
+  fetchChangelogAndFeedback(myFeedbackMessages.value.length > 0)
+  scrollUserChatToBottom()
+}
+
+const selectDevFeedbackThread = (email) => {
+  selectedDevThreadEmail.value = email
+  scrollDevChatToBottom()
+}
+
+// Kompresja wklejonego lub wybranego obrazka (max 1600px) przed wysłaniem do GAS
+const compressImageBlobToDataUrl = (file) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('Nie udało się odczytać obrazka.'))
+    reader.onload = (ev) => {
+      const rawDataUrl = ev.target?.result
+      const img = new Image()
+      img.onload = () => {
+        try {
+          const maxDim = 1600
+          let w = img.width
+          let h = img.height
+          if (w > maxDim || h > maxDim) {
+            const ratio = Math.min(maxDim / w, maxDim / h)
+            w = Math.round(w * ratio)
+            h = Math.round(h * ratio)
+          }
+          const canvas = document.createElement('canvas')
+          canvas.width = w
+          canvas.height = h
+          const ctx = canvas.getContext('2d')
+          ctx.drawImage(img, 0, 0, w, h)
+          const outMime = file.type === 'image/png' && file.size < 350000 ? 'image/png' : 'image/jpeg'
+          const outUrl = canvas.toDataURL(outMime, 0.84)
+          resolve({
+            dataUrl: outUrl,
+            mimeType: outMime,
+            name: file.name || `screen_${Date.now()}.${outMime === 'image/png' ? 'png' : 'jpg'}`
+          })
+        } catch (_) {
+          resolve({
+            dataUrl: rawDataUrl,
+            mimeType: file.type || 'image/png',
+            name: file.name || `screen_${Date.now()}.png`
+          })
+        }
+      }
+      img.onerror = () => resolve({
+        dataUrl: rawDataUrl,
+        mimeType: file.type || 'image/png',
+        name: file.name || `screen_${Date.now()}.png`
+      })
+      img.src = rawDataUrl
+    }
+    reader.readAsDataURL(file)
+  })
+
+const attachFeedbackImageFile = async (file) => {
+  if (!file || !String(file.type || '').startsWith('image/')) {
+    showToast('Możesz załączyć wyłącznie pliki graficzne (PNG, JPG, WebP).', 2800)
+    return
+  }
+  try {
+    pendingFeedbackImage.value = await compressImageBlobToDataUrl(file)
+  } catch (err) {
+    showToast(err?.message || 'Nie udało się wczytać obrazka.', 3000)
+  }
+}
+
+const handleFeedbackPaste = (e) => {
+  const items = e.clipboardData?.items
+  if (!items) return
+  for (let i = 0; i < items.length; i++) {
+    if (items[i].type && items[i].type.startsWith('image/')) {
+      const blob = items[i].getAsFile()
+      if (blob) {
+        e.preventDefault()
+        attachFeedbackImageFile(blob)
+      }
+      break
+    }
+  }
+}
+
+const handleFeedbackDrop = (e) => {
+  const file = e.dataTransfer?.files?.[0]
+  if (file && String(file.type || '').startsWith('image/')) {
+    attachFeedbackImageFile(file)
+  }
+}
+
+const triggerFeedbackImagePicker = () => {
+  if (feedbackFileInputRef.value) {
+    feedbackFileInputRef.value.value = ''
+    feedbackFileInputRef.value.click()
+  }
+}
+
+const handleFeedbackFileSelect = (e) => {
+  const file = e.target?.files?.[0]
+  if (file) attachFeedbackImageFile(file)
+}
+
+const submitChangelogEntry = async () => {
+  if (!newChangelogForm.value.title.trim() || isSavingChangelog.value) return
+  isSavingChangelog.value = true
+  try {
+    const payload = {
+      version: newChangelogForm.value.version.trim() || new Date().toISOString().slice(0, 10),
+      category: newChangelogForm.value.category || 'NOWOŚĆ',
+      title: newChangelogForm.value.title.trim(),
+      description: newChangelogForm.value.description.trim(),
+      author: formatAccountName(currentUserEmail.value)
+    }
+    const res = await runTrashGasCall('addChangelogEntry', payload)
+    if (res && res.success !== false) {
+      const created = res.entry || {
+        id: 'CHG_' + Date.now(),
+        ...payload,
+        created_at: new Date().toISOString().slice(0, 16).replace('T', ' ')
+      }
+      changelogEntries.value = [created, ...changelogEntries.value]
+      newChangelogForm.value = { version: '', category: 'NOWOŚĆ', title: '', description: '' }
+      showNewChangelogForm.value = false
+      showToast('Dodano nowy wpis do Changelogu!')
+    } else {
+      showToast(res?.error || 'Nie udało się zapisać wpisu w Changelogu.', 3200)
+    }
+  } catch (err) {
+    showToast(`Błąd zapisu Changelogu: ${err?.message || err}`, 3200)
+  } finally {
+    isSavingChangelog.value = false
+  }
+}
+
+const submitFeedbackMessage = async (senderRole, targetEmail) => {
+  const cleanText = feedbackDraftText.value.trim()
+  const imgObj = pendingFeedbackImage.value
+  if ((!cleanText && !imgObj) || !targetEmail || isSendingFeedback.value) return
+
+  isSendingFeedback.value = true
+  try {
+    const payload = {
+      targetUserEmail: targetEmail,
+      userEmail: targetEmail,
+      authorEmail: currentUserEmail.value,
+      actorLabel: formatAccountName(currentUserEmail.value),
+      senderRole,
+      text: cleanText,
+      imageBase64: imgObj?.dataUrl || '',
+      imageMimeType: imgObj?.mimeType || '',
+      imageName: imgObj?.name || ''
+    }
+
+    const res = await runTrashGasCall('sendFeedbackMessage', payload)
+    if (res && res.success !== false) {
+      const savedMsg = res.message || {
+        id: 'FB_LOC_' + Date.now(),
+        userEmail: targetEmail,
+        senderRole,
+        text: cleanText,
+        createdAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        imageUrl: imgObj?.dataUrl || '',
+        thumbUrl: imgObj?.dataUrl || '',
+        imageName: imgObj?.name || ''
+      }
+
+      if (senderRole === 'USER') {
+        myFeedbackMessages.value = [...myFeedbackMessages.value, savedMsg]
+        scrollUserChatToBottom()
+      }
+
+      const tIdx = feedbackThreads.value.findIndex(
+        t => t.userEmail.toLowerCase() === targetEmail.toLowerCase()
+      )
+      if (tIdx > -1) {
+        const prev = feedbackThreads.value[tIdx]
+        const nextMsgs = [...prev.messages, savedMsg]
+        feedbackThreads.value.splice(tIdx, 1, {
+          ...prev,
+          messages: nextMsgs,
+          messageCount: nextMsgs.length,
+          lastMessageAt: savedMsg.createdAt,
+          lastSenderRole: senderRole,
+          lastPreview: savedMsg.text || (savedMsg.imageUrl ? '[Obrazek]' : '')
+        })
+      } else {
+        feedbackThreads.value.unshift({
+          userEmail: targetEmail,
+          messages: [savedMsg],
+          messageCount: 1,
+          lastMessageAt: savedMsg.createdAt,
+          lastSenderRole: senderRole,
+          lastPreview: savedMsg.text || (savedMsg.imageUrl ? '[Obrazek]' : '')
+        })
+      }
+
+      feedbackDraftText.value = ''
+      pendingFeedbackImage.value = null
+      if (senderRole === 'DEV') scrollDevChatToBottom()
+      showToast(senderRole === 'DEV' ? 'Wysłano odpowiedź do użytkownika!' : 'Wysłano wiadomość do DEV!')
+    } else {
+      showToast(res?.error || 'Nie udało się wysłać wiadomości.', 3200)
+    }
+  } catch (err) {
+    showToast(`Błąd wysyłania wiadomości: ${err?.message || err}`, 3200)
+  } finally {
+    isSendingFeedback.value = false
+  }
+}
+
 const activeTab = ref('appearance')
 
 watch(activeTab, (tabId) => {
   if (tabId === 'trash' && authStore.isDev) {
     fetchTrashItems(false)
+  } else if (tabId === 'changelog') {
+    fetchChangelogAndFeedback(false)
   }
 })
 
 if (authStore.isDev) {
   fetchTrashItems(true)
 }
+fetchChangelogAndFeedback(true)
 
 const tabs = computed(() => {
   const base = [
@@ -2195,6 +3143,14 @@ const tabs = computed(() => {
       id: 'account',
       name: 'Bezpieczeństwo',
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
+    },
+    {
+      id: 'changelog',
+      name: 'Changelog i Feedback',
+      badge: authStore.isDev
+        ? (awaitingDevReplyCount.value > 0 ? String(awaitingDevReplyCount.value) : '')
+        : (myFeedbackMessages.value[myFeedbackMessages.value.length - 1]?.senderRole === 'DEV' ? 'Odp.' : ''),
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>'
     }
   ]
 
