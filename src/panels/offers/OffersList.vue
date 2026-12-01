@@ -199,7 +199,6 @@
                 </div>
                 <div class="text-right shrink-0">
                   <div class="font-mono font-black text-xs" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ formatMoney(ver.total_netto) }}</div>
-                  <span class="text-[9.5px] font-black text-emerald-500 uppercase">Wejdź →</span>
                 </div>
               </div>
             </div>
@@ -304,17 +303,29 @@
                     <!-- 1. Oferta / Data + Akordeon Wersji + Flaga -->
                     <template v-if="col.id === 'offer_number'">
                       <div class="flex items-start justify-between gap-1.5">
-                        <div class="min-w-0 flex-1">
+                        <div
+                          class="min-w-0 flex-1"
+                          @mouseenter="hoveredCellKey = `${o.id}_offnum`"
+                          @mouseleave="hoveredCellKey = ''"
+                        >
                           <div
                             @click.stop="o.offer_number && o.offer_number !== '-' ? $emit('copy', o.offer_number) : null"
-                            class="font-black font-mono truncate leading-snug"
+                            class="font-black font-mono truncate leading-snug transition-colors"
                             :class="[
-                              isDark ? 'text-slate-100' : 'text-slate-800',
-                              o.offer_number && o.offer_number !== '-' ? 'cursor-pointer hover:text-[var(--acc)]' : ''
+                              getCurrentFieldDiff(o, 'offer_number')
+                                ? [
+                                    'px-2 py-0.5 rounded-md',
+                                    hoveredCellKey === `${o.id}_offnum` ? diffRedClass : diffGreenClass
+                                  ]
+                                : (isDark ? 'text-slate-100' : 'text-slate-800'),
+                              o.offer_number && o.offer_number !== '-' ? 'cursor-pointer' : ''
                             ]"
-                            :title="o.offer_number && o.offer_number !== '-' ? `${o.offer_number} (kliknij, aby skopiować)` : ''"
                           >
-                            {{ o.offer_number && o.offer_number !== '-' ? o.offer_number : 'SZKIC (bez nr OES)' }}
+                            {{
+                              getCurrentFieldDiff(o, 'offer_number') && hoveredCellKey === `${o.id}_offnum`
+                                ? getCurrentFieldDiff(o, 'offer_number').before
+                                : (o.offer_number && o.offer_number !== '-' ? o.offer_number : 'SZKIC (bez nr OES)')
+                            }}
                           </div>
                         </div>
 
@@ -332,15 +343,26 @@
                         </button>
                       </div>
 
-                      <div class="text-[11px] font-bold font-mono mt-1" :class="o.offer_date ? 'text-slate-400' : 'text-amber-500'">
-                        {{ o.offer_date ? formatOfferDate(o.offer_date) : 'Czeka na wycenę' }}
+                      <div
+                        class="text-[11px] font-bold font-mono mt-1 w-fit transition-colors"
+                        :class="getCurrentFieldDiff(o, 'offer_date')
+                          ? ['px-2 py-0.5 rounded-md', hoveredCellKey === `${o.id}_offdate` ? diffRedClass : diffGreenClass]
+                          : (o.offer_date ? 'text-slate-400' : 'text-amber-500')"
+                        @mouseenter="hoveredCellKey = `${o.id}_offdate`"
+                        @mouseleave="hoveredCellKey = ''"
+                      >
+                        {{
+                          getCurrentFieldDiff(o, 'offer_date') && hoveredCellKey === `${o.id}_offdate`
+                            ? getCurrentFieldDiff(o, 'offer_date').before
+                            : (o.offer_date ? formatOfferDate(o.offer_date) : 'Czeka na wycenę')
+                        }}
                       </div>
 
                       <div v-if="o.requested_by || o.author" class="text-[10px] text-slate-400 font-semibold mt-0.5 truncate">
                         {{ o.requested_by ? `Zgł.: ${o.requested_by}` : o.author }}
                       </div>
 
-                      <!-- Przycisk rozwijania akordeonu poprzednich wersji (pojawia się gdy oferta była edytowana) -->
+                      <!-- Przycisk rozwijania akordeonu poprzednich wersji -->
                       <button
                         v-if="hasVersions(o)"
                         type="button"
@@ -351,14 +373,13 @@
                           : (isDark
                             ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border-emerald-500/35'
                             : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300')"
-                        title="Rozwiń poprzednie wersje wyceny i zobacz historię zmian"
                       >
                         <span>v{{ getCurrentVersionNo(o) }} • Wersje ({{ o.versions.length }})</span>
                         <svg class="w-3 h-3 transition-transform duration-200 shrink-0" :class="isExpanded(o.id) ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="6 9 12 15 18 9"/></svg>
                       </button>
                     </template>
 
-                    <!-- 2. Klient (z zielonym sygnałem zmiany względem poprzedniej wersji na hoverze) -->
+                    <!-- 2. Klient (zielony -> czerwony z poprzednim wpisem na hoverze) -->
                     <template v-else-if="col.id === 'client'">
                       <div
                         class="relative w-full"
@@ -373,25 +394,25 @@
                           :value="o.client_name"
                           @blur="onInlineFieldBlur(o, 'client_name', $event.target.value)"
                           placeholder="Wpisz klienta..."
-                          class="w-full px-1.5 py-0.5 -mx-1.5 rounded-md font-extrabold bg-transparent border transition-all truncate focus:outline-none focus:border-[var(--acc)]"
-                          :class="[
-                            isDark ? 'text-slate-100 hover:bg-slate-900 focus:bg-[#0b1120]' : 'text-slate-800 hover:bg-white focus:bg-white',
-                            getCurrentFieldDiff(o, 'client_name')
-                              ? (isDark ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300' : 'border-emerald-300 bg-emerald-50/70 text-emerald-900')
-                              : 'border-transparent hover:border-slate-400/40'
-                          ]"
+                          class="w-full px-2 py-0.5 -mx-1.5 rounded-md font-extrabold bg-transparent border transition-all truncate focus:outline-none focus:border-[var(--acc)]"
+                          :class="getCurrentFieldDiff(o, 'client_name')
+                            ? diffGreenClass
+                            : (isDark ? 'text-slate-100 border-transparent hover:border-slate-700 hover:bg-slate-900 focus:bg-[#0b1120]' : 'text-slate-800 border-transparent hover:border-slate-300 hover:bg-white focus:bg-white')"
                         />
-                        <div v-else class="font-extrabold leading-snug truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                        <div
+                          v-else
+                          class="font-extrabold leading-snug truncate"
+                          :class="getCurrentFieldDiff(o, 'client_name') ? ['px-2 py-0.5 rounded-md', diffGreenClass] : (isDark ? 'text-slate-100' : 'text-slate-800')"
+                        >
                           {{ o.client_name || 'Brak klienta' }}
                         </div>
 
                         <div
                           v-if="getCurrentFieldDiff(o, 'client_name') && hoveredCellKey === `${o.id}_client` && focusedCellKey !== `${o.id}_client`"
                           class="cell-swap-inline font-extrabold"
-                          :class="isDark ? 'bg-[#072a20] border-emerald-400 text-emerald-200' : 'bg-[#ecfdf5] border-emerald-500 text-emerald-950'"
+                          :class="diffRedOverlayClass"
                         >
                           <span class="truncate">{{ getCurrentFieldDiff(o, 'client_name').before }}</span>
-                          <span class="text-[8.5px] font-mono font-black opacity-80 shrink-0">v{{ getCurrentVersionNo(o) - 1 }}</span>
                         </div>
                       </div>
 
@@ -399,7 +420,7 @@
                       <div v-if="o.client_contact" class="text-[10px] text-slate-400 mt-0.5 line-clamp-2" :title="o.client_contact">{{ o.client_contact }}</div>
                     </template>
 
-                    <!-- 3. Stacje QP / Lokalizacja -->
+                    <!-- 3. Stacje QP / Lokalizacja (zielony -> czerwony z poprzednim wpisem na hoverze) -->
                     <template v-else-if="col.id === 'station'">
                       <div
                         class="relative w-full"
@@ -414,25 +435,28 @@
                           :value="o.station_qp"
                           @blur="onInlineFieldBlur(o, 'station_qp', $event.target.value)"
                           placeholder="QP-..."
-                          class="w-full px-1.5 py-0.5 -mx-1.5 rounded-md font-black font-mono text-[var(--acc)] bg-transparent border transition-all truncate focus:outline-none focus:border-[var(--acc)]"
-                          :class="[
-                            isDark ? 'hover:bg-slate-900 focus:bg-[#0b1120]' : 'hover:bg-white focus:bg-white',
-                            getCurrentFieldDiff(o, 'station_qp')
-                              ? (isDark ? 'border-emerald-500/50 bg-emerald-500/10 !text-emerald-300' : 'border-emerald-300 bg-emerald-50/70 !text-emerald-800')
-                              : 'border-transparent hover:border-slate-400/40'
-                          ]"
+                          class="w-full px-2 py-0.5 -mx-1.5 rounded-md font-black font-mono bg-transparent border transition-all truncate focus:outline-none focus:border-[var(--acc)]"
+                          :class="getCurrentFieldDiff(o, 'station_qp')
+                            ? diffGreenClass
+                            : [
+                                'text-[var(--acc)] border-transparent hover:border-slate-400/40',
+                                isDark ? 'hover:bg-slate-900 focus:bg-[#0b1120]' : 'hover:bg-white focus:bg-white'
+                              ]"
                         />
-                        <div v-else class="font-black font-mono text-[var(--acc)] whitespace-pre-line leading-snug">
+                        <div
+                          v-else
+                          class="font-black font-mono whitespace-pre-line leading-snug"
+                          :class="getCurrentFieldDiff(o, 'station_qp') ? ['px-2 py-0.5 rounded-md', diffGreenClass] : 'text-[var(--acc)]'"
+                        >
                           {{ o.station_qp || '-' }}
                         </div>
 
                         <div
                           v-if="getCurrentFieldDiff(o, 'station_qp') && hoveredCellKey === `${o.id}_qp` && focusedCellKey !== `${o.id}_qp`"
                           class="cell-swap-inline font-mono font-black"
-                          :class="isDark ? 'bg-[#072a20] border-emerald-400 text-emerald-200' : 'bg-[#ecfdf5] border-emerald-500 text-emerald-950'"
+                          :class="diffRedOverlayClass"
                         >
                           <span class="truncate">{{ getCurrentFieldDiff(o, 'station_qp').before }}</span>
-                          <span class="text-[8.5px] font-black opacity-80 shrink-0">v{{ getCurrentVersionNo(o) - 1 }}</span>
                         </div>
                       </div>
 
@@ -645,12 +669,12 @@
                         @click.stop="startInlineAmount(o)"
                         @mouseenter="hoveredCellKey = `${o.id}_amt`"
                         @mouseleave="hoveredCellKey = ''"
-                        class="inline-grid items-center justify-items-end font-black font-mono text-sm whitespace-nowrap px-1.5 py-0.5 rounded-md transition-colors"
+                        class="inline-grid items-center justify-items-end font-black font-mono text-sm whitespace-nowrap px-2 py-0.5 rounded-md transition-colors"
                         :class="[
                           getCurrentFieldDiff(o, 'total_netto')
-                            ? (isDark ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/45' : 'bg-emerald-50 text-emerald-800 border border-emerald-300')
+                            ? (hoveredCellKey === `${o.id}_amt` ? diffRedClass : diffGreenClass)
                             : (isDark ? 'text-slate-100' : 'text-slate-800'),
-                          auth.offerPermissions.canEdit ? 'cursor-pointer hover:border-[var(--acc)]' : ''
+                          auth.offerPermissions.canEdit ? 'cursor-pointer' : ''
                         ]"
                       >
                         <span
@@ -661,10 +685,10 @@
                         </span>
                         <span
                           v-if="getCurrentFieldDiff(o, 'total_netto')"
-                          class="col-start-1 row-start-1 transition-opacity duration-150 text-xs"
+                          class="col-start-1 row-start-1 transition-opacity duration-150"
                           :class="hoveredCellKey === `${o.id}_amt` ? 'opacity-100' : 'opacity-0'"
                         >
-                          v{{ getCurrentVersionNo(o) - 1 }}: {{ getCurrentFieldDiff(o, 'total_netto').before }}
+                          {{ getCurrentFieldDiff(o, 'total_netto').before }}
                         </span>
                       </div>
 
@@ -757,44 +781,45 @@
                 >
                   <td :colspan="visibleColumns.length" class="p-0 border-b-2 border-emerald-500/40">
                     <div class="pl-7 pr-5 py-4 relative">
-                      <!-- Pionowa linia osi wersji -->
                       <div class="absolute left-3.5 top-3 bottom-4 w-0.5 bg-emerald-500/45 rounded-full"></div>
 
                       <!-- Pasek podsumowania aktualnej wersji względem poprzedniej -->
-                      <div class="flex items-center justify-between gap-3 flex-wrap mb-3">
-                        <div class="flex items-center gap-2 flex-wrap">
-                          <span class="px-2.5 py-0.5 rounded-md bg-emerald-600 text-white font-mono font-black text-[10px] uppercase tracking-wider">
-                            Aktualna: v{{ getCurrentVersionNo(o) }}
-                          </span>
-                          <span class="text-[11px] font-extrabold uppercase tracking-wider" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
-                            Historia zapisanych wersji wyceny ({{ getPreviousVersions(o).length }})
-                          </span>
+                      <div class="flex items-center gap-2 flex-wrap mb-3">
+                        <span
+                          @click.stop="emitOpenOffer(o, false, getCurrentNode(o))"
+                          class="px-2.5 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-mono font-black text-[10px] uppercase tracking-wider cursor-pointer transition-colors"
+                          title="Otwórz aktualną wersję wyceny z podglądem zmian"
+                        >
+                          Aktualna: v{{ getCurrentVersionNo(o) }}
+                        </span>
+                        <span class="text-[11px] font-extrabold uppercase tracking-wider" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                          Historia zapisanych wersji wyceny ({{ getPreviousVersions(o).length }})
+                        </span>
 
-                          <!-- Pigułki zmian wprowadzonych w najnowszej wersji (z hoverem poprzednich wartości!) -->
-                          <template v-if="getCurrentNode(o)?.diff?.hasDiff">
-                            <span class="text-[10px] font-bold text-slate-400 ml-1">Zmieniono w v{{ getCurrentVersionNo(o) }}:</span>
-                            <span
-                              v-for="chg in getDiffBadgesList(getCurrentNode(o).diff)"
-                              :key="'cur_chg_' + chg.key"
-                              @mouseenter="hoveredCellKey = `cur_${o.id}_${chg.key}`"
-                              @mouseleave="hoveredCellKey = ''"
-                              class="px-2 py-0.5 rounded-md border text-[10px] font-extrabold transition-colors select-none"
-                              :class="isDark ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300' : 'bg-emerald-100/90 border-emerald-300 text-emerald-900'"
-                            >
-                              {{ hoveredCellKey === `cur_${o.id}_${chg.key}` ? `było: ${chg.before}` : `✦ ${chg.label}` }}
-                            </span>
-                          </template>
-                        </div>
-
+                        <!-- Zielone pigułki zmienionych elementów -> na hoverze czerwone z poprzednim wpisem -->
+                        <template v-if="getCurrentNode(o)?.diff?.hasDiff">
+                          <span class="text-[10px] font-bold text-slate-400 ml-1">Zmieniono w v{{ getCurrentVersionNo(o) }}:</span>
+                          <span
+                            v-for="chg in getDiffBadgesList(getCurrentNode(o).diff)"
+                            :key="'cur_chg_' + chg.key"
+                            @click.stop="emitOpenOffer(o, false, getCurrentNode(o))"
+                            @mouseenter="hoveredCellKey = `cur_${o.id}_${chg.key}`"
+                            @mouseleave="hoveredCellKey = ''"
+                            class="px-2.5 py-0.5 rounded-md text-[10.5px] font-extrabold transition-colors select-none cursor-pointer max-w-[320px] truncate"
+                            :class="hoveredCellKey === `cur_${o.id}_${chg.key}` ? diffRedClass : diffGreenClass"
+                          >
+                            {{ hoveredCellKey === `cur_${o.id}_${chg.key}` ? `${chg.label}: ${chg.before}` : `${chg.label}: ${chg.after}` }}
+                          </span>
+                        </template>
                       </div>
 
-                      <!-- Lista poprzednich wersji (od najnowszej poprzedniej do v1) ze wzmocnioną zebrą -->
+                      <!-- Lista poprzednich wersji (kliknięcie wiersza otwiera daną wersję — bez zdublowanego przycisku po prawej) -->
                       <div class="rounded-xl border overflow-visible" :class="isDark ? 'border-slate-800' : 'border-slate-200/90'">
                         <div
                           v-for="(ver, vIdx) in getPreviousVersions(o)"
                           :key="ver.version_id"
                           @click.stop="emitOpenOffer(o, false, ver)"
-                          class="px-4 py-2.5 flex items-center justify-between gap-4 flex-wrap border-b last:border-b-0 transition-colors cursor-pointer hover:bg-emerald-500/10"
+                          class="group/ver px-4 py-2.5 flex items-center justify-between gap-4 flex-wrap border-b last:border-b-0 transition-colors cursor-pointer hover:bg-emerald-500/10"
                           :class="[
                             isDark
                               ? (vIdx % 2 === 0 ? 'bg-slate-900 border-slate-800' : 'bg-slate-800 border-slate-700/80')
@@ -803,10 +828,10 @@
                             vIdx === getPreviousVersions(o).length - 1 ? 'rounded-b-xl' : ''
                           ]"
                         >
-                          <!-- Lewa część: numer wersji, czas, autor -->
+                          <!-- Lewa część: oznaczenie wersji (jedyny punkt wejścia) + czas + autor -->
                           <div class="flex items-center gap-3 min-w-[230px]">
                             <span
-                              class="px-2.5 py-1 rounded-lg border font-mono font-black text-[11px] shrink-0"
+                              class="px-2.5 py-1 rounded-lg border font-mono font-black text-[11px] shrink-0 transition-colors group-hover/ver:border-emerald-500 group-hover/ver:text-emerald-500"
                               :class="ver.version_no === 1
                                 ? (isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-300 text-slate-700')
                                 : (isDark ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' : 'bg-emerald-50 border-emerald-300 text-emerald-800')"
@@ -827,8 +852,8 @@
                             </div>
                           </div>
 
-                          <!-- Środek: Zielone pigułki zmienionych pól w tej wersji (hover = wartość sprzed tej edycji) -->
-                          <div class="flex-1 flex items-center gap-1.5 flex-wrap min-w-[200px]" @click.stop>
+                          <!-- Środek: Zielone pigułki zmienionych elementów -> na hoverze czerwone z poprzednim wpisem -->
+                          <div class="flex-1 flex items-center gap-1.5 flex-wrap min-w-[200px]">
                             <template v-if="ver.diff && ver.diff.hasDiff">
                               <span class="text-[9.5px] font-black uppercase tracking-wider text-emerald-500 mr-1">
                                 Zmiany względem v{{ ver.previousVersionNo }}:
@@ -838,10 +863,10 @@
                                 :key="ver.version_id + '_' + chg.key"
                                 @mouseenter="hoveredCellKey = `${ver.version_id}_${chg.key}`"
                                 @mouseleave="hoveredCellKey = ''"
-                                class="px-2 py-0.5 rounded-md border text-[10px] font-extrabold transition-colors select-none"
-                                :class="isDark ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' : 'bg-emerald-50 border-emerald-300 text-emerald-800'"
+                                class="px-2.5 py-0.5 rounded-md text-[10.5px] font-extrabold transition-colors select-none max-w-[300px] truncate"
+                                :class="hoveredCellKey === `${ver.version_id}_${chg.key}` ? diffRedClass : diffGreenClass"
                               >
-                                {{ hoveredCellKey === `${ver.version_id}_${chg.key}` ? `było: ${chg.before}` : chg.label }}
+                                {{ hoveredCellKey === `${ver.version_id}_${chg.key}` ? `${chg.label}: ${chg.before}` : `${chg.label}: ${chg.after}` }}
                               </span>
                             </template>
                             <span v-else class="text-[10.5px] font-semibold italic text-slate-400">
@@ -849,8 +874,8 @@
                             </span>
                           </div>
 
-                          <!-- Prawa część: Kwota netto wersji + PDF archiwalny + Przycisk wejścia w wersję -->
-                          <div class="flex items-center gap-2.5 shrink-0 ml-auto" @click.stop>
+                          <!-- Prawa część: Kwota netto wersji + PDF archiwalny (bez zdublowanego przycisku Wejdź) -->
+                          <div class="flex items-center gap-2.5 shrink-0 ml-auto">
                             <div class="text-right">
                               <div class="font-mono font-black text-xs" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
                                 {{ formatMoney(ver.total_netto) }}
@@ -858,7 +883,7 @@
                               <div
                                 v-if="ver.diff?.fields?.total_netto"
                                 class="text-[9.5px] font-mono font-extrabold"
-                                :class="ver.diff.fields.total_netto.delta >= 0 ? 'text-emerald-500' : 'text-amber-500'"
+                                :class="ver.diff.fields.total_netto.delta >= 0 ? 'text-emerald-500' : 'text-rose-500'"
                               >
                                 {{ ver.diff.fields.total_netto.delta >= 0 ? '+' : '' }}{{ formatMoney(ver.diff.fields.total_netto.delta) }}
                               </div>
@@ -869,23 +894,13 @@
                               :href="ver.pdf_url"
                               target="_blank"
                               rel="noopener noreferrer"
+                              @click.stop
                               class="px-2.5 py-1.5 rounded-lg border text-[10px] font-black transition-colors"
                               :class="isDark ? 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/35 text-rose-300' : 'bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700'"
                               :title="`Otwórz wygenerowany plik PDF dla wersji v${ver.version_no}`"
                             >
                               PDF v{{ ver.version_no }}
                             </a>
-
-                            <button
-                              type="button"
-                              @click.stop="emitOpenOffer(o, false, ver)"
-                              class="px-3 py-1.5 rounded-lg border font-black text-[10px] uppercase tracking-wider transition-all cursor-pointer"
-                              :class="isDark
-                                ? 'bg-emerald-500/15 hover:bg-emerald-600 text-emerald-300 hover:text-white border-emerald-500/40'
-                                : 'bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border-emerald-300'"
-                            >
-                              Wejdź w v{{ ver.version_no }} →
-                            </button>
                           </div>
                         </div>
                       </div>
@@ -1108,20 +1123,32 @@ const getCurrentFieldDiff = (o, fieldKey) => {
 }
 
 // Buduje listę zielonych pigułek zmian z kompletnymi opisami na hoverze
+const diffGreenClass = computed(() =>
+  isDark.value ? 'ol-diff-green-dark' : 'ol-diff-green-light'
+)
+
+const diffRedClass = computed(() =>
+  isDark.value ? 'ol-diff-red-dark' : 'ol-diff-red-light'
+)
+
+const diffRedOverlayClass = computed(() =>
+  isDark.value ? 'ol-diff-red-overlay-dark' : 'ol-diff-red-overlay-light'
+)
+
 const getDiffBadgesList = (diffObj) => {
   if (!diffObj || !diffObj.hasDiff) return []
   const list = []
   Object.entries(diffObj.fields || {}).forEach(([k, meta]) => {
-    list.push({ key: `f_${k}`, label: meta.label, before: meta.before })
+    list.push({ key: `f_${k}`, label: meta.label, before: meta.before || '-', after: meta.after || '-' })
   })
   Object.entries(diffObj.snapshotFields || {}).forEach(([k, meta]) => {
-    list.push({ key: `sf_${k}`, label: meta.label, before: meta.before })
+    list.push({ key: `sf_${k}`, label: meta.label, before: meta.before || '-', after: meta.after || '-' })
   })
   if (diffObj.stations?.changed) {
-    list.push({ key: 'stations_arr', label: 'Stacje QP', before: 'zmieniono listę QP' })
+    list.push({ key: 'stations_arr', label: 'Stacje QP', before: 'poprzednia lista QP', after: 'zaktualizowano' })
   }
   if (diffObj.items?.anyChanged) {
-    list.push({ key: 'items_arr', label: 'Pozycje kosztorysu', before: 'zmieniono wiersze wyceny' })
+    list.push({ key: 'items_arr', label: 'Pozycje kosztorysu', before: 'poprzedni kosztorys', after: 'zaktualizowano' })
   }
   return list
 }
@@ -1265,17 +1292,49 @@ const commitInlineAmount = async (offer) => {
 .offers-list-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 10px; }
 .offers-list-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--acc); }
 
+.ol-diff-green-dark {
+  background-color: rgba(16, 185, 129, 0.16) !important;
+  border: 1px solid rgba(34, 197, 94, 0.24) !important;
+  border-left: 3px solid #22c55e !important;
+  color: #4ade80 !important;
+}
+.ol-diff-green-light {
+  background-color: rgba(16, 185, 129, 0.13) !important;
+  border: 1px solid rgba(22, 163, 74, 0.25) !important;
+  border-left: 3px solid #16a34a !important;
+  color: #15803d !important;
+}
+.ol-diff-red-dark {
+  background-color: rgba(239, 68, 68, 0.17) !important;
+  border: 1px solid rgba(239, 68, 68, 0.28) !important;
+  border-left: 3px solid #ef4444 !important;
+  color: #f87171 !important;
+}
+.ol-diff-red-light {
+  background-color: rgba(239, 68, 68, 0.13) !important;
+  border: 1px solid rgba(239, 68, 68, 0.30) !important;
+  border-left: 3px solid #ef4444 !important;
+  color: #dc2626 !important;
+}
+.ol-diff-red-overlay-dark {
+  background-color: #2c1618 !important;
+  border: 1px solid rgba(239, 68, 68, 0.32) !important;
+  border-left: 3px solid #ef4444 !important;
+  color: #f87171 !important;
+}
+.ol-diff-red-overlay-light {
+  background-color: #fef2f2 !important;
+  border: 1px solid rgba(239, 68, 68, 0.32) !important;
+  border-left: 3px solid #ef4444 !important;
+  color: #dc2626 !important;
+}
 .cell-swap-inline {
   position: absolute;
-  inset: -2px -6px;
+  inset: 0 -6px;
   pointer-events: none;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 0 6px;
-  border-width: 1px;
-  border-style: dashed;
+  padding: 0 8px;
   border-radius: 6px;
   z-index: 20;
 }

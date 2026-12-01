@@ -107,11 +107,11 @@ export const TRACKED_HEADER_FIELDS = [
       .replace(/\r\n/g, '\n')
       .trim()
   
-  const formatDisplayValue = (val, isMoney = false) => {
-    if (isMoney) return formatMoneyPln(val)
-    const clean = normalizeComparableStr(val)
-    return clean !== '' && clean !== '-' ? clean : 'Brak (puste)'
-  }
+      const formatDisplayValue = (val, isMoney = false) => {
+        if (isMoney) return formatMoneyPln(val)
+        const clean = normalizeComparableStr(val)
+        return clean !== '' && clean !== '-' ? clean : '-'
+      }
   
   // Wyciąga czysty, lekki obiekt stanu oferty do zapisania jako historyczna wersja
   export const extractCleanOfferState = (offer) => {
@@ -232,8 +232,8 @@ export const TRACKED_HEADER_FIELDS = [
       const curStr = key === 'offer_date' ? normalizeOfferDateIso(cur[key]) : normalizeComparableStr(cur[key])
       const prevStr = key === 'offer_date' ? normalizeOfferDateIso(prev[key]) : normalizeComparableStr(prev[key])
         if (curStr !== prevStr) {
-      const beforeFmt = key === 'offer_date' ? (formatOfferDatePl(prevStr) || 'Brak (puste)') : formatDisplayValue(prevStr, false)
-      const afterFmt = key === 'offer_date' ? (formatOfferDatePl(curStr) || 'Brak (puste)') : formatDisplayValue(curStr, false)
+          const beforeFmt = key === 'offer_date' ? (formatOfferDatePl(prevStr) || '-') : formatDisplayValue(prevStr, false)
+          const afterFmt = key === 'offer_date' ? (formatOfferDatePl(curStr) || '-') : formatDisplayValue(curStr, false)
         fields[key] = {
           changed: true,
           label,

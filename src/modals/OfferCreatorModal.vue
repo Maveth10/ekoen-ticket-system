@@ -125,18 +125,21 @@
               :class="isDark ? 'bg-amber-500/10 border-amber-500/35 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-900'"
             >
               <div class="text-xs font-bold">
-                Przeglądasz archiwalną wersję <span class="font-mono font-black">v{{ viewingVersionNo }}</span>
-                <span v-if="activeInspectedNode?.saved_at" class="opacity-80"> z dnia {{ formatShortDateTime(activeInspectedNode.saved_at) }}</span>.
+                Przeglądasz wersję <span class="font-mono font-black">v{{ viewingVersionNo }}</span>
+                <span v-if="activeInspectedNode?.saved_at" class="opacity-80"> ({{ formatShortDateTime(activeInspectedNode.saved_at) }})</span>.
                 <span v-if="prevVersionNo" class="text-emerald-600 dark:text-emerald-400 font-extrabold ml-1">
-                  Najedź na zielone pola, aby podejrzeć wartości z v{{ prevVersionNo }}.
+                  Zielone pola to zmiany względem v{{ prevVersionNo }} — najedź, aby zobaczyć poprzedni wpis na czerwono.
+                </span>
+                <span v-else class="opacity-85 ml-1">
+                  To pierwotna wersja bazowa sprzed edycji — przełącz na nowszą wersję, aby zobaczyć porównanie zmian.
                 </span>
               </div>
               <button
                 type="button"
                 @click="switchInspectedVersion(versionChain[0])"
-                class="px-3 py-1 rounded-lg bg-slate-900 text-white text-[10px] font-black uppercase tracking-wider cursor-pointer"
+                class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors"
               >
-                Wróć do aktualnej →
+                Pokaż zmiany w Aktualnej (v{{ versionChain[0]?.version_no }}) →
               </button>
             </div>
 
@@ -989,16 +992,16 @@
                     </div>
                   </div>
 
-                  <!-- Łącznie wiersz (podmienia kwotę w miejscu na hoverze) -->
+                  <!-- Łącznie wiersz (zielony -> czerwony z poprzednią kwotą na hoverze) -->
                   <div
                     class="col-span-2 text-right font-mono font-black text-xs whitespace-nowrap"
                     @mouseenter="setHover(`it_${idx}_totalPln`)"
                     @mouseleave="clearHover(`it_${idx}_totalPln`)"
                   >
                     <span
-                      class="inline-grid items-center justify-items-end px-1.5 py-1 rounded-lg transition-colors"
+                      class="inline-grid items-center justify-items-end px-2 py-1 rounded-lg transition-colors"
                       :class="hasItemDiff(idx, 'totalPln')
-                        ? (isDark ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/45 cursor-pointer' : 'bg-emerald-100/90 text-emerald-900 border border-emerald-300 cursor-pointer')
+                        ? [isItemSwapped(idx, 'totalPln') ? swapThemeClass : diffActiveClass, 'cursor-pointer']
                         : (isDark ? 'text-slate-100' : 'text-slate-800')"
                     >
                       <span class="col-start-1 row-start-1 transition-opacity duration-150" :class="isItemSwapped(idx, 'totalPln') ? 'opacity-0' : 'opacity-100'">
@@ -1054,26 +1057,26 @@
                 </div>
 
                 <div
-                  class="flex items-center gap-4 px-2.5 py-1 rounded-xl transition-colors"
-                  :class="hasTotalDiff ? (isDark ? 'bg-emerald-500/20 border border-emerald-500/50 cursor-pointer' : 'bg-emerald-100/90 border border-emerald-400 cursor-pointer') : ''"
+                  class="flex items-center gap-4 px-3 py-1.5 rounded-xl transition-colors"
+                  :class="hasTotalDiff ? [hoveredKey === 'totalSummary' ? swapThemeClass : diffActiveClass, 'cursor-pointer'] : ''"
                   @mouseenter="setHover('totalSummary')"
                   @mouseleave="clearHover('totalSummary')"
                 >
-                  <div class="text-xs text-slate-500 font-bold">
+                  <div class="text-xs font-bold" :class="hasTotalDiff ? '' : 'text-slate-500'">
                     Brutto (23%):
-                    <span class="inline-grid justify-items-end font-mono" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                    <span class="inline-grid justify-items-end font-mono" :class="hasTotalDiff ? '' : (isDark ? 'text-slate-200' : 'text-slate-700')">
                       <span class="col-start-1 row-start-1" :class="hoveredKey === 'totalSummary' && hasTotalDiff ? 'opacity-0' : 'opacity-100'">
                         {{ formatMoney(totalBrutto) }}
                       </span>
-                      <span v-if="hasTotalDiff" class="col-start-1 row-start-1 text-emerald-600 dark:text-emerald-300" :class="hoveredKey === 'totalSummary' ? 'opacity-100' : 'opacity-0'">
+                      <span v-if="hasTotalDiff" class="col-start-1 row-start-1" :class="hoveredKey === 'totalSummary' ? 'opacity-100' : 'opacity-0'">
                         {{ formatMoney(prevTotalNetto * 1.23) }}
                       </span>
                     </span>
                   </div>
 
-                  <div class="text-sm font-black" :class="isDark ? 'text-white' : 'text-slate-900'">
-                    {{ hoveredKey === 'totalSummary' && hasTotalDiff ? `BYŁO (v${prevVersionNo}):` : 'RAZEM NETTO:' }}
-                    <span class="inline-grid justify-items-end font-mono ml-1" :style="{ color: hasTotalDiff ? '#10b981' : activeAccentHex }">
+                  <div class="text-sm font-black" :class="hasTotalDiff ? '' : (isDark ? 'text-white' : 'text-slate-900')">
+                    RAZEM NETTO:
+                    <span class="inline-grid justify-items-end font-mono ml-1" :style="!hasTotalDiff ? { color: activeAccentHex } : {}">
                       <span class="col-start-1 row-start-1" :class="hoveredKey === 'totalSummary' && hasTotalDiff ? 'opacity-0' : 'opacity-100'">
                         {{ formatMoney(totalNetto) }}
                       </span>
@@ -1529,15 +1532,11 @@ const activeInspectedNode = computed(() =>
 )
 
 const diffActiveClass = computed(() =>
-  isDark.value
-    ? '!border-emerald-500/75 !bg-emerald-500/12 !text-emerald-200 ring-1 ring-emerald-500/25'
-    : '!border-emerald-400 !bg-emerald-50/90 !text-emerald-950 ring-1 ring-emerald-400/30'
+  isDark.value ? 'ocm-diff-green-dark' : 'ocm-diff-green-light'
 )
 
 const swapThemeClass = computed(() =>
-  isDark.value
-    ? 'bg-[#072a20] border-emerald-400 text-emerald-200'
-    : 'bg-[#ecfdf5] border-emerald-500 text-emerald-950'
+  isDark.value ? 'ocm-diff-red-dark' : 'ocm-diff-red-light'
 )
 
 const normStr = (v) => String(v === null || v === undefined ? '' : v).replace(/\r\n/g, '\n').trim()
@@ -1662,12 +1661,12 @@ const isSwapped = (fieldKey) =>
   hasDiff(fieldKey) && hoveredKey.value === fieldKey && focusedKey.value !== fieldKey
 
 const getPrevText = (fieldKey) => {
-  if (!baselinePrevForm.value) return ''
+  if (!baselinePrevForm.value) return '-'
   if (fieldKey === 'offerDate') {
-    return formatOfferDatePl(baselinePrevForm.value.offerDate) || '— puste —'
+    return formatOfferDatePl(baselinePrevForm.value.offerDate) || '-'
   }
   const raw = normStr(baselinePrevForm.value[fieldKey])
-  return raw !== '' && raw !== '-' ? raw : '— puste —'
+  return raw !== '' && raw !== '-' ? raw : '-'
 }
 
 const resolvePaymentText = (f) =>
@@ -1678,10 +1677,10 @@ const hasPaymentDiff = computed(() =>
 )
 
 const prevPaymentTermsText = computed(() => {
-  if (!baselinePrevForm.value) return ''
+  if (!baselinePrevForm.value) return '-'
   const raw = resolvePaymentText(baselinePrevForm.value)
   const hit = PAYMENT_PRESETS.find(p => p.value === raw)
-  return hit ? hit.label : (raw || '— puste —')
+  return hit ? hit.label : (raw || '-')
 })
 
 const resolveFlatRateText = (f) => (f.includeFlatRate ? normStr(f.flatRateTerms) : '')
@@ -1691,15 +1690,14 @@ const hasFlatRateDiff = computed(() =>
 )
 
 const prevFlatRateText = computed(() => {
-  if (!baselinePrevForm.value) return ''
+  if (!baselinePrevForm.value) return '-'
   const raw = resolveFlatRateText(baselinePrevForm.value)
-  return raw || '— klauzula wyłączona —'
+  return raw || '-'
 })
 
 // Dopasowanie i porównanie wierszy stacji QP
 const stationComparison = computed(() => {
   if (!baselinePrevForm.value) return { byIdx: {}, removed: [] }
-  const curList = (form.value.stations || []).filter(s => normStr(s.qp) || normStr(s.location))
   const prevList = (baselinePrevForm.value.stations || []).filter(s => normStr(s.qp) || normStr(s.location))
 
   const byIdx = {}
@@ -1712,12 +1710,11 @@ const stationComparison = computed(() => {
     if (pIdx === -1 && idx < prevList.length && !usedPrev.has(idx)) pIdx = idx
 
     if (pIdx === -1) {
-      const addedTxt = `Brak w v${prevVersionNo.value || 1}`
       byIdx[idx] = {
         isAdded: true,
-        qp: { changed: true, prev: addedTxt },
-        location: { changed: true, prev: addedTxt },
-        model: { changed: true, prev: addedTxt }
+        qp: { changed: true, prev: '-' },
+        location: { changed: true, prev: '-' },
+        model: { changed: true, prev: '-' }
       }
       return
     }
@@ -1726,8 +1723,8 @@ const stationComparison = computed(() => {
     const pst = prevList[pIdx]
     byIdx[idx] = {
       isAdded: false,
-      qp: { changed: normStr(st.qp) !== normStr(pst.qp), prev: normStr(pst.qp) || '— puste —' },
-      location: { changed: normStr(st.location) !== normStr(pst.location), prev: normStr(pst.location) || '— puste —' },
+      qp: { changed: normStr(st.qp) !== normStr(pst.qp), prev: normStr(pst.qp) || '-' },
+      location: { changed: normStr(st.location) !== normStr(pst.location), prev: normStr(pst.location) || '-' },
       model: { changed: normStr(st.model) !== normStr(pst.model), prev: normStr(pst.model) || '-' }
     }
   })
@@ -1786,10 +1783,10 @@ const itemComparison = computed(() => {
       byIdx[cIdx] = {
         isAdded: true,
         anyChanged: true,
-        name: { changed: true, prev: `Nowa pozycja (brak w v${prevVersionNo.value || 1})` },
-        qty: { changed: true, prev: '0' },
-        unitPln: { changed: true, prev: '0,00 zł' },
-        totalPln: { changed: true, prev: '0,00 zł' }
+        name: { changed: true, prev: '-' },
+        qty: { changed: true, prev: '-' },
+        unitPln: { changed: true, prev: '-' },
+        totalPln: { changed: true, prev: '-' }
       }
       return
     }
@@ -1970,7 +1967,7 @@ const switchInspectedVersion = (node) => {
   }
 
   const sourceRec = node.is_current ? parentOfferRef.value : { ...parentOfferRef.value, ...(node.data || {}) }
-  const hydrated = normalizeRecordToFormModel(sourceRec, null, node.is_current)
+  const hydrated = normalizeRecordToFormModel(sourceRec, null, false)
   hydrated.id = parentOfferRef.value?.id || hydrated.id
   if (!hydrated.offerNumber && !node.is_current) {
     hydrated.offerNumber = node.offer_number || '-'
@@ -2542,22 +2539,45 @@ const handleSave = async (withPdf) => {
 .creator-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 10px; }
 .creator-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--ocm-accent); }
 
-/* Płynna podmiana zawartości wewnątrz pola na hoverze (zero dymków i 0px skoku układu) */
+/* Zielony stan zmienionego pola (lewy pasek akcentu) */
+.ocm-diff-green-dark {
+  background-color: rgba(16, 185, 129, 0.15) !important;
+  border: 1px solid rgba(34, 197, 94, 0.26) !important;
+  border-left: 3.5px solid #22c55e !important;
+  color: #4ade80 !important;
+}
+.ocm-diff-green-light {
+  background-color: rgba(16, 185, 129, 0.12) !important;
+  border: 1px solid rgba(22, 163, 74, 0.26) !important;
+  border-left: 3.5px solid #16a34a !important;
+  color: #15803d !important;
+}
+
+/* Czerwony stan na hoverze z poprzednim wpisem (lewy pasek czerwony) */
+.ocm-diff-red-dark {
+  background-color: #2c1618 !important;
+  border: 1px solid rgba(239, 68, 68, 0.32) !important;
+  border-left: 3.5px solid #ef4444 !important;
+  color: #f87171 !important;
+}
+.ocm-diff-red-light {
+  background-color: #fef2f2 !important;
+  border: 1px solid rgba(239, 68, 68, 0.32) !important;
+  border-left: 3.5px solid #ef4444 !important;
+  color: #dc2626 !important;
+}
+
 .ocm-swap-box {
   position: absolute;
   inset: 0;
   pointer-events: none;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
   padding: 0 10px;
-  border-width: 1px;
-  border-style: dashed;
   border-radius: 0.75rem;
   font-size: 12px;
   z-index: 15;
-  animation: swapFadeIn 0.14s ease-out;
+  animation: swapFadeIn 0.12s ease-out;
 }
 
 .ocm-swap-textarea {
@@ -2566,29 +2586,17 @@ const handleSave = async (withPdf) => {
   pointer-events: none;
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
   padding: 10px;
-  border-width: 1px;
-  border-style: dashed;
   border-radius: 0.75rem;
   font-size: 11.5px;
   line-height: 1.4;
   z-index: 15;
   overflow: hidden;
-  animation: swapFadeIn 0.14s ease-out;
+  animation: swapFadeIn 0.12s ease-out;
 }
 
 .ocm-ver-pill {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 9px;
-  font-weight: 900;
-  text-transform: uppercase;
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: rgba(16, 185, 129, 0.22);
-  border: 1px solid rgba(16, 185, 129, 0.45);
-  flex-shrink: 0;
+  display: none;
 }
 
 @keyframes swapFadeIn {
