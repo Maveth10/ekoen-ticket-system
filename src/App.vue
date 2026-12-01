@@ -258,13 +258,32 @@ settingsStore.loadSettings()
 
 const { isDark, activeAccentHex, accentCssVars, hexWithAlpha } = useModalIntelligence()
 
-const setUiMode = (mode) => {
-  uiMode.value = mode
-  settingsStore.syncModuleState('uiMode', mode, 'ekoen_ui_mode')
-
-  if (mode === 'classic' && currentActiveView.value === 'dashboard') {
-    currentActiveView.value = 'map'
+const isModernBlockedForViewport = () => {
+  if (typeof window === 'undefined') return false
+  const isTouchOrSmall = window.innerWidth < 1024 || Boolean(window.matchMedia?.('(pointer: coarse)')?.matches)
+  if (!isTouchOrSmall) return false
+  try {
+    const ext = JSON.parse(localStorage.getItem('EKOEN_EXTENDED_SETTINGS') || '{}')
+    return ext.blockModernOnMobile !== false
+  } catch (_) {
+    return true
   }
+}
+
+const setUiMode = (mode) => {
+  const safeMode = (mode === 'modern' && isModernBlockedForViewport()) ? 'classic' : mode
+  uiMode.value = safeMode
+  settingsStore.syncModuleState('uiMode', safeMode, 'ekoen_ui_mode')
+
+  if (safeMode === 'classic' && currentActiveView.value === 'dashboard') {
+    currentActiveView.value = settingsStore.defaultPage && settingsStore.defaultPage !== 'dashboard'
+      ? settingsStore.defaultPage
+      : 'map'
+  }
+}
+
+if (uiMode.value === 'modern' && isModernBlockedForViewport()) {
+  setUiMode('classic')
 }
 
 // --- LOGIKA JĘZYCZKA BENTO ---

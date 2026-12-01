@@ -214,14 +214,7 @@
           </span>
         </div>
 
-        <div class="hidden sm:flex items-center gap-2 relative z-10">
-          <span v-if="store.pendingSyncCount > 0" class="text-[10px] font-mono font-bold text-amber-500 animate-pulse">
-            Zapisywanie ({{ store.pendingSyncCount }})...
-          </span>
-          <span v-else-if="showSavedBadge" class="text-[10px] font-mono font-bold text-[var(--acc)]">
-            ✓ Zapisano
-          </span>
-        </div>
+        <div class="hidden sm:flex items-center gap-2 relative z-10"></div>
       </div>
 
       <!-- Nagłówek dni dla widoków podstawowych: Miesiąc, Tydzień, Dzień -->

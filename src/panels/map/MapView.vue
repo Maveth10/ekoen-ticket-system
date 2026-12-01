@@ -49,11 +49,14 @@
     <!-- KONTENER MAPY WEKTOROWEJ MAPLIBRE (Tryb Terytoriów) -->
     <div v-show="mapMode === 'territory'" ref="mapContainer" class="absolute inset-0 w-full h-full"></div>
 
-    <!-- NAKŁADKI UI: TOP LEFT (Zależne od mapMode, responsywne zawijanie na mniejszych ekranach) -->
+    <!-- NAKŁADKI UI: TOP LEFT (Bez podwójnego przesunięcia i z rezerwą miejsca na prawy Planer Tras) -->
     <div
+      id="map-top-controls-bar"
       v-if="!(store.isLoading && store.stations.length === 0 && mapMode === 'territory')"
-      class="absolute top-4 sm:top-6 left-3 sm:left-6 z-[60] flex flex-row items-center gap-2 flex-wrap max-w-[calc(100vw-1.5rem)] sm:max-w-[calc(100vw-3rem)] transition-transform duration-300 ease-out"
-      :class="isSidebarExpanded ? 'lg:translate-x-[184px]' : 'translate-x-0'"
+      class="absolute top-4 sm:top-6 left-3 sm:left-6 z-[60] flex flex-row items-center gap-1.5 xl:gap-2 flex-wrap transition-all duration-300 ease-out"
+      :class="mapMode === 'logistics'
+        ? 'max-w-[calc(100%-1.5rem)] lg:max-w-[calc(100%-452px)] xl:max-w-[calc(100%-476px)]'
+        : 'max-w-[calc(100%-1.5rem)] sm:max-w-[calc(100%-3rem)]'"
     >
 
       <!-- =============================================================== -->
@@ -319,7 +322,7 @@
           <select
             id="route-tech-select"
             v-model="routeTech"
-            class="h-[30px] text-xs font-extrabold border rounded-lg px-2.5 outline-none hover:border-[var(--acc)] focus:border-[var(--acc)] w-40 sm:w-44 cursor-pointer"
+            class="h-[30px] text-xs font-extrabold border rounded-lg px-2 outline-none hover:border-[var(--acc)] focus:border-[var(--acc)] w-36 xl:w-44 cursor-pointer"
             :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-700 focus:bg-white'"
           >
             <option value="">-- Wybierz technika --</option>
@@ -561,7 +564,7 @@
           <select
             id="route-start-select"
             v-model="routeStartType"
-            class="h-[30px] text-xs font-extrabold text-[var(--acc)] bg-[var(--acc-soft)] border border-[var(--acc-border)] rounded-lg px-2.5 outline-none w-40 sm:w-44 cursor-pointer"
+            class="h-[30px] text-xs font-extrabold text-[var(--acc)] bg-[var(--acc-soft)] border border-[var(--acc-border)] rounded-lg px-2 outline-none w-36 xl:w-44 cursor-pointer"
           >
             <option value="ZG">Baza: Zielona Góra</option>
             <option value="WAW">Baza: Warszawa</option>
@@ -597,7 +600,6 @@
     <SectorEditor
       ref="sectorEditorRef"
       v-if="!(store.isLoading && store.stations.length === 0) && mapMode === 'territory'"
-      :class="isSidebarExpanded ? 'lg:translate-x-[184px]' : 'translate-x-0'"
       class="transition-transform duration-300 ease-out"
       :isOpen="isSectorEditorOpen"
       :initialTab="sectorEditorTab"
@@ -658,7 +660,6 @@
     <div
       v-if="!(store.isLoading && store.stations.length === 0) && mapMode === 'territory'"
       class="absolute bottom-4 sm:bottom-6 left-3 sm:left-6 z-[55] transition-transform duration-300 ease-out"
-      :class="isSidebarExpanded ? 'lg:translate-x-[184px]' : 'translate-x-0'"
     >
       <div
         class="map-ui-card backdrop-blur-xl border rounded-2xl shadow-lg overflow-hidden"
@@ -745,6 +746,8 @@
       @openTicket="handleOpenTicket"
       @focusStation="handleFocusStationFromPanel"
       @expandCluster="handleExpandClusterFromPanel"
+      @openAnalytics="openStationAnalyticsFromMap"
+      @open-analytics="openStationAnalyticsFromMap"
     />
 
     <!-- MODE 2: PANEL TRASY (LOGISTICS — SPIĘTY Z HARMONOGRAMEM) -->
@@ -772,6 +775,12 @@
     />
 
     <StationFormModal ref="stationFormModalRef" />
+
+    <StationAnalyticsModal
+      :show="showAnalyticsModal"
+      :stationQp="analyticsQp"
+      @close="showAnalyticsModal = false"
+    />
 
     <TicketsFormModal
       :show="showAddTicketModal"
@@ -807,6 +816,7 @@ import { useTicketAutoStatus } from '../../composables/useTicketAutoStatus'
 import SectorEditor from '../../composables/SectorEditor.vue'
 
 import StationFormModal from '../../modals/StationFormModal.vue'
+import StationAnalyticsModal from '../../modals/StationAnalyticsModal.vue'
 import StationInfoPanel from '../../components/StationInfoPanel.vue'
 import TicketsFormModal from '../../modals/TicketsFormModal.vue'
 import LogisticsRouteView from './LogisticsRouteView.vue'
@@ -1374,6 +1384,18 @@ function openStationInfoPanel(stationId) {
 
 const showAddTicketModal = ref(false)
 const prefilledQp = ref('')
+const showAnalyticsModal = ref(false)
+const analyticsQp = ref('')
+
+function openStationAnalyticsFromMap(qpOrStation) {
+  const raw = (qpOrStation && typeof qpOrStation === 'object')
+    ? (qpOrStation.shortQp || qpOrStation.public_id || qpOrStation.name || qpOrStation.id)
+    : qpOrStation
+  const shortCode = getShortQpMap(raw) || String(raw || '').trim()
+  if (!shortCode) return
+  analyticsQp.value = shortCode
+  showAnalyticsModal.value = true
+}
 
 function handleOpenTicket(stationId) {
   const s = store.stations.find(st => String(st.id) === String(stationId))

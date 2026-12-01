@@ -1,8 +1,12 @@
 <template>
-  <div class="w-full flex flex-col select-none">
+  <div :style="accentCssVars" class="w-full flex flex-col select-none">
 
     <!-- PUSTY STAN -->
-    <div v-if="!series || series.length === 0" class="h-64 flex flex-col items-center justify-center text-slate-400 bg-slate-50/60 rounded-2xl border border-dashed border-slate-200">
+    <div
+      v-if="!series || series.length === 0"
+      class="h-64 flex flex-col items-center justify-center text-slate-400 rounded-2xl border border-dashed"
+      :class="isDark ? 'bg-[#0b1120]/60 border-slate-800' : 'bg-slate-50/60 border-slate-200'"
+    >
       <svg class="w-10 h-10 mb-2 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
       <span class="text-xs font-bold uppercase tracking-widest">Brak danych dla wybranych filtrów</span>
     </div>
@@ -11,11 +15,14 @@
     <!-- 1. SŁUPKOWY PIONOWY (BAR) + LINIA CELU                           -->
     <!-- ================================================================ -->
     <div v-else-if="chartType === 'BAR'" class="w-full pt-3">
-      <div class="relative h-64 flex items-end gap-2.5 px-3 pt-8 pb-1 border-b border-slate-200 overflow-x-auto chart-scrollbar">
-        <div v-if="showGrid" class="absolute inset-x-0 top-8 bottom-1 pointer-events-none flex flex-col justify-between">
-          <div class="border-t border-dashed border-slate-100 w-full"></div>
-          <div class="border-t border-dashed border-slate-100 w-full"></div>
-          <div class="border-t border-dashed border-slate-100 w-full"></div>
+      <div
+        class="relative h-64 flex items-end gap-2.5 px-3 pt-10 pb-1 border-b overflow-x-auto chart-scrollbar"
+        :class="isDark ? 'border-slate-800' : 'border-slate-200'"
+      >
+        <div v-if="showGrid" class="absolute inset-x-0 top-10 bottom-1 pointer-events-none flex flex-col justify-between">
+          <div class="border-t border-dashed w-full" :class="isDark ? 'border-slate-800/90' : 'border-slate-200/70'"></div>
+          <div class="border-t border-dashed w-full" :class="isDark ? 'border-slate-800/90' : 'border-slate-200/70'"></div>
+          <div class="border-t border-dashed w-full" :class="isDark ? 'border-slate-800/90' : 'border-slate-200/70'"></div>
           <div></div>
         </div>
 
@@ -37,15 +44,19 @@
           class="relative z-10 flex-1 min-w-[46px] max-w-[92px] h-full flex flex-col items-center justify-end group cursor-pointer"
           :class="isDimmed(item.label, '') ? 'opacity-35 hover:opacity-80' : ''"
         >
-          <div v-if="showDataLabels" class="mb-1 text-[10px] font-black font-mono text-slate-700 whitespace-nowrap">
+          <div
+            v-if="showDataLabels"
+            class="mb-1 text-[10px] font-black font-mono whitespace-nowrap"
+            :class="isDark ? 'text-slate-200' : 'text-slate-700'"
+          >
             {{ formatCompact(item.value) }}
           </div>
           <div
-            class="w-full max-w-[44px] rounded-t-xl transition-all duration-300 shadow-xs group-hover:brightness-105 relative"
+            class="w-full max-w-[44px] rounded-t-xl transition-all duration-300 shadow-xs group-hover:brightness-110 relative"
             :style="{ height: getBarHeightPct(item.value) + '%', backgroundColor: getColor(idx) }"
           >
-            <div class="opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity absolute bottom-full left-1/2 -translate-x-1/2 mb-5 bg-slate-900 text-white rounded-xl px-3 py-2 text-[10.5px] shadow-xl whitespace-nowrap z-30">
-              <div class="font-black text-[#7ce368]">{{ item.label }}</div>
+            <div class="opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity absolute bottom-full left-1/2 -translate-x-1/2 mb-5 bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-[10.5px] shadow-2xl whitespace-nowrap z-30">
+              <div class="font-black" :style="{ color: activeAccentHex }">{{ item.label }}</div>
               <div class="font-mono font-bold mt-0.5">{{ formatFull(item.value) }} {{ unit }}</div>
               <div class="text-slate-300 text-[9.5px]">Rekordy: {{ item.count }} ({{ item.sharePct }}%)</div>
             </div>
@@ -55,7 +66,13 @@
 
       <div class="flex items-start gap-2.5 px-3 pt-2 overflow-x-auto no-scrollbar">
         <div v-for="item in series" :key="'b_lbl_' + item.label" @click="emitSelect(item.label, '')" class="flex-1 min-w-[46px] max-w-[92px] text-center cursor-pointer">
-          <span class="block text-[10px] font-extrabold truncate" :class="selectedGroup === item.label ? 'text-[#499b3a] underline' : 'text-slate-500'" :title="item.label">{{ item.label }}</span>
+          <span
+            class="block text-[10px] font-extrabold truncate transition-colors"
+            :class="selectedGroup === item.label ? 'text-[var(--acc)] underline' : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800')"
+            :title="item.label"
+          >
+            {{ item.label }}
+          </span>
         </div>
       </div>
     </div>
@@ -64,26 +81,40 @@
     <!-- 2. SKUMULOWANY 2D (STACKED_BAR)                                  -->
     <!-- ================================================================ -->
     <div v-else-if="chartType === 'STACKED_BAR'" class="w-full pt-2 space-y-2">
-      <!-- Legenda podgrup -->
       <div v-if="subSeriesKeys.length > 0" class="flex items-center gap-2 flex-wrap px-2">
         <span
           v-for="(sk, sIdx) in subSeriesKeys"
           :key="sk"
-          class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-[10px] font-bold text-slate-700"
+          class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border text-[10px] font-bold"
+          :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
         >
-          <span class="w-2.5 h-2.5 rounded-xs" :style="{ backgroundColor: getColor(sIdx) }"></span>
+          <span class="w-2.5 h-2.5 rounded-xs shrink-0" :style="{ backgroundColor: getColor(sIdx) }"></span>
           {{ sk }}
         </span>
       </div>
 
-      <div class="relative h-60 flex items-end gap-2.5 px-3 pt-7 pb-1 border-b border-slate-200 overflow-x-auto chart-scrollbar">
+      <div
+        class="relative h-60 flex items-end gap-2.5 px-3 pt-8 pb-1 border-b overflow-x-auto chart-scrollbar"
+        :class="isDark ? 'border-slate-800' : 'border-slate-200'"
+      >
+        <div v-if="showGrid" class="absolute inset-x-0 top-8 bottom-1 pointer-events-none flex flex-col justify-between">
+          <div class="border-t border-dashed w-full" :class="isDark ? 'border-slate-800/80' : 'border-slate-200/60'"></div>
+          <div class="border-t border-dashed w-full" :class="isDark ? 'border-slate-800/80' : 'border-slate-200/60'"></div>
+          <div class="border-t border-dashed w-full" :class="isDark ? 'border-slate-800/80' : 'border-slate-200/60'"></div>
+          <div></div>
+        </div>
+
         <div
           v-for="item in series"
           :key="item.label"
           class="relative z-10 flex-1 min-w-[50px] max-w-[92px] h-full flex flex-col items-center justify-end group"
           :class="selectedGroup && selectedGroup !== item.label ? 'opacity-35 hover:opacity-85' : ''"
         >
-          <div v-if="showDataLabels" class="mb-1 text-[9.5px] font-black font-mono text-slate-700 whitespace-nowrap">
+          <div
+            v-if="showDataLabels"
+            class="mb-1 text-[9.5px] font-black font-mono whitespace-nowrap"
+            :class="isDark ? 'text-slate-200' : 'text-slate-700'"
+          >
             {{ formatCompact(item.value) }}
           </div>
           <div
@@ -108,7 +139,13 @@
 
       <div class="flex items-start gap-2.5 px-3 overflow-x-auto no-scrollbar">
         <div v-for="item in series" :key="'st_l_' + item.label" @click="emitSelect(item.label, '')" class="flex-1 min-w-[50px] max-w-[92px] text-center cursor-pointer">
-          <span class="block text-[10px] font-extrabold truncate text-slate-500" :title="item.label">{{ item.label }}</span>
+          <span
+            class="block text-[10px] font-extrabold truncate"
+            :class="selectedGroup === item.label ? 'text-[var(--acc)] underline' : (isDark ? 'text-slate-400' : 'text-slate-500')"
+            :title="item.label"
+          >
+            {{ item.label }}
+          </span>
         </div>
       </div>
     </div>
@@ -118,18 +155,29 @@
     <!-- ================================================================ -->
     <div v-else-if="chartType === 'GROUPED_BAR'" class="w-full pt-2 space-y-2">
       <div v-if="subSeriesKeys.length > 0" class="flex items-center gap-2 flex-wrap px-2">
-        <span v-for="(sk, sIdx) in subSeriesKeys" :key="sk" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-[10px] font-bold text-slate-700">
-          <span class="w-2.5 h-2.5 rounded-xs" :style="{ backgroundColor: getColor(sIdx) }"></span>
+        <span
+          v-for="(sk, sIdx) in subSeriesKeys"
+          :key="sk"
+          class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border text-[10px] font-bold"
+          :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
+        >
+          <span class="w-2.5 h-2.5 rounded-xs shrink-0" :style="{ backgroundColor: getColor(sIdx) }"></span>
           {{ sk }}
         </span>
       </div>
 
-      <div class="relative h-60 flex items-end gap-4 px-3 pt-6 pb-1 border-b border-slate-200 overflow-x-auto chart-scrollbar">
+      <div
+        class="relative h-60 flex items-end gap-4 px-3 pt-6 pb-1 border-b overflow-x-auto chart-scrollbar"
+        :class="isDark ? 'border-slate-800' : 'border-slate-200'"
+      >
         <div
           v-for="item in series"
           :key="item.label"
-          class="flex-1 min-w-[80px] h-full flex items-end justify-center gap-1 px-1 border-r border-slate-100 last:border-none"
-          :class="selectedGroup && selectedGroup !== item.label ? 'opacity-35' : ''"
+          class="flex-1 min-w-[80px] h-full flex items-end justify-center gap-1 px-1 border-r last:border-none"
+          :class="[
+            isDark ? 'border-slate-800' : 'border-slate-100',
+            selectedGroup && selectedGroup !== item.label ? 'opacity-35' : ''
+          ]"
         >
           <div
             v-for="(seg, sIdx) in (item.breakdown && item.breakdown.length ? item.breakdown : [{ subKey: '', value: item.value }])"
@@ -151,42 +199,51 @@
 
       <div class="flex items-start gap-4 px-3 overflow-x-auto no-scrollbar">
         <div v-for="item in series" :key="'gr_l_' + item.label" @click="emitSelect(item.label, '')" class="flex-1 min-w-[80px] text-center cursor-pointer">
-          <span class="block text-[10px] font-extrabold truncate text-slate-600">{{ item.label }}</span>
+          <span
+            class="block text-[10px] font-extrabold truncate"
+            :class="selectedGroup === item.label ? 'text-[var(--acc)] underline' : (isDark ? 'text-slate-400' : 'text-slate-600')"
+          >
+            {{ item.label }}
+          </span>
         </div>
       </div>
     </div>
 
     <!-- ================================================================ -->
-    <!-- 4. RANKING POZIOMY (HBAR)                                        -->
+    <!-- 4. RANKING POZIOMY (HBAR — WZMOCNIONA ZEBRA + DARK MODE)         -->
     <!-- ================================================================ -->
-    <div v-else-if="chartType === 'HBAR'" class="w-full space-y-2 max-h-[320px] overflow-y-auto chart-scrollbar pr-1 py-1">
+    <div v-else-if="chartType === 'HBAR'" class="w-full space-y-2 max-h-[330px] overflow-y-auto chart-scrollbar pr-1 py-1">
       <div
         v-for="(item, idx) in series"
         :key="item.label"
         @click="emitSelect(item.label, '')"
-        class="p-2.5 rounded-xl border transition-all cursor-pointer"
-        :class="selectedGroup === item.label
-          ? 'border-[#58b347] bg-[#f0f7f1]/70 shadow-2xs'
-          : (selectedGroup ? 'border-slate-100 bg-white opacity-45 hover:opacity-90' : 'border-slate-100 bg-slate-50/50 hover:bg-white hover:border-slate-200')"
+        class="p-2.5 rounded-xl border transition-all cursor-pointer hover:border-[var(--acc)]"
+        :class="getHBarZebraClass(item.label, idx)"
       >
         <div class="flex items-center justify-between gap-3 text-xs mb-1.5">
           <div class="flex items-center gap-2 min-w-0">
             <span class="w-5 h-5 rounded-md text-[10px] font-black text-white flex items-center justify-center shrink-0" :style="{ backgroundColor: getColor(idx) }">
               {{ idx + 1 }}
             </span>
-            <span class="font-extrabold text-slate-800 truncate" :title="item.label">{{ item.label }}</span>
+            <span class="font-extrabold truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'" :title="item.label">
+              {{ item.label }}
+            </span>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            <span v-if="secondaryUnit && item.secondaryValue !== null" class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-mono font-bold text-slate-500">
+            <span
+              v-if="secondaryUnit && item.secondaryValue !== null"
+              class="px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold"
+              :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-500'"
+            >
               {{ formatFull(item.secondaryValue) }} {{ secondaryUnit }}
             </span>
-            <span class="font-mono font-black text-slate-900">
-              {{ formatFull(item.value) }} <span class="text-[10px] text-slate-500">{{ unit }}</span>
+            <span class="font-mono font-black" :class="isDark ? 'text-slate-100' : 'text-slate-900'">
+              {{ formatFull(item.value) }} <span class="text-[10px] text-slate-400">{{ unit }}</span>
             </span>
             <span class="text-[10px] font-bold text-slate-400 w-11 text-right">{{ item.sharePct }}%</span>
           </div>
         </div>
-        <div class="w-full h-2.5 bg-slate-200/70 rounded-full overflow-hidden">
+        <div class="w-full h-2.5 rounded-full overflow-hidden" :class="isDark ? 'bg-[#0b1120]' : 'bg-slate-200/80'">
           <div class="h-full rounded-full transition-all duration-500" :style="{ width: Math.max(2, getBarHeightPct(item.value)) + '%', backgroundColor: getColor(idx) }"></div>
         </div>
       </div>
@@ -196,12 +253,12 @@
     <!-- 5. WYKRES PARETO 80/20 ORAZ 6. HYBRYDOWY COMBO (2 OSIE)          -->
     <!-- ================================================================ -->
     <div v-else-if="chartType === 'PARETO' || chartType === 'COMBO'" class="w-full pt-1">
-      <div class="flex items-center justify-between px-2 mb-1 text-[10px] font-black">
-        <div class="flex items-center gap-2 text-slate-600">
+      <div class="flex items-center justify-between px-2 mb-1 text-[10px] font-black flex-wrap gap-2">
+        <div class="flex items-center gap-2" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
           <span class="w-3 h-3 rounded-xs inline-block" :style="{ backgroundColor: getColor(0) }"></span>
           <span>Oś 1 (Słupki): {{ primaryLabel || unit }}</span>
         </div>
-        <div class="flex items-center gap-2 text-amber-600">
+        <div class="flex items-center gap-2" :class="isDark ? 'text-amber-400' : 'text-amber-600'">
           <span class="w-4 h-0.5 bg-amber-500 inline-block"></span>
           <span>{{ chartType === 'PARETO' ? 'Skumulowany udział % ( próg 80% )' : `Oś 2 (Linia): ${secondaryLabel || secondaryUnit || 'Wskaźnik 2'}` }}</span>
         </div>
@@ -209,7 +266,7 @@
 
       <svg viewBox="0 0 800 255" class="w-full h-64 overflow-visible">
         <template v-if="showGrid">
-          <line v-for="g in [30, 88, 146, 205]" :key="g" x1="32" :y1="g" x2="768" :y2="g" stroke="#e2e8f0" stroke-dasharray="4 4" />
+          <line v-for="g in [30, 88, 146, 205]" :key="g" x1="32" :y1="g" x2="768" :y2="g" :stroke="svgGridStroke" stroke-dasharray="4 4" />
         </template>
 
         <!-- Linia progu 80% dla Pareto -->
@@ -219,7 +276,7 @@
         </g>
 
         <!-- Słupki Osi 1 -->
-        <g v-for="(pt, idx) in svgCartesianPoints" :key="'cb_' + pt.label" @click="emitSelect(pt.label, '')" class="cursor-pointer">
+        <g v-for="pt in svgCartesianPoints" :key="'cb_' + pt.label" @click="emitSelect(pt.label, '')" class="cursor-pointer">
           <rect
             :x="pt.x - pt.barW / 2"
             :y="pt.y"
@@ -227,12 +284,19 @@
             :height="Math.max(3, 205 - pt.y)"
             rx="5"
             :fill="getColor(0)"
-            :opacity="isDimmed(pt.label, '') ? 0.3 : 0.88"
+            :opacity="isDimmed(pt.label, '') ? 0.3 : 0.9"
           />
-          <text v-if="showDataLabels" :x="pt.x" :y="pt.y - 5" text-anchor="middle" font-size="9.5" font-weight="800" fill="#334155">
+          <text v-if="showDataLabels" :x="pt.x" :y="pt.y - 5" text-anchor="middle" font-size="9.5" font-weight="800" :fill="svgTextPrimary">
             {{ formatCompact(pt.value) }}
           </text>
-          <text :x="pt.x" y="232" text-anchor="middle" font-size="9.5" font-weight="700" fill="#64748b">
+          <text
+            :x="pt.x"
+            y="232"
+            text-anchor="middle"
+            font-size="9.5"
+            font-weight="700"
+            :fill="selectedGroup === pt.label ? activeAccentHex : svgTextMuted"
+          >
             {{ pt.shortLabel }}
           </text>
         </g>
@@ -248,7 +312,7 @@
           stroke-linejoin="round"
         />
         <g v-for="pt in svgCartesianPoints" :key="'cpt_' + pt.label" @click="emitSelect(pt.label, '')" class="cursor-pointer">
-          <circle :cx="pt.x" :cy="chartType === 'PARETO' ? pt.paretoY : pt.secY" r="4.5" fill="#ffffff" stroke="#f59e0b" stroke-width="3" />
+          <circle :cx="pt.x" :cy="chartType === 'PARETO' ? pt.paretoY : pt.secY" r="4.5" :fill="svgNodeFill" stroke="#f59e0b" stroke-width="3" />
           <text
             v-if="showDataLabels"
             :x="pt.x"
@@ -256,7 +320,7 @@
             text-anchor="middle"
             font-size="9"
             font-weight="800"
-            fill="#b45309"
+            :fill="isDark ? '#fbbf24' : '#b45309'"
           >
             {{ chartType === 'PARETO' ? `${pt.cumulativePct}%` : formatCompact(pt.secondaryValue || 0) }}
           </text>
@@ -270,14 +334,14 @@
     <div v-else-if="chartType === 'LINE' || chartType === 'AREA'" class="w-full pt-2">
       <svg viewBox="0 0 800 250" class="w-full h-64 overflow-visible">
         <defs>
-          <linearGradient id="dynAreaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" :stop-color="getColor(0)" :stop-opacity="chartType === 'AREA' ? 0.42 : 0.16" />
+          <linearGradient :id="areaGradId" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" :stop-color="getColor(0)" :stop-opacity="chartType === 'AREA' ? 0.44 : 0.18" />
             <stop offset="100%" :stop-color="getColor(0)" stop-opacity="0.0" />
           </linearGradient>
         </defs>
 
         <template v-if="showGrid">
-          <line v-for="g in [30, 88, 146, 205]" :key="g" x1="28" :y1="g" x2="772" :y2="g" stroke="#e2e8f0" stroke-dasharray="4 4" />
+          <line v-for="g in [30, 88, 146, 205]" :key="g" x1="28" :y1="g" x2="772" :y2="g" :stroke="svgGridStroke" stroke-dasharray="4 4" />
         </template>
 
         <!-- Linia celu -->
@@ -288,7 +352,7 @@
           </text>
         </g>
 
-        <path v-if="svgCartesianPoints.length > 1" :d="lineAreaPath" fill="url(#dynAreaGrad)" />
+        <path v-if="svgCartesianPoints.length > 1" :d="lineAreaPath" :fill="`url(#${areaGradId})`" />
         <polyline
           v-if="svgCartesianPoints.length > 1"
           :points="svgCartesianPoints.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')"
@@ -308,11 +372,18 @@
           class="cursor-pointer"
         >
           <circle :cx="pt.x" :cy="pt.y" r="14" fill="transparent" />
-          <circle :cx="pt.x" :cy="pt.y" :r="hoveredIdx === idx || selectedGroup === pt.label ? 6.5 : 4.5" :fill="selectedGroup === pt.label ? '#0f172a' : '#ffffff'" :stroke="getColor(0)" stroke-width="3" />
-          <text v-if="showDataLabels" :x="pt.x" :y="pt.y - 10" text-anchor="middle" font-size="10" font-weight="800" fill="#334155">
+          <circle
+            :cx="pt.x"
+            :cy="pt.y"
+            :r="hoveredIdx === idx || selectedGroup === pt.label ? 6.5 : 4.5"
+            :fill="selectedGroup === pt.label ? getColor(0) : svgNodeFill"
+            :stroke="getColor(0)"
+            stroke-width="3"
+          />
+          <text v-if="showDataLabels" :x="pt.x" :y="pt.y - 10" text-anchor="middle" font-size="10" font-weight="800" :fill="svgTextPrimary">
             {{ formatCompact(pt.value) }}
           </text>
-          <text :x="pt.x" y="234" text-anchor="middle" font-size="10" font-weight="700" :fill="selectedGroup === pt.label ? '#499b3a' : '#64748b'">
+          <text :x="pt.x" y="234" text-anchor="middle" font-size="10" font-weight="700" :fill="selectedGroup === pt.label ? activeAccentHex : svgTextMuted">
             {{ pt.shortLabel }}
           </text>
         </g>
@@ -320,13 +391,13 @@
     </div>
 
     <!-- ================================================================ -->
-    <!-- 9. PIERŚCIENIOWY (DONUT)                                         -->
+    <!-- 9. PIERŚCIENIOWY (DONUT — ZEBRA + DARK MODE)                     -->
     <!-- ================================================================ -->
     <div v-else-if="chartType === 'DONUT'" class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center py-2">
       <div class="sm:col-span-5 flex items-center justify-center">
         <div class="relative w-52 h-52">
           <svg viewBox="0 0 220 220" class="w-full h-full">
-            <circle cx="110" cy="110" r="76" fill="transparent" stroke="#f1f5f9" stroke-width="28" />
+            <circle cx="110" cy="110" r="76" fill="transparent" :stroke="isDark ? '#1e293b' : '#f1f5f9'" stroke-width="28" />
             <circle
               v-for="(sl, idx) in donutSlices"
               :key="sl.label"
@@ -350,10 +421,10 @@
             <span class="text-[9.5px] font-black uppercase tracking-widest text-slate-400 truncate max-w-full">
               {{ hoveredSlice ? hoveredSlice.label : 'Suma łącznie' }}
             </span>
-            <span class="text-base font-black font-mono text-slate-800 mt-0.5">
+            <span class="text-base font-black font-mono mt-0.5" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
               {{ formatCompact(hoveredSlice ? hoveredSlice.value : totalPositiveSum) }}
             </span>
-            <span class="text-[10px] font-bold" :style="{ color: getColor(0) }">
+            <span class="text-[10px] font-bold" :style="{ color: hoveredSlice ? hoveredSlice.color : getColor(0) }">
               {{ hoveredSlice ? `${hoveredSlice.sharePct}% udziału` : unit }}
             </span>
           </div>
@@ -367,15 +438,15 @@
           @mouseenter="hoveredIdx = idx"
           @mouseleave="hoveredIdx = -1"
           @click="emitSelect(sl.label, '')"
-          class="px-3 py-1.5 rounded-xl border flex items-center justify-between gap-2 text-xs cursor-pointer transition-all"
-          :class="selectedGroup === sl.label ? 'border-[#58b347] bg-[#f0f7f1]' : 'border-slate-100 bg-slate-50/60 hover:bg-white'"
+          class="px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-xs cursor-pointer transition-all hover:border-[var(--acc)]"
+          :class="getHBarZebraClass(sl.label, idx)"
         >
           <div class="flex items-center gap-2 min-w-0">
             <span class="w-3 h-3 rounded-full shrink-0" :style="{ backgroundColor: sl.color }"></span>
-            <span class="font-bold text-slate-700 truncate">{{ sl.label }}</span>
+            <span class="font-bold truncate" :class="isDark ? 'text-slate-200' : 'text-slate-700'">{{ sl.label }}</span>
           </div>
           <div class="flex items-center gap-2 shrink-0 font-mono">
-            <span class="font-black text-slate-800">{{ formatFull(sl.value) }} {{ unit }}</span>
+            <span class="font-black" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ formatFull(sl.value) }} {{ unit }}</span>
             <span class="text-[10px] font-bold text-slate-400 w-11 text-right">{{ sl.sharePct }}%</span>
           </div>
         </div>
@@ -395,8 +466,9 @@
       >
         <div
           class="h-10 rounded-2xl flex items-center justify-between px-4 text-white shadow-xs transition-all group-hover:scale-[1.01]"
+          :class="selectedGroup === item.label ? 'ring-2 ring-white/80' : ''"
           :style="{
-            width: Math.max(36, Math.round((Math.max(0, item.value) / maxVal) * 100)) + '%',
+            width: Math.max(42, Math.round((Math.max(0, item.value) / maxVal) * 100)) + '%',
             backgroundColor: getColor(idx)
           }"
         >
@@ -417,8 +489,11 @@
           v-for="(item, idx) in series"
           :key="item.label"
           @click="emitSelect(item.label, '')"
-          class="rounded-2xl p-3.5 text-white flex flex-col justify-between cursor-pointer transition-all hover:brightness-105 shadow-xs min-h-[78px]"
-          :class="isDimmed(item.label, '') ? 'opacity-35' : ''"
+          class="rounded-2xl p-3.5 text-white flex flex-col justify-between cursor-pointer transition-all hover:brightness-105 shadow-xs min-h-[78px] min-w-[135px]"
+          :class="[
+            isDimmed(item.label, '') ? 'opacity-35' : '',
+            selectedGroup === item.label ? 'ring-2 ring-white' : ''
+          ]"
           :style="{
             flexGrow: Math.max(1, Math.round(item.sharePct * 10)),
             flexBasis: item.sharePct >= 30 ? '42%' : (item.sharePct >= 15 ? '28%' : '18%'),
@@ -427,7 +502,7 @@
         >
           <div class="flex items-start justify-between gap-2">
             <span class="text-xs font-black leading-tight line-clamp-2">{{ item.label }}</span>
-            <span class="px-1.5 py-0.5 rounded bg-black/20 text-[9.5px] font-mono font-black shrink-0">{{ item.sharePct }}%</span>
+            <span class="px-1.5 py-0.5 rounded bg-black/25 text-[9.5px] font-mono font-black shrink-0">{{ item.sharePct }}%</span>
           </div>
           <div class="text-sm font-mono font-black mt-2">
             {{ formatFull(item.value) }} <span class="text-[10px] opacity-85">{{ unit }}</span>
@@ -437,22 +512,27 @@
     </div>
 
     <!-- ================================================================ -->
-    <!-- 12. MAPA CIEPŁA 2D / TABELA PRZESTAWNA (HEATMAP)                 -->
+    <!-- 12. MAPA CIEPŁA 2D / TABELA PRZESTAWNA (HEATMAP + DARK MODE)     -->
     <!-- ================================================================ -->
-    <div v-else-if="chartType === 'HEATMAP'" class="w-full overflow-x-auto chart-scrollbar max-h-[320px]">
+    <div v-else-if="chartType === 'HEATMAP'" class="w-full overflow-x-auto chart-scrollbar max-h-[330px] rounded-xl border" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
       <table class="w-full border-collapse text-[11px]">
-        <thead class="sticky top-0 bg-slate-900 text-white z-10 text-[9.5px] font-black uppercase tracking-wider">
+        <thead class="sticky top-0 bg-[#0f172a] text-white z-10 text-[9.5px] font-black uppercase tracking-wider">
           <tr>
-            <th class="py-2 px-3 text-left rounded-tl-xl">Oś główna \ Podgrupa</th>
-            <th v-for="sk in subSeriesKeys" :key="sk" class="py-2 px-2.5 text-right whitespace-nowrap">{{ sk }}</th>
-            <th class="py-2 px-3 text-right bg-slate-800 rounded-tr-xl">SUMA</th>
+            <th class="py-2.5 px-3 text-left">Oś główna \ Podgrupa</th>
+            <th v-for="sk in subSeriesKeys" :key="sk" class="py-2.5 px-2.5 text-right whitespace-nowrap">{{ sk }}</th>
+            <th class="py-2.5 px-3 text-right bg-slate-800">SUMA</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-slate-100">
-          <tr v-for="row in series" :key="row.label" class="hover:bg-slate-50/70">
+        <tbody class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
+          <tr
+            v-for="(row, rIdx) in series"
+            :key="row.label"
+            :class="isDark ? (rIdx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800') : (rIdx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65')"
+          >
             <td
               @click="emitSelect(row.label, '')"
-              class="py-2 px-3 font-extrabold text-slate-800 whitespace-nowrap cursor-pointer hover:text-[#499b3a]"
+              class="py-2 px-3 font-extrabold whitespace-nowrap cursor-pointer hover:text-[var(--acc)]"
+              :class="selectedGroup === row.label ? 'text-[var(--acc)] underline' : (isDark ? 'text-slate-100' : 'text-slate-800')"
             >
               {{ row.label }}
             </td>
@@ -460,13 +540,17 @@
               v-for="sk in subSeriesKeys"
               :key="row.label + '_' + sk"
               @click="emitSelect(row.label, sk)"
-              class="py-1.5 px-2.5 text-right font-mono font-bold cursor-pointer transition-transform hover:scale-[1.03] border border-white"
+              class="py-1.5 px-2.5 text-right font-mono font-bold cursor-pointer transition-transform hover:scale-[1.03] border"
+              :class="isDark ? 'border-slate-900' : 'border-white'"
               :style="getHeatCellStyle(getSubVal(row, sk))"
               :title="`${row.label} × ${sk}: ${formatFull(getSubVal(row, sk))} ${unit}`"
             >
               {{ getSubVal(row, sk) > 0 ? formatCompact(getSubVal(row, sk)) : '-' }}
             </td>
-            <td class="py-2 px-3 text-right font-mono font-black text-slate-900 bg-slate-50 whitespace-nowrap">
+            <td
+              class="py-2 px-3 text-right font-mono font-black whitespace-nowrap"
+              :class="isDark ? 'bg-[#0b1120] text-slate-100' : 'bg-slate-100 text-slate-900'"
+            >
               {{ formatCompact(row.value) }}
             </td>
           </tr>
@@ -480,6 +564,9 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { COLOR_THEMES } from '../../stores/useAnalyticsStore'
+import { useModalIntelligence } from '../../composables/useModalIntelligence'
+
+let chartSeq = 1
 
 const props = defineProps({
   series: { type: Array, default: () => [] },
@@ -499,10 +586,45 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['select-group'])
+
+const { isDark, activeAccentHex, accentCssVars } = useModalIntelligence()
+
+const areaGradId = `dynAreaGrad_${chartSeq++}`
 const hoveredIdx = ref(-1)
 
-const palette = computed(() => COLOR_THEMES[props.colorTheme]?.colors || COLOR_THEMES.EKOEN.colors)
+// Dynamiczna paleta: gdy wybrano motyw EKOEN, pierwszy kolor podąża za dynamicznym akcentem użytkownika DEV (--acc)
+const palette = computed(() => {
+  const base = COLOR_THEMES[props.colorTheme]?.colors || COLOR_THEMES.EKOEN.colors
+  if (!props.colorTheme || props.colorTheme === 'EKOEN') {
+    return [activeAccentHex.value, ...base.slice(1)]
+  }
+  return base
+})
+
 const getColor = (idx) => palette.value[idx % palette.value.length]
+
+// Kolory pomocnicze SVG dopasowane do jasnego i ciemnego motywu (#0b1120)
+const svgGridStroke = computed(() => (isDark.value ? '#1e293b' : '#e2e8f0'))
+const svgTextPrimary = computed(() => (isDark.value ? '#e2e8f0' : '#334155'))
+const svgTextMuted = computed(() => (isDark.value ? '#94a3b8' : '#64748b'))
+const svgNodeFill = computed(() => (isDark.value ? '#0b1120' : '#ffffff'))
+
+const getHBarZebraClass = (label, idx) => {
+  if (props.selectedGroup === label) {
+    return 'border-[var(--acc)] bg-[var(--acc-soft)] shadow-2xs'
+  }
+  const dimmed = props.selectedGroup ? 'opacity-45 hover:opacity-95' : ''
+  if (isDark.value) {
+    return [
+      idx % 2 === 0 ? 'bg-slate-900 border-slate-800' : 'bg-slate-800 border-slate-700',
+      dimmed
+    ]
+  }
+  return [
+    idx % 2 === 0 ? 'bg-white border-slate-200/80' : 'bg-slate-200/65 border-slate-300/80',
+    dimmed
+  ]
+}
 
 const emitSelect = (group, subGroup = '') => {
   emit('select-group', { group, subGroup })
@@ -620,15 +742,21 @@ const getSubVal = (row, sk) => {
 }
 
 const getHeatCellStyle = (val) => {
-  if (!val || val <= 0) return { backgroundColor: '#f8fafc', color: '#cbd5e1' }
-  const ratio = Math.min(1, Math.max(0.12, val / maxSubCellVal.value))
+  if (!val || val <= 0) {
+    return isDark.value
+      ? { backgroundColor: 'rgba(11, 17, 32, 0.55)', color: '#475569' }
+      : { backgroundColor: '#f8fafc', color: '#cbd5e1' }
+  }
+  const ratio = Math.min(1, Math.max(0.16, val / maxSubCellVal.value))
   const hex = getColor(0).replace('#', '')
-  const r = parseInt(hex.substring(0, 2), 16)
-  const g = parseInt(hex.substring(2, 4), 16)
-  const b = parseInt(hex.substring(4, 6), 16)
+  const r = parseInt(hex.substring(0, 2), 16) || 88
+  const g = parseInt(hex.substring(2, 4), 16) || 179
+  const b = parseInt(hex.substring(4, 6), 16) || 71
+  const alpha = isDark.value ? Math.min(0.92, ratio * 0.88 + 0.08) : ratio * 0.86
+
   return {
-    backgroundColor: `rgba(${r}, ${g}, ${b}, ${(ratio * 0.85).toFixed(2)})`,
-    color: ratio > 0.52 ? '#ffffff' : '#0f172a'
+    backgroundColor: `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(2)})`,
+    color: isDark.value ? '#ffffff' : (ratio > 0.50 ? '#ffffff' : '#0f172a')
   }
 }
 </script>
@@ -637,5 +765,6 @@ const getHeatCellStyle = (val) => {
 .chart-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
 .chart-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .chart-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 10px; }
+.chart-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--acc); }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 </style>

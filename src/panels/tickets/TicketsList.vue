@@ -16,7 +16,10 @@
       <div
         v-for="(t, idx) in tickets"
         :key="'mob_' + t.id"
-        class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs space-y-3"
+        class="border rounded-2xl p-4 shadow-2xs space-y-3 transition-colors"
+        :class="isDark
+          ? (idx % 2 === 0 ? 'bg-slate-900 border-slate-800' : 'bg-slate-800 border-slate-700')
+          : (idx % 2 === 0 ? 'bg-white border-slate-200/90' : 'bg-slate-200/75 border-slate-300/85')"
       >
         <!-- Górny pasek karty: QP + Kod + Linki EOS / AC -->
         <div class="flex items-start justify-between gap-2">
@@ -204,8 +207,15 @@
           <tr
             v-for="(t, idx) in tickets"
             :key="t.id"
-            class="transition-colors border-b border-slate-200/90 hover:bg-[#eaf5e9]/65"
-            :class="selectedIds.includes(t.id) ? 'bg-[#f0f7f1]' : (idx % 2 === 0 ? 'bg-white' : 'bg-slate-100/90')"
+            class="transition-colors border-b hover:bg-[#eaf5e9]/80"
+            :class="[
+              isDark ? 'border-slate-800' : 'border-slate-200/90',
+              selectedIds.includes(t.id)
+                ? (isDark ? 'bg-emerald-950/40' : 'bg-[#f0f7f1]')
+                : (isDark
+                  ? (idx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800')
+                  : (idx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65'))
+            ]"
           >
             <td v-for="col in visibleColumns" :key="col.id" class="py-3 px-3 border-r border-slate-200/70 last:border-r-0 align-top">
               

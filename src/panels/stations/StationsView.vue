@@ -900,7 +900,10 @@ const handleScroll = (e) => {
 let stationsSyncTimer = null
 
 onMounted(() => {
+  store.activeModule = 'ekoenergetyka'
+  store.activeTabs = ['ALL']
   loadStationsUiConfig()
+  store.setupTechTabs()
   if ((!store.stations || store.stations.length === 0) && Array.isArray(mapStore.stations) && mapStore.stations.length > 0) {
     store.stations = [...mapStore.stations]
   }

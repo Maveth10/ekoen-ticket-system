@@ -253,7 +253,7 @@
                     class="w-16 h-16 border border-[var(--acc-border)] rounded-2xl shadow-sm flex items-center justify-center text-[var(--acc)] mb-4"
                     :class="isDark ? 'bg-slate-900' : 'bg-white'"
                   >
-                    <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                    <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><circle cx="12" cy="8" r="1.25" fill="currentColor" stroke="none"/></svg>
                   </div>
                   <p class="text-sm font-bold" :class="isDark ? 'text-slate-200' : 'text-slate-600'">Szczegóły elementu</p>
                   <p class="mt-2 text-xs font-medium max-w-[210px] leading-relaxed">

@@ -1,201 +1,322 @@
 <template>
-  <div class="w-full h-full bg-[#f4f6f8] overflow-hidden flex flex-col">
+  <div
+    :style="accentCssVars"
+    class="w-full h-full overflow-hidden flex flex-col font-sans transition-colors duration-300"
+    :class="[
+      isDark ? 'bg-[#0b1120] text-slate-100' : 'bg-[#f4f6f8] text-slate-800',
+      effectWrapperClass
+    ]"
+  >
     <!-- NAGŁÓWEK EKRANU -->
-    <div class="px-8 py-6 shrink-0 border-b border-slate-200/60 bg-[#f4f6f8]">
-      <h1 class="text-2xl font-black text-slate-800 tracking-tight">Ustawienia Systemu</h1>
-      <p class="text-sm font-bold text-slate-500 mt-1">Personalizacja, powiadomienia i preferencje konta.</p>
-    </div>
-
-    <!-- GŁÓWNY KONTENER -->
-    <div class="flex flex-1 overflow-hidden px-8 py-6 gap-8 max-w-7xl">
-      
-      <!-- LEWE MENU -->
-      <div class="w-64 shrink-0 flex flex-col gap-2">
-        <button 
-          v-for="tab in tabs" :key="tab.id"
-          @click="activeTab = tab.id"
-          class="flex items-center gap-3 px-4 py-3.5 rounded-xl font-extrabold text-[12px] uppercase tracking-widest transition-all duration-200 cursor-pointer"
-          :class="activeTab === tab.id ? 'bg-white text-[#58b347] shadow-sm border border-slate-200' : 'text-slate-500 hover:bg-slate-200/50 hover:text-slate-700 border border-transparent'"
-        >
-          <span v-html="tab.icon" class="w-5 h-5 shrink-0" :class="activeTab === tab.id ? 'text-[#58b347]' : 'text-slate-400'"></span>
-          {{ tab.name }}
-        </button>
-
-        <SystemCredits variant="card" class="mt-auto" />
+    <div
+      class="px-4 sm:px-8 py-4 sm:py-6 shrink-0 border-b flex items-center justify-between gap-4 flex-wrap"
+      :class="isDark ? 'border-slate-800 bg-[#0b1120]' : 'border-slate-200/70 bg-[#f4f6f8]'"
+    >
+      <div>
+        <h1 class="text-xl sm:text-2xl font-black tracking-tight" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+          Ustawienia Systemu
+        </h1>
+        <p class="text-xs sm:text-sm font-bold text-slate-400 mt-0.5">
+          Personalizacja interfejsu, polityka mobilna, parametry modułów i bezpieczeństwo konta.
+        </p>
       </div>
 
-      <!-- PRAWA STRONA -->
-      <div class="flex-1 bg-white rounded-3xl shadow-sm border border-slate-200 overflow-y-auto custom-scrollbar relative">
-        
-        <!-- ============================================== -->
-        <!-- ZAKŁADKA 1: WYGLĄD I UKŁAD -->
-        <!-- ============================================== -->
-        <div v-if="activeTab === 'appearance'" class="p-8 animate-fadeIn">
-          <h2 class="text-lg font-black text-slate-800 mb-6 flex items-center gap-2">
-            <svg class="w-5 h-5 text-blue-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2v4"/><path d="M12 18v4"/><path d="M4.93 4.93l2.83 2.83"/><path d="M16.24 16.24l2.83 2.83"/><path d="M2 12h4"/><path d="M18 12h4"/><path d="M4.93 19.07l2.83-2.83"/><path d="M16.24 7.76l2.83-2.83"/></svg>
-            Motyw i Interfejs
+      <div class="flex items-center gap-2">
+        <span
+          class="px-3 py-1.5 rounded-xl border text-[10.5px] font-black uppercase tracking-wider"
+          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+        >
+          Rola: <strong class="text-[var(--acc)]">{{ authStore.user?.role || 'PRACOWNIK' }}</strong>
+        </span>
+      </div>
+    </div>
+
+    <!-- GŁÓWNY KONTENER (KOLUMNA NA MOBILE/TABLET, WIERSZ NA DESKTOPIE) -->
+    <div class="flex flex-col lg:flex-row flex-1 overflow-hidden px-3.5 sm:px-6 lg:px-8 py-4 sm:py-6 gap-4 lg:gap-8 max-w-[1440px] w-full mx-auto min-h-0">
+
+      <!-- MENU ZAKŁADEK (POZIOME PASKI NA MOBILE, LEWA KOLUMNA NA DESKTOPIE) -->
+      <div class="lg:w-64 shrink-0 flex lg:flex-col gap-2 overflow-x-auto no-scrollbar pb-1 lg:pb-0">
+        <button
+          v-for="tab in tabs"
+          :key="tab.id"
+          type="button"
+          @click="activeTab = tab.id"
+          class="settings-card flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-3 sm:py-3.5 rounded-xl font-extrabold text-[11px] sm:text-[12px] uppercase tracking-widest transition-all duration-200 cursor-pointer whitespace-nowrap shrink-0 border"
+          :class="activeTab === tab.id
+            ? (isDark ? 'bg-slate-900 text-[var(--acc)] border-[var(--acc)] shadow-sm' : 'bg-white text-[var(--acc)] border-[var(--acc)] shadow-sm')
+            : (isDark ? 'text-slate-400 border-transparent hover:bg-slate-900/60 hover:text-slate-200' : 'text-slate-500 border-transparent hover:bg-slate-200/60 hover:text-slate-800')"
+        >
+          <span v-html="tab.icon" class="w-4 h-4 sm:w-5 sm:h-5 shrink-0" :class="activeTab === tab.id ? 'text-[var(--acc)]' : 'text-slate-400'"></span>
+          <span>{{ tab.name }}</span>
+          <span
+            v-if="tab.badge"
+            class="ml-auto px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)]"
+          >
+            {{ tab.badge }}
+          </span>
+        </button>
+
+        <SystemCredits variant="card" class="hidden lg:block mt-auto pt-4" />
+      </div>
+
+      <!-- PRAWA STRONA (ZAWARTOŚĆ AKTYWNEJ ZAKŁADKI) -->
+      <div
+        class="settings-card flex-1 rounded-2xl sm:rounded-3xl shadow-sm border overflow-y-auto custom-scrollbar relative min-h-0"
+        :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+      >
+
+        <!-- ================================================================ -->
+        <!-- ZAKŁADKA 1: WYGLĄD I UKŁAD MODUŁÓW                               -->
+        <!-- ================================================================ -->
+        <div v-if="activeTab === 'appearance'" class="p-5 sm:p-8 animate-fadeIn">
+          <h2 class="text-base sm:text-lg font-black mb-6 flex items-center gap-2.5" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+            <svg class="w-5 h-5 text-[var(--acc)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2v4"/><path d="M12 18v4"/><path d="M4.93 4.93l2.83 2.83"/><path d="M16.24 16.24l2.83 2.83"/><path d="M2 12h4"/><path d="M18 12h4"/><path d="M4.93 19.07l2.83-2.83"/><path d="M16.24 7.76l2.83-2.83"/></svg>
+            Motyw i Interfejs Pracownika
           </h2>
-          
-          <div class="space-y-8 max-w-3xl">
-            
-            <!-- GŁÓWNY INTERFEJS (CLASSIC VS MODERN) -->
-            <div class="bg-indigo-50/50 border border-indigo-100 p-6 rounded-2xl">
-              <h3 class="text-[11px] font-black uppercase tracking-widest text-indigo-500 mb-4">Tryb Pulpitu Pracownika</h3>
-              
-              <div class="flex gap-4">
-                <label class="cursor-pointer flex-1">
-                  <input type="radio" v-model="currentUiMode" value="classic" class="peer sr-only" @change="switchGlobalUi('classic')" />
-                  <div class="p-5 border-2 border-slate-200 rounded-xl peer-checked:border-indigo-500 peer-checked:bg-indigo-50 transition-all h-full">
+
+          <div class="space-y-8 max-w-4xl">
+
+            <!-- GŁÓWNY INTERFEJS (CLASSIC VS MODERN — Z BLOKADĄ NA TELEFONACH / TABLETACH) -->
+            <div
+              class="p-5 sm:p-6 rounded-2xl border"
+              :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50/90 border-slate-200/90'"
+            >
+              <div class="flex items-center justify-between gap-2 flex-wrap mb-4">
+                <h3 class="text-[11px] font-black uppercase tracking-widest text-[var(--acc)]">
+                  Tryb Pulpitu Pracownika
+                </h3>
+                <span
+                  v-if="isModernBlockedOnCurrentDevice"
+                  class="px-2.5 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider border"
+                  :class="isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-50 text-amber-800 border-amber-200'"
+                >
+                  🔒 Widok Modern zablokowany dla ekranu mobilnego / tabletu
+                </span>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <!-- Klasyczny -->
+                <label class="cursor-pointer">
+                  <input type="radio" :checked="currentUiMode === 'classic'" @change="switchGlobalUi('classic')" class="sr-only" />
+                  <div
+                    class="p-4 sm:p-5 border-2 rounded-xl transition-all h-full"
+                    :class="currentUiMode === 'classic'
+                      ? 'border-[var(--acc)] bg-[var(--acc-soft)]'
+                      : (isDark ? 'border-slate-800 bg-slate-900 hover:border-slate-700' : 'border-slate-200 bg-white hover:border-slate-300')"
+                  >
                     <div class="flex items-center gap-3 mb-2">
-                      <svg class="w-6 h-6" :class="currentUiMode === 'classic' ? 'text-indigo-500' : 'text-slate-400'" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
-                      <div class="font-black text-sm" :class="currentUiMode === 'classic' ? 'text-indigo-700' : 'text-slate-700'">Klasyczny (Biuro)</div>
+                      <svg class="w-6 h-6 shrink-0" :class="currentUiMode === 'classic' ? 'text-[var(--acc)]' : 'text-slate-400'" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+                      <div class="font-black text-sm" :class="currentUiMode === 'classic' ? 'text-[var(--acc)]' : (isDark ? 'text-slate-100' : 'text-slate-800')">
+                        Klasyczny (Pasek boczny)
+                      </div>
                     </div>
-                    <div class="text-[11px] text-slate-500 font-medium leading-relaxed">Rozbudowany interfejs boczny. Idealny do pracy przy biurku i analizy dużej ilości danych.</div>
+                    <div class="text-[11px] text-slate-400 font-medium leading-relaxed">
+                      Stała nawigacja boczna i pełna przestrzeń robocza. Domyślny tryb na komputerach oraz na urządzeniach z blokadą Bento.
+                    </div>
                   </div>
                 </label>
 
-                <label class="cursor-pointer flex-1">
-                  <input type="radio" v-model="currentUiMode" value="modern" class="peer sr-only" @change="switchGlobalUi('modern')" />
-                  <div class="p-5 border-2 border-slate-200 rounded-xl peer-checked:border-emerald-500 peer-checked:bg-emerald-50 transition-all h-full relative overflow-hidden">
-                    <div class="flex items-center gap-3 mb-2 relative z-10">
-                      <svg class="w-6 h-6" :class="currentUiMode === 'modern' ? 'text-emerald-500' : 'text-slate-400'" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><rect x="7" y="7" width="3" height="3"/><rect x="14" y="7" width="3" height="3"/><rect x="7" y="14" width="3" height="3"/><rect x="14" y="14" width="3" height="3"/></svg>
-                      <div class="font-black text-sm" :class="currentUiMode === 'modern' ? 'text-emerald-700' : 'text-slate-700'">Nowoczesny (Teren)</div>
+                <!-- Nowoczesny (Bento) -->
+                <div
+                  @click="handleClickModernCard"
+                  :class="isModernBlockedOnCurrentDevice ? 'cursor-not-allowed opacity-55' : 'cursor-pointer'"
+                >
+                  <div
+                    class="p-4 sm:p-5 border-2 rounded-xl transition-all h-full relative overflow-hidden"
+                    :class="currentUiMode === 'modern' && !isModernBlockedOnCurrentDevice
+                      ? 'border-[var(--acc)] bg-[var(--acc-soft)]'
+                      : (isDark ? 'border-slate-800 bg-slate-900 hover:border-slate-700' : 'border-slate-200 bg-white hover:border-slate-300')"
+                  >
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                      <div class="flex items-center gap-3">
+                        <svg class="w-6 h-6 shrink-0" :class="currentUiMode === 'modern' ? 'text-[var(--acc)]' : 'text-slate-400'" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><rect x="7" y="7" width="3" height="3"/><rect x="14" y="7" width="3" height="3"/><rect x="7" y="14" width="3" height="3"/><rect x="14" y="14" width="3" height="3"/></svg>
+                        <div class="font-black text-sm" :class="currentUiMode === 'modern' ? 'text-[var(--acc)]' : (isDark ? 'text-slate-100' : 'text-slate-800')">
+                          Nowoczesny (Wysuwane Bento)
+                        </div>
+                      </div>
+                      <span v-if="isModernBlockedOnCurrentDevice" class="text-[9px] font-black uppercase px-2 py-0.5 rounded bg-slate-800 text-amber-300">
+                        Zablokowany
+                      </span>
                     </div>
-                    <div class="text-[11px] text-slate-500 font-medium leading-relaxed relative z-10">Szybki kokpit w stylu Bento, optymalny na tablety i telefony, z szybkim dostępem do map.</div>
+                    <div class="text-[11px] text-slate-400 font-medium leading-relaxed">
+                      Pełnoekranowy kokpit kafelkowy wysuwany za pomocą bocznego uchwytu na dużych monitorach.
+                    </div>
                   </div>
+                </div>
+              </div>
+
+              <!-- Szybki skrót do polityki mobilnej -->
+              <div
+                class="mt-4 pt-3.5 border-t flex items-center justify-between gap-3 flex-wrap text-xs"
+                :class="isDark ? 'border-slate-800' : 'border-slate-200/80'"
+              >
+                <label class="flex items-center gap-2.5 font-bold cursor-pointer select-none" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                  <input
+                    type="checkbox"
+                    v-model="extPrefs.blockModernOnMobile"
+                    @change="enforceMobilePolicyIfNeeded(); saveExtPrefs()"
+                    class="rounded accent-[var(--acc)] w-4 h-4"
+                  />
+                  <span>Automatycznie blokuj widok Modern (Bento) na telefonach i tabletach (&lt; 1024px)</span>
                 </label>
+
+                <button
+                  type="button"
+                  @click="activeTab = 'mobile'"
+                  class="text-[11px] font-black uppercase tracking-wider text-[var(--acc)] hover:underline cursor-pointer"
+                >
+                  Konfiguruj widoki mobilne / Mockup →
+                </button>
               </div>
             </div>
 
-            <!-- SEKCJA: MOTYW (JASNY / CIEMNY / AUTO) — KOLOR I EFEKTY WIDOCZNE WYŁĄCZNIE DLA POZIOMU 0 (DEV) -->
+            <!-- SEKCJA: MOTYW (JASNY / CIEMNY / AUTO) + PALETA DEV -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
-              <!-- LEWA KARTA: TRYB WYGLĄDU + REGUŁA AUTOMATYCZNA -->
-              <div :class="authStore.isDev ? 'lg:col-span-6' : 'lg:col-span-12'" class="bg-slate-50 p-5 rounded-2xl border border-slate-200 flex flex-col justify-between gap-4">
+              <!-- LEWA KARTA: TRYB WYGLĄDU -->
+              <div
+                class="p-5 rounded-2xl border flex flex-col justify-between gap-4"
+                :class="[
+                  authStore.isDev ? 'lg:col-span-6' : 'lg:col-span-12',
+                  isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200'
+                ]"
+              >
                 <div>
                   <div class="flex items-center justify-between gap-2 mb-3">
-                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500">Tryb Wyglądu Aplikacji</label>
-                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-[#eaf5e9] text-[#58b347] border border-[#58b347]/30">
-                      Aktywny: {{ isDark ? 'Ciemny' : 'Jasny' }}
+                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400">Tryb Wyglądu Aplikacji</label>
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)]">
+                      Aktywny: {{ isDark ? 'Ciemny (#0b1120)' : 'Jasny' }}
                     </span>
                   </div>
 
                   <div class="flex flex-col gap-2">
-                    <label class="cursor-pointer">
-                      <input type="radio" v-model="store.theme" value="light" class="sr-only" @change="save" />
+                    <label
+                      v-for="thOpt in [
+                        { val: 'light', label: 'Jasny', sub: 'Klasyczna biel i kontrastowa zebra' },
+                        { val: 'dark', label: 'Ciemny', sub: 'Głęboki granat #0b1120 i ciemne mapy' },
+                        { val: 'auto', label: 'Automatyczny', sub: 'Zależnie od systemu lub pory dnia' }
+                      ]"
+                      :key="thOpt.val"
+                      class="cursor-pointer"
+                    >
+                      <input type="radio" v-model="store.theme" :value="thOpt.val" class="sr-only" @change="save" />
                       <div
                         class="px-4 py-3 border-2 rounded-xl text-sm font-bold transition-all flex items-center justify-between gap-3"
-                        :class="store.theme === 'light' ? 'border-[#58b347] bg-[#58b347]/10 text-[#58b347]' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'"
+                        :class="store.theme === thOpt.val
+                          ? 'border-[var(--acc)] bg-[var(--acc-soft)] text-[var(--acc)]'
+                          : (isDark ? 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300')"
                       >
-                        <div class="flex items-center gap-3">
-                          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
-                          <span>Jasny</span>
-                        </div>
-                        <span class="text-[10px] font-bold opacity-75">Klasyczna biel</span>
-                      </div>
-                    </label>
-
-                    <label class="cursor-pointer">
-                      <input type="radio" v-model="store.theme" value="dark" class="sr-only" @change="save" />
-                      <div
-                        class="px-4 py-3 border-2 rounded-xl text-sm font-bold transition-all flex items-center justify-between gap-3"
-                        :class="store.theme === 'dark' ? 'border-[#58b347] bg-[#58b347]/10 text-[#58b347]' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'"
-                      >
-                        <div class="flex items-center gap-3">
-                          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-                          <span>Ciemny</span>
-                        </div>
-                        <span class="text-[10px] font-bold opacity-75">Ciemny podkład i mapy</span>
-                      </div>
-                    </label>
-
-                    <label class="cursor-pointer">
-                      <input type="radio" v-model="store.theme" value="auto" class="sr-only" @change="save" />
-                      <div
-                        class="px-4 py-3 border-2 rounded-xl text-sm font-bold transition-all flex items-center justify-between gap-3"
-                        :class="store.theme === 'auto' ? 'border-[#58b347] bg-[#58b347]/10 text-[#58b347]' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'"
-                      >
-                        <div class="flex items-center gap-3">
-                          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-                          <span>Automatyczny</span>
-                        </div>
-                        <span class="text-[10px] font-bold opacity-75">System lub pora dnia</span>
+                        <span>{{ thOpt.label }}</span>
+                        <span class="text-[10px] font-bold opacity-75">{{ thOpt.sub }}</span>
                       </div>
                     </label>
                   </div>
                 </div>
 
-                <!-- Podsekcja wyboru reguły dla trybu Automatycznego -->
-                <div v-if="store.theme === 'auto'" class="pt-3 border-t border-slate-200 space-y-3">
-                  <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500">Reguła trybu automatycznego</label>
+                <!-- Reguła trybu Automatycznego -->
+                <div v-if="store.theme === 'auto'" class="pt-3 border-t space-y-3" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
+                  <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400">Reguła trybu automatycznego</label>
                   <div class="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       @click="store.autoThemeMode = 'system'; save()"
                       class="p-2.5 rounded-xl border text-left transition-all cursor-pointer"
-                      :class="store.autoThemeMode !== 'time' ? 'border-[#58b347] bg-white font-black text-slate-800 shadow-2xs' : 'border-slate-200 bg-white/60 font-semibold text-slate-500'"
+                      :class="store.autoThemeMode !== 'time'
+                        ? 'border-[var(--acc)] bg-[var(--acc-soft)] font-black text-[var(--acc)] shadow-2xs'
+                        : (isDark ? 'border-slate-800 bg-slate-900 font-semibold text-slate-400' : 'border-slate-200 bg-white font-semibold text-slate-500')"
                     >
                       <div class="text-xs">Wg przeglądarki / OS</div>
-                      <div class="text-[10px] text-slate-400 mt-0.5">Teraz: {{ systemPrefersDark ? 'Ciemny' : 'Jasny' }}</div>
+                      <div class="text-[10px] opacity-75 mt-0.5">Teraz: {{ systemPrefersDark ? 'Ciemny' : 'Jasny' }}</div>
                     </button>
 
                     <button
                       type="button"
                       @click="store.autoThemeMode = 'time'; save()"
                       class="p-2.5 rounded-xl border text-left transition-all cursor-pointer"
-                      :class="store.autoThemeMode === 'time' ? 'border-[#58b347] bg-white font-black text-slate-800 shadow-2xs' : 'border-slate-200 bg-white/60 font-semibold text-slate-500'"
+                      :class="store.autoThemeMode === 'time'
+                        ? 'border-[var(--acc)] bg-[var(--acc-soft)] font-black text-[var(--acc)] shadow-2xs'
+                        : (isDark ? 'border-slate-800 bg-slate-900 font-semibold text-slate-400' : 'border-slate-200 bg-white font-semibold text-slate-500')"
                     >
                       <div class="text-xs">Wg pory dnia</div>
-                      <div class="text-[10px] text-slate-400 mt-0.5">Harmonogram nocny</div>
+                      <div class="text-[10px] opacity-75 mt-0.5">Harmonogram nocny</div>
                     </button>
                   </div>
 
-                  <div v-if="store.autoThemeMode === 'time'" class="grid grid-cols-2 gap-2.5 p-3 rounded-xl bg-white border border-slate-200">
+                  <div
+                    v-if="store.autoThemeMode === 'time'"
+                    class="grid grid-cols-2 gap-2.5 p-3 rounded-xl border"
+                    :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+                  >
                     <div>
                       <span class="block text-[9.5px] font-black uppercase text-slate-400 mb-1">Start trybu ciemnego</span>
-                      <input type="time" v-model="store.nightStart" @change="save" class="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-mono font-black text-slate-800" />
+                      <input
+                        type="time"
+                        v-model="store.nightStart"
+                        @change="save"
+                        class="w-full h-8 px-2.5 rounded-lg border text-xs font-mono font-black"
+                        :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-slate-50 text-slate-800'"
+                      />
                     </div>
                     <div>
                       <span class="block text-[9.5px] font-black uppercase text-slate-400 mb-1">Powrót na jasny</span>
-                      <input type="time" v-model="store.nightEnd" @change="save" class="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-mono font-black text-slate-800" />
+                      <input
+                        type="time"
+                        v-model="store.nightEnd"
+                        @change="save"
+                        class="w-full h-8 px-2.5 rounded-lg border text-xs font-mono font-black"
+                        :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-slate-50 text-slate-800'"
+                      />
                     </div>
                   </div>
                 </div>
               </div>
 
-              <!-- PRAWA KARTA: PALETA KOLORÓW AKCENTU + PRÓBNIK HEX + EFEKTY (WIDOCZNA WYŁĄCZNIE DLA DEV L0) -->
-              <div v-if="authStore.isDev" class="lg:col-span-6 bg-slate-50 p-5 rounded-2xl border border-slate-200 flex flex-col justify-between gap-4">
+              <!-- PRAWA KARTA: PALETA KOLORÓW AKCENTU + PRÓBNIK HEX + EFEKTY (WYŁĄCZNIE DLA DEV L0) -->
+              <div
+                v-if="authStore.isDev"
+                class="lg:col-span-6 p-5 rounded-2xl border flex flex-col justify-between gap-4"
+                :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200'"
+              >
                 <div class="space-y-3">
                   <div class="flex items-center justify-between gap-2">
-                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500">Kolor Główny Systemu (Akcent)</label>
+                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400">Kolor Główny Systemu (DEV L0)</label>
                     <button
-                      v-if="store.mainColor.toLowerCase() !== '#58b347'"
+                      v-if="String(store.mainColor || '').toLowerCase() !== '#58b347'"
                       type="button"
                       @click="selectPresetColor('#58b347')"
-                      class="text-[10px] font-black uppercase tracking-wider text-slate-400 hover:text-slate-700 cursor-pointer"
+                      class="text-[10px] font-black uppercase tracking-wider text-slate-400 hover:text-[var(--acc)] cursor-pointer"
                     >
-                      Przywróć domyślny
+                      Przywróć zielony EKOEN
                     </button>
                   </div>
 
-                  <!-- Siatka gotowych kolorów -->
                   <div class="grid grid-cols-4 gap-2">
                     <button
                       v-for="preset in colorPresets"
                       :key="preset.id"
                       type="button"
                       @click="selectPresetColor(preset.hex)"
-                      class="p-2 rounded-xl border bg-white flex flex-col items-center gap-1.5 transition-all cursor-pointer"
-                      :class="store.mainColor.toLowerCase() === preset.hex.toLowerCase() ? 'border-slate-800 ring-2 ring-slate-400/30 shadow-xs' : 'border-slate-200 hover:border-slate-300'"
+                      class="p-2 rounded-xl border flex flex-col items-center gap-1.5 transition-all cursor-pointer"
+                      :class="[
+                        isDark ? 'bg-slate-900' : 'bg-white',
+                        String(store.mainColor || '').toLowerCase() === preset.hex.toLowerCase()
+                          ? 'border-[var(--acc)] ring-2 ring-[var(--acc-border)] shadow-xs'
+                          : (isDark ? 'border-slate-800 hover:border-slate-700' : 'border-slate-200 hover:border-slate-300')
+                      ]"
                       :title="preset.name"
                     >
                       <span class="w-6 h-6 rounded-full shadow-inner border border-black/10" :style="{ backgroundColor: preset.hex }"></span>
-                      <span class="text-[9.5px] font-extrabold text-slate-700 truncate w-full text-center">{{ preset.name.split(' ')[0] }}</span>
+                      <span class="text-[9.5px] font-extrabold truncate w-full text-center" :class="isDark ? 'text-slate-300' : 'text-slate-700'">
+                        {{ preset.name.split(' ')[0] }}
+                      </span>
                     </button>
                   </div>
 
-                  <!-- Własny próbnik koloru + pole HEX -->
-                  <div class="p-3 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-3">
+                  <!-- Własny próbnik koloru + żywy przycisk podglądowy -->
+                  <div
+                    class="p-3 rounded-xl border flex items-center justify-between gap-3"
+                    :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+                  >
                     <div class="flex items-center gap-3">
                       <input
                         type="color"
@@ -210,20 +331,29 @@
                           v-model="store.mainColor"
                           @change="onManualHexChange"
                           maxlength="7"
-                          class="w-24 font-mono text-xs font-black uppercase text-slate-800 bg-transparent focus:outline-none"
+                          class="w-24 font-mono text-xs font-black uppercase bg-transparent focus:outline-none"
+                          :class="isDark ? 'text-slate-100' : 'text-slate-800'"
                         />
                       </div>
                     </div>
 
-                    <span class="px-3 py-1.5 rounded-xl bg-[#58b347] text-white text-[10px] font-black uppercase tracking-wider shadow-xs">
+                    <span
+                      class="px-3 py-1.5 rounded-xl bg-[var(--acc)] text-white text-[10px] font-black uppercase tracking-wider shadow-sm transition-colors"
+                      :style="{ boxShadow: `0 6px 16px ${hexWithAlpha(activeAccentHex, 0.35)}` }"
+                    >
                       Podgląd przycisku
                     </span>
                   </div>
                 </div>
 
-                <div class="pt-3 border-t border-slate-200">
-                  <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Animacja / Efekt Akcentu</label>
-                  <select v-model="store.colorEffect" @change="save" class="w-full h-10 px-3 rounded-xl border border-slate-300 font-bold text-xs text-slate-700 bg-white outline-none focus:border-[#58b347] cursor-pointer">
+                <div class="pt-3 border-t" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
+                  <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Animacja / Efekt Akcentu</label>
+                  <select
+                    v-model="store.colorEffect"
+                    @change="save"
+                    class="w-full h-10 px-3 rounded-xl border font-bold text-xs outline-none focus:border-[var(--acc)] cursor-pointer"
+                    :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-100' : 'border-slate-300 bg-white text-slate-700'"
+                  >
                     <option value="none">Brak (Statyczny kolor firmowy)</option>
                     <option value="pulse">Subtelne pulsowanie poświaty</option>
                     <option value="breathe">Łagodne oddychanie (Smooth)</option>
@@ -233,150 +363,138 @@
               </div>
             </div>
 
-            <hr class="border-slate-100">
+            <hr :class="isDark ? 'border-slate-800' : 'border-slate-200/80'" />
 
-            <!-- SEKCJA: UKŁADY WSZYSTKICH MODUŁÓW (PANELI) -->
+            <!-- ============================================================ -->
+            <!-- SEKCJA: UKŁADY WSZYSTKICH MODUŁÓW (Z POPRAWIONYM V2 I V3)    -->
+            <!-- ============================================================ -->
             <div class="space-y-6">
               <div>
                 <h3 class="text-[11px] font-black uppercase tracking-widest text-slate-400">Wersje widoków modułów</h3>
                 <p class="text-xs text-slate-400 font-medium mt-0.5">Wybierz preferowany układ pracy osobno dla każdego panelu systemu.</p>
               </div>
 
-              <!-- 1. Dashboard -->
+              <!-- 1. Centrum Zgłoszeń (Axon Connect — ZAMIENIONE OPISY 2 I 3 ZGODNIE Z FAKTYCZNYM DZIAŁANIEM!) -->
               <div>
-                <label class="block text-sm font-bold text-slate-700 mb-2">Moduł: Dashboard (Statystyki)</label>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="flex items-center justify-between mb-2">
+                  <label class="block text-sm font-bold" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                    Moduł: Centrum Zgłoszeń (Axon Connect & EKOEN)
+                  </label>
+                  <span class="text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)]">
+                    Aktywne przełączanie
+                  </span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   <label class="cursor-pointer">
-                    <input type="radio" name="view_dashboard" :checked="panelViews.dashboard === 'v1'" @change="savePanelView('dashboard', 'v1')" class="sr-only" />
-                    <div class="p-4 border-2 rounded-xl transition-all text-center h-full" :class="panelViews.dashboard === 'v1' ? 'border-[#58b347] bg-[#58b347]/5' : 'border-slate-200 hover:border-slate-300'">
-                      <div class="font-black text-sm" :class="panelViews.dashboard === 'v1' ? 'text-[#499b3a]' : 'text-slate-700'">Wersja 1 (Aktualna)</div>
-                      <div class="text-xs text-slate-500 mt-1 font-medium">Karty KPI, wykresy SLA i podsumowanie floty</div>
+                    <input type="radio" v-model="store.ticketsViewMode" value="v1" class="sr-only" @change="saveWithToast('Zapisano widok Centrum Zgłoszeń (Wersja 1)')" />
+                    <div :class="getRadioCardClass(store.ticketsViewMode === 'v1')">
+                      <div class="font-black text-sm" :class="store.ticketsViewMode === 'v1' ? 'text-[var(--acc)]' : ''">Wersja 1 (Aktualna)</div>
+                      <div class="text-xs text-slate-400 mt-1 font-medium">Kompaktowa lista i kafelki KPI</div>
                     </div>
                   </label>
+
+                  <!-- Wersja 2 = Arkusz (1 ekran) -->
                   <label class="cursor-pointer">
-                    <input type="radio" name="view_dashboard" :checked="panelViews.dashboard === 'v2'" @change="savePanelView('dashboard', 'v2')" class="sr-only" />
-                    <div class="p-4 border-2 rounded-xl transition-all text-center h-full" :class="panelViews.dashboard === 'v2' ? 'border-[#58b347] bg-[#58b347]/5' : 'border-slate-200 hover:border-slate-300'">
-                      <div class="font-black text-sm" :class="panelViews.dashboard === 'v2' ? 'text-[#499b3a]' : 'text-slate-700'">Wersja 2 (Alternatywna)</div>
-                      <div class="text-xs text-slate-500 mt-1 font-medium">Kompaktowy przekrój zarządczy i alerty na żywo</div>
+                    <input type="radio" v-model="store.ticketsViewMode" value="v2" class="sr-only" @change="saveWithToast('Zapisano widok Centrum Zgłoszeń (Wersja 2 — Arkusz)')" />
+                    <div :class="getRadioCardClass(store.ticketsViewMode === 'v2')">
+                      <div class="font-black text-sm" :class="store.ticketsViewMode === 'v2' ? 'text-[var(--acc)]' : ''">Wersja 2 (Arkusz)</div>
+                      <div class="text-xs text-slate-400 mt-1 font-medium">Gęsta tabela z akcjami w wierszach (1 ekran)</div>
+                    </div>
+                  </label>
+
+                  <!-- Wersja 3 = Detale (osobny ekran szczegółów) -->
+                  <label class="cursor-pointer">
+                    <input type="radio" v-model="store.ticketsViewMode" value="v3" class="sr-only" @change="saveWithToast('Zapisano widok Centrum Zgłoszeń (Wersja 3 — Detale)')" />
+                    <div :class="getRadioCardClass(store.ticketsViewMode === 'v3')">
+                      <div class="font-black text-sm" :class="store.ticketsViewMode === 'v3' ? 'text-[var(--acc)]' : ''">Wersja 3 (Detale)</div>
+                      <div class="text-xs text-slate-400 mt-1 font-medium">Zwarta lista + osobny ekran szczegółów</div>
                     </div>
                   </label>
                 </div>
               </div>
 
-              <!-- 2. Harmonogram Serwisowy (SPIĘTY NA ŻYWO Z MATRYCĄ) -->
+              <!-- 2. Harmonogram Serwisowy -->
               <div>
                 <div class="flex items-center justify-between mb-2">
-                  <label class="block text-sm font-bold text-slate-700">Moduł: Harmonogram Serwisowy</label>
-                  <span class="text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <label class="block text-sm font-bold" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                    Moduł: Harmonogram Serwisowy
+                  </label>
+                  <span class="text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)]">
                     Aktywne przełączanie
                   </span>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <label class="cursor-pointer">
                     <input type="radio" name="view_schedule" :checked="scheduleLayoutMode === 'standard'" @change="switchScheduleLayout('standard')" class="sr-only" />
-                    <div class="p-4 border-2 rounded-xl transition-all text-center h-full" :class="scheduleLayoutMode === 'standard' ? 'border-[#58b347] bg-[#58b347]/5' : 'border-slate-200 hover:border-slate-300'">
-                      <div class="font-black text-sm" :class="scheduleLayoutMode === 'standard' ? 'text-[#499b3a]' : 'text-slate-700'">Wersja 1 (Oś czasu)</div>
-                      <div class="text-xs text-slate-500 mt-1 font-medium">Kalendarz Miesiąc / Tydzień / Dzień (od 06:00)</div>
+                    <div :class="getRadioCardClass(scheduleLayoutMode === 'standard')">
+                      <div class="font-black text-sm" :class="scheduleLayoutMode === 'standard' ? 'text-[var(--acc)]' : ''">Wersja 1 (Oś czasu)</div>
+                      <div class="text-xs text-slate-400 mt-1 font-medium">Kalendarz Miesiąc / Tydzień / Dzień (od 06:00)</div>
                     </div>
                   </label>
                   <label class="cursor-pointer">
                     <input type="radio" name="view_schedule" :checked="scheduleLayoutMode === 'matrix'" @change="switchScheduleLayout('matrix')" class="sr-only" />
-                    <div class="p-4 border-2 rounded-xl transition-all text-center h-full" :class="scheduleLayoutMode === 'matrix' ? 'border-[#58b347] bg-[#58b347]/5' : 'border-slate-200 hover:border-slate-300'">
-                      <div class="font-black text-sm" :class="scheduleLayoutMode === 'matrix' ? 'text-[#499b3a]' : 'text-slate-700'">Wersja 2 (Matryca)</div>
-                      <div class="text-xs text-slate-500 mt-1 font-medium">Tabela: Technicy w wierszach × Dni w kolumnach</div>
+                    <div :class="getRadioCardClass(scheduleLayoutMode === 'matrix')">
+                      <div class="font-black text-sm" :class="scheduleLayoutMode === 'matrix' ? 'text-[var(--acc)]' : ''">Wersja 2 (Matryca)</div>
+                      <div class="text-xs text-slate-400 mt-1 font-medium">Tabela: Technicy w wierszach × Dni w kolumnach</div>
                     </div>
                   </label>
                 </div>
               </div>
 
-              <!-- 3. Centrum Zgłoszeń (Axon Connect) -->
+              <!-- 3. Magazyn i Flota -->
               <div>
-                <label class="block text-sm font-bold text-slate-700 mb-2">Moduł: Centrum Zgłoszeń (Axon Connect)</label>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="flex items-center justify-between mb-2">
+                  <label class="block text-sm font-bold" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                    Moduł: Magazyn i Flota
+                  </label>
+                  <span class="text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)]">
+                    Aktywne przełączanie
+                  </span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <label class="cursor-pointer">
-                    <input type="radio" v-model="store.ticketsViewMode" value="v1" class="sr-only" @change="save" />
-                    <div class="p-4 border-2 rounded-xl transition-all text-center h-full" :class="store.ticketsViewMode === 'v1' ? 'border-[#58b347] bg-[#58b347]/5' : 'border-slate-200 hover:border-slate-300'">
-                      <div class="font-black text-sm" :class="store.ticketsViewMode === 'v1' ? 'text-[#499b3a]' : 'text-slate-700'">Wersja 1 (Aktualna)</div>
-                      <div class="text-xs text-slate-500 mt-1 font-medium">Kompaktowa lista i KPI</div>
+                    <input type="radio" v-model="store.warehouseViewMode" value="v1" class="sr-only" @change="saveWithToast('Zapisano widok Magazynu (Wersja 1)')" />
+                    <div :class="getRadioCardClass(store.warehouseViewMode === 'v1' || !store.warehouseViewMode)">
+                      <div class="font-black text-sm" :class="(store.warehouseViewMode === 'v1' || !store.warehouseViewMode) ? 'text-[var(--acc)]' : ''">Wersja 1 (Akordeony + Detale)</div>
+                      <div class="text-xs text-slate-400 mt-1 font-medium">Kategorie ZG, auta serwisantów i boczny podgląd stanów</div>
                     </div>
                   </label>
                   <label class="cursor-pointer">
-                    <input type="radio" v-model="store.ticketsViewMode" value="v2" class="sr-only" @change="save" />
-                    <div class="p-4 border-2 rounded-xl transition-all text-center h-full" :class="store.ticketsViewMode === 'v2' ? 'border-[#58b347] bg-[#58b347]/5' : 'border-slate-200 hover:border-slate-300'">
-                      <div class="font-black text-sm" :class="store.ticketsViewMode === 'v2' ? 'text-[#499b3a]' : 'text-slate-700'">Wersja 2 (Detale)</div>
-                      <div class="text-xs text-slate-500 mt-1 font-medium">Zwarta lista + osobny ekran szczegółów</div>
-                    </div>
-                  </label>
-                  <label class="cursor-pointer">
-                    <input type="radio" v-model="store.ticketsViewMode" value="v3" class="sr-only" @change="save" />
-                    <div class="p-4 border-2 rounded-xl transition-all text-center h-full" :class="store.ticketsViewMode === 'v3' ? 'border-[#58b347] bg-[#58b347]/5' : 'border-slate-200 hover:border-slate-300'">
-                      <div class="font-black text-sm" :class="store.ticketsViewMode === 'v3' ? 'text-[#499b3a]' : 'text-slate-700'">Wersja 3 (Arkusz)</div>
-                      <div class="text-xs text-slate-500 mt-1 font-medium">Gęsta tabela z akcjami w wierszach (1 ekran)</div>
+                    <input type="radio" v-model="store.warehouseViewMode" value="v2" class="sr-only" @change="saveWithToast('Zapisano widok Magazynu (Wersja 2)')" />
+                    <div :class="getRadioCardClass(store.warehouseViewMode === 'v2')">
+                      <div class="font-black text-sm" :class="store.warehouseViewMode === 'v2' ? 'text-[var(--acc)]' : ''">Wersja 2 (Tabela skonsolidowana)</div>
+                      <div class="text-xs text-slate-400 mt-1 font-medium">Macierz ZG + wszystkie auta serwisantów jednocześnie</div>
                     </div>
                   </label>
                 </div>
               </div>
 
-              <!-- 4. Zgłoszenia Ekoen -->
-              <div>
-                <label class="block text-sm font-bold text-slate-700 mb-2">Moduł: Zgłoszenia Serwisowe (Ekoen)</label>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <label class="cursor-pointer">
-                    <input type="radio" name="view_ekoen" :checked="panelViews.ekoen === 'v1'" @change="savePanelView('ekoen', 'v1')" class="sr-only" />
-                    <div class="p-4 border-2 rounded-xl transition-all text-center h-full" :class="panelViews.ekoen === 'v1' ? 'border-[#58b347] bg-[#58b347]/5' : 'border-slate-200 hover:border-slate-300'">
-                      <div class="font-black text-sm" :class="panelViews.ekoen === 'v1' ? 'text-[#499b3a]' : 'text-slate-700'">Wersja 1 (Aktualna)</div>
-                      <div class="text-xs text-slate-500 mt-1 font-medium">Tabela operacyjna z Teczką Sprawy i filtrami KPI</div>
-                    </div>
-                  </label>
-                  <label class="cursor-pointer">
-                    <input type="radio" name="view_ekoen" :checked="panelViews.ekoen === 'v2'" @change="savePanelView('ekoen', 'v2')" class="sr-only" />
-                    <div class="p-4 border-2 rounded-xl transition-all text-center h-full" :class="panelViews.ekoen === 'v2' ? 'border-[#58b347] bg-[#58b347]/5' : 'border-slate-200 hover:border-slate-300'">
-                      <div class="font-black text-sm" :class="panelViews.ekoen === 'v2' ? 'text-[#499b3a]' : 'text-slate-700'">Wersja 2 (Alternatywna)</div>
-                      <div class="text-xs text-slate-500 mt-1 font-medium">Widok tablicowy (Kanban wg statusów realizacji)</div>
-                    </div>
-                  </label>
+              <!-- 4. Dashboard & Baza Stacji -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-sm font-bold mb-2" :class="isDark ? 'text-slate-200' : 'text-slate-700'">Domyślna zakładka Bazy Stacji</label>
+                  <select
+                    v-model="defaultStationsModule"
+                    @change="saveDefaultStationsModule"
+                    class="w-full h-10 px-3.5 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+                    :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                  >
+                    <option value="ekoenergetyka">Ekoenergetyka (Baza główna QP)</option>
+                    <option value="ekoen">Ekoen (Huby + Satelity i umowy SLA)</option>
+                  </select>
                 </div>
-              </div>
 
-              <!-- 5. Baza Stacji -->
-              <div>
-                <label class="block text-sm font-bold text-slate-700 mb-2">Moduł: Baza Stacji (Infrastruktura QP)</label>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <label class="cursor-pointer">
-                    <input type="radio" name="view_stations" :checked="panelViews.stations === 'v1'" @change="savePanelView('stations', 'v1')" class="sr-only" />
-                    <div class="p-4 border-2 rounded-xl transition-all text-center h-full" :class="panelViews.stations === 'v1' ? 'border-[#58b347] bg-[#58b347]/5' : 'border-slate-200 hover:border-slate-300'">
-                      <div class="font-black text-sm" :class="panelViews.stations === 'v1' ? 'text-[#499b3a]' : 'text-slate-700'">Wersja 1 (Aktualna)</div>
-                      <div class="text-xs text-slate-500 mt-1 font-medium">Tabela stacji z historią awarii i analityką</div>
-                    </div>
-                  </label>
-                  <label class="cursor-pointer">
-                    <input type="radio" name="view_stations" :checked="panelViews.stations === 'v2'" @change="savePanelView('stations', 'v2')" class="sr-only" />
-                    <div class="p-4 border-2 rounded-xl transition-all text-center h-full" :class="panelViews.stations === 'v2' ? 'border-[#58b347] bg-[#58b347]/5' : 'border-slate-200 hover:border-slate-300'">
-                      <div class="font-black text-sm" :class="panelViews.stations === 'v2' ? 'text-[#499b3a]' : 'text-slate-700'">Wersja 2 (Alternatywna)</div>
-                      <div class="text-xs text-slate-500 mt-1 font-medium">Kafelki lokalizacji ze statusem zdrowia stacji</div>
-                    </div>
-                  </label>
-                </div>
-              </div>
-
-              <!-- 6. Magazyn i Flota -->
-              <div>
-                <label class="block text-sm font-bold text-slate-700 mb-2">Moduł: Magazyn i Flota</label>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <label class="cursor-pointer">
-                    <input type="radio" v-model="store.warehouseViewMode" value="v1" class="sr-only" @change="save" />
-                    <div class="p-4 border-2 rounded-xl transition-all text-center h-full" :class="store.warehouseViewMode === 'v1' ? 'border-[#58b347] bg-[#58b347]/5' : 'border-slate-200 hover:border-slate-300'">
-                      <div class="font-black text-sm" :class="store.warehouseViewMode === 'v1' ? 'text-[#499b3a]' : 'text-slate-700'">Wersja 1 (Aktualna)</div>
-                      <div class="text-xs text-slate-500 mt-1 font-medium">Klasyczna tabela i logi operacji</div>
-                    </div>
-                  </label>
-                  <label class="cursor-pointer">
-                    <input type="radio" v-model="store.warehouseViewMode" value="v2" class="sr-only" @change="save" />
-                    <div class="p-4 border-2 rounded-xl transition-all text-center h-full" :class="store.warehouseViewMode === 'v2' ? 'border-[#58b347] bg-[#58b347]/5' : 'border-slate-200 hover:border-slate-300'">
-                      <div class="font-black text-sm" :class="store.warehouseViewMode === 'v2' ? 'text-[#499b3a]' : 'text-slate-700'">Wersja 2 (Alternatywna)</div>
-                      <div class="text-xs text-slate-500 mt-1 font-medium">Widok kafelkowy i zaawansowane analizy</div>
-                    </div>
-                  </label>
+                <div>
+                  <label class="block text-sm font-bold mb-2" :class="isDark ? 'text-slate-200' : 'text-slate-700'">Pamięć otwartych akordeonów</label>
+                  <select
+                    v-model="extPrefs.rememberAccordions"
+                    @change="saveExtPrefs"
+                    class="w-full h-10 px-3.5 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+                    :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                  >
+                    <option :value="true">Zachowuj ostatnio otwarte sekcje i wersje</option>
+                    <option :value="false">Zawsze zwijaj akordeony po odświeżeniu</option>
+                  </select>
                 </div>
               </div>
 
@@ -384,89 +502,888 @@
           </div>
         </div>
 
-        <!-- ============================================== -->
-        <!-- ZAKŁADKA 2: NAWIGACJA (Sidebar) -->
-        <!-- ============================================== -->
-        <div v-else-if="activeTab === 'navigation'" class="p-8 animate-fadeIn">
-          <h2 class="text-lg font-black text-slate-800 mb-6">Nawigacja i Menu główne</h2>
-          <div class="p-5 bg-slate-50 border border-slate-200 rounded-2xl max-w-lg">
-            <p class="text-sm font-bold text-slate-700 mb-3">Domyślny moduł otwierany po uruchomieniu systemu:</p>
-            <select v-model="store.defaultPage" @change="save" class="w-full h-[42px] px-4 rounded-xl border border-slate-300 bg-white font-bold text-sm text-slate-800 focus:outline-none focus:border-[#58b347] cursor-pointer">
-              <option value="map">Mapa systemu i terytoria</option>
-              <option value="analytics">Analityka i Raporty (BI)</option>
-              <option value="tickets">Aktualne zgłoszenia</option>
-              <option value="schedule">Harmonogram serwisowy</option>
-              <option value="billings">Rozliczenia i Biling</option>
-              <option value="offers">Oferty i Wyceny (CPQ)</option>
-              <option value="stations">Baza stacji ładowania</option>
-              <option value="clients">Baza klientów</option>
-              <option value="storage">Sprzęt i magazyn</option>
-              <option value="dashboard">Pulpit Bento (w trybie Nowoczesnym)</option>
-            </select>
+        <!-- ================================================================ -->
+        <!-- ZAKŁADKA 2: TRYB TERENOWY — MOBILE & TABLET (+ INTERAKTYWNY MOCKUP) -->
+        <!-- ================================================================ -->
+        <div v-else-if="activeTab === 'mobile'" class="p-5 sm:p-8 animate-fadeIn space-y-6">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <div>
+              <h2 class="text-base sm:text-lg font-black flex items-center gap-2.5" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                <svg class="w-5 h-5 text-[var(--acc)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+                Polityka Mobile / Tablet & Dedykowany Tryb Terenowy
+              </h2>
+              <p class="text-xs text-slate-400 font-semibold mt-1 max-w-2xl">
+                Blokada wysuwanego pulpitu Modern na ekranach dotykowych oraz konfiguracja i podgląd dedykowanych widoków terenowych dla serwisantów.
+              </p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+
+            <!-- LEWA KOLUMNA: REGUŁY BLOKADY I FUNKCJE TERENOWE (Z ZEBRĄ) -->
+            <div class="xl:col-span-6 space-y-4">
+              <div
+                class="p-4 sm:p-5 rounded-2xl border space-y-3"
+                :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200'"
+              >
+                <div class="text-[10.5px] font-black uppercase tracking-widest text-[var(--acc)]">
+                  1. Zachowanie na telefonach i tabletach (&lt; 1024px)
+                </div>
+
+                <label
+                  v-for="(pol, pIdx) in [
+                    { id: 'BLOCK_MODERN', title: 'Zablokuj widok Modern (Bento) na mobile/tablecie', desc: 'Wyłącza boczny uchwyt Bento na ekranach dotykowych, chroniąc przed przypadkowym wysunięciem podczas przesuwania map i tabel.' },
+                    { id: 'FIELD_DEDICATED', title: 'Zablokuj Modern + uruchamiaj Kokpit Terenowy (Wkrótce)', desc: 'Automatycznie przełącza telefony i tablety serwisantów w uproszczony interfejs zadaniowy widoczny na makiecie obok.' },
+                    { id: 'UNLOCKED', title: 'Brak blokady (Swobodny wybór Klasyczny / Modern)', desc: 'Pozwala ręcznie testować oba tryby pulpitu niezależnie od rozdzielczości ekranu.' }
+                  ]"
+                  :key="pol.id"
+                  class="block p-3.5 rounded-xl border cursor-pointer transition-all"
+                  :class="extPrefs.mobilePolicy === pol.id
+                    ? 'border-[var(--acc)] bg-[var(--acc-soft)]'
+                    : getZebraItemClass(pIdx)"
+                >
+                  <div class="flex items-start gap-3">
+                    <input
+                      type="radio"
+                      :value="pol.id"
+                      v-model="extPrefs.mobilePolicy"
+                      @change="onMobilePolicyRadioChange"
+                      class="mt-1 accent-[var(--acc)]"
+                    />
+                    <div>
+                      <div class="text-xs font-black" :class="extPrefs.mobilePolicy === pol.id ? 'text-[var(--acc)]' : ''">{{ pol.title }}</div>
+                      <div class="text-[11px] text-slate-400 font-medium mt-0.5 leading-relaxed">{{ pol.desc }}</div>
+                    </div>
+                  </div>
+                </label>
+              </div>
+
+              <!-- Moduły dedykowanego widoku mobilnego -->
+              <div
+                class="rounded-2xl border overflow-hidden divide-y"
+                :class="isDark ? 'border-slate-800 divide-slate-800' : 'border-slate-200 divide-slate-200'"
+              >
+                <div
+                  class="px-4 py-3 text-[10px] font-black uppercase tracking-widest text-slate-400"
+                  :class="isDark ? 'bg-[#0b1120]' : 'bg-slate-100'"
+                >
+                  2. Planowane moduły Kokpitu Terenowego (Konfiguracja funkcji)
+                </div>
+
+                <label
+                  v-for="(feat, fIdx) in mobileFeatureToggles"
+                  :key="feat.key"
+                  class="px-4 py-3 flex items-center justify-between gap-3 cursor-pointer transition-colors hover:bg-[var(--acc-soft)]"
+                  :class="getZebraRowBg(fIdx)"
+                >
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold flex items-center gap-2">
+                      <span>{{ feat.title }}</span>
+                      <span v-if="feat.tag" class="px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)]">
+                        {{ feat.tag }}
+                      </span>
+                    </div>
+                    <div class="text-[10.5px] text-slate-400 mt-0.5 leading-snug">{{ feat.desc }}</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    v-model="extPrefs.mobileFeatures[feat.key]"
+                    @change="saveExtPrefs"
+                    class="w-4 h-4 rounded accent-[var(--acc)] shrink-0"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <!-- PRAWA KOLUMNA: INTERAKTYWNY MOCKUP TELEFONU I TABLETU SERWISANTA -->
+            <div class="xl:col-span-6 flex flex-col items-center">
+              <div class="w-full flex items-center justify-between gap-2 mb-3 flex-wrap">
+                <span class="text-[10.5px] font-black uppercase tracking-widest text-slate-400">
+                  Interaktywna makieta widoku docelowego:
+                </span>
+                <div
+                  class="flex p-1 rounded-xl border"
+                  :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-100 border-slate-200'"
+                >
+                  <button
+                    type="button"
+                    @click="mockupDevice = 'phone'"
+                    class="px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider cursor-pointer transition-all"
+                    :class="mockupDevice === 'phone' ? 'bg-[var(--acc)] text-white' : 'text-slate-400 hover:text-slate-200'"
+                  >
+                    📱 Smartfon
+                  </button>
+                  <button
+                    type="button"
+                    @click="mockupDevice = 'tablet'"
+                    class="px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider cursor-pointer transition-all"
+                    :class="mockupDevice === 'tablet' ? 'bg-[var(--acc)] text-white' : 'text-slate-400 hover:text-slate-200'"
+                  >
+                    📟 Tablet (Auto)
+                  </button>
+                </div>
+              </div>
+
+              <!-- OBUDOWA URZĄDZENIA (SYMULATOR UI) -->
+              <div
+                class="border-[6px] rounded-[34px] shadow-2xl overflow-hidden transition-all duration-300 flex flex-col"
+                :class="[
+                  isDark ? 'border-slate-800 bg-[#0b1120]' : 'border-slate-900 bg-slate-50',
+                  mockupDevice === 'phone' ? 'w-full max-w-[360px] min-h-[540px]' : 'w-full min-h-[470px]'
+                ]"
+              >
+                <!-- Górny pasek statusu telefonu/tabletu -->
+                <div class="px-4 py-2.5 bg-slate-950 text-white flex items-center justify-between text-[10px] font-mono font-bold">
+                  <span>09:42 • EKOEN FIELD</span>
+                  <div class="flex items-center gap-2">
+                    <span class="px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-[8.5px] font-black">
+                      {{ mockupTab === 'offline' ? 'OFFLINE BUFOR (3)' : 'GPS + LTE OK' }}
+                    </span>
+                  </div>
+                </div>
+
+                <!-- Wnętrze ekranu (Split-View na Tablecie lub pojedynczy ekran na Smartfonie) -->
+                <div class="flex-1 p-3.5 flex flex-col gap-3" :class="mockupDevice === 'tablet' ? 'sm:grid sm:grid-cols-12 sm:gap-3.5' : ''">
+
+                  <!-- Kolumna boczna widoczna od razu w trybie Tabletu -->
+                  <div
+                    v-if="mockupDevice === 'tablet'"
+                    class="sm:col-span-5 rounded-2xl border p-3 flex flex-col justify-between gap-2"
+                    :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+                  >
+                    <div class="space-y-2">
+                      <div class="text-[9.5px] font-black uppercase tracking-widest text-[var(--acc)]">Trasa dnia (3 przystanki)</div>
+                      <div
+                        v-for="(st, sIdx) in [
+                          { nr: 1, qp: 'QP-20536', city: 'Wrocław, Legnicka', time: '09:30–11:30', active: true },
+                          { nr: 2, qp: 'QP-19827', city: 'Bielany Wr. • HUB', time: '12:15–14:15', active: false },
+                          { nr: 3, qp: 'QP-24512', city: 'Opole, Oleska', time: '15:30–17:00', active: false }
+                        ]"
+                        :key="st.nr"
+                        class="p-2 rounded-xl border text-[10.5px]"
+                        :class="st.active
+                          ? 'border-[var(--acc)] bg-[var(--acc-soft)]'
+                          : (isDark ? (sIdx % 2 === 0 ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-800 border-slate-700') : 'bg-slate-50 border-slate-200')"
+                      >
+                        <div class="flex justify-between font-mono font-black">
+                          <span :class="st.active ? 'text-[var(--acc)]' : ''">{{ st.nr }}. {{ st.qp }}</span>
+                          <span class="text-[9.5px] text-slate-400">{{ st.time }}</span>
+                        </div>
+                        <div class="text-[10px] text-slate-400 truncate mt-0.5">{{ st.city }}</div>
+                      </div>
+                    </div>
+
+                    <div class="p-2 rounded-xl bg-slate-950 text-white text-[10px] font-bold flex items-center justify-between">
+                      <span>Pozostało dziś: 148 km</span>
+                      <span class="text-[var(--acc)] font-black">Nawiguj ↗</span>
+                    </div>
+                  </div>
+
+                  <!-- Główny ekran zadaniowy makiety -->
+                  <div :class="mockupDevice === 'tablet' ? 'sm:col-span-7' : 'flex-1'" class="flex flex-col justify-between gap-2.5">
+
+                    <!-- EKRAN A: MÓJ DZIEŃ / AKTYWNA WIZYTA -->
+                    <div v-if="mockupTab === 'day'" class="space-y-2.5 animate-fadeIn">
+                      <div class="p-3.5 rounded-2xl border border-[var(--acc)] bg-[var(--acc-soft)] space-y-2">
+                        <div class="flex items-center justify-between">
+                          <span class="px-2 py-0.5 rounded bg-[var(--acc)] text-white font-mono font-black text-[10px]">TERAZ • #6155</span>
+                          <span class="px-2 py-0.5 rounded bg-red-500/15 text-red-500 border border-red-500/30 font-mono font-black text-[9.5px]">SLA: 6h</span>
+                        </div>
+                        <div class="font-mono font-black text-sm" :class="isDark ? 'text-white' : 'text-slate-900'">
+                          QP-20536 • Axon Easy 180
+                        </div>
+                        <div class="text-[11px] font-semibold text-slate-400">
+                          📍 Wrocław, ul. Legnicka 58 • Orlen Charge
+                        </div>
+                        <div class="grid grid-cols-2 gap-1.5 pt-1">
+                          <button type="button" @click="mockCheckIn = !mockCheckIn" class="h-10 rounded-xl bg-[var(--acc)] text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer shadow-xs">
+                            {{ mockCheckIn ? '⏹ Zakończ (01:14)' : '▶ Start pracy (GPS)' }}
+                          </button>
+                          <button type="button" @click="showToast('Symulacja: Otwieranie nawigacji Google Maps')" class="h-10 rounded-xl border font-black text-[10.5px] uppercase cursor-pointer" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-300 text-slate-800'">
+                            📍 Nawiguj
+                          </button>
+                        </div>
+                      </div>
+
+                      <div
+                        class="p-3 rounded-2xl border space-y-1.5 text-[11px]"
+                        :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+                      >
+                        <div class="text-[9.5px] font-black uppercase tracking-wider text-slate-400">Objaw ze zgłoszenia:</div>
+                        <p class="font-semibold leading-snug" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                          Błąd izolacji złącza CCS2 #1 po starcie sesji powyżej 120 kW. Sprawdzić wtyczkę i stycznik DC.
+                        </p>
+                      </div>
+                    </div>
+
+                    <!-- EKRAN B: AUTO-MAGAZYN 1-TAP -->
+                    <div v-else-if="mockupTab === 'parts'" class="space-y-2.5 animate-fadeIn">
+                      <button
+                        type="button"
+                        @click="showToast('Symulacja: Uruchomiono kamerę skanera kodów SKU / QR')"
+                        class="w-full h-10 rounded-xl bg-[var(--acc)] text-white text-[10.5px] font-black uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+                      >
+                        <span>📷 Skanuj kod QR / SKU części z auta</span>
+                      </button>
+
+                      <div class="rounded-2xl border divide-y overflow-hidden" :class="isDark ? 'bg-slate-900 border-slate-800 divide-slate-800' : 'bg-white border-slate-200 divide-slate-200'">
+                        <div
+                          v-for="(mp, idx) in mockVanParts"
+                          :key="mp.sku"
+                          class="p-2.5 flex items-center justify-between gap-2 text-[11px]"
+                          :class="getZebraRowBg(idx)"
+                        >
+                          <div class="min-w-0">
+                            <div class="font-mono font-black text-[10px] text-[var(--acc)]">{{ mp.sku }}</div>
+                            <div class="font-bold truncate">{{ mp.name }}</div>
+                          </div>
+                          <div class="flex items-center gap-1.5 shrink-0">
+                            <span class="px-2 py-0.5 rounded border font-mono font-black text-xs" :class="isDark ? 'bg-[#0b1120] border-slate-700' : 'bg-slate-50 border-slate-200'">
+                              {{ mp.qty }} szt.
+                            </span>
+                            <button
+                              type="button"
+                              :disabled="mp.qty <= 0"
+                              @click="mp.qty = Math.max(0, mp.qty - 1); showToast(`Przypisano ${mp.sku} do zlecenia #6155`)"
+                              class="h-8 px-2.5 rounded-lg bg-[var(--acc)] disabled:opacity-40 text-white text-[9.5px] font-black uppercase cursor-pointer"
+                            >
+                              Zużyj -1
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- EKRAN C: SZYBKI PROTOKÓŁ & PODPIS KLIENTA -->
+                    <div v-else-if="mockupTab === 'report'" class="space-y-2.5 animate-fadeIn">
+                      <div class="p-3 rounded-2xl border space-y-2" :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'">
+                        <div class="text-[10px] font-black uppercase tracking-wider text-[var(--acc)]">Checklista pomiarowa 5.1 (Dotykowa)</div>
+                        <label v-for="chk in ['Oględziny przewodów CCS2 i blokady', 'Pomiar rezystancji izolacji Riso > 50 MΩ', 'Próbne ładowanie testowe EV']" :key="chk" class="flex items-center gap-2 text-[11px] font-bold cursor-pointer">
+                          <input type="checkbox" checked class="accent-[var(--acc)] w-4 h-4 rounded" />
+                          <span>{{ chk }}</span>
+                        </label>
+                      </div>
+
+                      <div
+                        @click="mockSigned = !mockSigned"
+                        class="p-3 rounded-2xl border-2 border-dashed text-center cursor-pointer transition-colors"
+                        :class="mockSigned
+                          ? 'border-[var(--acc)] bg-[var(--acc-soft)]'
+                          : (isDark ? 'border-slate-700 bg-slate-900' : 'border-slate-300 bg-white')"
+                      >
+                        <div class="text-[9.5px] font-black uppercase tracking-widest text-slate-400 mb-1">Podpis odbiorcy na ekranie</div>
+                        <div v-if="mockSigned" class="font-serif italic text-lg text-[var(--acc)] py-1 select-none">Jan Kowalski ✓</div>
+                        <div v-else class="text-[11px] font-bold text-slate-400 py-2">Kliknij, aby zasymulować podpis rysikiem / palcem</div>
+                      </div>
+                    </div>
+
+                    <!-- EKRAN D: KOLEJKA OFFLINE -->
+                    <div v-else class="space-y-2.5 animate-fadeIn">
+                      <div class="p-3.5 rounded-2xl border border-amber-500/40 bg-amber-500/10 space-y-1.5">
+                        <div class="text-[10.5px] font-black uppercase text-amber-500">Brak zasięgu w garażu podziemnym</div>
+                        <p class="text-[11px] font-semibold" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                          Wszystkie operacje zapisują się w pamięci telefonu (`0 ms`) i wyślą się automatycznie po odzyskaniu sieci LTE.
+                        </p>
+                      </div>
+                      <div class="rounded-2xl border p-3 space-y-1.5 text-[10.5px] font-mono" :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'">
+                        <div class="flex justify-between"><span>1. Zużycie SKU-CCS-250A x1</span><span class="text-amber-500 font-bold">W kolejce</span></div>
+                        <div class="flex justify-between"><span>2. Zdjęcia tabliczki QP (3x)</span><span class="text-amber-500 font-bold">W kolejce</span></div>
+                        <div class="flex justify-between"><span>3. Wstępne rozliczenie 2.5 RBH</span><span class="text-amber-500 font-bold">W kolejce</span></div>
+                      </div>
+                    </div>
+
+                    <!-- Dolny pasek nawigacji mobilnej pod kciuk (Bottom Bar) -->
+                    <div
+                      class="grid grid-cols-4 gap-1 p-1.5 rounded-2xl border mt-auto"
+                      :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'"
+                    >
+                      <button
+                        v-for="mNav in [
+                          { id: 'day', label: 'Wizyta', ico: '⚡' },
+                          { id: 'parts', label: 'Auto SKU', ico: '📦' },
+                          { id: 'report', label: 'Protokół', ico: '✍️' },
+                          { id: 'offline', label: 'Offline', ico: '📡' }
+                        ]"
+                        :key="mNav.id"
+                        type="button"
+                        @click="mockupTab = mNav.id"
+                        class="py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[9.5px] font-black transition-all cursor-pointer"
+                        :class="mockupTab === mNav.id ? 'bg-[var(--acc)] text-white' : 'text-slate-400 hover:text-slate-200'"
+                      >
+                        <span class="text-xs leading-none">{{ mNav.ico }}</span>
+                        <span>{{ mNav.label }}</span>
+                      </button>
+                    </div>
+
+                  </div>
+                </div>
+              </div>
+            </div>
+
           </div>
         </div>
 
-        <!-- ============================================== -->
-        <!-- ZAKŁADKA 3: POWIADOMIENIA -->
-        <!-- ============================================== -->
-        <div v-else-if="activeTab === 'notifications'" class="p-8 animate-fadeIn">
-          <h2 class="text-lg font-black text-slate-800 mb-6">Powiadomienia i Dźwięki</h2>
-          <div class="space-y-4">
-            <label class="flex items-center justify-between p-4 border border-slate-200 rounded-xl hover:bg-slate-50 cursor-pointer transition-colors">
+        <!-- ================================================================ -->
+        <!-- ZAKŁADKA 3: NAWIGACJA I DOMYŚLNE PARAMETRY OPERACYJNE            -->
+        <!-- ================================================================ -->
+        <div v-else-if="activeTab === 'navigation'" class="p-5 sm:p-8 animate-fadeIn space-y-6">
+          <h2 class="text-base sm:text-lg font-black" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+            Nawigacja i Domyślne Parametry Operacyjne
+          </h2>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 max-w-4xl">
+            <!-- Karta 1: Ekran startowy i Live Sync -->
+            <div
+              class="p-5 rounded-2xl border space-y-4"
+              :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200'"
+            >
+              <div class="text-[10.5px] font-black uppercase tracking-widest text-[var(--acc)]">
+                Start systemu i odświeżanie
+              </div>
+
               <div>
-                <div class="font-bold text-slate-800">Dźwięk nowego zgłoszenia</div>
-                <div class="text-xs text-slate-500 mt-1">Odtwarzaj krótki sygnał dźwiękowy (Ping), gdy wpadnie nowe zgłoszenie z Axon Connect.</div>
+                <label class="block text-xs font-bold mb-1.5" :class="isDark ? 'text-slate-300' : 'text-slate-700'">
+                  Domyślny moduł otwierany po zalogowaniu:
+                </label>
+                <select
+                  v-model="store.defaultPage"
+                  @change="saveWithToast('Zapisano domyślny moduł startowy')"
+                  class="w-full h-10 px-3.5 rounded-xl border font-bold text-xs focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+                  :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-100' : 'border-slate-300 bg-white text-slate-800'"
+                >
+                  <option value="map">Mapa systemu i terytoria</option>
+                  <option value="tickets">Centrum Zgłoszeń (Axon + EKOEN)</option>
+                  <option value="schedule">Harmonogram serwisowy</option>
+                  <option value="stations">Baza stacji ładowania i Hubów</option>
+                  <option value="storage">Magazyn części i flota</option>
+                  <option value="offers">Oferty i Wyceny (CPQ)</option>
+                  <option value="billings">Rozliczenia i Biling</option>
+                  <option value="clients">Baza klientów</option>
+                  <option value="technicians">Kadry i Serwisanci</option>
+                  <option value="analytics">Analityka i Raporty (BI)</option>
+                  <option value="dashboard">Pulpit Bento (tylko Desktop Modern)</option>
+                </select>
               </div>
-              <div class="relative inline-flex items-center">
-                <input type="checkbox" v-model="store.soundEnabled" @change="save" class="sr-only peer">
-                <div class="w-11 h-6 bg-slate-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#58b347]"></div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-bold mb-1.5" :class="isDark ? 'text-slate-300' : 'text-slate-700'">
+                    Cichy Live Sync w tle:
+                  </label>
+                  <select
+                    v-model.number="extPrefs.syncIntervalSec"
+                    @change="saveExtPrefs"
+                    class="w-full h-10 px-3 rounded-xl border font-bold text-xs focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+                    :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-100' : 'border-slate-300 bg-white text-slate-800'"
+                  >
+                    <option :value="30">Co 30 sekund</option>
+                    <option :value="60">Co 60 sekund (Zalecane)</option>
+                    <option :value="180">Co 3 minuty</option>
+                    <option :value="0">Tylko ręcznie</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-bold mb-1.5" :class="isDark ? 'text-slate-300' : 'text-slate-700'">
+                    Próg niskiego stanu ZG:
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="50"
+                    v-model.number="storageLowStockThreshold"
+                    @change="saveStorageThreshold"
+                    class="w-full h-10 px-3.5 rounded-xl border font-mono font-black text-xs focus:outline-none focus:border-[var(--acc)]"
+                    :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-100' : 'border-slate-300 bg-white text-slate-800'"
+                  />
+                </div>
               </div>
+
+              <label class="flex items-center justify-between pt-2 border-t text-xs font-bold cursor-pointer" :class="isDark ? 'border-slate-800 text-slate-200' : 'border-slate-200 text-slate-700'">
+                <span>Pokazuj weekendy (Sob–Nd) w Matrycy Harmonogramu</span>
+                <input type="checkbox" v-model="scheduleShowWeekends" @change="saveScheduleWeekendPref" class="w-4 h-4 rounded accent-[var(--acc)]" />
+              </label>
+            </div>
+
+            <!-- Karta 2: Domyślne parametry Planera Tras Google i Ofert CPQ -->
+            <div
+              class="p-5 rounded-2xl border space-y-4"
+              :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200'"
+            >
+              <div class="text-[10.5px] font-black uppercase tracking-widest text-[var(--acc)]">
+                Planer Tras Logistycznych & Oferty CPQ
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-bold mb-1.5" :class="isDark ? 'text-slate-300' : 'text-slate-700'">
+                    Czas serwisu / stacja:
+                  </label>
+                  <select
+                    v-model.number="logisticsPrefs.service_hours"
+                    @change="saveLogisticsDefaults"
+                    class="w-full h-10 px-3 rounded-xl border font-bold text-xs focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+                    :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-100' : 'border-slate-300 bg-white text-slate-800'"
+                  >
+                    <option :value="1">1.0 h</option>
+                    <option :value="1.5">1.5 h</option>
+                    <option :value="2">2.0 h (Standard)</option>
+                    <option :value="3">3.0 h</option>
+                    <option :value="4">4.0 h</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-bold mb-1.5" :class="isDark ? 'text-slate-300' : 'text-slate-700'">
+                    Limit godzin dnia w trasie:
+                  </label>
+                  <select
+                    v-model.number="logisticsPrefs.max_daily_hours"
+                    @change="saveLogisticsDefaults"
+                    class="w-full h-10 px-3 rounded-xl border font-bold text-xs focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+                    :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-100' : 'border-slate-300 bg-white text-slate-800'"
+                  >
+                    <option :value="8">8 h</option>
+                    <option :value="9">9 h</option>
+                    <option :value="10">10 h (Zalecane)</option>
+                    <option :value="11">11 h</option>
+                    <option :value="12">12 h</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-bold mb-1.5" :class="isDark ? 'text-slate-300' : 'text-slate-700'">
+                    Polityka noclegowa AI:
+                  </label>
+                  <select
+                    v-model="logisticsPrefs.accommodation_policy"
+                    @change="saveLogisticsDefaults"
+                    class="w-full h-10 px-3 rounded-xl border font-bold text-xs focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+                    :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-100' : 'border-slate-300 bg-white text-slate-800'"
+                  >
+                    <option value="SMART_HOTEL">Smart Hotel w trasie</option>
+                    <option value="HOME_ONLY">Codzienny powrót do bazy</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-bold mb-1.5" :class="isDark ? 'text-slate-300' : 'text-slate-700'">
+                    Domyślna ważność ofert:
+                  </label>
+                  <select
+                    v-model="extPrefs.defaultOfferValidity"
+                    @change="saveExtPrefs"
+                    class="w-full h-10 px-3 rounded-xl border font-bold text-xs focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+                    :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-100' : 'border-slate-300 bg-white text-slate-800'"
+                  >
+                    <option value="7 dni">7 dni</option>
+                    <option value="14 dni">14 dni (Standard)</option>
+                    <option value="30 dni">30 dni</option>
+                  </select>
+                </div>
+              </div>
+
+              <label class="flex items-center justify-between pt-2 border-t text-xs font-bold cursor-pointer" :class="isDark ? 'border-slate-800 text-slate-200' : 'border-slate-200 text-slate-700'">
+                <span>Wliczaj powrót do bazy na końcu trasy dnia</span>
+                <input type="checkbox" v-model="logisticsPrefs.include_return" @change="saveLogisticsDefaults" class="w-4 h-4 rounded accent-[var(--acc)]" />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================================================================ -->
+        <!-- ZAKŁADKA 4: POWIADOMIENIA I ALERTY (Z ZEBRĄ I TESTEM DŹWIĘKU)    -->
+        <!-- ================================================================ -->
+        <div v-else-if="activeTab === 'notifications'" class="p-5 sm:p-8 animate-fadeIn space-y-6">
+          <div class="flex items-center justify-between gap-3 flex-wrap max-w-3xl">
+            <h2 class="text-base sm:text-lg font-black" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+              Powiadomienia, Dźwięki i Alerty Operacyjne
+            </h2>
+
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                @click="testNotificationSound"
+                class="px-3.5 py-2 rounded-xl border text-xs font-extrabold hover:border-[var(--acc)] hover:text-[var(--acc)] transition-colors cursor-pointer"
+                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
+              >
+                🔔 Testuj dźwięk
+              </button>
+              <button
+                v-if="browserNotifPermission !== 'granted'"
+                type="button"
+                @click="requestBrowserNotifications"
+                class="px-3.5 py-2 rounded-xl bg-[var(--acc)] text-white text-xs font-black uppercase tracking-wider cursor-pointer hover:brightness-95"
+              >
+                Włącz Push Przeglądarki
+              </button>
+            </div>
+          </div>
+
+          <div
+            class="max-w-3xl rounded-2xl border overflow-hidden divide-y"
+            :class="isDark ? 'border-slate-800 divide-slate-800' : 'border-slate-200 divide-slate-200'"
+          >
+            <!-- Główny przełącznik dźwięku ze store'a -->
+            <label
+              class="flex items-center justify-between p-4 cursor-pointer transition-colors hover:bg-[var(--acc-soft)]"
+              :class="getZebraRowBg(0)"
+            >
+              <div class="pr-4">
+                <div class="font-extrabold text-sm">Sygnał dźwiękowy nowego zgłoszenia (Ping)</div>
+                <div class="text-xs text-slate-400 mt-0.5">Odtwarzaj krótki sygnał audio, gdy wpadnie nowe zlecenie z Axon Connect lub EKOEN.</div>
+              </div>
+              <input type="checkbox" v-model="store.soundEnabled" @change="saveWithToast('Zaktualizowano ustawienia dźwięku')" class="w-5 h-5 rounded accent-[var(--acc)] shrink-0" />
+            </label>
+
+            <!-- Dodatkowe reguły alertów -->
+            <label
+              v-for="(rule, rIdx) in notificationRulesList"
+              :key="rule.key"
+              class="flex items-center justify-between p-4 cursor-pointer transition-colors hover:bg-[var(--acc-soft)]"
+              :class="getZebraRowBg(rIdx + 1)"
+            >
+              <div class="pr-4">
+                <div class="font-extrabold text-sm">{{ rule.title }}</div>
+                <div class="text-xs text-slate-400 mt-0.5">{{ rule.desc }}</div>
+              </div>
+              <input
+                type="checkbox"
+                v-model="extPrefs.alerts[rule.key]"
+                @change="saveExtPrefs"
+                class="w-5 h-5 rounded accent-[var(--acc)] shrink-0"
+              />
             </label>
           </div>
         </div>
 
-        <!-- ============================================== -->
-        <!-- ZAKŁADKA 4: KONTO I BEZPIECZEŃSTWO -->
-        <!-- ============================================== -->
-        <div v-else-if="activeTab === 'account'" class="p-8 animate-fadeIn">
-          <h2 class="text-lg font-black text-slate-800 mb-6">Konto i Bezpieczeństwo</h2>
-          <div class="bg-slate-50 p-6 rounded-2xl border border-slate-200 max-w-md">
-            <h3 class="font-extrabold text-slate-700 mb-4 uppercase tracking-widest text-[11px]">Zmiana hasła</h3>
-            <div class="space-y-3">
-              <input type="password" placeholder="Obecne hasło" class="w-full px-4 py-2.5 rounded-lg border border-slate-300 focus:border-blue-500 outline-none" />
-              <input type="password" placeholder="Nowe hasło" class="w-full px-4 py-2.5 rounded-lg border border-slate-300 focus:border-blue-500 outline-none" />
-              <input type="password" placeholder="Powtórz nowe hasło" class="w-full px-4 py-2.5 rounded-lg border border-slate-300 focus:border-blue-500 outline-none" />
-              <button class="w-full bg-blue-500 text-white font-bold py-2.5 rounded-lg mt-2 hover:bg-blue-600 transition-colors cursor-pointer">Zmień hasło</button>
+        <!-- ================================================================ -->
+        <!-- ZAKŁADKA 5: BEZPIECZEŃSTWO, SESJA I PAMIĘĆ CACHE 0 MS            -->
+        <!-- ================================================================ -->
+        <div v-else-if="activeTab === 'account'" class="p-5 sm:p-8 animate-fadeIn space-y-6">
+          <h2 class="text-base sm:text-lg font-black" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+            Konto, Bezpieczeństwo i Diagnostyka Cache (0 ms)
+          </h2>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-4xl items-start">
+
+            <!-- Zmiana hasła -->
+            <form
+              @submit.prevent="handlePasswordChange"
+              class="p-6 rounded-2xl border space-y-4"
+              :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200'"
+            >
+              <div class="flex items-center justify-between">
+                <h3 class="font-black uppercase tracking-widest text-[11px] text-[var(--acc)]">Zmiana hasła dostępowego</h3>
+                <span class="text-[10.5px] font-mono text-slate-400 truncate max-w-[180px]">{{ authStore.user?.email || '' }}</span>
+              </div>
+
+              <div class="space-y-3">
+                <input
+                  v-model="pwdForm.current"
+                  :type="showPwd ? 'text' : 'password'"
+                  required
+                  placeholder="Obecne hasło"
+                  class="w-full h-10 px-4 rounded-xl border text-xs font-bold focus:border-[var(--acc)] outline-none"
+                  :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-100' : 'border-slate-300 bg-white text-slate-800'"
+                />
+                <input
+                  v-model="pwdForm.next"
+                  :type="showPwd ? 'text' : 'password'"
+                  required
+                  minlength="4"
+                  placeholder="Nowe hasło"
+                  class="w-full h-10 px-4 rounded-xl border text-xs font-bold focus:border-[var(--acc)] outline-none"
+                  :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-100' : 'border-slate-300 bg-white text-slate-800'"
+                />
+                <input
+                  v-model="pwdForm.confirm"
+                  :type="showPwd ? 'text' : 'password'"
+                  required
+                  placeholder="Powtórz nowe hasło"
+                  class="w-full h-10 px-4 rounded-xl border text-xs font-bold focus:border-[var(--acc)] outline-none"
+                  :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-100' : 'border-slate-300 bg-white text-slate-800'"
+                />
+
+                <label class="flex items-center gap-2 text-[11px] font-bold text-slate-400 cursor-pointer select-none">
+                  <input type="checkbox" v-model="showPwd" class="accent-[var(--acc)]" />
+                  <span>Pokaż wpisywane znaki</span>
+                </label>
+
+                <button
+                  type="submit"
+                  :disabled="isChangingPwd"
+                  class="w-full bg-[var(--acc)] hover:brightness-95 text-white font-black text-xs uppercase tracking-widest py-3 rounded-xl transition-all cursor-pointer disabled:opacity-50 shadow-sm"
+                >
+                  {{ isChangingPwd ? 'Weryfikacja i zapis...' : 'Zmień hasło' }}
+                </button>
+              </div>
+            </form>
+
+            <!-- Zarządzanie chmurą ustawień i lokalnym Cache 0 ms -->
+            <div
+              class="p-6 rounded-2xl border space-y-4"
+              :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200'"
+            >
+              <div class="flex items-center justify-between">
+                <h3 class="font-black uppercase tracking-widest text-[11px] text-[var(--acc)]">Pamięć podręczna i Chmura UI</h3>
+                <span class="font-mono text-xs font-black" :class="isDark ? 'text-slate-200' : 'text-slate-700'">{{ cacheSizeKb }} KB</span>
+              </div>
+
+              <p class="text-xs text-slate-400 leading-relaxed">
+                Lokalne migawki (<code class="font-mono">CACHE_*</code>) pozwalają otwierać tabele i mapy w <strong>0 ms</strong> przed odpowiedzią z Google Sheets.
+              </p>
+
+              <div class="space-y-2 pt-1">
+                <button
+                  type="button"
+                  @click="forceCloudPull"
+                  class="w-full py-2.5 px-4 rounded-xl border text-xs font-extrabold hover:border-[var(--acc)] hover:text-[var(--acc)] transition-colors cursor-pointer text-left flex items-center justify-between"
+                  :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
+                >
+                  <span>Pobierz zapisany profil ustawień z chmury</span>
+                  <span>↻</span>
+                </button>
+
+                <button
+                  type="button"
+                  @click="clearDataSnapshotsOnly"
+                  class="w-full py-2.5 px-4 rounded-xl border text-xs font-extrabold hover:border-amber-500 hover:text-amber-500 transition-colors cursor-pointer text-left flex items-center justify-between"
+                  :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
+                >
+                  <span>Wyczyść bufory danych (Zachowaj układ kolumn i sesję)</span>
+                  <span>⚡</span>
+                </button>
+
+                <button
+                  type="button"
+                  @click="confirmResetUiLayouts"
+                  class="w-full py-2.5 px-4 rounded-xl border text-xs font-extrabold hover:border-rose-500 hover:text-rose-500 transition-colors cursor-pointer text-left flex items-center justify-between"
+                  :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+                >
+                  <span>Resetuj szerokości kolumn i zakładki KPI do domyślnych</span>
+                  <span>✕</span>
+                </button>
+              </div>
             </div>
+
           </div>
         </div>
 
       </div>
     </div>
+
+    <!-- POWIADOMIENIE TOAST -->
+    <div
+      v-show="toast.show"
+      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
+      :style="{
+        backgroundColor: activeAccentHex,
+        boxShadow: `0 10px 30px ${hexWithAlpha(activeAccentHex, 0.45)}`
+      }"
+    >
+      <svg class="w-5 h-5 shrink-0 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6L9 17l-5-5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="text-xs sm:text-[13px] font-black uppercase tracking-widest truncate">{{ toast.msg }}</span>
+    </div>
+
+    <ConfirmModal
+      :show="confirmModal.show"
+      :message="confirmModal.message"
+      @cancel="confirmModal.show = false"
+      @confirm="executeConfirm"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useScheduleLayout } from '../../composables/useCalendar'
 import { useTheme } from '../../composables/useTheme'
+import { useModalIntelligence } from '../../composables/useModalIntelligence'
 import SystemCredits from '../../common/SystemCredits.vue'
+import ConfirmModal from '../../common/ConfirmModal.vue'
 
 const PANEL_VIEWS_STORAGE_KEY = 'ekoen_panel_views'
+const EXTENDED_SETTINGS_KEY = 'EKOEN_EXTENDED_SETTINGS'
 
 const emit = defineEmits(['toggle-ui'])
 
 const authStore = useAuthStore()
 const store = useSettingsStore()
 const { scheduleLayoutMode, setScheduleLayoutMode } = useScheduleLayout()
-const { isDark, systemPrefersDark, presets: colorPresets } = useTheme()
+const { systemPrefersDark, presets: colorPresets } = useTheme()
+
+const {
+  isDark,
+  activeAccentHex,
+  accentCssVars,
+  effectWrapperClass,
+  hexWithAlpha
+} = useModalIntelligence()
+
+const toast = ref({ show: false, msg: '' })
+const showToast = (msg, ms = 2400) => {
+  toast.value = { show: true, msg }
+  setTimeout(() => { toast.value.show = false }, ms)
+}
+
+const confirmModal = ref({ show: false, message: '', onConfirm: null })
+const executeConfirm = () => {
+  if (confirmModal.value.onConfirm) confirmModal.value.onConfirm()
+  confirmModal.value.show = false
+}
+
+// Wykrywanie telefonu / tabletu na żywo (< 1024px lub ekran dotykowy coarse)
+const isMobileOrTabletViewport = ref(false)
+const updateViewportCheck = () => {
+  if (typeof window === 'undefined') return
+  const smallScreen = window.innerWidth < 1024
+  const coarsePointer = window.matchMedia?.('(pointer: coarse)')?.matches || false
+  isMobileOrTabletViewport.value = smallScreen || coarsePointer
+}
+
+// Rozszerzone preferencje systemowe synchronizowane z localStorage i chmurą sys_users
+const getDefaultExtPrefs = () => ({
+  blockModernOnMobile: true,
+  mobilePolicy: 'BLOCK_MODERN', // 'BLOCK_MODERN' | 'FIELD_DEDICATED' | 'UNLOCKED'
+  rememberAccordions: true,
+  syncIntervalSec: 60,
+  defaultOfferValidity: '14 dni',
+  mobileFeatures: {
+    gpsCheckIn: true,
+    qrPartScanner: true,
+    touchSignature: true,
+    offlineGarageQueue: true,
+    gloveLargeButtons: true
+  },
+  alerts: {
+    slaCritical24h: true,
+    udtExpiring30d: true,
+    lowStockZg: true,
+    missingReportPdf: true
+  }
+})
+
+const extPrefs = ref(getDefaultExtPrefs())
+
+const mobileFeatureToggles = [
+  { key: 'gpsCheckIn', title: '1-Tap Start / Stop Wizyty z GPS', tag: 'Trasa', desc: 'Automatyczne liczenie RBH do bilingu po kliknięciu „Start pracy” pod stacją.' },
+  { key: 'qrPartScanner', title: 'Skaner kodów SKU / QR aparatem telefonu', tag: 'Magazyn', desc: 'Szybkie zdejmowanie części ze stanu auta bez ręcznego szukania na liście.' },
+  { key: 'touchSignature', title: 'Podpis klienta palcem lub rysikiem na ekranie', tag: 'Tablet', desc: 'Podpisywanie protokołu odbioru 5.1–5.5 bezpośrednio na tablecie serwisanta.' },
+  { key: 'offlineGarageQueue', title: 'Kolejka Offline (Garaże podziemne / Brak LTE)', tag: '0 ms FIFO', desc: 'Buforuje zdjęcia, części i raporty lokalnie i wysyła je automatycznie po odzyskaniu zasięgu.' },
+  { key: 'gloveLargeButtons', title: 'Tryb terenowy (Wysoki kontrast + przyciski 52px)', tag: 'Ergonomia', desc: 'Powiększone strefy dotyku wygodne do obsługi jedną ręką przy otwartej szafie ładowarki.' }
+]
+
+const notificationRulesList = [
+  { key: 'slaCritical24h', title: 'Alerty krytycznego SLA (< 24h)', desc: 'Wyróżniaj na czerwono zgłoszenia zbliżające się do przekroczenia czasu reakcji kontraktowej.' },
+  { key: 'udtExpiring30d', title: 'Przypomnienia o badaniach UDT stacji (≤ 30 dni)', desc: 'Informuj o zbliżających się terminach przeglądów Urzędu Dozoru Technicznego w Bazie Stacji.' },
+  { key: 'lowStockZg', title: 'Alerty niskiego stanu w Magazynie Centralnym ZG', desc: 'Podświetlaj części zamienne poniżej ustalonego progu minimalnego.' },
+  { key: 'missingReportPdf', title: 'Audyt brakujących raportów PDF', desc: 'Oznaczaj zlecenia ze statusem Wykonano / Zrealizowano, które nie mają jeszcze podpiętego protokołu.' }
+]
+
+// Stan interaktywnego Mockupu Mobile/Tablet
+const mockupDevice = ref('phone')
+const mockupTab = ref('day')
+const mockCheckIn = ref(false)
+const mockSigned = ref(false)
+const mockVanParts = ref([
+  { sku: 'EEP-CCS2-250A', name: 'Wtyczka CCS2 250A z przewodem 5m', qty: 2 },
+  { sku: 'EEP-CONT-DC400', name: 'Stycznik mocy DC 400A / 1000V', qty: 3 },
+  { sku: 'EEP-RFID-MOD', name: 'Czytnik kart RFID Mifare Axon', qty: 1 }
+])
+
+// Powiązane ustawienia między-modułowe (Logistyka, Magazyn, Stacje, Harmonogram)
+const logisticsPrefs = ref({
+  service_hours: 2,
+  max_daily_hours: 10,
+  accommodation_policy: 'SMART_HOTEL',
+  include_return: true
+})
+const storageLowStockThreshold = ref(3)
+const defaultStationsModule = ref('ekoenergetyka')
+const scheduleShowWeekends = ref(false)
+
+// Bezpieczeństwo i Cache
+const pwdForm = ref({ current: '', next: '', confirm: '' })
+const showPwd = ref(false)
+const isChangingPwd = ref(false)
+const cacheSizeKb = ref('0.0')
+const browserNotifPermission = ref(typeof Notification !== 'undefined' ? Notification.permission : 'unsupported')
+
+const currentUiMode = ref('classic')
+const panelViews = ref({ dashboard: 'v1', ekoen: 'v1', stations: 'v1' })
+
+const isModernBlockedOnCurrentDevice = computed(() =>
+  Boolean(extPrefs.value.blockModernOnMobile && isMobileOrTabletViewport.value)
+)
+
+const getRadioCardClass = (isActive) => [
+  'p-4 border-2 rounded-xl transition-all text-center h-full',
+  isActive
+    ? 'border-[var(--acc)] bg-[var(--acc-soft)]'
+    : (isDark.value ? 'border-slate-800 bg-[#0b1120]/60 hover:border-slate-700' : 'border-slate-200 bg-white hover:border-slate-300')
+]
+
+const getZebraRowBg = (idx) => {
+  if (isDark.value) return idx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800'
+  return idx % 2 === 0 ? 'bg-white' : 'bg-slate-200/60'
+}
+
+const getZebraItemClass = (idx) => {
+  if (isDark.value) return idx % 2 === 0 ? 'bg-slate-900 border-slate-800' : 'bg-slate-800 border-slate-700'
+  return idx % 2 === 0 ? 'bg-white border-slate-200' : 'bg-slate-200/65 border-slate-300/80'
+}
+
+const save = () => {
+  store.saveSettings()
+}
+
+const saveWithToast = (msg) => {
+  store.saveSettings()
+  showToast(msg)
+}
+
+const saveExtPrefs = () => {
+  extPrefs.value.blockModernOnMobile = extPrefs.value.mobilePolicy !== 'UNLOCKED'
+  try {
+    localStorage.setItem(EXTENDED_SETTINGS_KEY, JSON.stringify(extPrefs.value))
+    store.syncModuleState('extendedSettings', extPrefs.value, EXTENDED_SETTINGS_KEY)
+  } catch (_) {}
+  showToast('Zapisano ustawienia systemowe')
+}
+
+const enforceMobilePolicyIfNeeded = () => {
+  extPrefs.value.mobilePolicy = extPrefs.value.blockModernOnMobile ? 'BLOCK_MODERN' : 'UNLOCKED'
+  if (extPrefs.value.blockModernOnMobile && isMobileOrTabletViewport.value && currentUiMode.value === 'modern') {
+    switchGlobalUi('classic')
+  }
+}
+
+const onMobilePolicyRadioChange = () => {
+  extPrefs.value.blockModernOnMobile = extPrefs.value.mobilePolicy !== 'UNLOCKED'
+  if (extPrefs.value.blockModernOnMobile && isMobileOrTabletViewport.value && currentUiMode.value === 'modern') {
+    switchGlobalUi('classic')
+  }
+  saveExtPrefs()
+}
+
+const handleClickModernCard = () => {
+  if (isModernBlockedOnCurrentDevice.value) {
+    showToast('Widok Modern jest zablokowany dla ekranów mobilnych/tabletów.', 3000)
+    return
+  }
+  switchGlobalUi('modern')
+}
 
 const selectPresetColor = (hex) => {
   if (!authStore.isDev) return
   store.mainColor = hex
   store.saveSettings()
+  showToast(`Ustawiono kolor akcentu: ${hex}`)
 }
 
 const onManualHexChange = () => {
@@ -481,91 +1398,292 @@ const onManualHexChange = () => {
   store.saveSettings()
 }
 
-const currentUiMode = ref('classic')
-
-// Przełączniki wersji widoków dla pozostałych paneli
-const panelViews = ref({
-  dashboard: 'v1',
-  ekoen: 'v1',
-  stations: 'v1'
-})
-
-const save = () => {
-  store.saveSettings()
-}
-
 const switchGlobalUi = (mode) => {
+  if (mode === 'modern' && isModernBlockedOnCurrentDevice.value) {
+    showToast('Widok Modern jest zablokowany na telefonach i tabletach.')
+    return
+  }
   currentUiMode.value = mode
   emit('toggle-ui', mode)
+  showToast(mode === 'classic' ? 'Przełączono na pulpit Klasyczny' : 'Przełączono na pulpit Nowoczesny')
 }
 
 const switchScheduleLayout = (mode) => {
   setScheduleLayoutMode(mode)
   store.scheduleViewMode = mode
-  save()
+  saveWithToast(mode === 'matrix' ? 'Włączono widok Matrycy w Harmonogramie' : 'Włączono widok Osi czasu w Harmonogramie')
 }
 
-const savePanelView = (panelKey, mode) => {
-  panelViews.value[panelKey] = mode
+const saveLogisticsDefaults = () => {
   try {
-    localStorage.setItem(PANEL_VIEWS_STORAGE_KEY, JSON.stringify(panelViews.value))
+    const existing = JSON.parse(localStorage.getItem('EKOEN_LOGISTICS_UI') || '{}') || {}
+    const updated = { ...existing, ...logisticsPrefs.value }
+    localStorage.setItem('EKOEN_LOGISTICS_UI', JSON.stringify(updated))
+    store.syncModuleState('logisticsUi', updated, 'EKOEN_LOGISTICS_UI')
+    showToast('Zapisano domyślne parametry Planera Tras')
   } catch (_) {}
-  store[`${panelKey}ViewMode`] = mode
-  save()
+}
+
+const saveStorageThreshold = () => {
+  const val = Math.max(0, parseInt(storageLowStockThreshold.value, 10) || 0)
+  storageLowStockThreshold.value = val
+  try {
+    const existing = JSON.parse(localStorage.getItem('EKOEN_STORAGE_UI') || '{}') || {}
+    const updated = { ...existing, lowStockThreshold: val }
+    localStorage.setItem('EKOEN_STORAGE_UI', JSON.stringify(updated))
+    store.syncModuleState('storageUi', updated, 'EKOEN_STORAGE_UI')
+    showToast(`Ustawiono próg niskiego stanu ZG na ≤ ${val} szt.`)
+  } catch (_) {}
+}
+
+const saveDefaultStationsModule = () => {
+  try {
+    const existing = JSON.parse(localStorage.getItem('EKOEN_STATIONS_UI') || '{}') || {}
+    const updated = { ...existing, active_module: defaultStationsModule.value }
+    localStorage.setItem('EKOEN_STATIONS_UI', JSON.stringify(updated))
+    store.syncModuleState('stationsUi', updated, 'EKOEN_STATIONS_UI')
+    showToast('Zapisano domyślną zakładkę Bazy Stacji')
+  } catch (_) {}
+}
+
+const saveScheduleWeekendPref = () => {
+  try {
+    const existing = JSON.parse(localStorage.getItem('EKOEN_SCHEDULE_UI') || '{}') || {}
+    const updated = { ...existing, matrix_show_weekend: scheduleShowWeekends.value }
+    localStorage.setItem('EKOEN_SCHEDULE_UI', JSON.stringify(updated))
+    store.syncModuleState('scheduleUi', updated, 'EKOEN_SCHEDULE_UI')
+    showToast('Zaktualizowano wyświetlanie weekendów w Matrycy')
+  } catch (_) {}
+}
+
+// Syntezator sygnału testowego Web Audio API (działa natychmiast bez zewnętrznych plików audio)
+const testNotificationSound = () => {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext
+    const ctx = new AudioCtx()
+    const playTone = (freq, startOffset, duration) => {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffset)
+      gain.gain.setValueAtTime(0.14, ctx.currentTime + startOffset)
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + startOffset + duration)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start(ctx.currentTime + startOffset)
+      osc.stop(ctx.currentTime + startOffset + duration)
+    }
+    playTone(587.33, 0, 0.14)
+    playTone(880.0, 0.12, 0.22)
+    showToast('Odtworzono sygnał powiadomienia!')
+  } catch (_) {
+    showToast('Przeglądarka zablokowała odtwarzanie dźwięku.')
+  }
+}
+
+const requestBrowserNotifications = async () => {
+  if (typeof Notification === 'undefined') {
+    showToast('Twoja przeglądarka nie obsługuje powiadomień Push.')
+    return
+  }
+  const res = await Notification.requestPermission()
+  browserNotifPermission.value = res
+  if (res === 'granted') {
+    showToast('Włączono powiadomienia systemowe przeglądarki!')
+  } else {
+    showToast('Brak zgody na powiadomienia w ustawieniach przeglądarki.')
+  }
+}
+
+const handlePasswordChange = () => {
+  if (pwdForm.value.next !== pwdForm.value.confirm) {
+    showToast('Nowe hasła nie są identyczne!', 3000)
+    return
+  }
+  const email = authStore.user?.email || authStore.user?.username || ''
+  if (typeof google !== 'undefined' && google.script?.run?.changeUserPassword) {
+    isChangingPwd.value = true
+    google.script.run
+      .withSuccessHandler((res) => {
+        isChangingPwd.value = false
+        if (res && res.success !== false) {
+          pwdForm.value = { current: '', next: '', confirm: '' }
+          showToast('Hasło zostało pomyślnie zmienione!')
+        } else {
+          showToast(res?.message || res?.error || 'Nie udało się zmienić hasła.', 3200)
+        }
+      })
+      .withFailureHandler((err) => {
+        isChangingPwd.value = false
+        showToast(err?.message || 'Błąd komunikacji z serwerem.', 3200)
+      })
+      .changeUserPassword(email, pwdForm.value.current, pwdForm.value.next)
+  } else {
+    pwdForm.value = { current: '', next: '', confirm: '' }
+    showToast('Zapisano żądanie zmiany hasła (tryb lokalny).')
+  }
+}
+
+const measureLocalCacheSize = () => {
+  try {
+    let bytes = 0
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) || ''
+      if (k.startsWith('CACHE_') || k.startsWith('EKOEN_') || k.startsWith('ekoen_')) {
+        bytes += (k.length + (localStorage.getItem(k) || '').length) * 2
+      }
+    }
+    cacheSizeKb.value = (bytes / 1024).toFixed(1)
+  } catch (_) {
+    cacheSizeKb.value = '0.0'
+  }
+}
+
+const forceCloudPull = () => {
+  const email = authStore.user?.email || authStore.user?.username || ''
+  if (email && typeof store.pullCloudSettings === 'function') {
+    store.pullCloudSettings(email)
+    showToast('Pobrano profil ustawień z chmury!')
+  } else {
+    showToast('Zsynchronizowano lokalny profil użytkownika.')
+  }
+}
+
+const clearDataSnapshotsOnly = () => {
+  const removed = []
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const k = localStorage.key(i) || ''
+    if (k.startsWith('CACHE_')) {
+      removed.push(k)
+      localStorage.removeItem(k)
+    }
+  }
+  measureLocalCacheSize()
+  showToast(`Wyczyszczono ${removed.length} buforów danych (układ UI zachowany)!`)
+}
+
+const confirmResetUiLayouts = () => {
+  confirmModal.value = {
+    show: true,
+    message: 'Czy na pewno chcesz zresetować układ kolumn, sortowania i własne zakładki KPI we wszystkich modułach do wartości domyślnych?',
+    onConfirm: () => {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i) || ''
+        if (k.endsWith('_UI') || k === PANEL_VIEWS_STORAGE_KEY) {
+          localStorage.removeItem(k)
+        }
+      }
+      measureLocalCacheSize()
+      showToast('Przywrócono domyślne układy tabel i zakładek KPI!')
+    }
+  }
 }
 
 onMounted(() => {
+  updateViewportCheck()
+  window.addEventListener('resize', updateViewportCheck)
+
   store.loadSettings()
   if (!authStore.isDev) {
     store.mainColor = '#58b347'
     store.colorEffect = 'none'
   }
 
+  try {
+    const savedExt = JSON.parse(localStorage.getItem(EXTENDED_SETTINGS_KEY) || 'null')
+    if (savedExt && typeof savedExt === 'object') {
+      extPrefs.value = {
+        ...getDefaultExtPrefs(),
+        ...savedExt,
+        mobileFeatures: { ...getDefaultExtPrefs().mobileFeatures, ...(savedExt.mobileFeatures || {}) },
+        alerts: { ...getDefaultExtPrefs().alerts, ...(savedExt.alerts || {}) }
+      }
+    }
+  } catch (_) {}
+
   const savedMode = localStorage.getItem('ekoen_ui_mode')
-  if (savedMode) {
-    currentUiMode.value = savedMode
+  if (savedMode) currentUiMode.value = savedMode
+  if (isModernBlockedOnCurrentDevice.value && currentUiMode.value === 'modern') {
+    switchGlobalUi('classic')
   }
 
   try {
     const savedPanels = localStorage.getItem(PANEL_VIEWS_STORAGE_KEY)
-    if (savedPanels) {
-      panelViews.value = { ...panelViews.value, ...JSON.parse(savedPanels) }
-    }
+    if (savedPanels) panelViews.value = { ...panelViews.value, ...JSON.parse(savedPanels) }
+
+    const logUi = JSON.parse(localStorage.getItem('EKOEN_LOGISTICS_UI') || '{}')
+    if (logUi.service_hours) logisticsPrefs.value.service_hours = Number(logUi.service_hours)
+    if (logUi.max_daily_hours) logisticsPrefs.value.max_daily_hours = Number(logUi.max_daily_hours)
+    if (logUi.accommodation_policy) logisticsPrefs.value.accommodation_policy = logUi.accommodation_policy
+    if (logUi.include_return !== undefined) logisticsPrefs.value.include_return = Boolean(logUi.include_return)
+
+    const stoUi = JSON.parse(localStorage.getItem('EKOEN_STORAGE_UI') || '{}')
+    if (stoUi.lowStockThreshold !== undefined) storageLowStockThreshold.value = Number(stoUi.lowStockThreshold)
+
+    const staUi = JSON.parse(localStorage.getItem('EKOEN_STATIONS_UI') || '{}')
+    if (staUi.active_module) defaultStationsModule.value = staUi.active_module
+
+    const schUi = JSON.parse(localStorage.getItem('EKOEN_SCHEDULE_UI') || '{}')
+    scheduleShowWeekends.value = Boolean(schUi.matrix_show_weekend)
   } catch (_) {}
+
+  measureLocalCacheSize()
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', updateViewportCheck)
 })
 
 const activeTab = ref('appearance')
 
 const tabs = [
-  { 
-    id: 'appearance', 
-    name: 'Wygląd i Układ', 
-    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M12 18v4"/><path d="M4.93 4.93l2.83 2.83"/><path d="M16.24 16.24l2.83 2.83"/><path d="M2 12h4"/><path d="M18 12h4"/><path d="M4.93 19.07l2.83-2.83"/><path d="M16.24 7.76l2.83-2.83"/></svg>' 
+  {
+    id: 'appearance',
+    name: 'Wygląd i Układ',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M12 18v4"/><path d="M4.93 4.93l2.83 2.83"/><path d="M16.24 16.24l2.83 2.83"/><path d="M2 12h4"/><path d="M18 12h4"/><path d="M4.93 19.07l2.83-2.83"/><path d="M16.24 7.76l2.83-2.83"/></svg>'
   },
-  { 
-    id: 'navigation', 
-    name: 'Nawigacja', 
-    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>' 
+  {
+    id: 'mobile',
+    name: 'Tryb Terenowy',
+    badge: 'Mockup',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>'
   },
-  { 
-    id: 'notifications', 
-    name: 'Powiadomienia', 
-    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>' 
+  {
+    id: 'navigation',
+    name: 'Nawigacja i Moduły',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>'
   },
-  { 
-    id: 'account', 
-    name: 'Bezpieczeństwo', 
-    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>' 
+  {
+    id: 'notifications',
+    name: 'Powiadomienia',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>'
+  },
+  {
+    id: 'account',
+    name: 'Bezpieczeństwo',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
   }
 ]
 </script>
 
 <style scoped>
 .animate-fadeIn { animation: fadeIn 0.2s ease-out; }
-@keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 
-.custom-scrollbar::-webkit-scrollbar { width: 6px; }
+.custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
 .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-.custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 10px; }
-.custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.6); }
+.custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 10px; }
+.custom-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--acc); }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+@keyframes settingsPulse {
+  0%, 100% { filter: saturate(1); }
+  50% { filter: saturate(1.16) brightness(1.02); }
+}
+@keyframes settingsBreathe {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.04); }
+}
+.fx-pulse :deep(.settings-card) { animation: settingsPulse 3.2s ease-in-out infinite; }
+.fx-breathe :deep(.settings-card) { animation: settingsBreathe 5s ease-in-out infinite; }
 </style>

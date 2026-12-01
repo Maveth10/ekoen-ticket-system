@@ -23,11 +23,11 @@
         <p class="text-[11px] font-black text-slate-400 uppercase tracking-widest">Inicjalizacja silnika tras Google...</p>
       </div>
 
-      <!-- PASEK BACKLOGU ZGŁOSZEŃ NA MAPIE (pod górnym paskiem wyboru) -->
+      <!-- PASEK BACKLOGU ZGŁOSZEŃ NA MAPIE (automatycznie pod górną belką, bez podwójnego przesunięcia) -->
       <div
         v-if="!isMapLoading"
-        class="absolute top-[74px] sm:top-[78px] left-3 sm:left-6 z-20 flex items-center gap-2 flex-wrap max-w-[calc(100%-1.5rem)] sm:max-w-[calc(100%-3rem)] transition-transform duration-300 ease-out"
-        :class="isSidebarExpanded ? 'lg:translate-x-[184px]' : 'translate-x-0'"
+        :style="{ top: `${backlogBarTopPx}px` }"
+        class="absolute left-3 sm:left-6 z-20 flex items-center gap-2 flex-wrap max-w-[calc(100%-1.5rem)] lg:max-w-[calc(100%-452px)] xl:max-w-[calc(100%-476px)] transition-all duration-200 ease-out"
       >
         <button
           type="button"
@@ -111,11 +111,9 @@
       <!-- KARTA WYBRANEGO ZGŁOSZENIA Z BACKLOGU -->
       <div
         v-if="selectedBacklogItem"
-        class="route-card absolute top-[122px] sm:top-[126px] left-3 sm:left-6 z-30 w-[calc(100vw-1.5rem)] sm:w-[360px] backdrop-blur-xl rounded-2xl border shadow-2xl p-4 space-y-3 animate-fadeIn transition-transform duration-300 ease-out"
-        :class="[
-          isDark ? 'bg-slate-900/95 border-slate-700 text-slate-100' : 'bg-white/98 border-slate-200 text-slate-800',
-          isSidebarExpanded ? 'lg:translate-x-[184px]' : 'translate-x-0'
-        ]"
+        :style="{ top: `${backlogBarTopPx + 48}px` }"
+        class="route-card absolute left-3 sm:left-6 z-30 w-[calc(100vw-1.5rem)] sm:w-[360px] backdrop-blur-xl rounded-2xl border shadow-2xl p-4 space-y-3 animate-fadeIn transition-all duration-200 ease-out"
+        :class="isDark ? 'bg-slate-900/95 border-slate-700 text-slate-100' : 'bg-white/98 border-slate-200 text-slate-800'"
         @click.stop
       >
         <div class="flex items-start justify-between gap-2 border-b pb-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
@@ -186,11 +184,8 @@
       <!-- DOLNY PRZEŁĄCZNIK WIDOKU DNI NA MAPIE -->
       <div
         v-if="plannerMode === 'WEEK' && weekSchedule.length > 0"
-        class="route-card absolute bottom-4 sm:bottom-6 left-3 sm:left-6 z-10 backdrop-blur-md p-2 rounded-2xl border shadow-xl flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-[calc(100%-4.5rem)] sm:max-w-xl transition-transform duration-300 ease-out"
-        :class="[
-          isDark ? 'bg-slate-900/95 border-slate-700' : 'bg-white/95 border-slate-200',
-          isSidebarExpanded ? 'lg:translate-x-[184px]' : 'translate-x-0'
-        ]"
+        class="route-card absolute bottom-4 sm:bottom-6 left-3 sm:left-6 z-10 backdrop-blur-md p-2 rounded-2xl border shadow-xl flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-[calc(100%-4.5rem)] lg:max-w-[calc(100%-460px)] transition-all duration-200 ease-out"
+        :class="isDark ? 'bg-slate-900/95 border-slate-700' : 'bg-white/95 border-slate-200'"
       >
         <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2 shrink-0 hidden sm:inline">Widok trasy:</span>
 
@@ -2889,14 +2884,36 @@ defineExpose({
   calculateOptimalRoute
 })
 
+const backlogBarTopPx = ref(78)
+let topBarResizeObs = null
+
+const syncTopBarOffset = () => {
+  const el = document.getElementById('map-top-controls-bar')
+  if (el) {
+    backlogBarTopPx.value = Math.max(74, el.offsetTop + el.offsetHeight + 12)
+  }
+}
+
 onMounted(() => {
   loadLogisticsPrefs()
   consumePendingJumpContext()
   window.addEventListener('ekoen:open-logistics', onExternalLogisticsJump)
+  setTimeout(() => {
+    syncTopBarOffset()
+    const topEl = document.getElementById('map-top-controls-bar')
+    if (topEl && typeof ResizeObserver !== 'undefined') {
+      topBarResizeObs = new ResizeObserver(syncTopBarOffset)
+      topBarResizeObs.observe(topEl)
+    }
+  }, 50)
   setTimeout(initGoogleMaps, 200)
 })
 
 onBeforeUnmount(() => {
+  if (topBarResizeObs) {
+    topBarResizeObs.disconnect()
+    topBarResizeObs = null
+  }
   window.removeEventListener('ekoen:open-logistics', onExternalLogisticsJump)
   if (autoRecalcTimer) clearTimeout(autoRecalcTimer)
   clearAllMapObjects()

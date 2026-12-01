@@ -91,8 +91,7 @@ export const useStationsStore = defineStore('stations', () => {
   const initialUi = readInitialUi()
 
   const isLoading = ref(false)
-  // Domyślnie zawsze 'ekoenergetyka', a po przełączeniu pamięta ostatnio wybraną zakładkę
-  const activeModule = ref(initialUi.active_module === 'ekoen' ? 'ekoen' : 'ekoenergetyka')
+  const activeModule = ref('ekoenergetyka')
 
   const activeTabs = ref(
     Array.isArray(initialUi.active_tabs) && initialUi.active_tabs.length > 0

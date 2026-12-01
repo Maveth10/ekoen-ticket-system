@@ -9,10 +9,11 @@ import { useScheduleStore } from './useScheduleStore'
 import { useStationsStore } from './useStationsStore'
 import { useMapStore } from './useMapStore'
 import { useStorageStore } from './useStorageStore'
-import { enqueueSyncTask, normalizeShortQp } from '../composables/useModalIntelligence'
+import { enqueueSyncTask, isChannelBusy, normalizeShortQp } from '../composables/useModalIntelligence'
 
 const LOCAL_MODELS_KEY = 'ekoen_custom_analytics_models_v2'
 const HUB_CACHE_KEY = 'CACHE_ANALYTICS_HUB_V1'
+export const ANALYTICS_UI_KEY = 'EKOEN_ANALYTICS_UI'
 
 export const COLOR_THEMES = {
   EKOEN: { label: 'Ekoen Zielony', colors: ['#58b347', '#0284c7', '#0d9488', '#8b5cf6', '#f59e0b', '#2563eb', '#059669', '#e11d48', '#4f46e5', '#64748b'] },
@@ -574,6 +575,21 @@ export const DEFAULT_ANALYTICS_MODELS = [
 
 const cloneDeep = (obj) => JSON.parse(JSON.stringify(obj))
 
+// Dodaje nieenumerowalny indeks tekstowy O(1) (przyspiesza wielokrotne liczenie kafelków KPI bez psucia eksportu CSV)
+const attachFastHaystack = (rows) => {
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]
+    if (r && typeof r === 'object' && r._hay === undefined) {
+      Object.defineProperty(r, '_hay', {
+        value: Object.values(r).join(' | ').toLowerCase(),
+        enumerable: false,
+        configurable: true
+      })
+    }
+  }
+  return rows
+}
+
 const toQuarterLabel = (isoDate) => {
   if (!isoDate || isoDate.length < 7) return 'Brak daty'
   const y = isoDate.slice(0, 4)
@@ -689,21 +705,35 @@ export const useAnalyticsStore = defineStore('analytics', () => {
 
   let inflightFetch = null
   let activeModelWrites = 0
+  let modelWriteVersion = 0
 
   const isGasEnv = () => typeof google !== 'undefined' && Boolean(google.script?.run)
 
   const runGas = (fnName, ...args) =>
     new Promise((resolve, reject) => {
-      google.script.run
+      if (!isGasEnv()) {
+        resolve({ success: true, __mockSkipped: true })
+        return
+      }
+      const runner = google.script.run
         .withSuccessHandler(res => {
-          if (typeof res === 'string') {
-            try { resolve(JSON.parse(res)) } catch (_) { resolve({ success: false, error: res }) }
-          } else {
-            resolve(res || { success: false })
+          const parsed = typeof res === 'string'
+            ? (() => { try { return JSON.parse(res) } catch (_) { return { success: false, error: res } } })()
+            : (res || { success: false })
+          if (parsed && parsed.success === false) {
+            reject(new Error(parsed.error || parsed.message || `Błąd GAS (${fnName})`))
+            return
           }
+          resolve(parsed)
         })
         .withFailureHandler(err => reject(err))
-        [fnName](...args)
+
+      const fnRef = runner[fnName]
+      if (typeof fnRef !== 'function') {
+        resolve({ success: true, __mockSkipped: true })
+        return
+      }
+      fnRef(...args)
     })
 
   const loadLocalModels = () => {
@@ -752,7 +782,7 @@ export const useAnalyticsStore = defineStore('analytics', () => {
   const loadAnalyticsUiConfig = () => {
     loadLocalModels()
     try {
-      const saved = JSON.parse(localStorage.getItem('EKOEN_ANALYTICS_UI')) || {}
+      const saved = JSON.parse(localStorage.getItem(ANALYTICS_UI_KEY) || '{}') || {}
       if (saved.workspace_mode && ['dashboard', 'sheet', 'gallery'].includes(saved.workspace_mode)) {
         workspaceMode.value = saved.workspace_mode
       }
@@ -770,13 +800,16 @@ export const useAnalyticsStore = defineStore('analytics', () => {
 
   const persistAnalyticsUiConfig = () => {
     try {
+      const existing = JSON.parse(localStorage.getItem(ANALYTICS_UI_KEY) || '{}') || {}
       const payload = {
+        ...existing,
         workspace_mode: workspaceMode.value,
         active_category: activeCategory.value,
         active_model_id: activeModelId.value,
         nbp_rate: nbpRate.value
       }
-      settingsStore.syncModuleState('analyticsUi', payload, 'EKOEN_ANALYTICS_UI')
+      localStorage.setItem(ANALYTICS_UI_KEY, JSON.stringify(payload))
+      settingsStore.syncModuleState('analyticsUi', payload, ANALYTICS_UI_KEY)
     } catch (_) {}
   }
 
@@ -797,23 +830,25 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     const hadCache = hydrateHubFromCache()
     fetchNbpRate()
 
-    if (!hadCache && !silent) {
-      isLoading.value = true
-    } else {
-      isLoading.value = false
-    }
+    isLoading.value = !hadCache && !silent
 
+    if (silent && (activeModelWrites > 0 || isChannelBusy('analytics_models'))) {
+      isLoading.value = false
+      return
+    }
     if (inflightFetch) return inflightFetch
+
+    const fetchStartModelVer = modelWriteVersion
 
     inflightFetch = (async () => {
       try {
         if (isGasEnv()) {
           const res = await runGas('getAnalyticsHubData')
-          if (res && res.success) {
+          if (res && !res.__mockSkipped && res.success !== false) {
             rawDatasets.value = { ...rawDatasets.value, ...(res.datasets || {}) }
             generatedAt.value = res.generatedAt || ''
             lastSyncTime.value = new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-            if (Array.isArray(res.savedModels) && activeModelWrites === 0) {
+            if (Array.isArray(res.savedModels) && activeModelWrites === 0 && modelWriteVersion === fetchStartModelVer) {
               customModels.value = res.savedModels
               persistLocalModels()
             }
@@ -835,7 +870,7 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     return inflightFetch
   }
 
-  // Żywe scalanie danych chmurowych ze świeżymi operacjami z otwartych store'ów (0 ms opóźnienia między panelami!)
+  // Żywe scalanie danych chmurowych ze świeżymi operacjami z otwartych store'ów (0 ms opóźnienia między panelami)
   const enrichedDatasets = computed(() => {
     const rate = Number(nbpRate.value) || 4.30
 
@@ -847,7 +882,7 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     const mapStore = useMapStore()
     const storageStore = useStorageStore()
 
-    // 1. BILLINGS (połączenie danych z Hubu + świeżych zmian z billingsStore)
+    // 1. BILLINGS
     const billMap = new Map()
     ;(rawDatasets.value.BILLINGS || []).forEach(r => {
       if (r?.id) billMap.set(String(r.id).toLowerCase(), r)
@@ -856,14 +891,22 @@ export const useAnalyticsStore = defineStore('analytics', () => {
       const tid = String(b.ticket_id || b.id || '').trim()
       if (!tid) return
       const key = tid.toLowerCase()
-      const sd = b.saved_data || {}
+      const sd = (typeof b.saved_data === 'string' ? (() => { try { return JSON.parse(b.saved_data) } catch (_) { return {} } })() : b.saved_data) || {}
       const dIso = String(sd.date || b.closed_date || '').slice(0, 10)
-      if (!billMap.has(key) || sd.visits_array) {
+      if (!billMap.has(key) || sd.visits_array || b.billing_state) {
         const prev = billMap.get(key) || {}
-        const mode = sd.settlement_mode || b.settlement_mode || prev.mode || 'EEP'
-        const stTxt = String(sd.status_rozliczenia || b.ticket_status || prev.status || '')
-        const isPre = stTxt.toLowerCase().includes('wstępn') || b.billing_state === 'PRE_SETTLED'
-        const isSet = stTxt.toLowerCase().includes('rozliczone') && !isPre
+        const mode = sd.settlement_mode || b.settlement_mode || prev.mode || (/^(EE_|EKO-|OES\/)/i.test(tid) ? 'EKOEN' : 'EEP')
+        const stTxt = String(sd.status_rozliczenia || b.ticket_status || b.status || prev.status || '').toLowerCase()
+        const isPre = stTxt.includes('wstępn') || stTxt.includes('wstepn') || b.billing_state === 'PRE_SETTLED'
+        const hasMoney = (Number(sd.total_eur ?? b.total_eur) > 0 || Number(sd.total_pln ?? b.total_pln) > 0 || Number(sd.internal_cost_pln) > 0) && !isPre
+        const isSet = !isPre && (
+          b.billing_state === 'SETTLED' ||
+          b.billing_state === 'CORRECTED' ||
+          stTxt.includes('poprawion') ||
+          (stTxt.includes('rozlicz') && !stTxt.includes('nierozlicz')) ||
+          hasMoney
+        )
+
         billMap.set(key, {
           ...prev,
           id: tid,
@@ -894,7 +937,7 @@ export const useAnalyticsStore = defineStore('analytics', () => {
       }
     })
 
-    const billings = Array.from(billMap.values()).map(r => {
+    const billings = attachFastHaystack(Array.from(billMap.values()).map(r => {
       const eur = Number(r.eur) || 0
       const pln = Number(r.pln) || 0
       const ordCostEur = Number(r.order_cost_eur) || 0
@@ -916,9 +959,9 @@ export const useAnalyticsStore = defineStore('analytics', () => {
         total_costs_pln: totalCostsPln,
         net_margin_pln: netMarginPln
       }
-    })
+    }))
 
-    // 2. OFFERS (żywa synchronizacja z offersStore w 0 ms)
+    // 2. OFFERS
     const liveOffersSource = (offersStore.offers && offersStore.offers.length > 0)
       ? offersStore.offers.map(o => {
           const dIso = String(o.offer_date || o.created_at || '').slice(0, 10)
@@ -943,41 +986,56 @@ export const useAnalyticsStore = defineStore('analytics', () => {
         })
       : (rawDatasets.value.OFFERS || [])
 
-    const offers = liveOffersSource.map(o => ({
+    const offers = attachFastHaystack(liveOffersSource.map(o => ({
       ...o,
       quarter: toQuarterLabel(o.date),
       year: o.date ? o.date.slice(0, 4) : 'Brak',
       vat_pln: Math.round(((Number(o.total_brutto) || 0) - (Number(o.total_netto) || 0)) * 100) / 100
-    }))
+    })))
 
-    // 3. TICKETS
-    const baseTickets = (rawDatasets.value.TICKETS && rawDatasets.value.TICKETS.length > 0)
-      ? rawDatasets.value.TICKETS
-      : (ticketsStore.tickets || []).map(t => {
-          const code = t.ekoen_code || t.ticket_code || t.ticket_number || t.id || '-'
-          const dIso = String(t.created_at || '').slice(0, 10)
-          const isEko = String(code).toUpperCase().startsWith('EE_')
-          return {
-            code,
-            module: isEko ? 'EKOEN (Własne / Komercyjne)' : 'AXON (Producent EEP)',
-            date: dIso,
-            month: dIso ? dIso.slice(0, 7) : 'Brak daty',
-            qp: normalizeShortQp(t.qp_id || t.station_id) || '-',
-            client: t.client || t.contact_name || 'EKOEN',
-            city: t.city || '-',
-            category: t.category || 'SERWIS',
-            status_sys: t.status || 'OPEN',
-            status_work: t.ticket_status || 'Nowe',
-            tech: t.technician_id || 'Nieprzypisany',
-            has_report: t.report_url ? 'TAK' : 'NIE',
-            report_url: t.report_url || ''
-          }
-        })
+    // 3. TICKETS (żywe scalanie chmury ze zmianami w ticketsStore w 0 ms)
+    const ticketByKey = new Map()
+    ;(rawDatasets.value.TICKETS || []).forEach(rt => {
+      if (rt?.code) ticketByKey.set(String(rt.code).replace(/^#/, '').trim().toLowerCase(), rt)
+    })
+    ;(ticketsStore.tickets || []).forEach(t => {
+      const code = String(t.ekoen_code || t.ticket_code || t.ticket_number || t.id || '').trim()
+      if (!code) return
+      const key = code.replace(/^#/, '').toLowerCase()
+      const prev = ticketByKey.get(key) || {}
+      const dIso = String(t.created_at || prev.date || '').slice(0, 10)
+      const isEko = /^(EE_|EKO-)/i.test(code)
+      const hasClosedDate = [t.closed_at, t.completed_at, t.cancelled_at].some(d => d && String(d).trim() !== '' && String(d).trim() !== '-')
+      ticketByKey.set(key, {
+        ...prev,
+        code,
+        module: isEko ? 'EKOEN (Własne / Komercyjne)' : 'AXON (Producent EEP)',
+        date: dIso,
+        month: dIso ? dIso.slice(0, 7) : 'Brak daty',
+        qp: normalizeShortQp(t.qp_id || t.station_id || prev.qp) || '-',
+        client: t.client || t.contact_name || prev.client || 'EKOEN',
+        city: t.city || prev.city || '-',
+        category: t.category || prev.category || 'SERWIS',
+        status_sys: hasClosedDate ? 'CLOSED' : (t.status || prev.status_sys || 'OPEN'),
+        status_work: t.ticket_status || prev.status_work || 'Nowe',
+        tech: t.technician_id || prev.tech || 'Nieprzypisany',
+        has_report: (t.report_url || prev.report_url) ? 'TAK' : 'NIE',
+        report_url: t.report_url || prev.report_url || ''
+      })
+    })
 
-    const tickets = baseTickets.map(t => {
+    const tickets = attachFastHaystack(Array.from(ticketByKey.values()).map(t => {
       const wLow = String(t.status_work || '').toLowerCase()
       const sLow = String(t.status_sys || '').toLowerCase()
-      const isDone = wLow.includes('zrealizowano') || wLow.includes('wykonano') || wLow.includes('rozlicz') || sLow.includes('closed')
+      const isDone =
+        wLow.includes('zrealizowano') ||
+        wLow.includes('wykonano') ||
+        (wLow.includes('rozlicz') && !wLow.includes('nierozlicz') && !wLow.includes('wstępn') && !wLow.includes('wstepn')) ||
+        sLow.includes('close') ||
+        sLow.includes('complete') ||
+        sLow.includes('cancel') ||
+        sLow.includes('zakończ') ||
+        sLow.includes('zamknięt')
       return {
         ...t,
         quarter: toQuarterLabel(t.date),
@@ -985,15 +1043,15 @@ export const useAnalyticsStore = defineStore('analytics', () => {
         is_open_state: isDone ? 'Zakończone' : 'Otwarte (W toku)',
         audit_alert: (isDone && t.has_report === 'NIE') ? 'BRAK RAPORTU!' : 'OK'
       }
-    })
+    }))
 
-    // 4. SCHEDULE (żywa synchronizacja z scheduleStore.events w 0 ms)
+    // 4. SCHEDULE
     const liveScheduleSource = (scheduleStore.events && scheduleStore.events.length > 0)
       ? scheduleStore.events.map(ev => {
           const dIso = String(ev.start_time || '').slice(0, 10)
-          const isAbs = String(ev.event_type || '').toLowerCase() === 'absence'
+          const isAbs = String(ev.event_type || ev.extendedProps?.event_type || '').toLowerCase() === 'absence'
           let hrs = 2
-          if (ev.all_day === 'TAK') hrs = 8
+          if (ev.all_day === 'TAK' || ev.extendedProps?.all_day) hrs = 8
           else if (ev.start_time && ev.end_time) {
             const sMs = new Date(String(ev.start_time).replace(' ', 'T')).getTime()
             const eMs = new Date(String(ev.end_time).replace(' ', 'T')).getTime()
@@ -1015,17 +1073,16 @@ export const useAnalyticsStore = defineStore('analytics', () => {
         })
       : (rawDatasets.value.SCHEDULE || [])
 
-    const schedule = liveScheduleSource.map(s => ({
+    const schedule = attachFastHaystack(liveScheduleSource.map(s => ({
       ...s,
       quarter: toQuarterLabel(s.date),
       day_of_week: toWeekdayLabel(s.date)
-    }))
+    })))
 
     // 5. STATIONS
     const liveStationsPool = stationsStore.stations?.length ? stationsStore.stations : (mapStore.stations || [])
-    const baseStations = (rawDatasets.value.STATIONS && rawDatasets.value.STATIONS.length > 0)
-      ? rawDatasets.value.STATIONS
-      : liveStationsPool.map(s => ({
+    const baseStations = liveStationsPool.length > 0
+      ? liveStationsPool.map(s => ({
           qp: normalizeShortQp(s.public_id || s.id) || '-',
           client: s.client_name || s.client_id || 'Brak klienta',
           city: s.city || 'Nieznane miasto',
@@ -1036,14 +1093,15 @@ export const useAnalyticsStore = defineStore('analytics', () => {
           has_fault: s.active_ticket_id ? 'Awaria / Zgłoszenie' : 'Sprawna',
           active_ticket_id: s.active_ticket_id || '-'
         }))
+      : (rawDatasets.value.STATIONS || [])
 
-    const stations = baseStations.map(st => {
+    const stations = attachFastHaystack(baseStations.map(st => {
       const kw = Number(st.power_kw) || 0
       const powerSegment = kw >= 150 ? 'DC High Power (≥150 kW)' : (kw >= 50 ? 'DC Standard (50–149 kW)' : (kw > 0 ? 'AC / Mniejsze (<50 kW)' : 'Brak danych kW'))
       return { ...st, power_segment: powerSegment }
-    })
+    }))
 
-    // 6. PARTS (żywa synchronizacja z Magazynem w 0 ms)
+    // 6. PARTS
     const baseParts = (storageStore.parts && storageStore.parts.length > 0)
       ? storageStore.parts.filter(p => !p.vehicle_plate).map(p => {
           const zg = parseInt(p.zg_stock, 10) || 0
@@ -1069,14 +1127,17 @@ export const useAnalyticsStore = defineStore('analytics', () => {
         })
       : (rawDatasets.value.PARTS || [])
 
-    const parts = baseParts.map(p => {
+    const parts = attachFastHaystack(baseParts.map(p => {
       const price = Number(p.unit_price) || 0
       return {
         ...p,
         zg_value_pln: Math.round((Number(p.zg_stock) || 0) * price * 100) / 100,
         field_value_pln: Math.round((Number(p.field_stock) || 0) * price * 100) / 100
       }
-    })
+    }))
+
+    const storageLogs = attachFastHaystack((rawDatasets.value.STORAGE_LOGS || []).map(x => ({ ...x })))
+    const reports = attachFastHaystack((rawDatasets.value.REPORTS || []).map(x => ({ ...x })))
 
     return {
       BILLINGS: billings,
@@ -1085,8 +1146,8 @@ export const useAnalyticsStore = defineStore('analytics', () => {
       SCHEDULE: schedule,
       STATIONS: stations,
       PARTS: parts,
-      STORAGE_LOGS: rawDatasets.value.STORAGE_LOGS || [],
-      REPORTS: rawDatasets.value.REPORTS || []
+      STORAGE_LOGS: storageLogs,
+      REPORTS: reports
     }
   })
 
@@ -1102,6 +1163,10 @@ export const useAnalyticsStore = defineStore('analytics', () => {
       if (f.op === 'empty' || f.op === 'not_empty') return true
       return String(f.value ?? '').trim() !== ''
     })
+
+    const validMulti = (multiQueries || [])
+      .map(mq => ({ logic: mq?.logic || 'AND', needle: String(mq?.text || '').toLowerCase().trim() }))
+      .filter(mq => mq.needle !== '')
 
     const testSingleFilter = (row, f) => {
       const rawCell = row[f.field]
@@ -1138,24 +1203,23 @@ export const useAnalyticsStore = defineStore('analytics', () => {
         if (!pass) return false
       }
 
-      const validMulti = (multiQueries || []).filter(mq => String(mq?.text || '').trim() !== '')
-      const rowHaystack = (q || validMulti.length > 0)
-        ? Object.values(row).join(' | ').toLowerCase()
-        : ''
+      if (q || validMulti.length > 0) {
+        const hay = row._hay !== undefined ? row._hay : Object.values(row).join(' | ').toLowerCase()
+        if (q && !hay.includes(q)) return false
 
-      if (q && !rowHaystack.includes(q)) return false
-
-      if (validMulti.length > 0) {
-        let mPass = rowHaystack.includes(String(validMulti[0].text).toLowerCase().trim())
-        if (validMulti[0].logic === 'NOT') mPass = !mPass
-        for (let mi = 1; mi < validMulti.length; mi++) {
-          const hit = rowHaystack.includes(String(validMulti[mi].text).toLowerCase().trim())
-          if (validMulti[mi].logic === 'AND') mPass = mPass && hit
-          else if (validMulti[mi].logic === 'OR') mPass = mPass || hit
-          else if (validMulti[mi].logic === 'NOT') mPass = mPass && !hit
+        if (validMulti.length > 0) {
+          let mPass = hay.includes(validMulti[0].needle)
+          if (validMulti[0].logic === 'NOT') mPass = !mPass
+          for (let mi = 1; mi < validMulti.length; mi++) {
+            const hit = hay.includes(validMulti[mi].needle)
+            if (validMulti[mi].logic === 'AND') mPass = mPass && hit
+            else if (validMulti[mi].logic === 'OR') mPass = mPass || hit
+            else if (validMulti[mi].logic === 'NOT') mPass = mPass && !hit
+          }
+          if (!mPass) return false
         }
-        if (!mPass) return false
       }
+
       return true
     })
 
@@ -1334,11 +1398,12 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     activeModelId.value = 'ADHOC_CUSTOM'
   }
 
-  // Optymistyczny zapis własnego modelu w 0 ms + kolejka FIFO w tle
+  // Optymistyczny zapis własnego modelu w 0 ms + kolejka FIFO z rollbackiem w tle
   const saveModel = async ({ id, name, category, config }) => {
     const cleanName = String(name || '').trim()
     if (!cleanName) return { success: false, error: 'Podaj nazwę raportu / wykresu.' }
 
+    modelWriteVersion++
     const modelId = id || `MOD_${Date.now()}`
     const entry = {
       id: modelId,
@@ -1352,10 +1417,12 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     }
 
     const prevModels = [...customModels.value]
-    const idx = customModels.value.findIndex(m => m.id === modelId)
-    if (idx > -1) customModels.value[idx] = entry
-    else customModels.value.push(entry)
+    const nextList = [...customModels.value]
+    const idx = nextList.findIndex(m => m.id === modelId)
+    if (idx > -1) nextList[idx] = entry
+    else nextList.push(entry)
 
+    customModels.value = nextList
     persistLocalModels()
     activeModelId.value = modelId
     activeCategory.value = entry.category
@@ -1364,13 +1431,16 @@ export const useAnalyticsStore = defineStore('analytics', () => {
 
     if (isGasEnv()) {
       activeModelWrites++
+      isSavingModel.value = true
       enqueueSyncTask('analytics_models', () => runGas('saveAnalyticsModelToCloud', entry), {
         onRollback: () => {
+          modelWriteVersion++
           customModels.value = prevModels
           persistLocalModels()
         }
       }).finally(() => {
         activeModelWrites = Math.max(0, activeModelWrites - 1)
+        isSavingModel.value = activeModelWrites > 0
       })
     }
 
@@ -1378,6 +1448,7 @@ export const useAnalyticsStore = defineStore('analytics', () => {
   }
 
   const deleteUserModel = async (modelId) => {
+    modelWriteVersion++
     const prevModels = [...customModels.value]
     customModels.value = customModels.value.filter(m => m.id !== modelId)
     persistLocalModels()
@@ -1390,6 +1461,7 @@ export const useAnalyticsStore = defineStore('analytics', () => {
       activeModelWrites++
       enqueueSyncTask('analytics_models', () => runGas('deleteAnalyticsModelFromCloud', modelId), {
         onRollback: () => {
+          modelWriteVersion++
           customModels.value = prevModels
           persistLocalModels()
         }
@@ -1522,6 +1594,8 @@ export const useAnalyticsStore = defineStore('analytics', () => {
         detailHeaders: cols.map(c => c.label),
         detailRows: evalObj.filteredRows.map(r => cols.map(c => r[c.key] ?? ''))
       })
+    } catch (err) {
+      return { success: false, error: err?.message || String(err) }
     } finally {
       isExportingSheet.value = false
     }

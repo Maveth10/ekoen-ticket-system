@@ -155,33 +155,41 @@
         class="p-6 border-b flex justify-between items-center shrink-0"
         :class="isDark ? 'border-slate-800 bg-slate-950/40' : 'border-slate-100 bg-slate-50/80'"
       >
-        <div class="flex items-center gap-2.5 min-w-0">
-          <div
-            class="flex items-center gap-2 cursor-pointer group min-w-0"
-            @click="copyToClipboard(shortId, 'qp')"
-            title="Kliknij, aby skopiować numer QP"
+        <div class="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            @click="$emit('openAnalytics', shortId)"
+            class="flex items-center gap-2 cursor-pointer group min-w-0 text-left"
+            title="Kliknij, aby otworzyć analitykę i historię tej stacji"
           >
             <h3 class="sip-hover-text text-xl font-black uppercase tracking-tight font-mono truncate transition-colors" :class="isDark ? 'text-white' : 'text-slate-800'">
               {{ shortId }}
             </h3>
             <span
-              v-if="copiedField === 'qp'"
-              class="px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider text-white animate-fadeIn"
-              :style="{ backgroundColor: activeAccentHex }"
+              class="p-1.5 rounded-lg transition-colors shrink-0"
+              :class="isDark ? 'text-slate-400 group-hover:text-white group-hover:bg-slate-800' : 'text-slate-400 group-hover:text-slate-800 group-hover:bg-slate-200/60'"
             >
-              Skopiowano
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
             </span>
-          </div>
+          </button>
 
           <button
             type="button"
-            @click="$emit('openAnalytics', station?.id)"
-            class="p-1.5 rounded-lg transition-colors cursor-pointer"
+            @click.stop="copyToClipboard(shortId, 'qp')"
+            class="p-1.5 rounded-lg transition-colors cursor-pointer shrink-0"
             :class="isDark ? 'text-slate-500 hover:text-slate-200 hover:bg-slate-800' : 'text-slate-300 hover:text-slate-700 hover:bg-slate-200/60'"
-            title="Otwórz analitykę stacji"
+            title="Skopiuj numer QP do schowka"
           >
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
           </button>
+
+          <span
+            v-if="copiedField === 'qp'"
+            class="px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider text-white animate-fadeIn shrink-0"
+            :style="{ backgroundColor: activeAccentHex }"
+          >
+            Skopiowano
+          </span>
         </div>
 
         <button
