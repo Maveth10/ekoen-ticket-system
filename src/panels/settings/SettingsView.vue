@@ -376,14 +376,9 @@
 
               <!-- 1. Centrum Zgłoszeń (Axon Connect — ZAMIENIONE OPISY 2 I 3 ZGODNIE Z FAKTYCZNYM DZIAŁANIEM!) -->
               <div>
-                <div class="flex items-center justify-between mb-2">
-                  <label class="block text-sm font-bold" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
-                    Moduł: Centrum Zgłoszeń (Axon Connect & EKOEN)
-                  </label>
-                  <span class="text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)]">
-                    Aktywne przełączanie
-                  </span>
-                </div>
+                <label class="block text-sm font-bold mb-2" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                  Moduł: Centrum Zgłoszeń (Axon Connect & EKOEN)
+                </label>
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   <label class="cursor-pointer">
                     <input type="radio" v-model="store.ticketsViewMode" value="v1" class="sr-only" @change="saveWithToast('Zapisano widok Centrum Zgłoszeń (Wersja 1)')" />
@@ -415,14 +410,9 @@
 
               <!-- 2. Harmonogram Serwisowy -->
               <div>
-                <div class="flex items-center justify-between mb-2">
-                  <label class="block text-sm font-bold" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
-                    Moduł: Harmonogram Serwisowy
-                  </label>
-                  <span class="text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)]">
-                    Aktywne przełączanie
-                  </span>
-                </div>
+                <label class="block text-sm font-bold mb-2" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                  Moduł: Harmonogram Serwisowy
+                </label>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <label class="cursor-pointer">
                     <input type="radio" name="view_schedule" :checked="scheduleLayoutMode === 'standard'" @change="switchScheduleLayout('standard')" class="sr-only" />
@@ -443,14 +433,9 @@
 
               <!-- 3. Magazyn i Flota -->
               <div>
-                <div class="flex items-center justify-between mb-2">
-                  <label class="block text-sm font-bold" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
-                    Moduł: Magazyn i Flota
-                  </label>
-                  <span class="text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)]">
-                    Aktywne przełączanie
-                  </span>
-                </div>
+                <label class="block text-sm font-bold mb-2" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                  Moduł: Magazyn i Flota
+                </label>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <label class="cursor-pointer">
                     <input type="radio" v-model="store.warehouseViewMode" value="v1" class="sr-only" @change="saveWithToast('Zapisano widok Magazynu (Wersja 1)')" />
