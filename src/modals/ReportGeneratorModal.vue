@@ -1626,16 +1626,6 @@
 
             <button
               type="button"
-              :disabled="store.isGeneratingPreview || store.isCommitting"
-              @click="handleGeneratePreview"
-              class="px-4 py-2.5 rounded-xl border-2 text-xs font-black uppercase tracking-wider cursor-pointer disabled:opacity-50 transition-all"
-              :style="{ borderColor: activeAccentHex, color: activeAccentHex }"
-            >
-              {{ (previewBase64 || localPreviewHtmlDoc) ? 'Odśwież podgląd PDF' : '1. Generuj podgląd PDF' }}
-            </button>
-
-            <button
-              type="button"
               :disabled="store.isCommitting || store.isGeneratingPreview || store.isSavingSettlement"
               @click="handleCommitAndSave"
               class="px-6 py-2.5 rounded-xl text-white text-xs font-black uppercase tracking-wider shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50 hover:brightness-95 transition-all"
@@ -1669,6 +1659,7 @@ import { useOffersStore } from '../stores/useOffersStore'
 import { useTechniciansStore } from '../stores/useTechniciansStore'
 import { useTheme } from '../composables/useTheme'
 import { useModalIntelligence, normalizeShortQp } from '../composables/useModalIntelligence'
+import { formatAccountName, matchOrFormatTechName } from '../composables/userFormat'
 import ReportMeasurementsSection from './ReportMeasurementsSection.vue'
 
 const DOC_TYPES = [
@@ -2174,27 +2165,39 @@ watch(availablePriceListKeys, (keys) => {
   }
 })
 
-// Połączona lista techników ze wszystkich store'ów (0 ms)
-const mergedTechniciansList = computed(() => {
+const baseKnownTechNames = computed(() => {
   const set = new Set()
-  ;(store.technicians || []).forEach(t => { if (t) set.add(String(t).trim()) })
-  ;(techniciansStore.technicians || []).forEach(t => { if (t?.name) set.add(t.name.trim()) })
+  ;(store.technicians || []).forEach(t => { if (t) set.add(formatAccountName(t)) })
+  ;(techniciansStore.technicians || []).forEach(t => { if (t?.name) set.add(formatAccountName(t.name)) })
   ;(ticketsStore.techList || []).forEach(t => {
     const nm = typeof t === 'string' ? t : t?.name
-    if (nm && !/^[0-9a-f-]{24,}$/i.test(nm)) set.add(nm.trim())
+    if (nm && !/^[0-9a-f-]{24,}$/i.test(nm)) set.add(formatAccountName(nm))
   })
+  set.delete('')
+  return Array.from(set)
+})
+
+// Połączona lista techników ze wszystkich store'ów + zalogowane konto (0 ms)
+const mergedTechniciansList = computed(() => {
+  const set = new Set(baseKnownTechNames.value)
+  const currentAccountTech = matchOrFormatTechName(
+    auth.user?.full_name || auth.user?.name || auth.user?.username || auth.user?.email,
+    baseKnownTechNames.value
+  )
+  if (currentAccountTech) set.add(currentAccountTech)
   if (form.value.technician && !/^[0-9a-f-]{24,}$/i.test(form.value.technician)) {
-    set.add(form.value.technician)
+    set.add(formatAccountName(form.value.technician))
   }
-  return Array.from(set).sort((a, b) => a.localeCompare(b, 'pl'))
+  return Array.from(set).filter(Boolean).sort((a, b) => a.localeCompare(b, 'pl'))
 })
 
 const resolveTechHumanName = (rawVal) => {
   const s = String(rawVal || '').trim()
   if (!s) return ''
   const hit = (techniciansStore.technicians || []).find(t => String(t.id).toLowerCase() === s.toLowerCase())
-  if (hit?.name) return hit.name
-  return /^[0-9a-f-]{24,}$/i.test(s) ? '' : s
+  if (hit?.name) return formatAccountName(hit.name)
+  if (/^[0-9a-f-]{24,}$/i.test(s)) return ''
+  return matchOrFormatTechName(s, baseKnownTechNames.value)
 }
 
 const pinStatusLabel = computed(() => {
@@ -3020,7 +3023,7 @@ const initFromTicketProp = async () => {
 
   const defaultTech =
     resolveTechHumanName(t?.technician_id || t?.technician || schedEv?.technician_id) ||
-    (mergedTechniciansList.value.includes(auth.user?.username) ? auth.user.username : '')
+    resolveTechHumanName(auth.user?.full_name || auth.user?.name || auth.user?.username || auth.user?.email)
 
   const visitDateMem = schedEv?.start_time ? String(schedEv.start_time).slice(0, 10) : store.today
   const startHrMem = (schedEv?.start_time && String(schedEv.start_time).includes('T'))

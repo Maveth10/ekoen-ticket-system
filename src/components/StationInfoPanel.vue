@@ -330,7 +330,7 @@
             </div>
             <div class="flex justify-between items-center gap-3 text-xs border-t pt-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
               <span class="font-bold text-slate-400 uppercase tracking-wider shrink-0">Model Ładowarki:</span>
-              <span class="font-black text-right truncate" :class="isDark ? 'text-slate-100' : 'text-slate-700'">{{ station?.model || '-' }}</span>
+              <span class="font-black text-right truncate" :class="isDark ? 'text-slate-100' : 'text-slate-700'">{{ displayModel }}</span>
             </div>
             <div class="flex justify-between items-center gap-3 text-xs border-t pt-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
               <span class="font-bold text-slate-400 uppercase tracking-wider shrink-0">Przegląd UDT:</span>
@@ -386,7 +386,9 @@
             :class="isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200/80'"
           >
             <div class="text-xs">
-              <div class="font-black text-sm" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ displayCity }}, {{ displayCountry }}</div>
+              <div class="font-black text-sm" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                {{ displayPostcode ? `${displayPostcode} ${displayCity}` : displayCity }}, {{ displayCountry }}
+              </div>
               <div class="font-semibold mt-0.5" :class="isDark ? 'text-slate-400' : 'text-slate-500'">{{ displayAddress }}</div>
             </div>
 
@@ -664,18 +666,94 @@ const resolveTechLabel = (rawVal) => {
     .join(', ')
 }
 
-const displayClientName = computed(() =>
-  resolveClientLabel(station.value?.client_name || station.value?.client || station.value?.client_id)
+const pickFirstValid = (...candidates) => {
+  for (const val of candidates) {
+    const str = String(val ?? '').trim()
+    const low = str.toLowerCase()
+    if (
+      str &&
+      str !== '-' &&
+      low !== 'brak' &&
+      low !== 'brak danych' &&
+      low !== 'brak adresu' &&
+      low !== 'brak klienta' &&
+      low !== 'brak produktu' &&
+      low !== 'nieznane miasto' &&
+      low !== 'nieprzypisany' &&
+      low !== 'null' &&
+      low !== 'undefined'
+    ) {
+      return str
+    }
+  }
+  return ''
+}
+
+const formatDbStreet = (st) => {
+  const str = String(st?.street || '').trim()
+  const num = String(st?.street_number || '').trim()
+  if (str && num) {
+    if (str.toLowerCase().includes(num.toLowerCase())) return str
+    if (num.toLowerCase().includes(str.toLowerCase())) return num
+    return `${str} ${num}`
+  }
+  return num || str || ''
+}
+
+// Dowolne powiązane zgłoszenie dla tego QP (aktywne na pierwszym miejscu, w razie braku — ostatnie z historii)
+const referenceTicketForData = computed(() => {
+  if (activeTicketDetails.value) return activeTicketDetails.value
+  if (!station.value) return null
+  const sId = shortId.value.toUpperCase().trim()
+  if (!sId || sId === 'QP-0000') return null
+
+  return allAvailableTickets.value.find(t => {
+    const tQp = String(t.qp_id || t.qp_id_full || t.station_id || '').toUpperCase().trim()
+    return tQp && (tQp.includes(sId) || sId.includes(tQp))
+  }) || null
+})
+
+const displayClientName = computed(() => {
+  const rawClient = pickFirstValid(
+    activeTicketDetails.value?.client,
+    activeTicketDetails.value?.client_name,
+    referenceTicketForData.value?.client,
+    referenceTicketForData.value?.client_name,
+    station.value?.client_name,
+    station.value?.client,
+    station.value?.client_id
+  )
+  return resolveClientLabel(rawClient)
+})
+
+const displayModel = computed(() =>
+  pickFirstValid(
+    activeTicketDetails.value?.model,
+    activeTicketDetails.value?.product,
+    referenceTicketForData.value?.model,
+    referenceTicketForData.value?.product,
+    station.value?.model,
+    activeTicketDetails.value?.manufacturer
+  ) || '-'
 )
 
-const displayTechnicians = computed(() =>
-  resolveTechLabel(station.value?.technician_id || station.value?.technician)
-)
+const displayTechnicians = computed(() => {
+  const rawTech = pickFirstValid(
+    activeTicketDetails.value?.technician_id,
+    activeTicketDetails.value?.technician,
+    station.value?.technician_id,
+    station.value?.technician,
+    referenceTicketForData.value?.technician_id
+  )
+  return resolveTechLabel(rawTech)
+})
 
 const resolveClusterItemSub = (item) => {
-  const clientTxt = resolveClientLabel(item.raw?.client_name || item.raw?.client_id)
-  const parts = [clientTxt !== '-' ? clientTxt : '', item.raw?.model].filter(Boolean)
-  return parts.join(' • ')
+  const q = String(item.shortQp || '').toUpperCase().trim()
+  const tk = q ? allAvailableTickets.value.find(t => String(t.qp_id || t.station_id || '').toUpperCase().includes(q)) : null
+  const clientTxt = resolveClientLabel(pickFirstValid(tk?.client, tk?.client_name, item.raw?.client_name, item.raw?.client_id))
+  const modelTxt = pickFirstValid(tk?.model, tk?.product, item.raw?.model)
+  return [clientTxt !== '-' ? clientTxt : '', modelTxt].filter(Boolean).join(' • ')
 }
 
 // Najbliższa zaplanowana wizyta z Harmonogramu dla tej stacji / zgłoszenia
@@ -724,13 +802,69 @@ const parsedConnectors = computed(() => {
   ]
 })
 
-const displayCity = computed(() => station.value?.city || 'Nieznane miasto')
-const displayCountry = computed(() => station.value?.country || 'Polska')
-const displayAddress = computed(() => station.value?.street_number || station.value?.street || 'Brak adresu')
-const hasValidCoords = computed(() => Boolean(station.value?.gps_lat && station.value?.gps_lng))
-const displayGps = computed(() =>
-  hasValidCoords.value ? `${station.value.gps_lat}, ${station.value.gps_lng}` : 'Brak koordynatów'
+const displayCity = computed(() =>
+  pickFirstValid(
+    activeTicketDetails.value?.city,
+    referenceTicketForData.value?.city,
+    station.value?.city
+  ) || 'Nieznane miasto'
 )
+
+const displayPostcode = computed(() =>
+  pickFirstValid(
+    activeTicketDetails.value?.postcode,
+    activeTicketDetails.value?.postal_code,
+    referenceTicketForData.value?.postcode,
+    referenceTicketForData.value?.postal_code,
+    station.value?.postcode,
+    station.value?.postal_code,
+    station.value?.zip_code
+  )
+)
+
+const displayCountry = computed(() =>
+  pickFirstValid(
+    activeTicketDetails.value?.country,
+    referenceTicketForData.value?.country,
+    station.value?.country
+  ) || 'Polska'
+)
+
+const displayAddress = computed(() =>
+  pickFirstValid(
+    activeTicketDetails.value?.address,
+    activeTicketDetails.value?.street,
+    referenceTicketForData.value?.address,
+    referenceTicketForData.value?.street,
+    formatDbStreet(station.value)
+  ) || 'Brak adresu'
+)
+
+const resolvedCoords = computed(() => {
+  const latStr = pickFirstValid(
+    activeTicketDetails.value?.gps_lat,
+    activeTicketDetails.value?.lat,
+    referenceTicketForData.value?.gps_lat,
+    referenceTicketForData.value?.lat,
+    station.value?.gps_lat
+  )
+  const lngStr = pickFirstValid(
+    activeTicketDetails.value?.gps_lng,
+    activeTicketDetails.value?.lng,
+    referenceTicketForData.value?.gps_lng,
+    referenceTicketForData.value?.lng,
+    station.value?.gps_lng
+  )
+  const lat = parseFloat(String(latStr).replace(',', '.'))
+  const lng = parseFloat(String(lngStr).replace(',', '.'))
+  if (!isNaN(lat) && !isNaN(lng) && (lat !== 0 || lng !== 0)) {
+    return { lat, lng, text: `${latStr}, ${lngStr}` }
+  }
+  return null
+})
+
+const hasValidCoords = computed(() => Boolean(resolvedCoords.value))
+const displayGps = computed(() => resolvedCoords.value?.text || 'Brak koordynatów')
 
 const clusterIssuesCount = computed(() =>
   clusterStations.value.filter(s => s.hasOpenTicket).length
@@ -818,8 +952,18 @@ function close() {
 }
 
 function openNav() {
-  if (hasValidCoords.value) {
-    window.open(`https://www.google.com/maps/dir/?api=1&destination=${station.value.gps_lat},${station.value.gps_lng}`, '_blank')
+  if (resolvedCoords.value) {
+    window.open(`https://www.google.com/maps/dir/?api=1&destination=${resolvedCoords.value.lat},${resolvedCoords.value.lng}`, '_blank')
+    return
+  }
+  const fallbackParts = [
+    displayAddress.value !== 'Brak adresu' ? displayAddress.value : '',
+    displayPostcode.value,
+    displayCity.value !== 'Nieznane miasto' ? displayCity.value : '',
+    displayCountry.value
+  ].filter(Boolean)
+  if (fallbackParts.length > 0) {
+    window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(fallbackParts.join(', '))}`, '_blank')
   }
 }
 

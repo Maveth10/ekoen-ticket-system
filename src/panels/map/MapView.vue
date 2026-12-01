@@ -1543,6 +1543,29 @@ const enrichedStationsIndex = computed(() => {
 
   const ticketsById = new Map()
   const openTicketsByQp = new Map()
+  const anyTicketByQp = new Map()
+
+  const pickMapVal = (...vals) => {
+    for (const v of vals) {
+      const s = String(v ?? '').trim()
+      const low = s.toLowerCase()
+      if (s && s !== '-' && low !== 'brak' && low !== 'brak adresu' && low !== 'nieznane miasto' && low !== 'brak klienta' && low !== 'null' && low !== 'undefined') {
+        return s
+      }
+    }
+    return ''
+  }
+
+  const formatStationDbStreet = (st) => {
+    const str = String(st?.street || '').trim()
+    const num = String(st?.street_number || '').trim()
+    if (str && num) {
+      if (str.toLowerCase().includes(num.toLowerCase())) return str
+      if (num.toLowerCase().includes(str.toLowerCase())) return num
+      return `${str} ${num}`
+    }
+    return num || str || ''
+  }
 
   tickets.forEach(t => {
     const keys = [t.id, t.ticket_code, t.ekoen_code, t.ticket_number, t.t_code, t.t_id]
@@ -1550,9 +1573,10 @@ const enrichedStationsIndex = computed(() => {
       .map(k => String(k).replace(/^#/, '').trim().toLowerCase())
     keys.forEach(k => ticketsById.set(k, t))
 
-    if (!isTicketClosedMap(t)) {
-      const q = getShortQpMap(t.qp_id || t.station_id || t.t_qp)
-      if (q && !openTicketsByQp.has(q)) openTicketsByQp.set(q, t)
+    const q = getShortQpMap(t.qp_id || t.station_id || t.t_qp)
+    if (q) {
+      if (!anyTicketByQp.has(q)) anyTicketByQp.set(q, t)
+      if (!isTicketClosedMap(t) && !openTicketsByQp.has(q)) openTicketsByQp.set(q, t)
     }
   })
 
@@ -1578,11 +1602,6 @@ const enrichedStationsIndex = computed(() => {
 
   const list = []
   ;(store.stations || []).forEach(s => {
-    if (!s.gps_lat || !s.gps_lng) return
-    const lat = parseFloat(String(s.gps_lat).replace(',', '.'))
-    const lng = parseFloat(String(s.gps_lng).replace(',', '.'))
-    if (isNaN(lat) || isNaN(lng)) return
-
     const shortQp = getShortQpMap(s.public_id || s.name || s.id)
     const rawTid = String(s.active_ticket_id || '').replace(/^#/, '').trim().toLowerCase()
 
@@ -1590,6 +1609,15 @@ const enrichedStationsIndex = computed(() => {
     if ((!matchedTicket || isTicketClosedMap(matchedTicket)) && openTicketsByQp.has(shortQp)) {
       matchedTicket = openTicketsByQp.get(shortQp)
     }
+    const ticketDataRef = matchedTicket || anyTicketByQp.get(shortQp) || null
+
+    // Współrzędne GPS: priorytet ze zgłoszenia (jeśli występują), fallback do Bazy Stacji
+    const rawLat = pickMapVal(matchedTicket?.gps_lat, matchedTicket?.lat, ticketDataRef?.gps_lat, ticketDataRef?.lat, s.gps_lat)
+    const rawLng = pickMapVal(matchedTicket?.gps_lng, matchedTicket?.lng, ticketDataRef?.gps_lng, ticketDataRef?.lng, s.gps_lng)
+    if (!rawLat || !rawLng) return
+    const lat = parseFloat(String(rawLat).replace(',', '.'))
+    const lng = parseFloat(String(rawLng).replace(',', '.'))
+    if (isNaN(lat) || isNaN(lng) || (lat === 0 && lng === 0)) return
 
     const hasOpenTicket = matchedTicket
       ? !isTicketClosedMap(matchedTicket)
@@ -1599,7 +1627,7 @@ const enrichedStationsIndex = computed(() => {
       matchedTicket?.ticket_status || matchedTicket?.status || s.ticket_status || ''
     )
     const statusLower = realTicketStatus.toLowerCase()
-    const catUpper = String(s.ticket_category || matchedTicket?.category || '').toUpperCase()
+    const catUpper = String(matchedTicket?.category || matchedTicket?.priority || s.ticket_category || '').toUpperCase()
     const ticketCode = matchedTicket
       ? String(matchedTicket.ekoen_code || matchedTicket.ticket_code || matchedTicket.ticket_number || matchedTicket.id || '')
       : String(s.active_ticket_id || '')
@@ -1612,14 +1640,30 @@ const enrichedStationsIndex = computed(() => {
     const isScheduled = Boolean(visitIso)
     const visitDateShort = visitIso ? `${visitIso.slice(8, 10)}.${visitIso.slice(5, 7)}` : ''
 
-    let address = s.street_number || s.street || 'Brak adresu'
-    let city = s.city || 'Nieznane miasto'
-    let postcode = ''
-    if (matchedTicket) {
-      if (matchedTicket.address && String(matchedTicket.address).trim()) address = matchedTicket.address
-      if (matchedTicket.city && String(matchedTicket.city).trim()) city = matchedTicket.city
-      if (matchedTicket.postcode && String(matchedTicket.postcode).trim()) postcode = matchedTicket.postcode
-    }
+    // Adres, miasto i kod pocztowy: 1. Aktywne zgłoszenie -> 2. Ostatnie zgłoszenie QP -> 3. Baza Stacji
+    const address = pickMapVal(
+      matchedTicket?.address,
+      matchedTicket?.street,
+      ticketDataRef?.address,
+      ticketDataRef?.street,
+      formatStationDbStreet(s)
+    ) || 'Brak adresu'
+
+    const city = pickMapVal(
+      matchedTicket?.city,
+      ticketDataRef?.city,
+      s.city
+    ) || 'Nieznane miasto'
+
+    const postcode = pickMapVal(
+      matchedTicket?.postcode,
+      matchedTicket?.postal_code,
+      ticketDataRef?.postcode,
+      ticketDataRef?.postal_code,
+      s.postcode,
+      s.postal_code,
+      s.zip_code
+    )
 
     let pinState = 'OK'
     let pinColor = okThemeColor

@@ -314,21 +314,21 @@
           <!-- 3. Lista Satelit w Hubie (Karty mobile + Tabela z mocną zebrą na desktopie) -->
           <div
             v-if="grp.satellites.length > 0"
-            class="rounded-2xl border overflow-hidden"
+            class="rounded-2xl border"
             :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
           >
             <div
-              class="px-4 py-2.5 border-b flex items-center justify-between text-[10px] font-black uppercase tracking-widest"
+              class="px-4 py-2.5 rounded-t-2xl border-b flex items-center justify-between text-[10px] font-black uppercase tracking-widest"
               :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'"
             >
               <span>Satelity / Punkty ładowania podpięte do Huba ({{ grp.satellites.length }})</span>
             </div>
 
-            <div class="w-full overflow-x-auto custom-scrollbar">
-              <table class="w-full min-w-[680px] text-left text-xs border-collapse">
+            <div class="w-full max-md:overflow-x-auto custom-scrollbar">
+              <table class="w-full max-md:min-w-[680px] text-left text-xs border-collapse">
                 <thead
-                  class="text-[9.5px] font-black uppercase tracking-widest border-b"
-                  :class="isDark ? 'bg-slate-950/70 text-slate-400 border-slate-800' : 'bg-slate-50 text-slate-500 border-slate-200'"
+                  class="text-[9.5px] font-black uppercase tracking-widest border-b sticky top-0 z-[70] shadow-xs"
+                  :class="isDark ? 'bg-[#0b1120] text-slate-400 border-slate-800' : 'bg-slate-50 text-slate-500 border-slate-200'"
                 >
                   <tr>
                     <th class="py-2.5 px-4 w-36">QP Satelity</th>
@@ -543,14 +543,14 @@
         </div>
       </div>
 
-      <!-- B. WIDOK DESKTOPOWY TABELI (>= 1024px — WZMOCNIONA ZEBRA) -->
+      <!-- B. WIDOK DESKTOPOWY TABELI (>= 1024px — WZMOCNIONA ZEBRA + PRZYKLEJONY NAGŁÓWEK) -->
       <div
-        class="station-card hidden lg:block border rounded-2xl shadow-sm relative z-10 w-full overflow-x-auto custom-scrollbar pb-8"
+        class="station-card hidden lg:block border rounded-2xl shadow-sm relative z-10 w-full pb-8"
         :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
       >
-        <table class="w-full min-w-[960px] text-left border-collapse table-fixed select-none relative z-10">
+        <table class="w-full text-left border-collapse table-fixed select-none relative z-10">
           <thead
-            class="border-b text-[10px] font-black uppercase tracking-widest sticky top-0 z-[100] shadow-xs hover:z-[110]"
+            class="border-b text-[10px] font-black uppercase tracking-widest sticky top-0 z-[100] shadow-sm hover:z-[110]"
             :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'"
           >
             <tr>
@@ -562,8 +562,8 @@
                 @dragover.prevent
                 @drop="$emit('drop-col', idx)"
                 :style="col.width === 'auto' ? '' : `width: ${col.width};`"
-                class="py-3.5 px-3 border-r last:border-none cursor-pointer transition-colors"
-                :class="isDark ? 'border-slate-800 hover:bg-slate-900' : 'border-slate-200/70 hover:bg-slate-200/60'"
+                class="py-3.5 px-3 border-r last:border-none first:rounded-tl-2xl last:rounded-tr-2xl cursor-pointer transition-colors"
+                :class="isDark ? 'bg-[#0b1120] border-slate-800 hover:bg-slate-900' : 'bg-slate-100 border-slate-200/70 hover:bg-slate-200/60'"
                 @click="col.sortable ? $emit('sort', col.id) : null"
               >
                 <div v-if="col.id === 'actions'" class="flex items-center justify-between w-full">

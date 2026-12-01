@@ -10,6 +10,7 @@ import { useStationsStore } from './useStationsStore'
 import { useMapStore } from './useMapStore'
 import { useStorageStore } from './useStorageStore'
 import { enqueueSyncTask, isChannelBusy, normalizeShortQp } from '../composables/useModalIntelligence'
+import { formatAccountName } from '../composables/userFormat'
 
 const LOCAL_MODELS_KEY = 'ekoen_custom_analytics_models_v2'
 const HUB_CACHE_KEY = 'CACHE_ANALYTICS_HUB_V1'
@@ -978,7 +979,7 @@ export const useAnalyticsStore = defineStore('analytics', () => {
             status_exec: String(o.status_exec || 'OCZEKUJE').toUpperCase(),
             status_billing: String(o.status_billing || 'NIEROZLICZONE').toUpperCase(),
             is_collective: o.is_collective ? 'TAK' : 'NIE',
-            author: o.author || '-',
+            author: formatAccountName(o.author) || '-',
             total_netto: netto,
             total_brutto: Math.round(netto * 1.23 * 100) / 100,
             pdf_url: o.pdf_url || ''
@@ -1411,7 +1412,7 @@ export const useAnalyticsStore = defineStore('analytics', () => {
       category: category || 'MOJE RAPORTY',
       isBuiltIn: false,
       isDynamic: Boolean(config.dynamicPeriod && config.dynamicPeriod !== 'ALL' && config.dynamicPeriod !== 'CUSTOM'),
-      author: auth.user?.username || auth.user?.email || '',
+      author: formatAccountName(auth.user?.username || auth.user?.email),
       isShared: true,
       config: cloneDeep(config)
     }

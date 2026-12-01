@@ -225,16 +225,16 @@
 
         <!-- 3A. TABELA V2 — WARIANT ZLECENIA EKOEN & KLIENCI -->
         <div v-if="store.activeModule === 'ekoen'" class="px-4 sm:px-6 lg:px-8 pb-14">
-          <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-x-auto ticket-custom-scrollbar">
-            <table class="w-full min-w-[1280px] text-left border-collapse table-fixed text-xs">
-              <thead class="bg-slate-900 text-white text-[10px] font-black uppercase tracking-wider sticky top-0 z-20">
+          <div class="bg-white border border-slate-200 rounded-2xl shadow-sm max-lg:overflow-x-auto ticket-custom-scrollbar">
+            <table class="w-full max-lg:min-w-[1180px] text-left border-collapse table-fixed text-xs">
+              <thead class="bg-slate-900 text-white text-[10px] font-black uppercase tracking-wider sticky top-0 z-[90] shadow-md">
                 <tr>
-                  <th class="py-3 px-3.5 w-[170px] border-r border-slate-800">Zgłoszenie & Stacja</th>
-                  <th class="py-3 px-3.5 w-[195px] border-r border-slate-800">Klient & Termin w grafiku</th>
-                  <th class="py-3 px-3.5 w-[185px] border-r border-slate-800">Status, EEP & Rozliczenie</th>
-                  <th class="py-3 px-3.5 w-[195px] border-r border-slate-800">Akcje & Oferta</th>
-                  <th class="py-3 px-3.5 border-r border-slate-800">Opis usterki i Rozwiązanie</th>
-                  <th class="py-3 px-3.5 w-[215px]">Teczka, Raporty i Notatki</th>
+                  <th class="py-3 px-3.5 w-[155px] xl:w-[170px] border-r border-slate-800 rounded-tl-2xl bg-slate-900">Zgłoszenie & Stacja</th>
+                  <th class="py-3 px-3.5 w-[175px] xl:w-[195px] border-r border-slate-800 bg-slate-900">Klient & Termin w grafiku</th>
+                  <th class="py-3 px-3.5 w-[170px] xl:w-[185px] border-r border-slate-800 bg-slate-900">Status, EEP & Rozliczenie</th>
+                  <th class="py-3 px-3.5 w-[175px] xl:w-[195px] border-r border-slate-800 bg-slate-900">Akcje & Oferta</th>
+                  <th class="py-3 px-3.5 border-r border-slate-800 bg-slate-900">Opis usterki i Rozwiązanie</th>
+                  <th class="py-3 px-3.5 w-[195px] xl:w-[215px] rounded-tr-2xl bg-slate-900">Teczka, Raporty i Notatki</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-200">
@@ -245,8 +245,8 @@
                 <tr
                   v-for="(t, idx) in v23PaginatedTickets"
                   :key="'v2_eko_' + t.id"
-                  class="hover:bg-[#f0f7f1]/45 transition-colors align-top"
-                  :class="idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/55'"
+                  class="hover:bg-[#eaf5e9]/80 transition-colors align-top"
+                  :class="idx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65'"
                 >
                   <!-- 1. ZGŁOSZENIE & STACJA -->
                   <td class="py-3.5 px-3.5 border-r border-slate-200/80">
@@ -512,18 +512,18 @@
 
         <!-- 3B. TABELA V2 — WARIANT AXONCONNECT & HISTORIA -->
         <div v-else class="px-4 sm:px-6 lg:px-8 pb-14">
-          <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-x-auto ticket-custom-scrollbar">
-            <table class="w-full min-w-[1320px] text-left border-collapse table-fixed text-xs">
-              <thead class="bg-slate-900 text-white text-[10px] font-black uppercase tracking-wider sticky top-0 z-20">
+          <div class="bg-white border border-slate-200 rounded-2xl shadow-sm max-lg:overflow-x-auto ticket-custom-scrollbar">
+            <table class="w-full max-lg:min-w-[1160px] text-left border-collapse table-fixed text-xs">
+              <thead class="bg-slate-900 text-white text-[10px] font-black uppercase tracking-wider sticky top-0 z-[90] shadow-md">
                 <tr>
-                  <th class="py-3 px-3 w-[150px] border-r border-slate-800">Stacja QP / Statusy</th>
-                  <th class="py-3 px-3 w-[195px] border-r border-slate-800">Klient / Wizyty w grafiku</th>
-                  <th class="py-3 px-3 w-[125px] border-r border-slate-800">Technik</th>
-                  <th class="py-3 px-3 w-[160px] border-r border-slate-800">Części</th>
-                  <th class="py-3 px-3 w-[155px] border-r border-slate-800">Status roboczy</th>
-                  <th class="py-3 px-3 w-[110px] border-r border-slate-800 text-center">Narzędzia</th>
-                  <th class="py-3 px-3 border-r border-slate-800">Szczegółowy opis zgłoszenia</th>
-                  <th class="py-3 px-3 w-[195px]">Notatka i Załączniki</th>
+                  <th class="py-3 px-3 w-[135px] xl:w-[150px] border-r border-slate-800 rounded-tl-2xl bg-slate-900">Stacja QP / Statusy</th>
+                  <th class="py-3 px-3 w-[165px] xl:w-[195px] border-r border-slate-800 bg-slate-900">Klient / Wizyty w grafiku</th>
+                  <th class="py-3 px-3 w-[115px] xl:w-[125px] border-r border-slate-800 bg-slate-900">Technik</th>
+                  <th class="py-3 px-3 w-[145px] xl:w-[160px] border-r border-slate-800 bg-slate-900">Części</th>
+                  <th class="py-3 px-3 w-[140px] xl:w-[155px] border-r border-slate-800 bg-slate-900">Status roboczy</th>
+                  <th class="py-3 px-3 w-[100px] xl:w-[110px] border-r border-slate-800 text-center bg-slate-900">Narzędzia</th>
+                  <th class="py-3 px-3 border-r border-slate-800 bg-slate-900">Szczegółowy opis zgłoszenia</th>
+                  <th class="py-3 px-3 w-[175px] xl:w-[195px] rounded-tr-2xl bg-slate-900">Notatka i Załączniki</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-200">
@@ -534,8 +534,8 @@
                 <tr
                   v-for="(t, idx) in v23PaginatedTickets"
                   :key="'v2_ac_' + t.id"
-                  class="hover:bg-[#f0f7f1]/45 transition-colors align-top"
-                  :class="idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/55'"
+                  class="hover:bg-[#eaf5e9]/80 transition-colors align-top"
+                  :class="idx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65'"
                 >
                   <!-- 1. STACJA QP / STATUSY -->
                   <td class="py-3.5 px-3 border-r border-slate-200/80 space-y-1.5">
@@ -884,18 +884,18 @@
 
         <!-- Klasyczna lista: ID Zlecenia | Numer QP | Tytuł | Technik | Status -->
         <div class="px-4 sm:px-6 lg:px-8 pb-14">
-          <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-x-auto">
-            <table class="w-full min-w-[780px] text-left border-collapse">
-              <thead class="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase tracking-widest text-slate-500 sticky top-0 z-10">
+          <div class="bg-white border border-slate-200 rounded-2xl shadow-sm max-md:overflow-x-auto">
+            <table class="w-full max-md:min-w-[780px] table-fixed text-left border-collapse">
+              <thead class="bg-slate-100 border-b border-slate-200 text-[10px] font-black uppercase tracking-widest text-slate-500 sticky top-0 z-[90] shadow-sm">
                 <tr>
-                  <th class="py-3.5 px-5 w-[155px] cursor-pointer hover:text-slate-800" @click="sortBy('code')">ID Zlecenia</th>
-                  <th class="py-3.5 px-4 w-[180px] cursor-pointer hover:text-slate-800" @click="sortBy('station')">Numer QP Stacji</th>
-                  <th class="py-3.5 px-4 cursor-pointer hover:text-slate-800" @click="sortBy('description')">Tytuł Zgłoszenia</th>
-                  <th class="py-3.5 px-4 w-[190px] cursor-pointer hover:text-slate-800" @click="sortBy('tech_parts')">Technik</th>
-                  <th class="py-3.5 px-5 w-[185px] text-right">Status</th>
+                  <th class="py-3.5 px-5 w-[155px] rounded-tl-2xl bg-slate-100 cursor-pointer hover:text-slate-800" @click="sortBy('code')">ID Zlecenia</th>
+                  <th class="py-3.5 px-4 w-[180px] bg-slate-100 cursor-pointer hover:text-slate-800" @click="sortBy('station')">Numer QP Stacji</th>
+                  <th class="py-3.5 px-4 bg-slate-100 cursor-pointer hover:text-slate-800" @click="sortBy('description')">Tytuł Zgłoszenia</th>
+                  <th class="py-3.5 px-4 w-[190px] bg-slate-100 cursor-pointer hover:text-slate-800" @click="sortBy('tech_parts')">Technik</th>
+                  <th class="py-3.5 px-5 w-[185px] rounded-tr-2xl bg-slate-100 text-right">Status</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-slate-100 text-xs">
+              <tbody class="divide-y divide-slate-200 text-xs">
                 <tr v-if="v23PaginatedTickets.length === 0">
                   <td colspan="5" class="p-12 text-center text-slate-400 font-bold">Brak zgłoszeń pasujących do wybranych filtrów.</td>
                 </tr>
@@ -904,7 +904,8 @@
                   v-for="(ticket, idx) in v23PaginatedTickets"
                   :key="'v3_row_' + ticket.id"
                   @click="openDetailScreen(ticket)"
-                  class="hover:bg-[#f0f7f1]/65 transition-colors cursor-pointer group"
+                  class="hover:bg-[#eaf5e9]/80 transition-colors cursor-pointer group"
+                  :class="idx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65'"
                 >
                   <!-- 1. ID Zlecenia -->
                   <td class="py-3.5 px-5 align-middle">
@@ -1771,6 +1772,7 @@ import { useAuthStore } from '../../stores/useAuthStore'
 import { useSearchFilters } from '../../composables/useSearchFilters'
 import { useSmartKpiFilters } from '../../composables/useSmartKpiFilters'
 import { useTicketAutoStatus } from '../../composables/useTicketAutoStatus'
+import { formatAccountName } from '../../composables/userFormat'
 
 import UniversalKpi from '../../common/UniversalKpi.vue'
 import UniversalSearch from '../../common/UniversalSearch.vue'
@@ -1937,7 +1939,7 @@ const getTechName = (techId) => {
   const hit = availableTechList.value.find(
     x => String(x.id || '').toLowerCase() === needle || String(x.name || x || '').toLowerCase() === needle
   )
-  return hit ? (hit.name || hit) : String(techId).trim()
+  return formatAccountName(hit ? (hit.name || hit) : String(techId).trim())
 }
 
 const getStatusBadgeClass = (statusVal) => {
@@ -2186,7 +2188,7 @@ const setDetailAttention = (t, status, note) => {
   if (!t) return
   t.attention_status = status
   t.attention_note = note
-  if (status === 'ACTIVE') t.attention_by = authStore.user?.username || ''
+  if (status === 'ACTIVE') t.attention_by = formatAccountName(authStore.user?.username || authStore.user?.email)
   const payload = {
     ticketId: t.id || t.ticket_code || t.ticket_number,
     attention_status: status,

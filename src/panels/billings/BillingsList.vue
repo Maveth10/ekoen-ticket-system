@@ -22,7 +22,7 @@
       <div
         v-for="(group, gIdx) in groupedBillings"
         :key="group.key"
-        class="billing-card group w-full flex flex-col border rounded-2xl shadow-sm transition-colors duration-200 overflow-hidden"
+        class="billing-card group w-full flex flex-col border rounded-2xl shadow-sm transition-colors duration-200"
         :class="getGroupContainerClass(group, gIdx)"
       >
 
@@ -32,7 +32,7 @@
         <div
           @click="$emit('toggle-accordion', group.key)"
           class="flex flex-wrap lg:flex-nowrap items-center justify-between p-3.5 sm:p-4 cursor-pointer select-none transition-colors gap-3"
-          :class="getGroupHeaderClass(group)"
+          :class="[getGroupHeaderClass(group), isGroupOpen(group) ? 'rounded-t-2xl' : 'rounded-2xl']"
         >
           <!-- Lewa Strona -->
           <div class="flex items-center gap-3.5 flex-1 min-w-[210px] pointer-events-none">
@@ -254,10 +254,10 @@
           </div>
 
           <!-- B. WIDOK DESKTOPOWY TABELI (>= 1024px — WZMOCNIONA ZEBRA) -->
-          <div class="hidden lg:block w-full overflow-x-auto billings-custom-scrollbar">
-            <table class="w-full min-w-[1120px] text-left border-collapse table-fixed select-none">
+          <div class="hidden lg:block w-full rounded-b-2xl">
+            <table class="w-full text-left border-collapse table-fixed select-none">
               <thead
-                class="border-b text-[10px] font-black uppercase tracking-widest"
+                class="border-b text-[10px] font-black uppercase tracking-widest sticky top-0 z-[80] shadow-sm"
                 :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'"
               >
                 <tr>

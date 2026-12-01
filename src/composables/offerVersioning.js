@@ -68,6 +68,40 @@ export const TRACKED_HEADER_FIELDS = [
     return num.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' zł'
   }
   
+  export const normalizeOfferDateIso = (raw) => {
+    if (!raw || raw === '-') return ''
+    const str = String(raw).trim()
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str
+    const plMatch = str.match(/^(\d{2})\.(\d{2})\.(\d{4})$/)
+    if (plMatch) return `${plMatch[3]}-${plMatch[2]}-${plMatch[1]}`
+  
+    const d = new Date(str)
+    if (!isNaN(d.getTime())) {
+      try {
+        const parts = new Intl.DateTimeFormat('pl-PL', {
+          timeZone: 'Europe/Warsaw',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit'
+        }).formatToParts(d)
+        const y = parts.find(p => p.type === 'year')?.value
+        const m = parts.find(p => p.type === 'month')?.value
+        const day = parts.find(p => p.type === 'day')?.value
+        if (y && m && day) return `${y}-${m}-${day}`
+      } catch (_) {}
+      const pad = n => String(n).padStart(2, '0')
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+    }
+    return str.slice(0, 10)
+  }
+  
+  export const formatOfferDatePl = (raw) => {
+    const iso = normalizeOfferDateIso(raw)
+    if (!iso) return ''
+    const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+    return m ? `${m[3]}.${m[2]}.${m[1]}` : iso
+  }
+  
   const normalizeComparableStr = (val) =>
     String(val === null || val === undefined ? '' : val)
       .replace(/\r\n/g, '\n')
@@ -87,7 +121,7 @@ export const TRACKED_HEADER_FIELDS = [
       id: offer.id || '',
       offer_number: offer.offer_number || '-',
       seq_num: offer.seq_num || 0,
-      offer_date: offer.offer_date || '',
+      offer_date: normalizeOfferDateIso(offer.offer_date),
       valid_until: offer.valid_until || '',
       status_offer: offer.status_offer || '',
       client_id: offer.client_id || '',
@@ -195,11 +229,11 @@ export const TRACKED_HEADER_FIELDS = [
         return
       }
   
-      const curStr = normalizeComparableStr(cur[key])
-      const prevStr = normalizeComparableStr(prev[key])
-      if (curStr !== prevStr) {
-        const beforeFmt = formatDisplayValue(prevStr, false)
-        const afterFmt = formatDisplayValue(curStr, false)
+      const curStr = key === 'offer_date' ? normalizeOfferDateIso(cur[key]) : normalizeComparableStr(cur[key])
+      const prevStr = key === 'offer_date' ? normalizeOfferDateIso(prev[key]) : normalizeComparableStr(prev[key])
+        if (curStr !== prevStr) {
+      const beforeFmt = key === 'offer_date' ? (formatOfferDatePl(prevStr) || 'Brak (puste)') : formatDisplayValue(prevStr, false)
+      const afterFmt = key === 'offer_date' ? (formatOfferDatePl(curStr) || 'Brak (puste)') : formatDisplayValue(curStr, false)
         fields[key] = {
           changed: true,
           label,

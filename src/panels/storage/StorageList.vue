@@ -89,8 +89,8 @@
           </div>
         </div>
 
-        <!-- WNĘTRZE AKORDEONU (v-if zamiast v-show — zero ukrytych węzłów DOM w zwiniętych grupach) -->
-        <div v-if="isExpanded(group.id)" class="w-full rounded-b-2xl overflow-hidden">
+        <!-- WNĘTRZE AKORDEONU (v-if zamiast v-show — bez overflow-hidden, aby działało sticky thead) -->
+        <div v-if="isExpanded(group.id)" class="w-full rounded-b-2xl">
 
           <!-- A. WIDOK MOBILNY I TABLETOWY (< 1024px — KARTY BEZ POZIOMEGO SCROLLA) -->
           <div class="lg:hidden flex flex-col divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-300/70'">
@@ -188,20 +188,20 @@
             </div>
           </div>
 
-          <!-- B. WIDOK DESKTOPOWY (>= 1024px — WZMOCNIONA ZEBRA) -->
-          <div class="hidden lg:block w-full overflow-x-auto custom-scrollbar">
-            <table class="w-full text-left border-collapse table-fixed min-w-[900px]">
+          <!-- B. WIDOK DESKTOPOWY (>= 1024px — WZMOCNIONA ZEBRA + PRZYKLEJONY NAGŁÓWEK) -->
+          <div class="hidden lg:block w-full rounded-b-2xl">
+            <table class="w-full text-left border-collapse table-fixed">
               <thead
-                class="text-[9px] font-black uppercase tracking-widest border-b"
+                class="text-[9px] font-black uppercase tracking-widest border-b sticky top-0 z-[70] shadow-sm"
                 :class="isDark ? 'bg-[#0b1120] text-slate-400 border-slate-800' : 'bg-slate-100 text-slate-500 border-slate-200'"
               >
                 <tr>
-                  <th class="py-3 px-6 w-36">SKU / Indeks</th>
-                  <th class="py-3 px-4 w-auto min-w-[200px] pr-8">Nazwa Części</th>
-                  <th class="py-3 px-2 w-24 text-center">{{ store.activeModule === 'mobile' ? 'W AUCIE' : 'MAGAZYN' }}</th>
-                  <th v-if="store.activeModule !== 'mobile'" class="py-3 px-2 w-20 text-center">WAW</th>
-                  <th class="py-3 px-4 w-24 text-center text-red-400">Zużyte</th>
-                  <th class="py-3 px-6 w-[310px] text-right">Akcje</th>
+                  <th class="py-3 px-4 xl:px-6 w-32 xl:w-36">SKU / Indeks</th>
+                  <th class="py-3 px-4 w-auto pr-4">Nazwa Części</th>
+                  <th class="py-3 px-2 w-20 xl:w-24 text-center">{{ store.activeModule === 'mobile' ? 'W AUCIE' : 'MAGAZYN' }}</th>
+                  <th v-if="store.activeModule !== 'mobile'" class="py-3 px-2 w-16 xl:w-20 text-center">WAW</th>
+                  <th class="py-3 px-3 w-20 xl:w-24 text-center text-red-400">Zużyte</th>
+                  <th class="py-3 px-4 xl:px-6 w-[285px] xl:w-[310px] text-right">Akcje</th>
                 </tr>
               </thead>
               <tbody class="text-xs divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
@@ -308,16 +308,16 @@
       </div>
     </template>
 
-    <!-- ZAPASOWY WIDOK LOGÓW (gdyby komponent był wywołany bezpośrednio w trybie logs) -->
+    <!-- ZAPASOWY WIDOK LOGÓW (z przyklejonym nagłówkiem) -->
     <div
       v-else
-      class="w-full border rounded-2xl shadow-sm overflow-hidden min-h-max"
+      class="w-full border rounded-2xl shadow-sm min-h-max"
       :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
     >
-      <div class="w-full overflow-x-auto custom-scrollbar">
-        <table class="w-full text-left border-collapse table-fixed select-none min-w-[820px]">
+      <div class="w-full max-lg:overflow-x-auto custom-scrollbar">
+        <table class="w-full text-left border-collapse table-fixed select-none max-lg:min-w-[820px]">
           <thead
-            class="border-b text-[10px] font-black uppercase tracking-widest"
+            class="border-b text-[10px] font-black uppercase tracking-widest sticky top-0 z-[70] shadow-sm"
             :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'"
           >
             <tr>

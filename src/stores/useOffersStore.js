@@ -3,8 +3,10 @@ import { ref, computed } from 'vue'
 import { useAuthStore } from './useAuthStore'
 import { useSettingsStore } from './useSettingsStore'
 import { enqueueSyncTask, isChannelBusy } from '../composables/useModalIntelligence'
+import { formatAccountName } from '../composables/userFormat'
 import {
   parseOfferSnapshotSafe,
+  normalizeOfferDateIso,
   isAlreadyInitializedOffer,
   computeOfferVersionDiff,
   buildArchivedVersionRecord,
@@ -176,15 +178,22 @@ export const useOffersStore = defineStore('offers', () => {
 
       const verMap = mergedByOfferKey.get(oid)
       const versionsDesc = verMap
-        ? Array.from(verMap.values()).sort((a, b) => (Number(b.version_no) || 0) - (Number(a.version_no) || 0))
+        ? Array.from(verMap.values())
+            .map(v => ({ ...v, author: formatAccountName(v.author) || v.author }))
+            .sort((a, b) => (Number(b.version_no) || 0) - (Number(a.version_no) || 0))
         : []
 
       if (versionsDesc.length > 0) {
         updatedLocalCache[oid] = versionsDesc
       }
 
+      const cleanDate = normalizeOfferDateIso(o.offer_date)
       return {
         ...o,
+        author: formatAccountName(o.author) || o.author,
+        requested_by: formatAccountName(o.requested_by) || o.requested_by,
+        offer_date: cleanDate,
+        monthKey: cleanDate ? cleanDate.slice(0, 7) : (o.monthKey || ''),
         versions: versionsDesc,
         current_version_no: versionsDesc.length > 0
           ? Math.max(...versionsDesc.map(v => Number(v.version_no) || 1)) + 1
@@ -421,7 +430,7 @@ export const useOffersStore = defineStore('offers', () => {
     writeVersion++
     const fullPayload = {
       ...payload,
-      requested_by: payload.requested_by || auth.user?.username || 'Serwis'
+      requested_by: formatAccountName(payload.requested_by || auth.user?.username || auth.user?.email) || 'Serwis'
     }
 
     const tempId = `OFF_TMP_${Date.now()}_${Math.floor(Math.random() * 1000)}`
@@ -519,7 +528,7 @@ export const useOffersStore = defineStore('offers', () => {
     }
 
     const amt = Number(enriched.total_netto) || 0
-    const offerDate = enriched.offer_date || today.value
+    const offerDate = normalizeOfferDateIso(enriched.offer_date) || today.value
     const isDraftSave = Boolean(enriched.saveAsDraft)
     const offerNum = isDraftSave
       ? '-'
@@ -605,7 +614,7 @@ export const useOffersStore = defineStore('offers', () => {
 
     const enriched = {
       ...payload,
-      author: payload.author || auth.user?.username || 'Biuro EKOEN'
+      author: formatAccountName(payload.author || auth.user?.username || auth.user?.email) || 'Biuro EKOEN'
     }
 
     const { recId, merged, prevSnapshotCopy, wasExisting, newlyArchivedVersion } = upsertOptimisticOffer(enriched)
@@ -703,12 +712,12 @@ export const useOffersStore = defineStore('offers', () => {
         const nextVerNo = existingVersions.length > 0
           ? Math.max(...existingVersions.map(v => Number(v.version_no) || 1)) + 1
           : 1
-        inlineArchivedVersion = buildArchivedVersionRecord(
-          prevFullCopy,
-          nextVerNo,
-          auth.user?.username || 'Biuro EKOEN',
-          target
-        )
+          inlineArchivedVersion = buildArchivedVersionRecord(
+            prevFullCopy,
+            nextVerNo,
+            formatAccountName(auth.user?.username || auth.user?.email) || 'Biuro EKOEN',
+            target
+          )
         existingVersions.unshift(inlineArchivedVersion)
         target.versions = existingVersions
         target.current_version_no = nextVerNo + 1
@@ -850,7 +859,7 @@ export const useOffersStore = defineStore('offers', () => {
     try {
       const enriched = {
         ...formData,
-        author: formData.author || auth.user?.username || 'Biuro EKOEN'
+        author: formatAccountName(formData.author || auth.user?.username || auth.user?.email) || 'Biuro EKOEN'
       }
 
       if (!isGasEnv()) {
@@ -963,12 +972,12 @@ export const useOffersStore = defineStore('offers', () => {
         const nextVerNo = existingVersions.length > 0
           ? Math.max(...existingVersions.map(v => Number(v.version_no) || 1)) + 1
           : 1
-        mergeArchivedVersion = buildArchivedVersionRecord(
-          prevTarget,
-          nextVerNo,
-          auth.user?.username || 'Biuro EKOEN',
-          target
-        )
+          mergeArchivedVersion = buildArchivedVersionRecord(
+            prevTarget,
+            nextVerNo,
+            formatAccountName(auth.user?.username || auth.user?.email) || 'Biuro EKOEN',
+            target
+          )
         existingVersions.unshift(mergeArchivedVersion)
         target.versions = existingVersions
         target.current_version_no = nextVerNo + 1

@@ -171,10 +171,10 @@
     </div>
 
     <!-- WIDOK DESKTOPOWY TABELI (>= 1024px) -->
-    <div class="hidden lg:block bg-white border border-slate-200/80 rounded-2xl shadow-sm relative z-10 w-full overflow-x-auto ticket-custom-scrollbar pb-14 min-h-[320px]">
+    <div class="hidden lg:block bg-white border border-slate-200/80 rounded-2xl shadow-sm relative z-10 w-full pb-14 min-h-[320px]">
       
-      <table class="w-full min-w-[1280px] text-left border-collapse table-fixed select-none relative z-10">
-        <thead class="bg-gradient-to-r from-slate-50 to-slate-100 border-b border-slate-200 text-[10px] font-black text-slate-500 uppercase tracking-widest sticky top-0 z-[100] shadow-sm">
+      <table class="w-full text-left border-collapse table-fixed select-none relative z-10">
+        <thead class="bg-slate-100 border-b border-slate-200 text-[10px] font-black text-slate-500 uppercase tracking-widest sticky top-0 z-[100] shadow-sm">
           <tr>
             <th v-for="(col, idx) in visibleColumns" :key="col.id" 
                 :draggable="!col.locked"
@@ -182,7 +182,7 @@
                 @dragover.prevent
                 @drop="$emit('drop-col', idx)"
                 :style="col.width === 'auto' ? 'min-width: 190px;' : `width: ${col.width};`" 
-                class="py-3.5 px-3 border-r border-slate-100 last:border-none cursor-pointer hover:bg-slate-100 transition-colors" 
+                class="py-3.5 px-3 border-r border-slate-200/70 last:border-none first:rounded-tl-2xl last:rounded-tr-2xl cursor-pointer hover:bg-slate-200/60 transition-colors"
                 @click="col.sortable ? $emit('sort', col.id) : null">
               
               <div class="flex items-center justify-between w-full pointer-events-none">
@@ -943,6 +943,7 @@ import { useReportsStore } from '../../stores/useReportsStore'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useTheme } from '../../composables/useTheme'
 import { useTicketAutoStatus } from '../../composables/useTicketAutoStatus'
+import { formatAccountName } from '../../composables/userFormat'
 import SkeletonCard from '../../common/SkeletonCard.vue'
 import TicketOfferAction from '../../common/TicketOfferAction.vue'
 import ReportGeneratorModal from '../../modals/ReportGeneratorModal.vue'
@@ -1307,7 +1308,7 @@ const persistAttention = (t, status, note) => {
   t.attention_status = status
   t.attention_note = note
   if (status === 'ACTIVE') {
-    t.attention_by = authStore.user?.username || ''
+    t.attention_by = formatAccountName(authStore.user?.username || authStore.user?.email)
   }
 
   const payload = {
@@ -1590,7 +1591,7 @@ const findTechObj = (techId) => {
 const getTechDisplayName = (techId) => {
   if (!techId || !String(techId).trim()) return ''
   const obj = findTechObj(techId)
-  return obj ? (obj.name || obj) : String(techId).trim()
+  return formatAccountName(obj ? (obj.name || obj) : String(techId).trim())
 }
 
 const getTechPillStyle = (techId) => {

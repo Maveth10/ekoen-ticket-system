@@ -96,9 +96,8 @@
               </button>
             </div>
 
-            <div v-if="isViewingHistorical" class="flex items-center gap-2 ml-auto">
+            <div v-if="isViewingHistorical && activeInspectedNode?.pdf_url" class="flex items-center gap-2 ml-auto">
               <a
-                v-if="activeInspectedNode?.pdf_url"
                 :href="activeInspectedNode.pdf_url"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -107,13 +106,6 @@
               >
                 PDF v{{ viewingVersionNo }} ↗
               </a>
-              <button
-                type="button"
-                @click="restoreHistoricalVersionToEdit"
-                class="px-3.5 py-1 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-black uppercase tracking-wider cursor-pointer shadow-xs transition-colors"
-              >
-                Przywróć v{{ viewingVersionNo }} do edycji
-              </button>
             </div>
           </div>
         </div>
@@ -1427,7 +1419,8 @@ import { useAuthStore } from '../stores/useAuthStore'
 import { useSettingsStore } from '../stores/useSettingsStore'
 import { useTheme } from '../composables/useTheme'
 import { useModalIntelligence } from '../composables/useModalIntelligence'
-import { parseOfferSnapshotSafe, isAlreadyInitializedOffer } from '../composables/offerVersioning'
+import { formatAccountName } from '../composables/userFormat'
+import { parseOfferSnapshotSafe, normalizeOfferDateIso, formatOfferDatePl, isAlreadyInitializedOffer } from '../composables/offerVersioning'
 
 const DEFAULT_FLAT_RATE = 'Oferta obejmuje ryczałt za wykonanie usługi w kwocie 900 zł (przy czasie pracy do 1 godz.). W przypadku przekroczenia tego czasu, za każdą kolejną rozpoczętą roboczogodzinę (RBH) doliczana jest opłata 300 zł. Wycena dotyczy wyłącznie wskazanego zakresu prac – prace dodatkowe wymagają odrębnych ustaleń.'
 
@@ -1558,7 +1551,7 @@ const formatShortDateTime = (raw) => {
 // Normalizuje dowolny rekord oferty lub węzeł historyczny do struktury formularza
 const normalizeRecordToFormModel = (rec, pre = null, allowLookupFill = false) => {
   const snap = parseOfferSnapshotSafe(rec?.snapshot || rec?.snapshot_json)
-  const defaultAuthor = auth.user?.username || 'Biuro EKOEN'
+  const defaultAuthor = formatAccountName(auth.user?.username || auth.user?.email) || 'Biuro EKOEN'
 
   let clientName = snap?.clientName || rec?.client_name || pre?.client_name || ''
   const stationsList = []
@@ -1625,9 +1618,9 @@ const normalizeRecordToFormModel = (rec, pre = null, allowLookupFill = false) =>
     id: rec?.id || '',
     seqNum: Number(rec?.seq_num) || 0,
     offerNumber: snap?.offerNumber || (rec?.offer_number && rec.offer_number !== '-' ? rec.offer_number : ''),
-    offerDate: snap?.offerDate || rec?.offer_date || (store.today || new Date().toISOString().split('T')[0]),
+    offerDate: normalizeOfferDateIso(snap?.offerDate || rec?.offer_date) || (store.today || new Date().toISOString().split('T')[0]),
     validUntil: snap?.validUntil || rec?.valid_until || '14 dni',
-    author: snap?.author || rec?.author || defaultAuthor,
+    author: formatAccountName(snap?.author || rec?.author) || defaultAuthor,
     clientId: rec?.client_id || '',
     clientName,
     clientNip: snap?.clientNip || rec?.client_nip || pre?.clientNip || '',
@@ -1670,6 +1663,9 @@ const isSwapped = (fieldKey) =>
 
 const getPrevText = (fieldKey) => {
   if (!baselinePrevForm.value) return ''
+  if (fieldKey === 'offerDate') {
+    return formatOfferDatePl(baselinePrevForm.value.offerDate) || '— puste —'
+  }
   const raw = normStr(baselinePrevForm.value[fieldKey])
   return raw !== '' && raw !== '-' ? raw : '— puste —'
 }

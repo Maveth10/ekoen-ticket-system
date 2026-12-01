@@ -32,33 +32,6 @@
         @delete-tab="confirmDeleteUserModelById"
       />
 
-      <!-- PASEK SZYBKIEGO PRZEŁĄCZANIA OBSZARÓW TEMATYCZNYCH (DZIAŁA W MODERN BENTO, CLASSIC I NA MOBILE) -->
-      <div
-        v-if="store.workspaceMode !== 'gallery'"
-        class="px-3.5 sm:px-6 pt-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
-      >
-        <button
-          v-for="cat in CATEGORY_TABS"
-          :key="cat.id"
-          type="button"
-          @click="store.setCategory(cat.id)"
-          class="px-3.5 py-1.5 rounded-xl border text-[11px] font-black uppercase tracking-wider whitespace-nowrap transition-all cursor-pointer flex items-center gap-2 shrink-0"
-          :class="store.activeCategory === cat.id
-            ? 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-sm'
-            : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white' : 'bg-white border-slate-200/90 text-slate-600 hover:border-slate-300 hover:text-slate-900')"
-        >
-          <span>{{ cat.label }}</span>
-          <span
-            class="text-[9.5px] font-mono px-1.5 py-0.2 rounded-md"
-            :class="store.activeCategory === cat.id
-              ? 'bg-white/20 text-white'
-              : (isDark ? 'bg-[#0b1120] text-slate-400' : 'bg-slate-100 text-slate-500')"
-          >
-            {{ getModelsCountForCat(cat.id) }}
-          </span>
-        </button>
-      </div>
-
       <!-- ================================================================ -->
       <!-- 2. UNIWERSALNA WYSZUKIWARKA + MENU NARZĘDZIOWE                   -->
       <!-- ================================================================ -->

@@ -74,7 +74,7 @@
 
                 <div class="text-right shrink-0">
                   <div class="font-mono font-black text-sm text-[var(--acc)]">{{ formatMoney(o.total_netto) }}</div>
-                  <div class="text-[10px] font-bold text-slate-400">{{ o.offer_date || 'Szkic' }}</div>
+                  <div class="text-[10px] font-bold text-slate-400">{{ o.offer_date ? formatOfferDate(o.offer_date) : 'Szkic' }}</div>
                 </div>
               </div>
 
@@ -209,12 +209,12 @@
 
       <!-- B. WIDOK DESKTOPOWY TABELI (>= 1024px — ZEBRA + AKORDEON WERSJI) -->
       <div
-        class="offer-card hidden lg:block border rounded-2xl shadow-sm relative z-10 w-full overflow-x-auto pb-16 offers-list-scrollbar"
+        class="offer-card hidden lg:block border rounded-2xl shadow-sm relative z-10 w-full pb-16"
         :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
       >
-        <table class="w-full min-w-[1060px] border-collapse table-fixed text-left select-none relative z-10">
+        <table class="w-full border-collapse table-fixed text-left select-none relative z-10">
           <thead
-            class="border-b text-[10px] font-black uppercase tracking-widest sticky top-0 z-[90] shadow-2xs"
+            class="border-b text-[10px] font-black uppercase tracking-widest sticky top-0 z-[90] shadow-sm"
             :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'"
           >
             <tr>
@@ -227,7 +227,7 @@
                 @drop="$emit('drop-col', idx)"
                 @click="col.sortable ? $emit('sort', col.id) : null"
                 :style="col.width === 'auto' ? '' : `width: ${col.width};`"
-                class="py-3.5 px-3 border-r last:border-r-0 transition-colors"
+                class="py-3.5 px-3 border-r last:border-r-0 first:rounded-tl-2xl last:rounded-tr-2xl transition-colors"
                 :class="[
                   isDark ? 'border-slate-800' : 'border-slate-200/70',
                   col.sortable ? (isDark ? 'cursor-pointer hover:bg-slate-900' : 'cursor-pointer hover:bg-slate-200/60') : '',
@@ -332,8 +332,8 @@
                         </button>
                       </div>
 
-                      <div class="text-[11px] font-bold mt-1" :class="o.offer_date ? 'text-slate-400' : 'text-amber-500'">
-                        {{ o.offer_date || 'Czeka na wycenę' }}
+                      <div class="text-[11px] font-bold font-mono mt-1" :class="o.offer_date ? 'text-slate-400' : 'text-amber-500'">
+                        {{ o.offer_date ? formatOfferDate(o.offer_date) : 'Czeka na wycenę' }}
                       </div>
 
                       <div v-if="o.requested_by || o.author" class="text-[10px] text-slate-400 font-semibold mt-0.5 truncate">
@@ -786,13 +786,6 @@
                           </template>
                         </div>
 
-                        <button
-                          type="button"
-                          @click.stop="emitOpenOffer(o, false, getCurrentNode(o))"
-                          class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer"
-                        >
-                          Otwórz aktualną (v{{ getCurrentVersionNo(o) }}) z podglądem zmian →
-                        </button>
                       </div>
 
                       <!-- Lista poprzednich wersji (od najnowszej poprzedniej do v1) ze wzmocnioną zebrą -->
@@ -911,10 +904,10 @@
     <!-- ========================================================== -->
     <div
       v-else
-      class="offer-card border rounded-2xl shadow-sm overflow-x-auto pb-6 offers-list-scrollbar"
+      class="offer-card border rounded-2xl shadow-sm max-md:overflow-x-auto pb-6 offers-list-scrollbar"
       :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
     >
-      <table v-if="catalogSourceTab === 'OFFER_CATALOG'" class="w-full min-w-[760px] border-collapse table-fixed text-left">
+      <table v-if="catalogSourceTab === 'OFFER_CATALOG'" class="w-full border-collapse table-fixed text-left">
         <thead
           class="sticky top-0 border-b text-[10px] font-black uppercase tracking-widest z-[90]"
           :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'"
@@ -1051,6 +1044,9 @@ import { ref, computed } from 'vue'
 import { useOffersStore } from '../../stores/useOffersStore'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useModalIntelligence } from '../../composables/useModalIntelligence'
+import { formatOfferDatePl } from '../../composables/offerVersioning'
+
+const formatOfferDate = (raw) => formatOfferDatePl(raw)
 
 const props = defineProps({
   mode: { type: String, default: 'offers' },

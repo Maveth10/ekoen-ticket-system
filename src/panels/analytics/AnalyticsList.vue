@@ -246,12 +246,12 @@
     <!-- ================================================================ -->
     <div
       v-if="workspaceMode === 'dashboard' || workspaceMode === 'sheet'"
-      class="analytics-card rounded-2xl border shadow-sm overflow-hidden flex flex-col min-w-0 transition-colors"
+      class="analytics-card rounded-2xl border shadow-sm flex flex-col min-w-0 transition-colors"
       :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
     >
       <!-- Nagłówek sekcji rekordów -->
       <div
-        class="px-4 sm:px-5 py-3.5 border-b flex items-center justify-between flex-wrap gap-3"
+        class="px-4 sm:px-5 py-3.5 rounded-t-2xl border-b flex items-center justify-between flex-wrap gap-3"
         :class="isDark ? 'border-slate-800 bg-[#0b1120]/70' : 'border-slate-100 bg-slate-50/60'"
       >
         <div class="flex items-center gap-2.5 flex-wrap">
@@ -358,10 +358,13 @@
       </div>
 
       <!-- B. WIDOK TABELI DESKTOPOWEJ (>= 768px — WZMOCNIONA ZEBRA + O(1) TFOOT) -->
-      <div class="hidden md:block w-full overflow-x-auto list-scrollbar">
-        <table class="w-full min-w-[960px] text-left border-collapse table-auto select-none text-xs">
+      <div
+        class="hidden md:block w-full list-scrollbar"
+        :class="ev.tableColumns.length > 11 ? 'overflow-x-auto max-h-[82vh] overflow-y-auto' : ''"
+      >
+        <table class="w-full text-left border-collapse table-auto select-none text-xs">
           <thead
-            class="border-b text-[10px] font-black uppercase tracking-widest sticky top-0 z-10"
+            class="border-b text-[10px] font-black uppercase tracking-widest sticky top-0 z-[80] shadow-sm"
             :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'"
           >
             <tr>
