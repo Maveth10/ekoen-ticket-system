@@ -288,11 +288,15 @@
                   <option v-if="isCustomSubtype" :value="activeData.event_subtype">{{ activeData.event_subtype }}</option>
                 </template>
                 <template v-else-if="activeData.event_type === 'absence'">
-                  <option value="L4">L4 (Zwolnienie lekarskie)</option>
-                  <option value="Urlop">Urlop Wypoczynkowy</option>
-                  <option value="Na zadanie">Urlop na żądanie</option>
-                  <option value="Opieka">Opieka</option>
-                  <option value="Bezpłatny">Urlop bezpłatny</option>
+                  <option v-if="isForeignAbsenceEditLocked" value="Nieobecność">Nieobecność</option>
+                  <template v-else>
+                    <option value="L4">L4 (Zwolnienie lekarskie)</option>
+                    <option value="Urlop">Urlop Wypoczynkowy</option>
+                    <option value="Na zadanie">Urlop na żądanie</option>
+                    <option value="Opieka">Opieka</option>
+                    <option value="Bezpłatny">Urlop bezpłatny</option>
+                    <option value="Nieobecność">Nieobecność (ogólna)</option>
+                  </template>
                 </template>
               </select>
             </div>
@@ -530,7 +534,12 @@
 
 <script setup>
 import { ref, watch, computed, onMounted, onUnmounted } from 'vue'
-import { useScheduleStore } from '../stores/useScheduleStore'
+import {
+  useScheduleStore,
+  canViewTechAbsenceDetails,
+  resolveAbsenceDisplayMeta,
+  normalizePersonIdentity
+} from '../stores/useScheduleStore'
 import { useTechniciansStore } from '../stores/useTechniciansStore'
 import { useOffersStore } from '../stores/useOffersStore'
 import { useAuthStore } from '../stores/useAuthStore'
@@ -696,9 +705,9 @@ watch(currentStartNormalized, (nowStr) => {
 })
 
 // --- SPRAWDZANIE NIEOBECNOŚCI I KOLIZJI GODZINOWYCH ---
-const checkTechAbsentOnDay = (techId, techName, targetDateStr) => {
-  if (!targetDateStr) return false
-  return (store.events || []).some(ev => {
+const findTechAbsenceOnDay = (techId, techName, targetDateStr) => {
+  if (!targetDateStr) return null
+  return (store.events || []).find(ev => {
     if (isEditingMode.value && String(ev.id) === String(form.value.id)) return false
     const isAbsence = ev.event_type === 'absence' || ev.extendedProps?.event_type === 'absence'
     if (!isAbsence) return false
@@ -709,8 +718,11 @@ const checkTechAbsentOnDay = (techId, techName, targetDateStr) => {
 
     const absTech = ev.technician_id || ev.extendedProps?.technicianName || ''
     return (techId && absTech === techId) || (techName && absTech === techName)
-  })
+  }) || null
 }
+
+const checkTechAbsentOnDay = (techId, techName, targetDateStr) =>
+  Boolean(findTechAbsenceOnDay(techId, techName, targetDateStr))
 
 // Detekcja nakładania się wizyt serwisanta + propozycja pierwszej wolnej luki w tym dniu
 const overlappingSlotSuggestion = computed(() => {
@@ -912,7 +924,19 @@ const clearClipboard = () => {
 const handleEventTypeChange = (newType) => {
   form.value.event_type = newType
   if (newType === 'absence') {
-    if (!ABSENCE_SUBTYPES.includes(form.value.event_subtype)) form.value.event_subtype = 'Urlop'
+    if (!ABSENCE_SUBTYPES.includes(form.value.event_subtype) && form.value.event_subtype !== 'Nieobecność') {
+      form.value.event_subtype = 'Urlop'
+    }
+    if (!form.value.technician_id) {
+      const myIdentities = [
+        authStore.user?.full_name,
+        authStore.user?.name,
+        authStore.user?.username,
+        authStore.user?.email
+      ].map(normalizePersonIdentity).filter(Boolean)
+      const selfTech = mergedTechList.value.find(t => myIdentities.includes(normalizePersonIdentity(t.name)))
+      if (selfTech) form.value.technician_id = selfTech.id
+    }
     form.value.ticket_id = null
     handleAllDayChange(true)
   } else if (newType === 'task') {
@@ -1143,8 +1167,10 @@ const isTechAbsent = (techId, techName) =>
   checkTechAbsentOnDay(techId, techName, selectedDayStr.value)
 
 const getTechDayBadge = (tech) => {
-  if (isTechAbsent(tech.id, tech.name)) {
-    return { label: 'Urlop / L4', cls: 'bg-rose-500/15 text-rose-500 border-rose-500/30' }
+  const absEv = findTechAbsenceOnDay(tech.id, tech.name, selectedDayStr.value)
+  if (absEv) {
+    const meta = resolveAbsenceDisplayMeta(absEv, mergedTechList.value, tech.name)
+    return { label: meta.subtype || 'Nieobecność', cls: 'bg-rose-500/15 text-rose-500 border-rose-500/30' }
   }
   const dayStr = selectedDayStr.value
   if (!dayStr) return { label: 'Wolny', cls: 'bg-slate-500/10 text-slate-400 border-slate-500/20' }
@@ -1235,14 +1261,21 @@ watch(() => props.show, (newVal) => {
       }
     }
 
+    const resolvedTechId = matchedTech ? matchedTech.id : rawTech
+    const resolvedTechLabel = matchedTech ? matchedTech.name : rawTech
+    const maskExistingAbsence =
+      Boolean(props.initialData.isEditing) &&
+      evType === 'absence' &&
+      !canViewTechAbsenceDetails(resolvedTechId, mergedTechList.value, resolvedTechLabel)
+
     form.value = {
       id: props.initialData.id || `temp_${Date.now()}`,
       ticket_id: props.initialData.ticket_id || null,
-      technician_id: matchedTech ? matchedTech.id : rawTech,
-      title: props.initialData.title || '',
-      description: props.initialData.description || '',
+      technician_id: resolvedTechId,
+      title: maskExistingAbsence ? 'Nieobecność' : (props.initialData.title || ''),
+      description: maskExistingAbsence ? '' : (props.initialData.description || ''),
       event_type: evType,
-      event_subtype: props.initialData.event_subtype || defaultSub,
+      event_subtype: maskExistingAbsence ? 'Nieobecność' : (props.initialData.event_subtype || defaultSub),
       is_all_day: isAllDayVal,
       start_time: startFormatted,
       end_time: endFormatted
@@ -1294,7 +1327,18 @@ const syncVisitPreviewToOffers = (payload) => {
   })
 }
 
+const isForeignAbsenceEditLocked = computed(() =>
+  isEditingMode.value &&
+  activeData.value.event_type === 'absence' &&
+  Boolean(activeData.value.technician_id) &&
+  !canViewTechAbsenceDetails(activeData.value.technician_id, mergedTechList.value, selectedTechName.value)
+)
+
 const validateBeforeSave = () => {
+  if (isForeignAbsenceEditLocked.value) {
+    validationBanner.value = 'Tylko właściciel wpisu oraz Administrator mogą edytować szczegóły tej nieobecności.'
+    return false
+  }
   if (!form.value.technician_id) {
     validationMissingTech.value = true
     validationBanner.value = 'Wybierz technika z listy przed zapisaniem zdarzenia.'

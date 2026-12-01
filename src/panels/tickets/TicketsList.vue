@@ -996,8 +996,7 @@ const resolveRowModule = (t) => {
   if (store.activeModule === 'ekoen') return 'ekoen'
   if (store.activeModule === 'axon') return 'axon'
   const isEko = Boolean(t.ekoen_code) ||
-    String(t.ticket_number || '').includes('EKOEN') ||
-    String(t.ticket_number || '').startsWith('EE_') ||
+    /^(EKO-|EE_|EKOEN)/i.test(String(t.ticket_number || '').trim()) ||
     !t.ticket_code
   return isEko ? 'ekoen' : 'axon'
 }
@@ -1535,16 +1534,27 @@ const getShortQp = (rawQp) => {
   return str
 }
 
+const isUuidString = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v || '').trim())
+
 const getTicketIdDisplay = (t, idx) => {
-  if (t.ekoen_code) return t.ekoen_code
-  const tNum = String(t.ticket_number || t.id || '').trim()
-  if (/^(EKO-|EE_)/i.test(tNum)) return tNum
-  let isEkoenTicket = (store.activeModule === 'ekoen') || (store.activeModule === 'historia' && (tNum.includes('EKOEN') || !t.ticket_code))
+  if (!t) return '-'
+  const mYr = String(t.created_at || '').match(/^(\d{4})[-./]/)
+  const yr = mYr ? parseInt(mYr[1], 10) : new Date().getFullYear()
+
+  if (t.ekoen_code && !/^EE_\d+$/i.test(t.ekoen_code)) return t.ekoen_code
+  const tNum = String(t.ticket_number || '').trim()
+  if (/^EKO-\d{4}-\d+/i.test(tNum)) return tNum
+
+  const isEkoenTicket = (store.activeModule === 'ekoen') || (store.activeModule === 'historia' && (tNum.includes('EKOEN') || !t.ticket_code))
   if (isEkoenTicket) {
-    if (tNum) return tNum
-    return `EKO-${new Date().getFullYear()}-${String(idx + 1).padStart(3, '0')}`
+    const mEe = String(t.ekoen_code || tNum).match(/^EE_(\d+)$/i)
+    if (mEe) return `EKO-${yr}-${String(parseInt(mEe[1], 10)).padStart(3, '0')}`
+    if (tNum && !isUuidString(tNum)) return tNum
+    return `EKO-${yr}-${String(idx + 1).padStart(3, '0')}`
   }
-  return t.ticket_code || tNum || 'BRAK ID'
+
+  const fallbackId = !isUuidString(t.id) ? String(t.id || '').trim() : ''
+  return t.ticket_code || tNum || fallbackId || `AC-${yr}-${String(idx + 1).padStart(3, '0')}`
 }
 
 const getAxonUrl = (t) => {

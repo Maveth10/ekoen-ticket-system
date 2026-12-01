@@ -1850,6 +1850,18 @@ const checkTicketSearchExtended = (t, queryStr) => {
   const raw = String(queryStr || '').trim()
   const upper = raw.toUpperCase()
 
+  if (raw.startsWith('#') && raw.length > 1) {
+    const exactCode = raw.slice(1).trim().toLowerCase()
+    return [t.ticket_code, t.ekoen_code, t.ticket_number, t.id, t.axon_ticket_id, t.linked_ekoen_id]
+      .filter(Boolean)
+      .some(val =>
+        String(val)
+          .split(/[,;\s]+/)
+          .map(s => s.replace(/^#/, '').trim().toLowerCase())
+          .includes(exactCode)
+      )
+  }
+
   if (upper === 'ATTENTION:OPEN') {
     const st = String(t.attention_status || '').toUpperCase().trim()
     return st === 'ACTIVE' || st === 'LATER' || t.requires_attention === true || t.requires_attention === 'TAK'
@@ -1915,14 +1927,112 @@ const formatShortQp = (rawQp) => {
 
 const firstLineOf = (txt) => String(txt || '').split(/\r?\n/)[0].trim()
 
+const isRawUuidStr = (val) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(val || '').trim())
+
+const resolveYearFromTicket = (t) => {
+  const m = String(t?.created_at || '').match(/^(\d{4})[-./]/)
+  const yr = m ? parseInt(m[1], 10) : NaN
+  return yr >= 2020 && yr <= 2100 ? yr : new Date().getFullYear()
+}
+
+const buildNextEkoenTicketCode = (targetYear = new Date().getFullYear()) => {
+  let maxSeq = 0
+  ;(store.tickets || []).forEach(tk => {
+    const raw = String(tk?.ekoen_code || tk?.ticket_number || '').trim()
+    const mEko = raw.match(/^EKO-(\d{4})-(\d+)/i)
+    if (mEko && parseInt(mEko[1], 10) === targetYear) {
+      maxSeq = Math.max(maxSeq, parseInt(mEko[2], 10) || 0)
+    } else {
+      const mEe = raw.match(/^EE_(\d+)/i)
+      if (mEe && resolveYearFromTicket(tk) === targetYear) {
+        maxSeq = Math.max(maxSeq, parseInt(mEe[1], 10) || 0)
+      }
+    }
+  })
+  return `EKO-${targetYear}-${String(maxSeq + 1).padStart(3, '0')}`
+}
+
+const healedMissingIdSet = new Set()
+
+const ensureMissingIdsInLoadedTable = () => {
+  if (!Array.isArray(store.tickets) || store.tickets.length === 0) return
+  let anyPatched = false
+
+  store.tickets.forEach((t, idx) => {
+    if (!t || typeof t !== 'object') return
+    const isEkoRow =
+      store.activeModule === 'ekoen' ||
+      Boolean(t.ekoen_code) ||
+      /^(EKO-|EE_)/i.test(String(t.ticket_number || '')) ||
+      (!t.ticket_code && Boolean(t.station_id || t.subject))
+
+    let rowNeedsPersist = false
+
+    // 1. Brak głównego pola ID w wierszu tabeli
+    if (!String(t.id || '').trim() || t.id === '-' || t.id === 'BRAK ID') {
+      const generatedId = typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `TCK_${Date.now()}_${idx}`
+      t.id = generatedId
+      anyPatched = true
+      rowNeedsPersist = true
+    }
+
+    // 2. Brak numeru zgłoszenia Ekoen (lub stary format EE_XXX) -> nadaj EKO-RRRR-XXX
+    if (isEkoRow) {
+      const curCode = String(t.ticket_number || t.ekoen_code || '').trim()
+      if (!curCode || curCode === '-' || curCode === 'BRAK ID' || isRawUuidStr(curCode) || /^EE_\d+$/i.test(curCode)) {
+        const yr = resolveYearFromTicket(t)
+        const mLegacy = curCode.match(/^EE_(\d+)$/i)
+        const nextCode = mLegacy
+          ? `EKO-${yr}-${String(parseInt(mLegacy[1], 10)).padStart(3, '0')}`
+          : buildNextEkoenTicketCode(yr)
+        t.ticket_number = nextCode
+        t.ekoen_code = nextCode
+        anyPatched = true
+        rowNeedsPersist = true
+      } else if (!t.ekoen_code) {
+        t.ekoen_code = curCode
+      }
+    } else if (!String(t.ticket_code || '').trim()) {
+      // 3. Brak numeru w wierszu tabeli Axon Connect
+      const yr = resolveYearFromTicket(t)
+      t.ticket_code = !isRawUuidStr(t.id) && !String(t.id).startsWith('TCK_')
+        ? String(t.id).trim()
+        : `AC-${yr}-${String(idx + 1).padStart(3, '0')}`
+      anyPatched = true
+    }
+
+    if (rowNeedsPersist && !healedMissingIdSet.has(t.id)) {
+      healedMissingIdSet.add(t.id)
+      store.saveTicketToBase?.(JSON.parse(JSON.stringify(t)))
+    }
+  })
+
+  if (anyPatched) {
+    store.persistModuleCache?.(store.activeModule, store.tickets)
+  }
+}
+
+watch(() => store.tickets, () => {
+  ensureMissingIdsInLoadedTable()
+}, { deep: false })
+
 const getTicketCodeLabel = (t, idx = 0) => {
   if (!t) return '-'
-  if (t.ekoen_code) return t.ekoen_code
-  const tNum = String(t.ticket_number || t.id || '').trim()
-  if (/^(EKO-|EE_)/i.test(tNum)) return tNum
+  if (t.ekoen_code && !/^EE_\d+$/i.test(t.ekoen_code)) return t.ekoen_code
+  const tNum = String(t.ticket_number || '').trim()
+  if (/^EKO-\d{4}-\d+/i.test(tNum)) return tNum
   const isEko = store.activeModule === 'ekoen' || (store.activeModule === 'historia' && (tNum.includes('EKOEN') || !t.ticket_code))
-  if (isEko) return tNum || `EKO-${new Date().getFullYear()}-${String(idx + 1).padStart(3, '0')}`
-  return t.ticket_code || tNum || 'BRAK ID'
+  if (isEko) {
+    const yr = resolveYearFromTicket(t)
+    const mEe = String(t.ekoen_code || tNum).match(/^EE_(\d+)$/i)
+    if (mEe) return `EKO-${yr}-${String(parseInt(mEe[1], 10)).padStart(3, '0')}`
+    if (tNum && !isRawUuidStr(tNum)) return tNum
+    return `EKO-${yr}-${String(idx + 1).padStart(3, '0')}`
+  }
+  const cleanId = !isRawUuidStr(t.id) ? String(t.id || '').trim() : ''
+  return t.ticket_code || tNum || cleanId || `AC-${resolveYearFromTicket(t)}-${String(idx + 1).padStart(3, '0')}`
 }
 
 const buildAxonJobUrl = (codeRaw) => {
@@ -3253,9 +3363,21 @@ const openAddTicketModal = () => {
 }
 
 const saveNewTicket = (ticketPayload) => {
-  store.saveTicketToBase(ticketPayload)
+  const payload = { ...(ticketPayload || {}) }
+  if (!String(payload.id || '').trim()) {
+    payload.id = typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `eko_${Date.now()}_${Math.floor(Math.random() * 1000)}`
+  }
+  const curNum = String(payload.ticket_number || payload.ekoen_code || '').trim()
+  if (!curNum || /^EE_/i.test(curNum)) {
+    const generatedCode = buildNextEkoenTicketCode(new Date().getFullYear())
+    payload.ticket_number = generatedCode
+    payload.ekoen_code = generatedCode
+  }
+  store.saveTicketToBase(payload)
   showAddTicketModal.value = false
-  toast.value = { show: true, msg: 'Utworzono zgłoszenie!' }
+  toast.value = { show: true, msg: `Utworzono zgłoszenie ${payload.ticket_number}!` }
   setTimeout(() => { toast.value.show = false }, 3000)
 }
 
@@ -3318,6 +3440,47 @@ const saveUserConfig = () => {
   persistTicketsUiConfig()
 }
 
+const consumePendingTicketJump = async () => {
+  const jmp = store.pendingTicketJump
+  if (!jmp) return
+  store.pendingTicketJump = null
+
+  currentDetailId.value = null
+  v23TechFilter.value = 'ALL'
+  v23StatusFilter.value = 'ALL'
+  v2EkoSourceFilter.value = 'ALL'
+  v2EkoPathFilter.value = 'ALL'
+  v2ScopeFilter.value = 'ALL_COMBINED'
+  selectedIds.value = []
+  currentPage.value = 1
+
+  store.activeModule = jmp.targetModule || 'axon'
+  store.activeTabs = ['ALL']
+  store.searchQueriesMain = [{ id: 'tq_jmp_' + Date.now(), logic: 'AND', text: jmp.searchStr }]
+  persistTicketsUiConfig()
+
+  await store.fetchTicketsData()
+  fetchReportsIndex()
+
+  if (jmp.ticketCode && store.activeModule !== 'historia') {
+    const needle = String(jmp.ticketCode).replace(/^#/, '').trim().toLowerCase()
+    const matched = (store.tickets || []).find(t =>
+      [t.ticket_code, t.ekoen_code, t.ticket_number, t.id]
+        .filter(Boolean)
+        .some(v => String(v).replace(/^#/, '').trim().toLowerCase() === needle)
+    )
+    if (matched && isClosedTicket(matched)) {
+      store.activeModule = 'historia'
+      persistTicketsUiConfig()
+      await store.fetchTicketsData()
+    }
+  }
+}
+
+watch(() => store.pendingTicketJump, (jmp) => {
+  if (jmp) consumePendingTicketJump()
+})
+
 watch(() => settingsStore.cloudSyncVersion, () => {
   loadTicketsUiConfig()
 })
@@ -3326,8 +3489,12 @@ let silentTicketsTimer = null
 
 onMounted(() => {
   loadTicketsUiConfig()
-  store.fetchTicketsData()
-  fetchReportsIndex()
+  if (store.pendingTicketJump) {
+    consumePendingTicketJump()
+  } else {
+    store.fetchTicketsData()
+    fetchReportsIndex()
+  }
   if (!scheduleStore.events?.length) scheduleStore.fetchScheduleData()
   if (!storageStore.parts?.length) storageStore.fetchStorageData(true)
   if (!billingsStore.billings?.length) billingsStore.fetchBillingsData(true)

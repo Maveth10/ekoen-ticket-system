@@ -2267,7 +2267,7 @@ const applyInstantOrderCandidate = (cand) => {
     onStationModelChange()
   }
   if (cand.code) {
-    if (String(cand.code).toUpperCase().startsWith('EE_')) {
+    if (/^(EKO-|EE_)/i.test(String(cand.code).trim())) {
       form.value.ekoId = cand.code
       form.value.manualOrderId = cand.code
       selectDocMode('INTERNAL')

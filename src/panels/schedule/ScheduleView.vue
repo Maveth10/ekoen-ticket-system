@@ -120,7 +120,7 @@
                         class="text-[8.5px] font-black px-1.5 py-0.5 rounded border"
                         :class="isDark ? 'bg-red-500/20 text-red-300 border-red-500/35' : 'bg-red-50 text-red-600 border-red-200'"
                       >
-                        Urlop
+                        {{ getTechWeekWorkload(tech).absenceBadge }}
                       </span>
                       <span class="text-[9px] font-black px-2 py-0.5 rounded-full border tracking-wider" :class="getTechWeekWorkload(tech).badgeClass">
                         {{ getTechWeekWorkload(tech).label }}
@@ -275,6 +275,7 @@
       @rotate-view="rotateView"
       @confirm-delete-event="confirmDeleteEvent"
       @quick-search-qp="handleQuickSearchQp"
+      @jump-to-ticket="handleJumpToTicket"
       @notify="showToast"
     />
 
@@ -306,7 +307,8 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
-import { useScheduleStore, SCHEDULE_UI_KEY } from '../../stores/useScheduleStore'
+import { useScheduleStore, SCHEDULE_UI_KEY, resolveAbsenceDisplayMeta } from '../../stores/useScheduleStore'
+import { useAuthStore } from '../../stores/useAuthStore'
 import { useTicketsStore } from '../../stores/useTicketsStore'
 import { useTechniciansStore } from '../../stores/useTechniciansStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
@@ -324,6 +326,7 @@ import ScheduleList from './ScheduleList.vue'
 const emit = defineEmits(['open-logistics', 'switch-view'])
 
 const store = useScheduleStore()
+const authStore = useAuthStore()
 const ticketsStore = useTicketsStore()
 const techniciansStore = useTechniciansStore()
 const settingsStore = useSettingsStore()
@@ -434,6 +437,42 @@ const handleQuickSearchQp = (qp) => {
   if (!qp) return
   store.searchQueriesMain = [{ id: 'm_' + Date.now(), logic: 'AND', text: String(qp).trim() }]
   isSearchResultsCollapsed.value = false
+}
+
+const handleJumpToTicket = (payload) => {
+  const cleanCode = String(payload?.ticketCode || '').replace(/^#/, '').trim()
+  const cleanQp = String(payload?.qp || '').trim().toUpperCase()
+  if (!cleanCode && !cleanQp) return
+
+  const matchedTicket = cleanCode
+    ? (store.tickets || []).find(t =>
+        [t.t_code, t.t_id, t.ticket_code, t.ticket_number, t.ekoen_code]
+          .filter(Boolean)
+          .some(k => String(k).replace(/^#/, '').trim().toLowerCase() === cleanCode.toLowerCase())
+      )
+    : null
+
+  const isClosed = matchedTicket ? isTicketCompletedOrClosed(matchedTicket) : false
+  const isEkoen = cleanCode
+    ? (
+        /^(EKO-|EE_|EKOEN)/i.test(cleanCode) ||
+        (Boolean(matchedTicket?.ekoen_code) && String(matchedTicket.ekoen_code).toLowerCase() === cleanCode.toLowerCase())
+      )
+    : payload?.sourceBrand === 'EKOEN'
+
+  const targetModule = isClosed ? 'historia' : (isEkoen ? 'ekoen' : 'axon')
+
+  ticketsStore.requestTicketJump({
+    ticketCode: cleanCode,
+    qp: cleanQp,
+    targetModule
+  })
+
+  if (typeof settingsStore.requestTicketJump === 'function') {
+    settingsStore.requestTicketJump({ ticketCode: cleanCode, qp: cleanQp, targetModule })
+  }
+  window.dispatchEvent(new CustomEvent('ekoen:switch-view', { detail: 'tickets' }))
+  emit('switch-view', 'tickets')
 }
 
 // --- SKOK Z HARMONOGRAMU BEZPOŚREDNIO DO TRAS LOGISTYCZNYCH (LogisticsRouteView) ---
@@ -601,6 +640,9 @@ const computeEventDurationHours = (ev) => {
 }
 
 const weekWorkloadIndex = computed(() => {
+  void authStore.user?.role
+  void authStore.user?.username
+  void authStore.user?.email
   const { startMs, endMs } = viewedWeekBounds.value
   const byTechId = new Map()
   let fleetVisits = 0
@@ -608,6 +650,11 @@ const weekWorkloadIndex = computed(() => {
   const eventsInWeek = (store.events || []).filter(ev => {
     const sDate = parseSafeScheduleDate(ev.start_time)
     if (!sDate) return false
+    const eDate = parseSafeScheduleDate(ev.end_time) || sDate
+    const evType = ev.event_type || ev.extendedProps?.event_type
+    if (evType === 'absence') {
+      return sDate.getTime() <= endMs && eDate.getTime() >= startMs
+    }
     const ms = sDate.getTime()
     return ms >= startMs && ms <= endMs
   })
@@ -623,13 +670,16 @@ const weekWorkloadIndex = computed(() => {
     let visitCount = 0
     let totalHours = 0
     let hasAbsence = false
+    let absenceBadge = 'Nieobecność'
 
     eventsInWeek.forEach(ev => {
       const evTechId = String(ev.technician_id || '').trim()
       const evTechNameLow = String(ev.extendedProps?.technicianName || '').toLowerCase().trim()
       if ((tId && evTechId === tId) || (tNameLow && (evTechId.toLowerCase() === tNameLow || evTechNameLow === tNameLow))) {
-        if ((ev.event_type || ev.extendedProps?.event_type) === 'absence') hasAbsence = true
-        else {
+        if ((ev.event_type || ev.extendedProps?.event_type) === 'absence') {
+          hasAbsence = true
+          absenceBadge = resolveAbsenceDisplayMeta(ev, store.techList, tech.name).subtype || 'Nieobecność'
+        } else {
           visitCount++
           totalHours += computeEventDurationHours(ev)
         }
@@ -642,13 +692,13 @@ const weekWorkloadIndex = computed(() => {
       : (isDark.value ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200')
 
     if (visitCount === 0) {
-      label = hasAbsence ? 'Nieobecny' : 'Wolny (0)'
+      label = hasAbsence ? absenceBadge : 'Wolny (0)'
       badgeClass = hasAbsence
         ? (isDark.value ? 'bg-red-500/20 text-red-300 border-red-500/35' : 'bg-red-50 text-red-600 border-red-200')
         : (isDark.value ? 'bg-slate-800 text-slate-400 border-slate-700' : 'bg-slate-100 text-slate-500 border-slate-200')
     }
 
-    byTechId.set(tech.id, { visitCount, totalHours, hasAbsence, label, badgeClass })
+    byTechId.set(tech.id, { visitCount, totalHours, hasAbsence, absenceBadge, label, badgeClass })
   })
 
   return {
@@ -1024,7 +1074,7 @@ const searchEventMatches = computed(() => {
 
   return (store.events || [])
     .filter(ev => {
-      if (ev.extendedProps?.event_type === 'absence') return false
+      if (ev.event_type === 'absence' || ev.extendedProps?.event_type === 'absence') return false
       if (store.selectedTechId && store.selectedTechId !== 'ALL') {
         const sel = String(store.selectedTechId).toLowerCase()
         const techObj = (store.techList || []).find(x => String(x.id).toLowerCase() === sel || String(x.name || '').toLowerCase() === sel)

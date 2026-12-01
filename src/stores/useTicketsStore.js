@@ -25,6 +25,54 @@ const runGasCall = (fnName, ...args) =>
   })
 
 let activeWriteCount = 0
+const healedTicketIdsInSession = new Set()
+
+const isUuidFormat = (val) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(val || '').trim())
+
+const hasValidIdentifier = (val) => {
+  const s = String(val ?? '').trim()
+  if (!s || s === '-') return false
+  const up = s.toUpperCase()
+  return up !== 'BRAK' && up !== 'BRAK ID' && up !== 'NULL' && up !== 'UNDEFINED'
+}
+
+const generateTicketUuid = () => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const r = (Math.random() * 16) | 0
+    const v = c === 'x' ? r : (r & 0x3) | 0x8
+    return v.toString(16)
+  })
+}
+
+const extractTicketYear = (rawDate) => {
+  const s = String(rawDate || '').trim()
+  const mIso = s.match(/^(\d{4})[-./]/)
+  if (mIso) {
+    const y = parseInt(mIso[1], 10)
+    if (y >= 2020 && y <= 2100) return y
+  }
+  const mPl = s.match(/(\d{1,2})[-./](\d{1,2})[-./](\d{4})/)
+  if (mPl) {
+    const y2 = parseInt(mPl[3], 10)
+    if (y2 >= 2020 && y <= 2100) return y2
+  }
+  return new Date().getFullYear()
+}
+
+const formatEkoenCode = (year, seq) =>
+  `EKO-${year || new Date().getFullYear()}-${String(Math.max(1, seq || 1)).padStart(3, '0')}`
+
+const isEkoCodeString = (val) =>
+  /^(EKO-\d{4}-\d+|EKO-|EE_\d+|EKOEN)/i.test(String(val || '').trim())
+
+const upgradeLegacyEeTokens = (rawText, fallbackYear = new Date().getFullYear()) =>
+  String(rawText || '').replace(/\bEE_(\d+)\b/gi, (_, num) =>
+    formatEkoenCode(fallbackYear, parseInt(num, 10) || 1)
+  )
 
 export const useTicketsStore = defineStore('tickets', {
   state: () => ({
@@ -39,7 +87,8 @@ export const useTicketsStore = defineStore('tickets', {
     kpiTabs: [],
     searchQueriesMain: [{ id: 'tq_m_' + Date.now(), logic: 'AND', text: '' }],
     ekoenAxonLinks: {},
-    moduleMemory: { axon: null, ekoen: null, historia: null }
+    moduleMemory: { axon: null, ekoen: null, historia: null },
+    pendingTicketJump: null
   }),
 
   actions: {
@@ -188,6 +237,125 @@ export const useTicketsStore = defineStore('tickets', {
       return ticketsList
     },
 
+    computeNextEkoenNumber(targetYear = new Date().getFullYear(), extraPool = []) {
+      let maxSeq = 0
+      const pools = [
+        ...(Array.isArray(this.moduleMemory.ekoen) ? this.moduleMemory.ekoen : []),
+        ...(Array.isArray(this.tickets) ? this.tickets : []),
+        ...(Array.isArray(extraPool) ? extraPool : [])
+      ]
+
+      pools.forEach(t => {
+        if (!t) return
+        const raw = String(t.ekoen_code || t.ticket_number || '').trim()
+        const mEko = raw.match(/^EKO-(\d{4})-(\d+)/i)
+        if (mEko && parseInt(mEko[1], 10) === targetYear) {
+          maxSeq = Math.max(maxSeq, parseInt(mEko[2], 10) || 0)
+        } else {
+          const mEe = raw.match(/^EE_(\d+)/i)
+          if (mEe && extractTicketYear(t.created_at) === targetYear) {
+            maxSeq = Math.max(maxSeq, parseInt(mEe[1], 10) || 0)
+          }
+        }
+      })
+
+      return formatEkoenCode(targetYear, maxSeq + 1)
+    },
+
+    normalizeAndHealTickets(list, mod = this.activeModule, persistFixesToCloud = false) {
+      if (!Array.isArray(list) || list.length === 0) return []
+
+      const maxSeqByYear = {}
+      const usedCodes = new Set()
+
+      // Krok 1: Zebranie najwyższych zajętych numerów EKO-RRRR-XXX w poszczególnych latach
+      ;[...(this.moduleMemory.ekoen || []), ...list].forEach(t => {
+        if (!t) return
+        const code = String(t.ticket_number || t.ekoen_code || '').trim()
+        const m = code.match(/^EKO-(\d{4})-(\d+)/i)
+        if (m) {
+          const yr = parseInt(m[1], 10)
+          const seq = parseInt(m[2], 10) || 0
+          maxSeqByYear[yr] = Math.max(maxSeqByYear[yr] || 0, seq)
+          usedCodes.add(code.toUpperCase())
+        }
+      })
+
+      // Krok 2: Uzupełnienie brakujących ID oraz konwersja EE_XXX -> EKO-RRRR-XXX
+      return list.map((orig, idx) => {
+        const t = { ...orig }
+        const yr = extractTicketYear(t.created_at)
+        const isEkoRow =
+          mod === 'ekoen' ||
+          Boolean(t.ekoen_code) ||
+          isEkoCodeString(t.ticket_number) ||
+          (!hasValidIdentifier(t.ticket_code) && Boolean(t.station_id || t.subject))
+
+        let needsCloudSave = false
+
+        // Wygenerowanie brakującego głównego ID rekordu
+        if (!hasValidIdentifier(t.id)) {
+          t.id = isEkoRow
+            ? generateTicketUuid()
+            : (hasValidIdentifier(t.ticket_code) ? String(t.ticket_code).trim() : `AC-${yr}-${String(idx + 1).padStart(3, '0')}`)
+          needsCloudSave = true
+        }
+
+        if (isEkoRow) {
+          const rawNum = String(t.ticket_number || t.ekoen_code || '').trim()
+          const mLegacy = rawNum.match(/^EE_(\d+)$/i)
+          const missingOrInvalidNum = !hasValidIdentifier(rawNum) || isUuidFormat(rawNum) || Boolean(mLegacy)
+
+          if (missingOrInvalidNum) {
+            let assigned = ''
+            if (mLegacy) {
+              const legSeq = parseInt(mLegacy[1], 10) || 1
+              const candidate = formatEkoenCode(yr, legSeq)
+              if (!usedCodes.has(candidate.toUpperCase())) {
+                assigned = candidate
+                maxSeqByYear[yr] = Math.max(maxSeqByYear[yr] || 0, legSeq)
+              }
+            }
+            if (!assigned) {
+              let nextSeq = (maxSeqByYear[yr] || 0) + 1
+              while (usedCodes.has(formatEkoenCode(yr, nextSeq).toUpperCase())) {
+                nextSeq++
+              }
+              maxSeqByYear[yr] = nextSeq
+              assigned = formatEkoenCode(yr, nextSeq)
+            }
+
+            usedCodes.add(assigned.toUpperCase())
+            t.ticket_number = assigned
+            t.ekoen_code = assigned
+            needsCloudSave = true
+          } else {
+            usedCodes.add(rawNum.toUpperCase())
+            t.ticket_number = rawNum
+            t.ekoen_code = rawNum
+          }
+        } else {
+          if (!hasValidIdentifier(t.ticket_code)) {
+            t.ticket_code = !isUuidFormat(t.id) ? String(t.id).trim() : `AC-${yr}-${String(idx + 1).padStart(3, '0')}`
+            needsCloudSave = true
+          }
+          if (t.linked_ekoen_id && /EE_\d+/i.test(t.linked_ekoen_id)) {
+            t.linked_ekoen_id = upgradeLegacyEeTokens(t.linked_ekoen_id, yr)
+          }
+        }
+
+        if (persistFixesToCloud && needsCloudSave && isGasAvailable() && !healedTicketIdsInSession.has(t.id)) {
+          healedTicketIdsInSession.add(t.id)
+          const plainCopy = JSON.parse(JSON.stringify(t))
+          enqueueSyncTask('tickets', () =>
+            runGasCall(isEkoRow ? 'createEkoenTicketInBase' : 'saveAxonTicketToBase', plainCopy)
+          )
+        }
+
+        return t
+      })
+    },
+
     hydrateModuleFromCache(mod) {
       if (Array.isArray(this.moduleMemory[mod]) && this.moduleMemory[mod].length > 0) {
         this.tickets = this.moduleMemory[mod]
@@ -198,8 +366,9 @@ export const useTicketsStore = defineStore('tickets', {
         if (raw) {
           const parsed = JSON.parse(raw)
           if (Array.isArray(parsed.tickets) && parsed.tickets.length > 0) {
-            this.tickets = parsed.tickets
-            this.moduleMemory[mod] = parsed.tickets
+            const normalized = this.normalizeAndHealTickets(parsed.tickets, mod, false)
+            this.tickets = normalized
+            this.moduleMemory[mod] = normalized
             if (parsed.techList?.length && !this.techList.length) this.techList = parsed.techList
             if (parsed.stations?.length && !this.stations.length) this.stations = parsed.stations
             if (parsed.partsCatalog?.length && !this.partsCatalog.length) this.partsCatalog = parsed.partsCatalog
@@ -277,7 +446,8 @@ export const useTicketsStore = defineStore('tickets', {
         }
 
         this.setupTechTabs()
-        const processed = this.processPingPongStatuses(parsedTickets.filter(Boolean))
+        const normalized = this.normalizeAndHealTickets(parsedTickets.filter(Boolean), requestedModule, true)
+        const processed = this.processPingPongStatuses(normalized)
         const enriched = this.applySessionLinks(this.applyCachedOffers(this.applyCachedAttentions(processed)))
 
         this.persistModuleCache(requestedModule, enriched)
@@ -306,34 +476,61 @@ export const useTicketsStore = defineStore('tickets', {
     saveTicketToBase(ticket) {
       if (!ticket) return
 
+      const codeCandidate = String(ticket.ticket_number || ticket.ekoen_code || '').trim()
       const isEkoenTicket =
-        this.activeModule === 'ekoen' ||
-        String(ticket.ticket_number || ticket.ekoen_code || '').toUpperCase().startsWith('EE_') ||
-        (!ticket.ticket_code && this.activeModule !== 'axon')
+        ticket.module === 'ekoen' ||
+        isEkoCodeString(codeCandidate) ||
+        Boolean(ticket.ekoen_code) ||
+        (!hasValidIdentifier(ticket.ticket_code) &&
+          (this.activeModule === 'ekoen' || Boolean(ticket.station_id || ticket.subject || !hasValidIdentifier(ticket.id))))
 
       const lookupKey = ticket.id || ticket.ticket_code || ticket.ticket_number || ticket.ekoen_code || ''
-      const existingIdx = this.findTicketIndexByKey(this.tickets, lookupKey)
+      const existingIdx = lookupKey ? this.findTicketIndexByKey(this.tickets, lookupKey) : -1
+      const nowIso = ticket.created_at || new Date().toISOString()
+      const ticketYear = extractTicketYear(nowIso)
+
       let optimisticRecord = { ...ticket }
 
       // 1. Natychmiastowa aktualizacja UI (0 ms)
       if (existingIdx > -1) {
         const prev = this.tickets[existingIdx]
-        optimisticRecord = { ...prev, ...ticket }
+        const merged = { ...prev, ...ticket }
+        if (!hasValidIdentifier(merged.id)) {
+          merged.id = generateTicketUuid()
+        }
+        if (isEkoenTicket) {
+          const curNum = String(merged.ticket_number || merged.ekoen_code || '').trim()
+          if (!hasValidIdentifier(curNum) || /^EE_\d+$/i.test(curNum)) {
+            const fixedCode = /^EE_\d+$/i.test(curNum)
+              ? upgradeLegacyEeTokens(curNum, extractTicketYear(merged.created_at))
+              : this.computeNextEkoenNumber(extractTicketYear(merged.created_at))
+            merged.ticket_number = fixedCode
+            merged.ekoen_code = fixedCode
+          }
+        }
+        optimisticRecord = merged
         this.tickets.splice(existingIdx, 1, optimisticRecord)
       } else {
-        const tempId = ticket.id || `TMP_TK_${Date.now()}`
-        const nextEkoNum = isEkoenTicket && !ticket.ticket_number
-          ? `EE_${String((this.moduleMemory.ekoen?.length || this.tickets.length) + 1).padStart(3, '0')}`
-          : (ticket.ticket_number || '')
+        const stableId = hasValidIdentifier(ticket.id) && !String(ticket.id).startsWith('TMP_TK_')
+          ? String(ticket.id).trim()
+          : generateTicketUuid()
+
+        let nextEkoNum = ''
+        if (isEkoenTicket) {
+          const incomingNum = String(ticket.ticket_number || ticket.ekoen_code || '').trim()
+          nextEkoNum = (!hasValidIdentifier(incomingNum) || /^EE_\d+$/i.test(incomingNum))
+            ? this.computeNextEkoenNumber(ticketYear)
+            : incomingNum
+        }
 
         optimisticRecord = {
           ...ticket,
-          id: tempId,
-          ticket_number: nextEkoNum || ticket.ticket_number,
-          ekoen_code: nextEkoNum || ticket.ekoen_code,
+          id: stableId,
+          ticket_number: isEkoenTicket ? nextEkoNum : (ticket.ticket_number || ''),
+          ekoen_code: isEkoenTicket ? nextEkoNum : (ticket.ekoen_code || ''),
           subject: ticket.subject || ticket.title || '',
           title: ticket.title || ticket.subject || '',
-          created_at: ticket.created_at || new Date().toISOString()
+          created_at: nowIso
         }
 
         if ((isEkoenTicket && this.activeModule === 'ekoen') || (!isEkoenTicket && this.activeModule === 'axon') || this.activeModule === 'historia') {
@@ -341,6 +538,7 @@ export const useTicketsStore = defineStore('tickets', {
         }
         if (isEkoenTicket && Array.isArray(this.moduleMemory.ekoen) && this.activeModule !== 'ekoen') {
           this.moduleMemory.ekoen.unshift(optimisticRecord)
+          this.persistModuleCache('ekoen', this.moduleMemory.ekoen)
         }
       }
 
@@ -368,11 +566,9 @@ export const useTicketsStore = defineStore('tickets', {
 
       if (!isGasAvailable()) return
 
-      // 2. Zapis w kolejce FIFO w tle
+      // 2. Zapis w kolejce FIFO w tle (z zachowaniem wygenerowanego UUID i kodu EKO-RRRR-XXX)
       const payloadForGas = JSON.parse(JSON.stringify(optimisticRecord))
-      if (String(payloadForGas.id || '').startsWith('TMP_TK_')) {
-        delete payloadForGas.id
-      }
+      healedTicketIdsInSession.add(payloadForGas.id)
 
       activeWriteCount++
       enqueueSyncTask('tickets', () =>
@@ -561,8 +757,9 @@ export const useTicketsStore = defineStore('tickets', {
       }
 
       if (payload.axon_ticket_id) {
+        const cleanEkoCode = upgradeLegacyEeTokens(payload.ekoenCode)
         this.ekoenAxonLinks[key] = {
-          ekoenCode: payload.ekoenCode,
+          ekoenCode: cleanEkoCode,
           axon_ticket_id: String(payload.axon_ticket_id).trim()
         }
         // Natychmiastowe dopięcie relacji również w pamięci zakładki Axon (0 ms)
@@ -570,7 +767,7 @@ export const useTicketsStore = defineStore('tickets', {
           const axHit = this.moduleMemory.axon.find(
             a => String(a.ticket_code || a.id) === String(payload.axon_ticket_id).trim()
           )
-          if (axHit) axHit.linked_ekoen_id = payload.ekoenCode
+          if (axHit) axHit.linked_ekoen_id = cleanEkoCode
         }
       } else {
         delete this.ekoenAxonLinks[key]
@@ -581,6 +778,36 @@ export const useTicketsStore = defineStore('tickets', {
         enqueueSyncTask('tickets', () => runGasCall('saveEkoenAxonTransfer', payload)).finally(() => {
           activeWriteCount = Math.max(0, activeWriteCount - 1)
         })
+      }
+    },
+
+    requestTicketJump(jumpPayload) {
+      if (!jumpPayload) return
+      const cleanCode = String(jumpPayload.ticketCode || '').replace(/^#/, '').trim()
+      const cleanQp = String(jumpPayload.qp || '').trim().toUpperCase()
+      const searchStr = cleanCode ? `#${cleanCode}` : cleanQp
+      if (!searchStr) return
+
+      const targetModule = jumpPayload.targetModule || 'axon'
+      this.activeModule = targetModule
+      this.activeTabs = ['ALL']
+      this.searchQueriesMain = [{ id: 'tq_jmp_' + Date.now(), logic: 'AND', text: searchStr }]
+
+      try {
+        const existing = JSON.parse(localStorage.getItem('EKOEN_TICKETS_UI')) || {}
+        localStorage.setItem('EKOEN_TICKETS_UI', JSON.stringify({
+          ...existing,
+          active_module: targetModule,
+          active_tabs: ['ALL']
+        }))
+      } catch (_) {}
+
+      this.pendingTicketJump = {
+        ticketCode: cleanCode,
+        qp: cleanQp,
+        searchStr,
+        targetModule,
+        ts: Date.now()
       }
     }
   }

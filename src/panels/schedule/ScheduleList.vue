@@ -296,11 +296,12 @@
               <div
                 v-for="ev in cal.eventsByDate.value[day.YYYY_MM_DD] || []"
                 :key="ev.id"
-                draggable="true"
+                :draggable="!ev.extendedProps.isAbsenceMasked"
                 @dragstart="onDragStartEvent($event, ev)"
                 @dragend="onGlobalDragEnd"
-                class="border rounded px-1.5 py-1.5 text-[9px] font-bold cursor-pointer transition-all shrink-0 flex flex-col group/monthcard relative z-10"
+                class="border rounded px-1.5 py-1.5 text-[9px] font-bold transition-all shrink-0 flex flex-col group/monthcard relative z-10"
                 :class="[
+                  ev.extendedProps.isAbsenceMasked ? 'cursor-default' : 'cursor-pointer',
                   ev.extendedProps.event_type === 'absence'
                     ? (isDark ? 'bg-red-950/80 border-red-800 text-red-200' : 'bg-red-50/90 border-red-200 text-red-700')
                     : ev.extendedProps.event_type === 'task'
@@ -311,7 +312,7 @@
                 :style="ev.computedStyle"
                 @contextmenu.stop
                 @click.stop="openEditEventModal(ev)"
-                title="Kliknij, aby edytować wizytę"
+                :title="ev.extendedProps.isAbsenceMasked ? 'Nieobecność' : 'Kliknij, aby edytować zdarzenie'"
               >
                 <div class="flex justify-between items-start gap-1 w-full">
                   <span class="text-[8px] uppercase tracking-widest truncate mt-0.5 font-black" :style="{ color: ev.extendedProps.techColor }">
@@ -319,7 +320,7 @@
                   </span>
 
                   <div class="flex items-center gap-0.5 shrink-0 z-50">
-                    <svg v-if="hasAbsenceConflict(ev, day.YYYY_MM_DD)" class="w-3.5 h-3.5 text-red-500 animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" title="Uwaga: Technik jest w tym dniu na urlopie!"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                    <svg v-if="hasAbsenceConflict(ev, day.YYYY_MM_DD)" class="w-3.5 h-3.5 text-red-500 animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" title="Uwaga: Technik ma w tym dniu wpisaną nieobecność!"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
 
                     <button
                       v-if="ev.extendedProps.event_type !== 'absence'"
@@ -332,10 +333,11 @@
                     </button>
 
                     <button
+                      v-if="!ev.extendedProps.isAbsenceMasked"
                       type="button"
                       @click.stop="$emit('confirm-delete-event', ev.id)"
                       class="opacity-0 group-hover/monthcard:opacity-100 text-slate-400 hover:text-red-500 transition-all p-0.5 -mt-1 -mr-1 rounded cursor-pointer"
-                      title="Usuń wizytę"
+                      title="Usuń wpis"
                     >
                       <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
                     </button>
@@ -471,7 +473,7 @@
                         matrixDragHover.blocked ? 'text-red-500' : 'text-[var(--acc)]'
                       ]"
                     >
-                      {{ matrixDragHover.blocked ? 'Urlop — zablokowane' : `Przypisz: ${tech.name}` }}
+                      {{ matrixDragHover.blocked ? 'Nieobecność — zablokowane' : `Przypisz: ${tech.name}` }}
                     </span>
                   </div>
 
@@ -483,12 +485,13 @@
                     @dragstart="onDragStartEvent($event, ev)"
                     @dragend="onGlobalDragEnd"
                     @click.stop="openEditEventModal(ev)"
-                    class="rounded-xl border-2 p-2.5 flex flex-col items-center text-center relative group/mcard shadow-sm hover:shadow-md transition-all cursor-pointer min-h-[78px]"
+                    class="rounded-xl border-2 p-2.5 flex flex-col items-center text-center relative group/mcard shadow-sm hover:shadow-md transition-all min-h-[78px]"
                     :class="[
+                      ev.extendedProps.isAbsenceMasked ? 'cursor-default' : 'cursor-pointer',
                       getMatrixCardMeta(ev).cardClass,
                       isDragging && dragPayload?.data?.id === ev.id ? 'opacity-40' : ''
                     ]"
-                    title="Kliknij, aby edytować zdarzenie"
+                    :title="ev.extendedProps.isAbsenceMasked ? 'Nieobecność' : 'Kliknij, aby edytować zdarzenie'"
                   >
                     <div class="w-full flex items-center justify-between gap-1 mb-1">
                       <div class="flex items-center gap-1 flex-wrap min-w-0">
@@ -505,6 +508,7 @@
                       </div>
 
                       <div
+                        v-if="!ev.extendedProps.isAbsenceMasked"
                         @click.stop
                         class="bg-slate-900/95 text-white rounded-md px-1.5 py-0.5 flex items-center gap-1 text-[10px] font-black shadow-sm shrink-0 opacity-85 group-hover/mcard:opacity-100 transition-opacity"
                       >
@@ -544,14 +548,15 @@
                     </div>
 
                     <button
-                      v-if="getMatrixCardMeta(ev).qp"
+                      v-if="getMatrixCardMeta(ev).jumpLabel"
                       type="button"
-                      @click.stop="$emit('quick-search-qp', getMatrixCardMeta(ev).qp)"
-                      class="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-slate-950 hover:bg-[var(--acc)] text-white text-[9.5px] font-black font-mono transition-colors shadow-sm cursor-pointer"
-                      :title="`Pokaż wszystkie wizyty i zgłoszenia dla ${getMatrixCardMeta(ev).qp}`"
+                      @click.stop="jumpToTicketFromMatrix(ev)"
+                      class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-slate-950 hover:bg-[var(--acc)] text-white text-[9.5px] font-black font-mono transition-colors shadow-sm cursor-pointer"
+                      :title="getMatrixCardMeta(ev).jumpTitle"
                     >
-                      <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                      <span>{{ getMatrixCardMeta(ev).qp }}</span>
+                      <svg class="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                      <span>{{ getMatrixCardMeta(ev).jumpLabel }}</span>
+                      <span class="opacity-75">↗</span>
                     </button>
                   </div>
 
@@ -664,20 +669,24 @@
                 <div
                   v-for="abs in cal.absencesByDate.value[day.YYYY_MM_DD]"
                   :key="'abs_' + abs.id"
-                  class="absence-label shadow-sm cursor-pointer"
-                  :class="isDark ? 'bg-slate-900/95 border-slate-700' : 'bg-white/95 border-slate-300'"
+                  class="absence-label shadow-sm"
+                  :class="[
+                    isDark ? 'bg-slate-900/95 border-slate-700' : 'bg-white/95 border-slate-300',
+                    abs.extendedProps.isAbsenceMasked ? 'cursor-default' : 'cursor-pointer'
+                  ]"
                   @click.stop="openEditEventModal(abs)"
-                  title="Kliknij, aby edytować nieobecność"
+                  :title="abs.extendedProps.isAbsenceMasked ? 'Nieobecność' : 'Kliknij, aby edytować nieobecność'"
                 >
                   <div class="flex flex-col min-w-0">
                     <span class="text-[9px] font-black uppercase tracking-widest text-slate-400 leading-none mb-0.5">
-                      {{ abs.extendedProps.event_subtype || 'Urlop' }}
+                      {{ abs.extendedProps.event_subtype || 'Nieobecność' }}
                     </span>
                     <span class="text-[10px] font-bold leading-none truncate" :style="{ color: abs.extendedProps.techColor }">
                       {{ abs.extendedProps.technicianName }}
                     </span>
                   </div>
                   <button
+                    v-if="!abs.extendedProps.isAbsenceMasked"
                     @click.stop="$emit('confirm-delete-event', abs.id)"
                     class="text-slate-400 hover:text-red-500 p-1 rounded transition-colors ml-1 border border-transparent hover:border-red-400/40 cursor-pointer"
                   >
@@ -884,7 +893,7 @@
 
 <script setup>
 import { ref, computed, nextTick, watch, onMounted, onUnmounted } from 'vue'
-import { useScheduleStore, SCHEDULE_UI_KEY } from '../../stores/useScheduleStore'
+import { useScheduleStore, SCHEDULE_UI_KEY, canViewTechAbsenceDetails } from '../../stores/useScheduleStore'
 import { useCalendar } from '../../composables/useCalendar'
 import { useModalIntelligence } from '../../composables/useModalIntelligence'
 import ScheduleFormModal from '../../modals/ScheduleFormModal.vue'
@@ -896,7 +905,7 @@ const props = defineProps({
   matrixShowWeekend: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['confirm-delete-event', 'rotate-view', 'quick-search-qp', 'notify'])
+const emit = defineEmits(['confirm-delete-event', 'rotate-view', 'quick-search-qp', 'jump-to-ticket', 'notify'])
 
 const store = useScheduleStore()
 const cal = useCalendar()
@@ -1177,16 +1186,26 @@ const computeCardMetaOnce = (ev, dark = false) => {
   }
 
   if (evType === 'absence') {
+    const subTxt = propsExt.event_subtype || 'Nieobecność'
     return {
-      badge: (propsExt.event_subtype || 'URLOP').toUpperCase(),
+      badge: subTxt.toUpperCase(),
       subHeader: '',
-      cleanTitle: cleanTitle || propsExt.event_subtype || 'Nieobecność',
+      cleanTitle: propsExt.isAbsenceMasked ? 'Nieobecność' : (cleanTitle || subTxt),
       timeLabel: '',
       qp: '',
       cardClass: dark ? 'bg-rose-950/80 border-rose-700/80 text-rose-100' : 'bg-rose-50/95 border-rose-300 text-rose-900',
       headerTextClass: dark ? 'text-rose-300' : 'text-rose-700'
     }
   }
+
+  const cleanTicketCode = String(ticketCode || '').replace(/^#/, '').trim()
+  const isEkoen = propsExt.sourceBrand === 'EKOEN' || /^(EKO-|EE_)/i.test(cleanTicketCode)
+  const jumpLabel = cleanTicketCode
+    ? (/^(EKO-|EE_)/i.test(cleanTicketCode) ? cleanTicketCode : `Zlec. #${cleanTicketCode}`)
+    : qp
+  const jumpTitle = cleanTicketCode
+    ? `Przejdź do zlecenia #${cleanTicketCode} w Centrum Zgłoszeń`
+    : (qp ? `Pokaż zgłoszenia stacji ${qp} w Centrum Zgłoszeń` : '')
 
   if (evType === 'task') {
     return {
@@ -1195,16 +1214,19 @@ const computeCardMetaOnce = (ev, dark = false) => {
       cleanTitle: cleanTitle || propsExt.description || 'Zadanie operacyjne',
       timeLabel,
       qp,
+      ticketCode: cleanTicketCode,
+      sourceBrand: isEkoen ? 'EKOEN' : 'EEP',
+      jumpLabel,
+      jumpTitle,
       cardClass: dark ? 'bg-amber-950/75 border-amber-700/75 text-amber-100' : 'bg-amber-50/95 border-amber-300 text-amber-950',
       headerTextClass: dark ? 'text-amber-300' : 'text-amber-800'
     }
   }
 
-  const isEkoen = propsExt.sourceBrand === 'EKOEN'
   let subHeader = ''
-  if (qp && ticketCode) subHeader = `${qp} (Zlec. ${ticketCode})`
+  if (qp && cleanTicketCode) subHeader = `${qp} (Zlec. ${cleanTicketCode})`
   else if (qp) subHeader = qp
-  else if (ticketCode) subHeader = `Zlec. ${ticketCode}`
+  else if (cleanTicketCode) subHeader = `Zlec. ${cleanTicketCode}`
 
   return {
     badge: isEkoen ? 'EKOEN' : 'EEP',
@@ -1212,6 +1234,10 @@ const computeCardMetaOnce = (ev, dark = false) => {
     cleanTitle: cleanTitle || propsExt.t_address || 'Wizyta serwisowa',
     timeLabel,
     qp,
+    ticketCode: cleanTicketCode,
+    sourceBrand: isEkoen ? 'EKOEN' : 'EEP',
+    jumpLabel,
+    jumpTitle,
     cardClass: isEkoen
       ? (dark ? 'bg-cyan-950/75 border-cyan-700/75 text-cyan-100' : 'bg-cyan-50/95 border-cyan-300 text-cyan-950')
       : (dark ? 'bg-purple-950/70 border-purple-700/75 text-purple-100' : 'bg-[#f5f0ff] border-purple-300 text-purple-950'),
@@ -1219,6 +1245,17 @@ const computeCardMetaOnce = (ev, dark = false) => {
       ? (dark ? 'text-cyan-300' : 'text-cyan-800')
       : (dark ? 'text-purple-300' : 'text-purple-800')
   }
+}
+
+const jumpToTicketFromMatrix = (ev) => {
+  const meta = getMatrixCardMeta(ev)
+  if (!meta.ticketCode && !meta.qp) return
+  emit('jump-to-ticket', {
+    ticketCode: meta.ticketCode || '',
+    qp: meta.qp || '',
+    sourceBrand: meta.sourceBrand || '',
+    eventId: ev.id
+  })
 }
 
 const matrixPreparedCache = computed(() => {
@@ -1313,7 +1350,7 @@ const moveMatrixEventDay = (ev, dir) => {
 
   const techObj = (store.techList || []).find(t => doesEventBelongToTech(ev, t))
   if (techObj && checkTechHasAbsenceOnDate(techObj, targetDateStr)) {
-    emit('notify', `Pracownik ${techObj.name} ma w dniu ${targetDateStr} urlop.`)
+    emit('notify', `Pracownik ${techObj.name} ma w dniu ${targetDateStr} wpisaną nieobecność.`)
     return
   }
 
@@ -1327,7 +1364,7 @@ const moveMatrixEventTech = (ev, currentIdx, dir, dateStr) => {
   const targetTech = matrixRealTechList.value[currentIdx + dir]
   if (!targetTech) return
   if (checkTechHasAbsenceOnDate(targetTech, dateStr)) {
-    emit('notify', `Pracownik ${targetTech.name} ma w tym dniu urlop.`)
+    emit('notify', `Pracownik ${targetTech.name} ma w tym dniu wpisaną nieobecność.`)
     return
   }
   store.saveEventToCloud(buildCleanCloudEvent(ev, { technician_id: targetTech.id }))
@@ -1342,7 +1379,7 @@ const duplicateMatrixEventNextDay = (ev) => {
 
 const openMatrixSlotModal = (tech, dateStr) => {
   if (checkTechHasAbsenceOnDate(tech, dateStr)) {
-    emit('notify', `Pracownik ${tech.name} ma w tym dniu urlop.`)
+    emit('notify', `Pracownik ${tech.name} ma w tym dniu wpisaną nieobecność.`)
     return
   }
   const slot = cal.findNextAvailableSlot(tech.id, dateStr, null, 8, 2)
@@ -1392,7 +1429,7 @@ const onDropMatrixCell = (e, tech, dateStr) => {
   if (!dragPayload.value || tech.isUnassigned) return
 
   if (checkTechHasAbsenceOnDate(tech, dateStr)) {
-    emit('notify', `Pracownik ${tech.name} ma w tym dniu urlop — zablokowano.`)
+    emit('notify', `Pracownik ${tech.name} ma w tym dniu wpisaną nieobecność — zablokowano.`)
     dragPayload.value = null
     return
   }
@@ -1635,7 +1672,7 @@ const onDropDayColumn = (e, dateStr) => {
     a.extendedProps.technicianName === techName || a.technician_id === targetTech
   )
   if (hasAbsence) {
-    emit('notify', `Pracownik ${techName} ma w tym dniu urlop — zablokowano.`)
+    emit('notify', `Pracownik ${techName} ma w tym dniu wpisaną nieobecność — zablokowano.`)
     dragPayload.value = null
     return
   }
@@ -1723,20 +1760,32 @@ const onEmptySlotClick = (dateStr, hour) => {
 
 const openEditEventModal = (ev) => {
   if (!ev) return
+  const isAbs = ev.event_type === 'absence' || ev.extendedProps?.event_type === 'absence'
+  if (isAbs) {
+    const techRef = ev.technician_id || ev.extendedProps?.technicianId || ''
+    const techName = ev.extendedProps?.technicianName || ''
+    if (ev.extendedProps?.isAbsenceMasked || !canViewTechAbsenceDetails(techRef, store.techList, techName)) {
+      emit('notify', 'Szczegóły nieobecności są widoczne tylko dla jej właściciela oraz Administratora.')
+      return
+    }
+  }
+
+  // Odczytujemy surowy rekord ze store.events, aby zachować oryginalny kod kategorii (np. 'Urlop', 'Na zadanie', 'L4')
+  const rawOrig = (store.events || []).find(x => String(x.id) === String(ev.id)) || ev
   editingEventData.value = {
-    ...ev,
+    ...rawOrig,
     isEditing: true,
-    id: ev.id,
-    ticket_id: ev.ticket_id || '',
-    technician_id: ev.technician_id || '',
-    title: ev.title || '',
-    description: ev.description || ev.extendedProps?.description || '',
-    start_time: ev.start_time || '',
-    end_time: ev.end_time || '',
-    event_type: ev.event_type || ev.extendedProps?.event_type || 'service',
-    event_subtype: ev.event_subtype || ev.extendedProps?.event_subtype || 'Awaria',
-    all_day: ev.all_day || (ev.extendedProps?.all_day ? 'TAK' : 'NIE'),
-    is_all_day: ev.all_day === 'TAK' || Boolean(ev.extendedProps?.all_day)
+    id: rawOrig.id,
+    ticket_id: rawOrig.ticket_id || '',
+    technician_id: rawOrig.technician_id || ev.technician_id || '',
+    title: rawOrig.title || '',
+    description: rawOrig.description || (!isAbs ? (ev.extendedProps?.description || '') : ''),
+    start_time: rawOrig.start_time || ev.start_time || '',
+    end_time: rawOrig.end_time || ev.end_time || '',
+    event_type: rawOrig.event_type || ev.extendedProps?.event_type || 'service',
+    event_subtype: rawOrig.event_subtype || ev.extendedProps?.event_subtype || 'Awaria',
+    all_day: rawOrig.all_day || (ev.extendedProps?.all_day ? 'TAK' : 'NIE'),
+    is_all_day: rawOrig.all_day === 'TAK' || Boolean(ev.extendedProps?.all_day)
   }
   showEventModal.value = true
 }

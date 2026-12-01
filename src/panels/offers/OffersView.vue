@@ -1289,7 +1289,7 @@ const promptSendToTickets = (offer) => {
   const label = offer.offer_number && offer.offer_number !== '-' ? offer.offer_number : (offer.client_name || offer.id)
   confirmModal.value = {
     show: true,
-    message: `Utworzyć zgłoszenie realizacyjne (EE_XXX) w Zgłoszeniach i Backlogu Harmonogramu dla "${label}"?`,
+    message: `Utworzyć zgłoszenie realizacyjne (EKO-${new Date().getFullYear()}-XXX) w Zgłoszeniach i Backlogu Harmonogramu dla "${label}"?`,
     onConfirm: async () => {
       sendingTicketOfferId.value = offer.id
       try {

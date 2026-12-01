@@ -1031,7 +1031,7 @@ export const useOffersStore = defineStore('offers', () => {
       const target = offers.value.find(o => o.id === offerId || o.id === resolveOfferId(offerId))
       if (!isGasEnv()) {
         if (!target) return { success: false, error: 'Nie znaleziono oferty.' }
-        const fakeCode = 'EE_' + String(Math.floor(Math.random() * 900) + 100)
+        const fakeCode = `EKO-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 900) + 100)}`
         target.ticket_ids = [target.ticket_ids, fakeCode].filter(Boolean).join(', ')
         persistDevCache()
         return { success: true, ticketNumber: fakeCode, message: `Przypisano zgłoszenie ${fakeCode}` }

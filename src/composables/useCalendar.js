@@ -1,5 +1,6 @@
 import { ref, computed, onUnmounted } from 'vue'
-import { useScheduleStore } from '../stores/useScheduleStore'
+import { useScheduleStore, resolveAbsenceDisplayMeta } from '../stores/useScheduleStore'
+import { useAuthStore } from '../stores/useAuthStore'
 import { useSettingsStore } from '../stores/useSettingsStore'
 import { useTheme } from './useTheme'
 
@@ -37,6 +38,7 @@ export function useScheduleLayout() {
 
 export function useCalendar() {
   const store = useScheduleStore()
+  const authStore = useAuthStore()
   const { isMatrixLayout } = useScheduleLayout()
   const { isDark } = useTheme()
 
@@ -184,6 +186,9 @@ export function useCalendar() {
   })
 
   const eventsByDate = computed(() => {
+    void authStore.user?.role
+    void authStore.user?.username
+    void authStore.user?.email
     const dict = {}
     const dark = isDark.value
     const { minIso, maxIso } = visibleWindowIso.value
@@ -217,20 +222,27 @@ export function useCalendar() {
 
       const srcHint = String(ticket?.source || ticket?.t_source || ticket?.module || '').toLowerCase()
       const tCodeStr = String(ticket?.ekoen_code || ticket?.ticket_number || ticket?.t_code || ev.ticket_id || '')
-      const isEkoenCode = tCodeStr.toUpperCase().startsWith('EE_')
+      const isEkoenCode = /^(EKO-|EE_)/i.test(tCodeStr.trim())
       const isAxonPattern = /^\d{4,}_/.test(String(ticket?.t_title || ticket?.title || ev.title || ''))
       const sourceBrand = (srcHint.includes('ekoen') || isEkoenCode)
         ? 'EKOEN'
         : (srcHint.includes('axon') || isAxonPattern ? 'EEP' : (ticket ? 'EEP' : 'EKOEN'))
 
       const parsedStart = parseSafeEventDate(ev.start_time)
+      const evTypeNorm = ev.event_type || 'service'
+      const resolvedTechName = tech ? tech.name : (ev.technician_id || 'Brak')
+      const absMeta = evTypeNorm === 'absence'
+        ? resolveAbsenceDisplayMeta(ev, store.techList, resolvedTechName)
+        : null
 
       dict[dateStr].push({
         ...ev,
+        title: absMeta ? absMeta.title : ev.title,
+        description: absMeta ? absMeta.description : ev.description,
         _startMs: parsedStart ? parsedStart.getTime() : 0,
         extendedProps: {
           technicianId: tech ? tech.id : (ev.technician_id || ''),
-          technicianName: tech ? tech.name : (ev.technician_id || 'Brak'),
+          technicianName: resolvedTechName,
           techColor: tech ? (tech.zone_color || tech.color) : '#94a3b8',
           ticketCode: ticket ? (ticket.ekoen_code || ticket.t_code || ticket.ticket_code || ticket.ticket_number || ticket.t_id || ticket.id) : (ev.ticket_id || ''),
           qpCode: shortQp,
@@ -239,9 +251,10 @@ export function useCalendar() {
           t_client: ticket ? (ticket.t_client || ticket.client || ticket.contact_name || '') : '',
           sourceBrand,
           category: ticket ? (ticket.t_category || ticket.category || ticket.t_type || '') : '',
-          description: ev.description || (ticket ? (ticket.t_desc || ticket.description || '') : ''),
-          event_type: ev.event_type || 'service',
-          event_subtype: ev.event_subtype || '',
+          description: absMeta ? absMeta.description : (ev.description || (ticket ? (ticket.t_desc || ticket.description || '') : '')),
+          event_type: evTypeNorm,
+          event_subtype: absMeta ? absMeta.subtype : (ev.event_subtype || ''),
+          isAbsenceMasked: absMeta ? absMeta.isMasked : false,
           all_day: ev.all_day === 'TAK' || ev.all_day === true
         }
       })
@@ -306,6 +319,9 @@ export function useCalendar() {
   })
 
   const absencesByDate = computed(() => {
+    void authStore.user?.role
+    void authStore.user?.username
+    void authStore.user?.email
     const dict = {}
     const { minIso, maxIso } = visibleWindowIso.value
     const selTech = store.selectedTechId
@@ -337,6 +353,9 @@ export function useCalendar() {
       const evTechId = ev.technician_id || (ev.extendedProps ? ev.extendedProps.technicianName : '')
       const tech = techsFastMap.value.get(String(evTechId).trim().toLowerCase()) || null
 
+      const resolvedTechName = tech ? tech.name : (ev.technician_id || 'Brak')
+      const absMeta = resolveAbsenceDisplayMeta(ev, store.techList, resolvedTechName)
+
       let safetyCount = 0
       while (current <= endObj && safetyCount < 100) {
         const dStr = current.toISOString().split('T')[0]
@@ -344,13 +363,18 @@ export function useCalendar() {
 
         dict[dStr].push({
           ...ev,
+          title: absMeta.title,
+          description: absMeta.description,
+          event_subtype: absMeta.subtype,
           extendedProps: {
             ...(ev.extendedProps || {}),
             technicianId: tech ? tech.id : evTechId,
-            technicianName: tech ? tech.name : (ev.technician_id || 'Brak'),
+            technicianName: resolvedTechName,
             techColor: tech ? (tech.zone_color || tech.color) : '#94a3b8',
             event_type: 'absence',
-            event_subtype: ev.event_subtype || (ev.extendedProps && ev.extendedProps.event_subtype) || 'Urlop',
+            event_subtype: absMeta.subtype,
+            description: absMeta.description,
+            isAbsenceMasked: absMeta.isMasked,
             all_day: true
           }
         })

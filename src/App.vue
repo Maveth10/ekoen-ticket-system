@@ -229,6 +229,7 @@
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useAuthStore } from './stores/useAuthStore'
 import { useOffersStore } from './stores/useOffersStore'
+import { useTicketsStore } from './stores/useTicketsStore'
 import { useSettingsStore } from './stores/useSettingsStore'
 import { useModalIntelligence } from './composables/useModalIntelligence'
 
@@ -253,6 +254,7 @@ const isMobileMenuOpen = ref(false)
 
 const authStore = useAuthStore()
 const offersStore = useOffersStore()
+const ticketsStore = useTicketsStore()
 const settingsStore = useSettingsStore()
 settingsStore.loadSettings()
 
@@ -386,6 +388,22 @@ watch(
 )
 
 watch(
+  () => ticketsStore.pendingTicketJump,
+  (ticketTarget) => {
+    if (ticketTarget) {
+      changeView('tickets')
+    }
+  }
+)
+
+const handleGlobalSwitchView = (ev) => {
+  const target = ev?.detail
+  if (typeof target === 'string' && target.trim()) {
+    changeView(target.trim())
+  }
+}
+
+watch(
   () => settingsStore.cloudSyncVersion,
   () => {
     enforceDefaultGreenForNonDev()
@@ -411,6 +429,7 @@ const showPassword = ref(false)
 
 onMounted(() => {
   window.addEventListener('ekoen:open-logistics', handleOpenLogisticsJump)
+  window.addEventListener('ekoen:switch-view', handleGlobalSwitchView)
 
   const savedSession = localStorage.getItem('ekoen_user_session')
   if (savedSession) {
@@ -425,6 +444,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('ekoen:open-logistics', handleOpenLogisticsJump)
+  window.removeEventListener('ekoen:switch-view', handleGlobalSwitchView)
 })
 
 function handleFormLogin() {

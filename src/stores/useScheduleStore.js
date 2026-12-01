@@ -42,6 +42,129 @@ const getStoreAccentColor = () => {
   }
 }
 
+const ABSENCE_PRIVILEGED_ROLES = ['DEV', 'ADMIN', 'SUPERADMIN', 'ZARZAD']
+
+const ABSENCE_SUBTYPE_LABELS = {
+  l4: 'L4',
+  urlop: 'Urlop wypoczynkowy',
+  'na zadanie': 'Urlop na żądanie',
+  'urlop na zadanie': 'Urlop na żądanie',
+  'urlop na żądanie': 'Urlop na żądanie',
+  opieka: 'Opieka',
+  bezplatny: 'Urlop bezpłatny',
+  bezpłatny: 'Urlop bezpłatny',
+  'urlop bezpłatny': 'Urlop bezpłatny'
+}
+
+export const normalizePersonIdentity = (raw) => {
+  if (!raw) return ''
+  const str = String(raw).trim()
+  if (!str || str === '-' || str.toUpperCase() === 'BRAK') return ''
+  const localPart = str.includes('@') ? str.split('@')[0] : str
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(localPart)) return ''
+  return localPart
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ł/g, 'l')
+    .replace(/Ł/g, 'L')
+    .replace(/[._-]+/g, ' ')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+export const formatAbsenceSubtypeLabel = (rawSubtype) => {
+  const s = String(rawSubtype || '').trim()
+  if (!s) return 'Nieobecność'
+  return ABSENCE_SUBTYPE_LABELS[s.toLowerCase()] || s
+}
+
+export const canViewTechAbsenceDetails = (techIdOrName, techList = [], resolvedTechName = '') => {
+  try {
+    const authStore = useAuthStore()
+    const roleUpper = String(authStore?.user?.role || authStore?.userRole || '').trim().toUpperCase()
+    if (authStore?.isDev || authStore?.isAdmin || ABSENCE_PRIVILEGED_ROLES.includes(roleUpper)) {
+      return true
+    }
+
+    const userCandidates = [
+      authStore?.user?.full_name,
+      authStore?.user?.name,
+      authStore?.user?.username,
+      authStore?.user?.email
+    ]
+      .map(normalizePersonIdentity)
+      .filter(Boolean)
+
+    if (userCandidates.length === 0) return false
+
+    const rawRefLow = String(techIdOrName || '').trim().toLowerCase()
+    const resolvedLow = String(resolvedTechName || '').trim().toLowerCase()
+    const matchedTech = (Array.isArray(techList) ? techList : []).find(t => {
+      const tid = String(t?.id || '').trim().toLowerCase()
+      const tnm = String(t?.name || '').trim().toLowerCase()
+      return (rawRefLow && (tid === rawRefLow || tnm === rawRefLow)) || (resolvedLow && tnm === resolvedLow)
+    })
+
+    const techCandidates = [
+      matchedTech?.name,
+      matchedTech?.email,
+      resolvedTechName,
+      techIdOrName
+    ]
+      .map(normalizePersonIdentity)
+      .filter(Boolean)
+
+    if (techCandidates.length === 0) return false
+
+    return userCandidates.some(uNorm =>
+      techCandidates.some(tNorm => {
+        if (uNorm === tNorm) return true
+        const uParts = uNorm.split(' ')
+        const tParts = tNorm.split(' ')
+        if (uParts.length >= 2 && uParts.length === tParts.length) {
+          return [...uParts].sort().join(' ') === [...tParts].sort().join(' ')
+        }
+        return false
+      })
+    )
+  } catch (_) {
+    return false
+  }
+}
+
+export const resolveAbsenceDisplayMeta = (ev, techList = [], resolvedTechName = '') => {
+  const techRef = ev?.technician_id || ev?.extendedProps?.technicianId || ev?.extendedProps?.technicianName || ''
+  const tName = resolvedTechName || ev?.extendedProps?.technicianName || ''
+  const canSee = canViewTechAbsenceDetails(techRef, techList, tName)
+
+  if (!canSee) {
+    return {
+      canSeeDetails: false,
+      isMasked: true,
+      subtype: 'Nieobecność',
+      title: 'Nieobecność',
+      description: ''
+    }
+  }
+
+  const rawSub = ev?.event_subtype || ev?.extendedProps?.event_subtype || ''
+  const niceSub = formatAbsenceSubtypeLabel(rawSub)
+  const rawTitle = String(ev?.title || '').trim()
+  const niceTitle = (!rawTitle || rawTitle.toLowerCase() === String(rawSub).trim().toLowerCase())
+    ? niceSub
+    : rawTitle
+
+  return {
+    canSeeDetails: true,
+    isMasked: false,
+    subtype: niceSub,
+    title: niceTitle,
+    description: String(ev?.description || ev?.extendedProps?.description || '')
+  }
+}
+
 export const useScheduleStore = defineStore('schedule', {
   state: () => ({
     tickets: [],
@@ -484,9 +607,17 @@ export const useScheduleStore = defineStore('schedule', {
               let ekoSeqCounter = 1
               rawTickets.forEach(rt => {
                 if (rt && !Array.isArray(rt) && !rt.ticket_code && !rt.ekoen_code) {
-                  rt.ekoen_code = (rt.ticket_number && /^(EE_|EKO-)/i.test(String(rt.ticket_number)))
-                    ? String(rt.ticket_number).trim()
-                    : `EE_${String(ekoSeqCounter++).padStart(3, '0')}`
+                  const mYr = String(rt.created_at || '').match(/^(\d{4})[-./]/)
+                  const yr = mYr ? parseInt(mYr[1], 10) : new Date().getFullYear()
+                  const rawNum = String(rt.ticket_number || '').trim()
+                  const mLegacy = rawNum.match(/^EE_(\d+)$/i)
+                  if (/^EKO-\d{4}-\d+/i.test(rawNum)) {
+                    rt.ekoen_code = rawNum
+                  } else if (mLegacy) {
+                    rt.ekoen_code = `EKO-${yr}-${String(parseInt(mLegacy[1], 10)).padStart(3, '0')}`
+                  } else {
+                    rt.ekoen_code = `EKO-${yr}-${String(ekoSeqCounter++).padStart(3, '0')}`
+                  }
                 }
               })
 
