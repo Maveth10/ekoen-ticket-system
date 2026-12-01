@@ -94,8 +94,8 @@ export const useStationsStore = defineStore('stations', () => {
   const activeModule = ref('ekoenergetyka')
 
   const activeTabs = ref(
-    Array.isArray(initialUi.active_tabs) && initialUi.active_tabs.length > 0
-      ? initialUi.active_tabs
+    Array.isArray(initialUi.active_tabs_ekoenergetyka) && initialUi.active_tabs_ekoenergetyka.length > 0
+      ? initialUi.active_tabs_ekoenergetyka
       : ['ALL']
   )
   const kpiTabs = ref([])
@@ -190,8 +190,8 @@ export const useStationsStore = defineStore('stations', () => {
       const updated = {
         ...existing,
         ...extraState,
-        active_module: activeModule.value,
-        active_tabs: activeTabs.value || ['ALL'],
+        active_module: 'ekoenergetyka',
+        [`active_tabs_${activeModule.value}`]: activeTabs.value || ['ALL'],
         expanded_hubs: expandedHubIds.value || [],
         muted_ids: mutedIds.value instanceof Set ? Array.from(mutedIds.value) : [],
         [`tabs_${activeModule.value}`]: kpiTabs.value
