@@ -702,21 +702,17 @@ const loadStationsUiConfig = () => {
       currentSort.value = saved.sort_stations
     }
 
+    // Domyślnie zawsze 'ekoenergetyka', a jeśli użytkownik wybrał wcześniej 'ekoen' — przywraca jego wybór
+    store.activeModule = saved.active_module === 'ekoen' ? 'ekoen' : 'ekoenergetyka'
+
+    if (Array.isArray(saved.active_tabs) && saved.active_tabs.length > 0) {
+      store.activeTabs = saved.active_tabs
+    }
     if (Array.isArray(saved.expanded_hubs)) {
       store.expandedHubIds = saved.expanded_hubs
     }
-
     store.loadTabsConfiguration()
     if (store.activeModule === 'ekoenergetyka') store.setupTechTabs()
-
-    const perModTabs = saved[`active_tabs_${store.activeModule}`]
-    if (Array.isArray(perModTabs) && perModTabs.length > 0) {
-      const validIds = new Set((store.kpiTabs || []).map(t => t.id))
-      const filteredTabs = perModTabs.filter(id => id === 'ALL' || validIds.has(id))
-      store.activeTabs = filteredTabs.length > 0 ? filteredTabs : ['ALL']
-    } else {
-      store.activeTabs = ['ALL']
-    }
   } catch (_) {}
 }
 
@@ -907,6 +903,7 @@ onMounted(() => {
   store.activeModule = 'ekoenergetyka'
   store.activeTabs = ['ALL']
   loadStationsUiConfig()
+  store.setupTechTabs()
   if ((!store.stations || store.stations.length === 0) && Array.isArray(mapStore.stations) && mapStore.stations.length > 0) {
     store.stations = [...mapStore.stations]
   }
