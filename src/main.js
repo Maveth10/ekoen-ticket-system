@@ -1,3 +1,5 @@
+import { installStorageShield } from './composables/storageShield'
+installStorageShield()
 import './composables/storageShield'
 import './gasMock.js'
 import { createApp } from 'vue'
