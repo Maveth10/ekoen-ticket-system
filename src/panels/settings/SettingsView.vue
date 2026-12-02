@@ -1010,6 +1010,85 @@
             </div>
           </div>
 
+          <!-- Wybór motywu dźwiękowego i głośności -->
+          <div
+            class="max-w-3xl p-5 rounded-2xl border space-y-4 transition-opacity"
+            :class="[
+              isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200',
+              store.soundEnabled === false ? 'opacity-55' : ''
+            ]"
+          >
+            <div class="flex items-center justify-between gap-4 flex-wrap">
+              <div>
+                <div class="text-[10.5px] font-black uppercase tracking-widest text-[var(--acc)]">
+                  Brzmienie sygnału powiadomień (kliknij, aby odsłuchać)
+                </div>
+                <p class="text-xs text-slate-400 font-medium mt-0.5">
+                  Wybierz dźwięk używany przy nowych wiadomościach czatu i alertach systemowych.
+                </p>
+              </div>
+
+              <div class="flex items-center gap-2.5 min-w-[210px]">
+                <span class="text-[11px] font-black uppercase tracking-wider text-slate-400 whitespace-nowrap">
+                  Głośność: <strong class="font-mono text-[var(--acc)]">{{ store.soundVolume ?? 80 }}%</strong>
+                </span>
+                <input
+                  type="range"
+                  min="10"
+                  max="100"
+                  step="5"
+                  v-model.number="store.soundVolume"
+                  @change="save(); store.playNotificationSound()"
+                  class="flex-1 accent-[var(--acc)] cursor-pointer"
+                />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                v-for="snd in NOTIFICATION_SOUND_PRESETS"
+                :key="snd.id"
+                type="button"
+                @click="selectSoundPreset(snd.id)"
+                class="p-3 rounded-xl border-2 text-left flex items-center justify-between gap-3 transition-all cursor-pointer group"
+                :class="(store.soundPreset || 'ekoen_chime') === snd.id
+                  ? 'border-[var(--acc)] bg-[var(--acc-soft)] shadow-2xs'
+                  : (isDark ? 'border-slate-800 bg-slate-900 hover:border-slate-700' : 'border-slate-200 bg-white hover:border-slate-300')"
+              >
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span
+                      class="text-xs font-black truncate"
+                      :class="(store.soundPreset || 'ekoen_chime') === snd.id ? 'text-[var(--acc)]' : (isDark ? 'text-slate-100' : 'text-slate-800')"
+                    >
+                      {{ snd.name }}
+                    </span>
+                    <span
+                      v-if="snd.tag"
+                      class="px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase border"
+                      :class="isDark ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-200'"
+                    >
+                      {{ snd.tag }}
+                    </span>
+                  </div>
+                  <div class="text-[10.5px] text-slate-400 font-medium truncate mt-0.5">
+                    {{ snd.desc }}
+                  </div>
+                </div>
+
+                <span
+                  class="w-8 h-8 rounded-lg border flex items-center justify-center text-[11px] font-black shrink-0 transition-colors"
+                  :class="(store.soundPreset || 'ekoen_chime') === snd.id
+                    ? 'bg-[var(--acc)] text-white border-[var(--acc)]'
+                    : (isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300 group-hover:text-[var(--acc)]' : 'bg-slate-50 border-slate-200 text-slate-600 group-hover:text-[var(--acc)]')"
+                  title="Odsłuchaj i wybierz"
+                >
+                  ▶
+                </span>
+              </button>
+            </div>
+          </div>
+
           <div
             class="max-w-3xl rounded-2xl border overflow-hidden divide-y"
             :class="isDark ? 'border-slate-800 divide-slate-800' : 'border-slate-200 divide-slate-200'"
@@ -1020,8 +1099,8 @@
               :class="getZebraRowBg(0)"
             >
               <div class="pr-4">
-                <div class="font-extrabold text-sm">Sygnał dźwiękowy nowego zgłoszenia (Ping)</div>
-                <div class="text-xs text-slate-400 mt-0.5">Odtwarzaj krótki sygnał audio, gdy wpadnie nowe zlecenie z Axon Connect lub EKOEN.</div>
+                <div class="font-extrabold text-sm">Sygnały dźwiękowe powiadomień i czatu</div>
+                <div class="text-xs text-slate-400 mt-0.5">Odtwarzaj wybrany wyżej dźwięk przy nowych wiadomościach oraz zdarzeniach z Axon Connect / EKOEN.</div>
               </div>
               <input type="checkbox" v-model="store.soundEnabled" @change="saveWithToast('Zaktualizowano ustawienia dźwięku')" class="w-5 h-5 rounded accent-[var(--acc)] shrink-0" />
             </label>
@@ -2130,7 +2209,7 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from '../../stores/useAuthStore'
-import { useSettingsStore } from '../../stores/useSettingsStore'
+import { useSettingsStore, NOTIFICATION_SOUND_PRESETS } from '../../stores/useSettingsStore'
 import { useTicketsStore } from '../../stores/useTicketsStore'
 import { useOffersStore } from '../../stores/useOffersStore'
 import { useBillingsStore } from '../../stores/useBillingsStore'
@@ -2396,29 +2475,19 @@ const saveScheduleWeekendPref = () => {
   } catch (_) {}
 }
 
-// Syntezator sygnału testowego Web Audio API (działa natychmiast bez zewnętrznych plików audio)
+const selectSoundPreset = (presetId) => {
+  store.soundPreset = presetId
+  if (store.soundEnabled === false) store.soundEnabled = true
+  store.saveSettings()
+  store.playNotificationSound(presetId)
+  const found = NOTIFICATION_SOUND_PRESETS.find(p => p.id === presetId)
+  showToast(`Wybrano dźwięk: ${found ? found.name : presetId}`)
+}
+
 const testNotificationSound = () => {
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext
-    const ctx = new AudioCtx()
-    const playTone = (freq, startOffset, duration) => {
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-      osc.type = 'sine'
-      osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffset)
-      gain.gain.setValueAtTime(0.14, ctx.currentTime + startOffset)
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + startOffset + duration)
-      osc.connect(gain)
-      gain.connect(ctx.destination)
-      osc.start(ctx.currentTime + startOffset)
-      osc.stop(ctx.currentTime + startOffset + duration)
-    }
-    playTone(587.33, 0, 0.14)
-    playTone(880.0, 0.12, 0.22)
-    showToast('Odtworzono sygnał powiadomienia!')
-  } catch (_) {
-    showToast('Przeglądarka zablokowała odtwarzanie dźwięku.')
-  }
+  store.playNotificationSound()
+  const found = NOTIFICATION_SOUND_PRESETS.find(p => p.id === (store.soundPreset || 'ekoen_chime'))
+  showToast(`Odtworzono: ${found ? found.name : 'Sygnał powiadomienia'}`)
 }
 
 const requestBrowserNotifications = async () => {

@@ -708,7 +708,7 @@
 
                   <div class="space-y-2">
                     <div v-for="(act, aIdx) in form.actionRows" :key="act.uid" class="grid grid-cols-12 gap-2 items-center relative" @click.stop>
-                      <div class="col-span-4">
+                      <div :class="act.listKey === 'MANUAL' ? 'col-span-3' : 'col-span-4'">
                         <select
                           v-model="act.listKey"
                           @change="onActionListKeyChange(act)"
@@ -716,17 +716,17 @@
                           :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
                         >
                           <option v-for="plKey in availablePriceListKeys" :key="plKey" :value="plKey">{{ plKey }}</option>
-                          <option value="MANUAL">Wpis ręczny</option>
+                          <option value="MANUAL">Wpis ręczny (€)</option>
                         </select>
                       </div>
 
-                      <div class="col-span-6 relative">
+                      <div :class="act.listKey === 'MANUAL' ? 'col-span-5 relative' : 'col-span-6 relative'">
                         <input
                           v-model="act.displayText"
                           @focus="act.listKey !== 'MANUAL' ? (activeActionUid = act.uid) : null"
                           @input="onActionTextInput(act)"
                           type="text"
-                          :placeholder="act.listKey === 'MANUAL' ? 'Wpisz wykonaną czynność...' : 'Wybierz z cennika lub szukaj...'"
+                          :placeholder="act.listKey === 'MANUAL' ? 'Wpisz usługę (trafi do Cennik Dodatkowy)...' : 'Wybierz z cennika lub szukaj...'"
                           class="rgm-input w-full h-8 px-2.5 rounded-lg border text-xs font-bold focus:outline-none"
                           :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
                         />
@@ -751,6 +751,20 @@
                             <div class="font-semibold mt-0.5" :class="isDark ? 'text-slate-200' : 'text-slate-800'">{{ it.name }}</div>
                           </div>
                         </div>
+                      </div>
+
+                      <div v-if="act.listKey === 'MANUAL'" class="col-span-2 relative">
+                        <input
+                          v-model.number="act.itemPrice"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="Kwota"
+                          title="Cena jednostkowa EUR (zapisze się w arkuszu Cennik Dodatkowy)"
+                          class="rgm-input w-full h-8 pl-2 pr-5 rounded-lg border text-xs font-mono font-black text-right focus:outline-none"
+                          :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-emerald-50/40 border-emerald-300 text-slate-800'"
+                        />
+                        <span class="absolute right-1.5 top-1/2 -translate-y-1/2 text-[10px] font-black pointer-events-none" :style="{ color: activeAccentHex }">€</span>
                       </div>
 
                       <div class="col-span-1">
@@ -1161,7 +1175,7 @@
 
                 <div class="space-y-2">
                   <div v-for="(act, aIdx) in form.actionRows" :key="act.uid" class="grid grid-cols-12 gap-2 items-center relative" @click.stop>
-                    <div class="col-span-4">
+                    <div :class="act.listKey === 'MANUAL' ? 'col-span-3' : 'col-span-4'">
                       <select
                         v-model="act.listKey"
                         @change="onActionListKeyChange(act)"
@@ -1169,16 +1183,16 @@
                         :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
                       >
                         <option v-for="plKey in availablePriceListKeys" :key="plKey" :value="plKey">{{ plKey }}</option>
-                        <option value="MANUAL">Wpis ręczny (0 €)</option>
+                        <option value="MANUAL">Wpis ręczny (€)</option>
                       </select>
                     </div>
-                    <div class="col-span-5 relative">
+                    <div :class="act.listKey === 'MANUAL' ? 'col-span-4 relative' : 'col-span-5 relative'">
                       <input
                         v-model="act.displayText"
                         @focus="act.listKey !== 'MANUAL' ? (activeActionUid = act.uid) : null"
                         @input="onActionTextInput(act)"
                         type="text"
-                        placeholder="Wybierz pozycję cennikową..."
+                        :placeholder="act.listKey === 'MANUAL' ? 'Nazwa usługi (Cennik Dodatkowy)...' : 'Wybierz pozycję cennikową...'"
                         class="rgm-input w-full h-8 px-2.5 rounded-lg border text-xs font-bold focus:outline-none"
                         :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
                       />
@@ -1201,6 +1215,19 @@
                           <div class="font-semibold mt-0.5" :class="isDark ? 'text-slate-200' : 'text-slate-700'">{{ it.name }}</div>
                         </div>
                       </div>
+                    </div>
+                    <div v-if="act.listKey === 'MANUAL'" class="col-span-2 relative">
+                      <input
+                        v-model.number="act.itemPrice"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        placeholder="Kwota"
+                        title="Cena jednostkowa EUR"
+                        class="rgm-input w-full h-8 pl-2 pr-5 rounded-lg border text-xs font-mono font-black text-right focus:outline-none"
+                        :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-emerald-50/40 border-emerald-300 text-slate-800'"
+                      />
+                      <span class="absolute right-1.5 top-1/2 -translate-y-1/2 text-[10px] font-black pointer-events-none" :style="{ color: activeAccentHex }">€</span>
                     </div>
                     <div class="col-span-1">
                       <input
@@ -1989,11 +2016,19 @@ const actionsEurSummary = computed(() => {
   const grouped = {}
   ;(form.value.actionRows || []).forEach(r => {
     const qty = Math.max(1, Number(r.qty) || 1)
+    const unitPrice = Number(r.itemPrice) || 0
+    const cleanName = String(r.cleanText || r.displayText || '').trim()
+
     if (r.listKey && r.listKey !== 'MANUAL' && r.itemNum) {
-      totalEur += (Number(r.itemPrice) || 0) * qty
-      const shortList = r.listKey.replace('Cennik ', '').replace('Axon Easy', 'AXE').replace('Axon Side', 'AXS')
+      totalEur += unitPrice * qty
+      const shortList = r.listKey.replace(/^cennik\s+/i, '').replace('Axon Easy', 'AXE').replace('Axon Side', 'AXS')
       if (!grouped[shortList]) grouped[shortList] = []
       grouped[shortList].push(qty > 1 ? `${r.itemNum} (x${qty})` : r.itemNum)
+    } else if (r.listKey === 'MANUAL' && (cleanName || unitPrice > 0)) {
+      totalEur += unitPrice * qty
+      const label = cleanName || 'Usługa dodatkowa'
+      if (!grouped['Dodatkowy']) grouped['Dodatkowy'] = []
+      grouped['Dodatkowy'].push(qty > 1 ? `${label} (x${qty})` : label)
     }
   })
   return { totalEur, grouped }
@@ -2477,7 +2512,7 @@ const removeActionRow = (idx) => {
 const onActionListKeyChange = (act) => {
   if (act.listKey === 'MANUAL') {
     act.itemNum = ''
-    act.itemPrice = 0
+    act.itemPrice = Number(act.itemPrice) || 0
     act.cleanText = act.displayText
   } else {
     act.displayText = ''
@@ -2490,6 +2525,15 @@ const onActionListKeyChange = (act) => {
 const onActionTextInput = (act) => {
   if (act.listKey === 'MANUAL') {
     act.cleanText = act.displayText
+    // Podpowiedź ceny z lokalnego cennika Dodatkowy, jeśli ta sama usługa była już wcześniej dodana
+    const typedLow = String(act.displayText || '').trim().toLowerCase()
+    if (typedLow && !(Number(act.itemPrice) > 0)) {
+      const dodItems = unifiedPriceLists.value['Dodatkowy'] || unifiedPriceLists.value['Dodatkowe'] || []
+      const matched = dodItems.find(it => String(it.name || '').trim().toLowerCase() === typedLow)
+      if (matched && Number(matched.price) > 0) {
+        act.itemPrice = Number(matched.price)
+      }
+    }
   } else {
     activeActionUid.value = act.uid
     act.cleanText = act.displayText
@@ -3118,6 +3162,8 @@ const buildReportPayload = () => {
       type: form.value.docType === 'INTERNAL' ? '' : (p.type || 'MK1')
     }))
 
+  const manualServices = syncManualRowsToLocalPricelist()
+
   const cleanActions = form.value.actionRows
     .map(a => String(a.cleanText || a.displayText || '').trim())
     .filter(Boolean)
@@ -3173,6 +3219,7 @@ const buildReportPayload = () => {
     comments: form.value.comments.trim(),
     parts: cleanParts,
     actions: cleanActions,
+    manualServices, 
     workTimes: cleanWorkTimes,
     checklist: checklistCopy,
     photos: photos.value.map(p => ({ dataUrl: p.dataUrl, caption: p.caption })),
@@ -3353,6 +3400,64 @@ const broadcastReportAndSettlementInstant = ({ pdfUrl, settlementStatus, amountL
   }
 }
 
+const syncManualRowsToLocalPricelist = () => {
+  const manualList = []
+  if (!billingsStore.pricelists || typeof billingsStore.pricelists !== 'object') {
+    billingsStore.pricelists = {}
+  }
+  if (!Array.isArray(billingsStore.pricelists['Dodatkowy'])) {
+    billingsStore.pricelists['Dodatkowy'] = Array.isArray(billingsStore.pricelists['Dodatkowe'])
+      ? [...billingsStore.pricelists['Dodatkowe']]
+      : []
+  }
+  const targetArr = billingsStore.pricelists['Dodatkowy']
+
+  ;(form.value.actionRows || []).forEach(a => {
+    if (a.listKey !== 'MANUAL') return
+    const cleanName = String(a.cleanText || a.displayText || '').trim()
+    if (!cleanName) return
+    const unitPrice = Math.round((Number(a.itemPrice) || 0) * 100) / 100
+    const qty = Math.max(1, Number(a.qty) || 1)
+
+    let itemIdx = targetArr.findIndex(it => String(it.name || '').trim().toLowerCase() === cleanName.toLowerCase())
+    if (itemIdx > -1) {
+      if (unitPrice > 0) {
+        targetArr[itemIdx].prices = [unitPrice, unitPrice, unitPrice, unitPrice]
+      }
+    } else {
+      let maxNum = 0
+      targetArr.forEach(it => {
+        const m = String(it.lp || '').match(/(\d+)/)
+        if (m) {
+          const n = parseInt(m[1], 10)
+          if (!isNaN(n) && n > maxNum && n < 10000) maxNum = n
+        }
+      })
+      const nextLp = String(maxNum + 1)
+      targetArr.push({
+        lp: nextLp,
+        name: cleanName,
+        time: 0,
+        prices: [unitPrice, unitPrice, unitPrice, unitPrice]
+      })
+      itemIdx = targetArr.length - 1
+    }
+
+    manualList.push({
+      name: cleanName,
+      price: unitPrice,
+      qty,
+      lp: String(targetArr[itemIdx].lp || itemIdx + 1),
+      origIdx: itemIdx
+    })
+  })
+
+  if (manualList.length > 0) {
+    billingsStore.persistQuickCache?.()
+  }
+  return manualList
+}
+
 const buildSettlementPayload = (committedPdfUrl = '') => {
   const s = settlement.value
   const effectiveOrderId = s.mode === 'EKOEN'
@@ -3361,36 +3466,63 @@ const buildSettlementPayload = (committedPdfUrl = '') => {
 
   const regNum = Number(s.region) || 2
   const regRates = getRatesForRegion(regNum)
+  const syncedManual = syncManualRowsToLocalPricelist()
 
-  const preparedServices = form.value.actionRows
-    .filter(a => a.listKey && a.listKey !== 'MANUAL' && a.itemNum)
-    .map((a, idx) => {
-      const qty = Math.max(1, Number(a.qty) || 1)
-      const unitPrice = Number(a.itemPrice) || 0
-      const cleanPl = String(a.listKey).replace(/^cennik\s+/i, '').trim()
-      const plItems = unifiedPriceLists.value[cleanPl] || []
-      const itemHit = plItems.find(it => String(it.num) === String(a.itemNum))
-      const origIdx = a.origIdx !== undefined ? a.origIdx : (itemHit ? itemHit.origIdx : -1)
+  const preparedServices = []
+  ;(form.value.actionRows || []).forEach((a, idx) => {
+    const qty = Math.max(1, Number(a.qty) || 1)
+    const unitPrice = Number(a.itemPrice) || 0
+    const cleanText = String(a.cleanText || a.displayText || '').trim()
 
-      if (qty === 1 && origIdx >= 0) {
-        return {
-          plname: cleanPl,
-          chkId: `mas_chk_${cleanPl.replace(/[^a-zA-Z0-9]/g, '_')}_${origIdx}`,
-          lp: String(a.itemNum),
-          name: `[${a.itemNum}] ${a.cleanText || a.displayText}`,
-          price: unitPrice
-        }
-      }
+    if (a.listKey === 'MANUAL') {
+      if (!cleanText && unitPrice <= 0) return
+      const mHit = syncedManual.find(m => m.name.toLowerCase() === cleanText.toLowerCase())
+      const lp = mHit?.lp || ''
+      const origIdx = mHit?.origIdx ?? idx
+      preparedServices.push({
+        isManual: true,
+        plname: 'Dodatkowy',
+        chkId: `mas_chk_Dodatkowy_${origIdx}`,
+        lp,
+        cleanName: cleanText || 'Usługa dodatkowa',
+        name: lp ? `[${lp}] ${cleanText}` : (cleanText || 'Usługa dodatkowa'),
+        unitPrice,
+        qty,
+        price: Math.round(unitPrice * qty * 100) / 100
+      })
+      return
+    }
 
-      const shortPl = cleanPl.replace('Axon Easy', 'AXE').replace('Axon Side', 'AXS')
-      return {
-        plname: 'Dodatkowe',
-        chkId: `mas_chk_CUSTOM_REP_${Date.now()}_${idx}`,
+    if (!a.listKey || !a.itemNum) return
+    const cleanPl = String(a.listKey).replace(/^cennik\s+/i, '').trim()
+    const plItems = unifiedPriceLists.value[cleanPl] || []
+    const itemHit = plItems.find(it => String(it.num) === String(a.itemNum))
+    const origIdx = a.origIdx !== undefined ? a.origIdx : (itemHit ? itemHit.origIdx : -1)
+
+    if (origIdx >= 0) {
+      preparedServices.push({
+        plname: cleanPl,
+        chkId: `mas_chk_${cleanPl.replace(/[^a-zA-Z0-9]/g, '_')}_${origIdx}`,
         lp: String(a.itemNum),
-        name: `[${shortPl} #${a.itemNum}] ${a.cleanText || a.displayText}${qty > 1 ? ` (x${qty})` : ''}`,
-        price: unitPrice * qty
-      }
+        name: `[${a.itemNum}] ${cleanText}`,
+        unitPrice,
+        qty,
+        price: Math.round(unitPrice * qty * 100) / 100
+      })
+      return
+    }
+
+    const shortPl = cleanPl.replace('Axon Easy', 'AXE').replace('Axon Side', 'AXS')
+    preparedServices.push({
+      plname: cleanPl || 'Dodatkowy',
+      chkId: `mas_chk_CUSTOM_REP_${Date.now()}_${idx}`,
+      lp: String(a.itemNum),
+      name: `[${shortPl} #${a.itemNum}] ${cleanText}${qty > 1 ? ` (x${qty})` : ''}`,
+      unitPrice,
+      qty,
+      price: Math.round(unitPrice * qty * 100) / 100
     })
+  })
 
   return {
     settlementMode: s.mode,
@@ -3408,13 +3540,13 @@ const buildSettlementPayload = (committedPdfUrl = '') => {
     visitType: form.value.visitType,
     preparedServices,
     selectedActions: form.value.actionRows
-      .filter(a => a.listKey !== 'MANUAL' && a.itemNum)
+      .filter(a => (a.listKey !== 'MANUAL' && a.itemNum) || (a.listKey === 'MANUAL' && (String(a.cleanText || a.displayText || '').trim() || Number(a.itemPrice) > 0)))
       .map(a => ({
         listKey: a.listKey,
         itemNum: a.itemNum,
         itemPrice: Number(a.itemPrice) || 0,
         qty: Math.max(1, Number(a.qty) || 1),
-        cleanText: a.cleanText || a.displayText
+        cleanText: String(a.cleanText || a.displayText || '').trim()
       })),
     travelType: s.travelType,
     travelFlat: s.travelType === 'FIXED_EEP' ? regRates.travel_flat : (s.travelType === 'MANUAL' ? (Number(s.manualTravelEur) || 0) : 0),

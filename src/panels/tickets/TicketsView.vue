@@ -2224,7 +2224,7 @@ const buildAxonJobUrl = (codeRaw) => {
   const num = String(codeRaw || '').replace(/^#/, '').trim()
   const up = num.toUpperCase()
   if (!num || up.includes('EKOEN') || up.startsWith('EE_') || up.startsWith('EKO-')) return ''
-  return `https://axon-connect.ekoenergetyka.com.pl/admin/service-jobs/${encodeURIComponent(num)}`
+  return `https://axon-connect.ekoenergetyka.com.pl/partner/service-jobs/${encodeURIComponent(num)}`
 }
 
 const buildEosUrl = (t) => {

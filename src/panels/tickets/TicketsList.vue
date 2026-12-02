@@ -311,7 +311,7 @@
                   <!-- STAN 2: Uzupełnione ID z Axona (link + edycja) -->
                   <div v-else-if="t.axon_ticket_id" class="flex items-center gap-1">
                     <a
-                      :href="`https://axon-connect.ekoenergetyka.com.pl/admin/service-jobs/${encodeURIComponent(t.axon_ticket_id)}`"
+                      :href="`https://axon-connect.ekoenergetyka.com.pl/partner/service-jobs/${encodeURIComponent(t.axon_ticket_id)}`"
                       target="_blank"
                       rel="noopener noreferrer"
                       @click.stop

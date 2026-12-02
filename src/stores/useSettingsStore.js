@@ -32,25 +32,104 @@ const NON_SERIALIZABLE_STATE_KEYS = [
   'pendingFeedbackJump'
 ]
 
-const playSubtleFeedbackChime = () => {
+export const NOTIFICATION_SOUND_PRESETS = [
+  { id: 'ekoen_chime', name: 'EKOEN Chime', tag: 'Domyślny', desc: 'Czysty dwutonowy dzwonek firmowy (E5 → B5)' },
+  { id: 'crystal_bell', name: 'Kryształowy dzwonek', tag: 'Subtelny', desc: 'Jasny, szklisty ton z miękkim wybrzmieniem' },
+  { id: 'modern_pop', name: 'Nowoczesny Czat (Pop)', tag: 'Komunikator', desc: 'Krótki, sprężysty sygnał wiadomości' },
+  { id: 'warm_marimba', name: 'Ciepła marimba', tag: 'Akord', desc: 'Przyjemny trójdźwięk durowy (C5 → E5 → G5)' },
+  { id: 'soft_harp', name: 'Łagodna harfa', tag: 'Biuro', desc: 'Delikatne czteronutowe arpeggio w górę' },
+  { id: 'sonar_ping', name: 'Impuls sonaru', tag: 'Minimal', desc: 'Pojedynczy, głęboki impuls rezonujący' },
+  { id: 'double_beep', name: 'Dyspozytornia', tag: 'Wyraźny', desc: 'Podwójny sygnał terminala operacyjnego' },
+  { id: 'ev_charged', name: 'Start sesji EV', tag: 'Energia', desc: 'Dynamiczny pasaż nawiązujący do startu ładowarki' },
+  { id: 'retro_coin', name: 'Klasyczny 8-bit', tag: 'Retro', desc: 'Charakterystyczny skok oktawowy w stylu retro' },
+  { id: 'urgent_radar', name: 'Pilny alarm SLA', tag: 'Głośny', desc: 'Trójimpulsowy sygnał ostrzegawczy do pracy w terenie' }
+]
+
+let sharedNotifAudioCtx = null
+
+export const playSynthesizedSound = (presetId = 'ekoen_chime', volumePct = 80) => {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext
     if (!AudioCtx) return
-    const ctx = new AudioCtx()
-    const tone = (freq, start, dur) => {
+    if (!sharedNotifAudioCtx || sharedNotifAudioCtx.state === 'closed') {
+      sharedNotifAudioCtx = new AudioCtx()
+    }
+    const ctx = sharedNotifAudioCtx
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {})
+    }
+
+    const volScale = Math.max(0.05, Math.min(1, (Number(volumePct) || 80) / 100)) * 0.26
+    const now = ctx.currentTime
+
+    const note = (freq, startOffset, dur, wave = 'sine', relGain = 1, glideTo = 0) => {
       const osc = ctx.createOscillator()
       const gain = ctx.createGain()
-      osc.type = 'sine'
-      osc.frequency.setValueAtTime(freq, ctx.currentTime + start)
-      gain.gain.setValueAtTime(0.11, ctx.currentTime + start)
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + dur)
+      osc.type = wave
+      osc.frequency.setValueAtTime(freq, now + startOffset)
+      if (glideTo > 0) {
+        osc.frequency.exponentialRampToValueAtTime(glideTo, now + startOffset + dur)
+      }
+      const peak = Math.max(0.002, volScale * relGain)
+      gain.gain.setValueAtTime(0.0001, now + startOffset)
+      gain.gain.linearRampToValueAtTime(peak, now + startOffset + 0.012)
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + startOffset + dur)
       osc.connect(gain)
       gain.connect(ctx.destination)
-      osc.start(ctx.currentTime + start)
-      osc.stop(ctx.currentTime + start + dur)
+      osc.start(now + startOffset)
+      osc.stop(now + startOffset + dur + 0.015)
     }
-    tone(659.25, 0, 0.12)
-    tone(987.77, 0.11, 0.2)
+
+    switch (presetId) {
+      case 'crystal_bell':
+        note(1046.5, 0, 0.38, 'sine', 0.9)
+        note(2093.0, 0, 0.22, 'sine', 0.35)
+        note(1567.98, 0.09, 0.42, 'sine', 0.75)
+        break
+      case 'modern_pop':
+        note(340, 0, 0.08, 'sine', 0.95, 760)
+        note(980, 0.075, 0.11, 'triangle', 0.65, 1180)
+        break
+      case 'warm_marimba':
+        note(523.25, 0, 0.14, 'triangle', 0.9)
+        note(659.25, 0.085, 0.15, 'triangle', 0.9)
+        note(783.99, 0.17, 0.26, 'triangle', 1.0)
+        break
+      case 'soft_harp':
+        note(698.46, 0, 0.22, 'sine', 0.65)
+        note(880.0, 0.065, 0.24, 'sine', 0.72)
+        note(1046.5, 0.13, 0.26, 'sine', 0.8)
+        note(1318.51, 0.195, 0.36, 'sine', 0.85)
+        break
+      case 'sonar_ping':
+        note(880.0, 0, 0.46, 'sine', 0.95)
+        note(440.0, 0, 0.32, 'sine', 0.35)
+        break
+      case 'double_beep':
+        note(880.0, 0, 0.09, 'triangle', 0.95)
+        note(880.0, 0.13, 0.12, 'triangle', 1.0)
+        break
+      case 'ev_charged':
+        note(440.0, 0, 0.1, 'triangle', 0.75)
+        note(554.37, 0.07, 0.1, 'triangle', 0.82)
+        note(659.25, 0.14, 0.11, 'triangle', 0.9)
+        note(880.0, 0.21, 0.28, 'sine', 1.0)
+        break
+      case 'retro_coin':
+        note(987.77, 0, 0.075, 'square', 0.45)
+        note(1318.51, 0.075, 0.26, 'square', 0.48)
+        break
+      case 'urgent_radar':
+        note(932.33, 0, 0.09, 'sawtooth', 0.55)
+        note(932.33, 0.12, 0.09, 'sawtooth', 0.6)
+        note(1174.66, 0.24, 0.2, 'sawtooth', 0.68)
+        break
+      case 'ekoen_chime':
+      default:
+        note(659.25, 0, 0.14, 'sine', 0.88)
+        note(987.77, 0.11, 0.26, 'sine', 0.95)
+        break
+    }
   } catch (_) {}
 }
 
@@ -95,6 +174,8 @@ export const useSettingsStore = defineStore('settings', {
     
     // 4. POWIADOMIENIA I DŹWIĘKI
     soundEnabled: true,
+    soundPreset: 'ekoen_chime',
+    soundVolume: 80,
     slaAlertsEnabled: true,
     
     // 5. BEZPIECZEŃSTWO I SYNCHRONIZACJA MIĘDZY URZĄDZENIAMI
@@ -184,6 +265,12 @@ export const useSettingsStore = defineStore('settings', {
 
     setOffersTab(tabId) {
       this.offersActiveTab = tabId || 'ACTIVE'
+    },
+
+    playNotificationSound(overridePreset = '') {
+      const preset = overridePreset || this.soundPreset || 'ekoen_chime'
+      const volume = this.soundVolume !== undefined ? Number(this.soundVolume) : 80
+      playSynthesizedSound(preset, volume)
     },
 
     loadSettings() {
@@ -697,7 +784,7 @@ export const useSettingsStore = defineStore('settings', {
                 createdAt: newestIncoming.createdAt || ''
               }
               if (this.soundEnabled !== false) {
-                playSubtleFeedbackChime()
+                this.playNotificationSound()
               }
               if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && (typeof document !== 'undefined' && document.hidden)) {
                 try {
