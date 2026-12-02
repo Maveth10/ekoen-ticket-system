@@ -1,3 +1,4 @@
+import '../composables/storageShield'
 import { defineStore } from 'pinia'
 import { useTheme } from '../composables/useTheme'
 import { useAuthStore } from './useAuthStore'
@@ -428,11 +429,24 @@ export const useSettingsStore = defineStore('settings', {
 
     _persistFeedbackHubCache() {
       const { cacheKey } = this._fbKeys()
+      const stripHeavyPreview = (m) => {
+        if (!m) return null
+        const { localPreviewUrl, ...rest } = m
+        return {
+          ...rest,
+          imageUrl: String(rest.imageUrl || '').startsWith('data:') ? '' : (rest.imageUrl || ''),
+          thumbUrl: String(rest.thumbUrl || '').startsWith('data:') ? '' : (rest.thumbUrl || '')
+        }
+      }
+
       try {
         localStorage.setItem(cacheKey, JSON.stringify({
-          changelog: this.changelogEntries,
-          myMessages: this.myFeedbackMessages,
-          threads: this.feedbackThreads
+          changelog: (this.changelogEntries || []).slice(0, 60),
+          myMessages: (this.myFeedbackMessages || []).slice(-80).map(stripHeavyPreview).filter(Boolean),
+          threads: (this.feedbackThreads || []).slice(0, 40).map(th => ({
+            ...th,
+            messages: (th.messages || []).slice(-50).map(stripHeavyPreview).filter(Boolean)
+          }))
         }))
       } catch (_) {}
     },

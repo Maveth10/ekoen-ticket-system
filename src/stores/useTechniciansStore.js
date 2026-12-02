@@ -216,9 +216,10 @@ export const useTechniciansStore = defineStore('technicians', () => {
 
   const persistQuickCache = () => {
     try {
+      // Nie powielamy tutaj tabeli stacji ani wielkich poligonów GeoJSON
+      const slimTechs = (technicians.value || []).map(({ zone_geometry, ...rest }) => rest)
       localStorage.setItem(CACHE_KEY, JSON.stringify({
-        technicians: technicians.value,
-        stations: stations.value.slice(0, 1000)
+        technicians: slimTechs
       }))
     } catch (_) {}
   }

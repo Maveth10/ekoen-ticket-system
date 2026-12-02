@@ -4,6 +4,7 @@ import { useSettingsStore } from './useSettingsStore'
 import { useTicketsStore } from './useTicketsStore'
 import { useOffersStore } from './useOffersStore'
 import { enqueueSyncTask, isChannelBusy } from '../composables/useModalIntelligence'
+import { idbGetCache, idbSetCache } from '../composables/storageShield'
 
 const ICON_TICKETS = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iMyIgeT0iNCIgd2lkdGg9IjE4IiBoZWlnaHQ9IjE4IiByeD0iMiIgcnk9IjIiLz48bGluZSB4MT0iMTYiIHkxPSIyIiB4Mj0iMTYiIHkyPSI2Ii8+PGxpbmUgeDE9IjgiIHkxPSIyIiB4Mj0iOCIgeTE9IjYiLz48bGluZSB4MT0iMyIgeTE9IjEwIiB4Mj0iMjEiIHkyPSIxMCIvPjwvc3ZnPg=="
 const ICON_USER = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTE5IDIxdi0yYTQgNCAwIDAgMC00LTRIOWE0IDQgMCAwIDAtNCA0djIiLz48Y2lyY2xlIGN4PSIxMiIgY3k9IjciIHI9IjQiLz48L3N2Zz4="
@@ -982,11 +983,19 @@ export const useBillingsStore = defineStore('billings', {
       this.saveTabsConfiguration()
     },
 
-    hydrateFromQuickCache() {
+    async hydrateFromQuickCache() {
+      if (this.billings.length > 0) return true
       try {
-        const raw = localStorage.getItem(DATA_CACHE_KEY)
-        if (!raw) return false
-        const parsed = JSON.parse(raw)
+        let parsed = await idbGetCache(DATA_CACHE_KEY)
+        if (!parsed) {
+          const legacyRaw = localStorage.getItem(DATA_CACHE_KEY)
+          if (legacyRaw) {
+            parsed = JSON.parse(legacyRaw)
+            try { localStorage.removeItem(DATA_CACHE_KEY) } catch (_) {}
+          }
+        }
+        if (!parsed) return false
+
         if (parsed.pricelists && Object.keys(parsed.pricelists).length > 0 && Object.keys(this.pricelists).length === 0) {
           this.pricelists = parsed.pricelists
         }
@@ -1007,22 +1016,17 @@ export const useBillingsStore = defineStore('billings', {
     },
 
     persistQuickCache() {
-      try { localStorage.removeItem('CACHE_BILLINGS_DATA_V1') } catch (_) {}
-      const payload = {
+      try {
+        localStorage.removeItem('CACHE_BILLINGS_DATA_V1')
+        localStorage.removeItem(DATA_CACHE_KEY)
+      } catch (_) {}
+      idbSetCache(DATA_CACHE_KEY, {
         billings: this.billings,
         pricelists: this.pricelists,
         techList: this.techList,
         techMap: this.techMap,
         nbpRate: this.nbpRate
-      }
-      try {
-        localStorage.setItem(DATA_CACHE_KEY, JSON.stringify(payload))
-      } catch (_) {
-        try {
-          const slimBillings = this.billings.map(({ raw_diagnoza, ...rest }) => rest)
-          localStorage.setItem(DATA_CACHE_KEY, JSON.stringify({ ...payload, billings: slimBillings }))
-        } catch (__) {}
-      }
+      })
     },
 
     refreshNbpRateInBackground() {
@@ -1040,7 +1044,7 @@ export const useBillingsStore = defineStore('billings', {
 
     async fetchBillingsData(silent = false) {
       if (!silent) this.loadTabsConfiguration()
-      const hadCache = this.hydrateFromQuickCache()
+      const hadCache = await this.hydrateFromQuickCache()
       this.setupTechTabs()
       this.refreshNbpRateInBackground()
 

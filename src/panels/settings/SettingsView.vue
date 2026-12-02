@@ -2195,6 +2195,7 @@ import { useScheduleLayout } from '../../composables/useCalendar'
 import { useTheme } from '../../composables/useTheme'
 import { useModalIntelligence } from '../../composables/useModalIntelligence'
 import { formatAccountName } from '../../composables/userFormat'
+import { idbClearAllCache, idbEstimateSizeKb } from '../../composables/storageShield'
 import SystemCredits from '../../common/SystemCredits.vue'
 import ConfirmModal from '../../common/ConfirmModal.vue'
 
@@ -2515,16 +2516,18 @@ const handlePasswordChange = () => {
   }
 }
 
-const measureLocalCacheSize = () => {
+const measureLocalCacheSize = async () => {
   try {
-    let bytes = 0
+    let lsBytes = 0
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i) || ''
       if (k.startsWith('CACHE_') || k.startsWith('EKOEN_') || k.startsWith('ekoen_')) {
-        bytes += (k.length + (localStorage.getItem(k) || '').length) * 2
+        lsBytes += (k.length + (localStorage.getItem(k) || '').length) * 2
       }
     }
-    cacheSizeKb.value = (bytes / 1024).toFixed(1)
+    const lsKb = (lsBytes / 1024).toFixed(1)
+    const idbKb = await idbEstimateSizeKb()
+    cacheSizeKb.value = idbKb > 0 ? `${lsKb} KB (LS) + ${idbKb.toFixed(0)} KB (IDB)` : lsKb
   } catch (_) {
     cacheSizeKb.value = '0.0'
   }
@@ -2540,7 +2543,7 @@ const forceCloudPull = () => {
   }
 }
 
-const clearDataSnapshotsOnly = () => {
+const clearDataSnapshotsOnly = async () => {
   const removed = []
   for (let i = localStorage.length - 1; i >= 0; i--) {
     const k = localStorage.key(i) || ''
@@ -2549,8 +2552,9 @@ const clearDataSnapshotsOnly = () => {
       localStorage.removeItem(k)
     }
   }
-  measureLocalCacheSize()
-  showToast(`Wyczyszczono ${removed.length} buforów danych (układ UI zachowany)!`)
+  await idbClearAllCache()
+  await measureLocalCacheSize()
+  showToast('Wyczyszczono bufory danych localStorage i IndexedDB (układ UI zachowany)!')
 }
 
 const confirmResetUiLayouts = () => {

@@ -1,3 +1,4 @@
+import '../composables/storageShield'
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 
@@ -106,14 +107,30 @@ export const useAuthStore = defineStore('auth', () => {
       })
 
       if (result.success) {
+        let parsedSettings = {}
+        if (result.settings) {
+          try {
+            parsedSettings = typeof result.settings === 'string' ? JSON.parse(result.settings) : result.settings
+          } catch (_) {}
+        }
+
         user.value = {
           username: result.username,
           role: String(result.role || '').trim().toUpperCase(),
           panels: result.panels,
-          settings: result.settings ? JSON.parse(result.settings) : {}
+          settings: parsedSettings
         }
 
-        localStorage.setItem('ekoen_user_session', JSON.stringify(user.value))
+        try {
+          // W localStorage trzymamy lekką sesję konta bez duplikowania ciężkiego obiektu settings
+          localStorage.setItem('ekoen_user_session', JSON.stringify({
+            username: user.value.username,
+            email: result.email || user.value.username,
+            role: user.value.role,
+            panels: user.value.panels
+          }))
+        } catch (_) {}
+
         isLoading.value = false
         return true
       } else {
