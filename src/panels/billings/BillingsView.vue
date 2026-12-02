@@ -522,23 +522,47 @@ const columns = ref([
 
 const visibleColumns = computed(() => columns.value.filter(c => c.visible))
 
+const parseSingleDateToken = (rawToken) => {
+  if (!rawToken) return null
+  if (rawToken instanceof Date) return isNaN(rawToken.getTime()) ? null : rawToken
+  const clean = String(rawToken).replace(/\([^)]*\)/g, '').trim()
+  if (!clean || clean === '-' || clean.toLowerCase() === 'brak daty') return null
+
+  const mIso = clean.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/)
+  if (mIso) {
+    const d = new Date(parseInt(mIso[1], 10), parseInt(mIso[2], 10) - 1, parseInt(mIso[3], 10), 12, 0, 0)
+    return isNaN(d.getTime()) ? null : d
+  }
+
+  const mPl = clean.match(/^(\d{1,2})[-./](\d{1,2})[-./](\d{4})/)
+  if (mPl) {
+    const d = new Date(parseInt(mPl[3], 10), parseInt(mPl[2], 10) - 1, parseInt(mPl[1], 10), 12, 0, 0)
+    return isNaN(d.getTime()) ? null : d
+  }
+
+  const direct = new Date(clean)
+  return isNaN(direct.getTime()) ? null : direct
+}
+
 const parseFlexibleDateObj = (rawDate) => {
   if (!rawDate || rawDate === '-' || rawDate === 'Brak daty') return null
   if (rawDate instanceof Date) return isNaN(rawDate.getTime()) ? null : rawDate
-  const str = String(rawDate).trim()
-  const direct = new Date(str.replace(/^(\d{4}-\d{2}-\d{2})\s+/, '$1T'))
-  if (!isNaN(direct.getTime())) return direct
 
-  const parts = str.split(/[-. /T:]/)
-  if (parts.length >= 3) {
-    let day = parseInt(parts[0], 10)
-    const month = parseInt(parts[1], 10) - 1
-    let year = parseInt(parts[2], 10)
-    if (year < 100) { year = parseInt(parts[0], 10); day = parseInt(parts[2], 10) }
-    const d = new Date(year, month, day)
-    if (!isNaN(d.getTime())) return d
+  const tokens = String(rawDate).split(/[,;\n|]+/).map(s => s.trim()).filter(Boolean)
+  let latest = null
+  for (let i = 0; i < tokens.length; i++) {
+    const parsed = parseSingleDateToken(tokens[i])
+    if (parsed && (!latest || parsed.getTime() >= latest.getTime())) {
+      latest = parsed
+    }
   }
-  return null
+  return latest || parseSingleDateToken(rawDate)
+}
+
+const toLocalIsoDateStr = (d) => {
+  if (!d || isNaN(d.getTime())) return ''
+  const pad = n => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
 // ============================================================================
@@ -587,11 +611,28 @@ const computeBillingMetaRaw = (item) => {
   const isSettled = Boolean((hasExplicitSettledFlag || hasSavedMoney) && !isWstepne)
 
   const visits = Array.isArray(sd?.visits_array) ? sd.visits_array : []
-  const lastVisitDate = visits.length > 0 ? visits[visits.length - 1]?.date : ''
+  let latestVisitDateObj = null
+  let lastVisitTech = ''
+  const allTechsSet = new Set()
 
-  const effectiveRawDate =
+  if (item?.technician) allTechsSet.add(String(item.technician).trim())
+  if (sd?.tech) allTechsSet.add(String(sd.tech).trim())
+
+  visits.forEach(v => {
+    const vTech = String(v?.tech || '').trim()
+    if (vTech) {
+      allTechsSet.add(vTech)
+      lastVisitTech = vTech
+    }
+    const vd = parseFlexibleDateObj(v?.date)
+    if (vd && (!latestVisitDateObj || vd.getTime() >= latestVisitDateObj.getTime())) {
+      latestVisitDateObj = vd
+      if (vTech) lastVisitTech = vTech
+    }
+  })
+
+  const fallbackRawDate =
     sd?.date ||
-    lastVisitDate ||
     item?.date ||
     item?.closed_date ||
     item?.date_closed ||
@@ -601,7 +642,9 @@ const computeBillingMetaRaw = (item) => {
     item?.start_datetime ||
     ''
 
-  const parsedDateObj = parseFlexibleDateObj(effectiveRawDate)
+  const parsedDateObj = latestVisitDateObj || parseFlexibleDateObj(fallbackRawDate)
+  const effectiveIsoDate = toLocalIsoDateStr(parsedDateObj)
+  const effectiveRawDate = effectiveIsoDate || fallbackRawDate
   const effectiveTimeMs = parsedDateObj ? parsedDateObj.getTime() : 0
 
   const invoiceIssued = String(sd?.invoice_issued || 'NIE').toUpperCase() === 'TAK'
@@ -611,7 +654,9 @@ const computeBillingMetaRaw = (item) => {
   return {
     sd, mode, isWstepne, isSettled,
     eur, orderCostEur, pln, internalPln, laborPln,
-    effectiveRawDate, parsedDateObj, effectiveTimeMs, invoiceIssued, revisit
+    effectiveRawDate, effectiveIsoDate, parsedDateObj, effectiveTimeMs,
+    lastVisitTech, allTechsStr: Array.from(allTechsSet).filter(Boolean).join(', '),
+    invoiceIssued, revisit
   }
 }
 
@@ -641,8 +686,13 @@ const normalizeAndSyncBillingsPool = () => {
     } else if (meta.isWstepne && item.billing_state !== 'PRE_SETTLED') {
       item.billing_state = 'PRE_SETTLED'
     }
-    if (meta.effectiveRawDate && (!item.closed_date || item.closed_date === '-' || item.closed_date === 'Brak daty')) {
+    if (meta.effectiveIsoDate) {
+      item.closed_date = meta.effectiveIsoDate
+    } else if (meta.effectiveRawDate && (!item.closed_date || item.closed_date === '-' || item.closed_date === 'Brak daty')) {
       item.closed_date = meta.effectiveRawDate
+    }
+    if (meta.lastVisitTech) {
+      item.technician = meta.lastVisitTech
     }
     const key = String(item.ticket_id || item.id || '').replace(/^#/, '').trim().toLowerCase()
     if (key) byCode.set(key, item)
@@ -724,7 +774,10 @@ const checkBillingSearchEnhanced = (item, queryStr) => {
   const qUp = rawQ.toUpperCase()
   if (qUp === 'STATUS:ROZLICZONE' || qUp === 'SETTLED') return meta.isSettled
   if (qUp === 'STATUS:DO ROZLICZENIA' || qUp === 'UNSETTLED') return !meta.isSettled
-  return checkBillingSearch(item, rawQ)
+  const searchableItem = meta.allTechsStr && meta.allTechsStr !== item.technician
+    ? { ...item, technician: meta.allTechsStr }
+    : item
+  return checkBillingSearch(searchableItem, rawQ)
 }
 
 store.getBaseList = () => store.billings

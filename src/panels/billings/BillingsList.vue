@@ -186,12 +186,13 @@
               <div class="flex items-center justify-between gap-2 pt-1.5 border-t" :class="isDark ? 'border-slate-800' : 'border-slate-200/70'">
                 <div class="flex items-center gap-1.5 min-w-0">
                   <span
-                    v-if="item.technician"
-                    class="px-2 py-0.5 rounded-md text-[9.5px] font-black uppercase border truncate max-w-[150px]"
+                    v-if="getTechDisplayMeta(item).lastTech"
+                    class="px-2 py-0.5 rounded-md text-[9.5px] font-black uppercase border truncate max-w-[165px]"
                     :class="isDark ? 'text-slate-100' : 'text-slate-800'"
-                    :style="getTechPillStyle(item.technician)"
+                    :style="getTechPillStyle(getTechDisplayMeta(item).lastTech)"
+                    :title="getTechDisplayMeta(item).tooltip"
                   >
-                    {{ item.technician }}
+                    {{ getTechDisplayMeta(item).lastTech }}{{ getTechDisplayMeta(item).extraCount > 0 ? ` (+${getTechDisplayMeta(item).extraCount})` : '' }}
                   </span>
 
                   <button
@@ -377,7 +378,7 @@
                         </button>
                       </div>
 
-                      <!-- Stacja i Klient -->
+                      <!-- Stacja i Klient (bez kopiowania po kliknięciu klienta) -->
                       <div v-else-if="col.id === 'station'" class="min-w-0">
                         <div
                           @click.stop="$emit('copy', item.qp)"
@@ -388,35 +389,40 @@
                           {{ item.qp || '-' }}
                         </div>
                         <div
-                          @click.stop="$emit('copy', item.client)"
-                          class="text-[10px] font-bold text-slate-400 uppercase tracking-wider cursor-pointer hover:text-[var(--acc)] block truncate max-w-full transition-colors"
-                          :title="item.client ? `${item.client} (kliknij, aby skopiować)` : ''"
+                          class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block truncate max-w-full"
+                          :title="item.client || ''"
                         >
                           {{ item.client || '-' }}
                         </div>
                       </div>
 
-                      <!-- Data realizacji / rozliczenia -->
+                      <!-- Data realizacji / rozliczenia (ostatnia wizyta) -->
                       <div v-else-if="col.id === 'closed_date'">
-                        <div class="font-bold font-mono text-xs" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                        <div class="font-bold font-mono text-xs whitespace-nowrap" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
                           {{ getEffectiveDateText(item) }}
                         </div>
-                        <div v-if="item.created_at || item.created_date || item.start_datetime" class="text-[9px] font-bold text-slate-400 mt-1 uppercase tracking-widest">
+                        <div v-if="item.created_at || item.created_date || item.start_datetime" class="text-[9px] font-bold text-slate-400 mt-1 uppercase tracking-widest whitespace-nowrap">
                           Utw: {{ formatDate(item.created_at || item.created_date || item.start_datetime) }}
                         </div>
                       </div>
 
-                      <!-- TECHNIK -->
+                      <!-- OSTATNI TECHNIK -->
                       <div v-else-if="col.id === 'technician'">
                         <span
-                          class="inline-block px-2.5 py-1.5 rounded-lg text-[10px] font-black tracking-wider uppercase border truncate w-full shadow-2xs text-center pointer-events-none"
-                          :class="item.technician
+                          class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-black tracking-wider uppercase border w-full shadow-2xs text-center"
+                          :class="getTechDisplayMeta(item).lastTech
                             ? (isDark ? 'text-slate-100' : 'text-slate-800')
                             : (isDark ? 'text-slate-500 bg-slate-900 border-slate-800' : 'text-slate-400 bg-slate-50 border-slate-200')"
-                          :style="item.technician ? getTechPillStyle(item.technician) : ''"
-                          :title="item.technician"
+                          :style="getTechDisplayMeta(item).lastTech ? getTechPillStyle(getTechDisplayMeta(item).lastTech) : ''"
+                          :title="getTechDisplayMeta(item).tooltip"
                         >
-                          {{ item.technician || 'Brak technika' }}
+                          <span class="truncate">{{ getTechDisplayMeta(item).lastTech || 'Brak technika' }}</span>
+                          <span
+                            v-if="getTechDisplayMeta(item).extraCount > 0"
+                            class="px-1 py-0.2 rounded bg-black/15 text-[8.5px] font-mono shrink-0"
+                          >
+                            +{{ getTechDisplayMeta(item).extraCount }}
+                          </span>
                         </span>
                       </div>
 
@@ -625,29 +631,114 @@ const parseSavedJson = (item) => {
   try { return JSON.parse(raw) } catch (_) { return null }
 }
 
+const parseSingleTokenToDate = (rawToken) => {
+  if (!rawToken) return null
+  if (rawToken instanceof Date) return isNaN(rawToken.getTime()) ? null : rawToken
+  const clean = String(rawToken).replace(/\([^)]*\)/g, '').trim()
+  if (!clean || clean === '-' || clean.toLowerCase() === 'brak daty') return null
+
+  const mIso = clean.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/)
+  if (mIso) {
+    const d = new Date(parseInt(mIso[1], 10), parseInt(mIso[2], 10) - 1, parseInt(mIso[3], 10), 12, 0, 0)
+    return isNaN(d.getTime()) ? null : d
+  }
+
+  const mPl = clean.match(/^(\d{1,2})[-./](\d{1,2})[-./](\d{4})/)
+  if (mPl) {
+    const d = new Date(parseInt(mPl[3], 10), parseInt(mPl[2], 10) - 1, parseInt(mPl[1], 10), 12, 0, 0)
+    return isNaN(d.getTime()) ? null : d
+  }
+
+  const direct = new Date(clean)
+  return isNaN(direct.getTime()) ? null : direct
+}
+
+const extractLatestDateObj = (rawVal) => {
+  if (!rawVal || rawVal === '-' || rawVal === 'Brak daty') return null
+  if (rawVal instanceof Date) return isNaN(rawVal.getTime()) ? null : rawVal
+  const tokens = String(rawVal).split(/[,;\n|]+/).map(s => s.trim()).filter(Boolean)
+  let latest = null
+  for (let i = 0; i < tokens.length; i++) {
+    const d = parseSingleTokenToDate(tokens[i])
+    if (d && (!latest || d.getTime() >= latest.getTime())) {
+      latest = d
+    }
+  }
+  return latest || parseSingleTokenToDate(rawVal)
+}
+
+const formatDateObjPl = (d) => {
+  if (!d || isNaN(d.getTime())) return '-'
+  const pad = n => String(n).padStart(2, '0')
+  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`
+}
+
 const formatDate = (dStr) => {
-  if (!dStr || dStr === '-' || dStr === 'Brak daty') return '-'
-  const str = String(dStr).trim()
-  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
-    const [y, m, d] = str.split('-')
-    return `${d}.${m}.${y}`
-  }
-  try {
-    const d = new Date(str.replace(/^(\d{4}-\d{2}-\d{2})\s+/, '$1T'))
-    if (isNaN(d.getTime())) return str
-    return d.toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric' })
-  } catch (_) {
-    return '-'
-  }
+  const d = extractLatestDateObj(dStr)
+  return d ? formatDateObjPl(d) : '-'
 }
 
 const getEffectiveDateText = (item) => {
   const sd = parseSavedJson(item)
   const visits = Array.isArray(sd?.visits_array) ? sd.visits_array : []
-  const lastVisitDate = visits.length > 0 ? visits[visits.length - 1]?.date : ''
-  const best = sd?.date || lastVisitDate || item?.date || item?.closed_date || item?.date_closed || item?.end_datetime || item?.updated_at
-  const formatted = formatDate(best)
+  let latestVisitDate = null
+  visits.forEach(v => {
+    const vd = extractLatestDateObj(v?.date)
+    if (vd && (!latestVisitDate || vd.getTime() >= latestVisitDate.getTime())) {
+      latestVisitDate = vd
+    }
+  })
+
+  if (latestVisitDate) return formatDateObjPl(latestVisitDate)
+
+  const fallback = sd?.date || item?.date || item?.closed_date || item?.date_closed || item?.end_datetime || item?.updated_at
+  const formatted = formatDate(fallback)
   return formatted !== '-' ? formatted : 'W trakcie / Bieżące'
+}
+
+const getTechDisplayMeta = (item) => {
+  const sd = parseSavedJson(item)
+  const visits = Array.isArray(sd?.visits_array) ? sd.visits_array : []
+
+  if (visits.length > 0) {
+    let bestTech = ''
+    let bestTime = -1
+    const uniqueTechs = []
+    const seenLow = new Set()
+
+    visits.forEach(v => {
+      const t = String(v?.tech || '').trim()
+      if (t) {
+        if (!seenLow.has(t.toLowerCase())) {
+          seenLow.add(t.toLowerCase())
+          uniqueTechs.push(t)
+        }
+        const vd = extractLatestDateObj(v?.date)
+        const ms = vd ? vd.getTime() : 0
+        if (ms >= bestTime) {
+          bestTime = ms
+          bestTech = t
+        }
+      }
+    })
+
+    const resolvedLast = bestTech || String(item?.technician || sd?.tech || '').split(',').pop().trim()
+    const extraCount = Math.max(0, uniqueTechs.length - 1)
+    const tooltip = extraCount > 0
+      ? `Ostatnia wizyta: ${resolvedLast} • Wszystkie wizyty: ${uniqueTechs.join(', ')}`
+      : resolvedLast
+    return { lastTech: resolvedLast, extraCount, tooltip }
+  }
+
+  const rawTech = String(sd?.tech || item?.technician || '').trim()
+  const parts = rawTech.split(',').map(s => s.trim()).filter(Boolean)
+  const lastTech = parts.length > 0 ? parts[parts.length - 1] : ''
+  const extraCount = Math.max(0, parts.length - 1)
+  return {
+    lastTech,
+    extraCount,
+    tooltip: extraCount > 0 ? `Ostatni: ${lastTech} • Wszyscy: ${parts.join(', ')}` : lastTech
+  }
 }
 
 // ============================================================================

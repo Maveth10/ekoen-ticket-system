@@ -74,6 +74,7 @@ export const DATASET_SCHEMAS = {
       { key: 'mode', label: 'Tryb rozliczenia (EEP vs EKOEN)' },
       { key: 'client', label: 'Klient / Płatnik' },
       { key: 'tech', label: 'Serwisant realizujący' },
+      { key: 'visit_info', label: 'Numer wizyty (Wizyta I, II, III...)' },
       { key: 'status', label: 'Status bilingu' },
       { key: 'invoice_issued', label: 'Wystawiono fakturę (TAK / NIE)' },
       { key: 'qp', label: 'Stacja QP' },
@@ -90,15 +91,17 @@ export const DATASET_SCHEMAS = {
       { key: 'internal_pln', label: 'Zlecenia wewnętrzne bez FV (PLN)', agg: 'sum', unit: 'PLN' },
       { key: 'labor_pln', label: 'Koszty robocze EKOEN (PLN)', agg: 'sum', unit: 'PLN' },
       { key: 'order_cost_eur', label: 'Dodatkowe koszty EEP (EUR)', agg: 'sum', unit: 'EUR' },
-      { key: 'avg_revenue_pln', label: 'Średni przychód na zlecenie (PLN)', field: 'total_revenue_pln', agg: 'avg', unit: 'PLN' },
-      { key: 'settled_count', label: 'Liczba rozliczonych zleceń', field: 'is_settled_num', agg: 'sum', unit: 'rozl.' },
-      { key: 'count', label: 'Wszystkie zlecenia w puli bilingu', agg: 'count', unit: 'zlec.' },
+      { key: 'avg_revenue_pln', label: 'Średni przychód na zlecenie (PLN)', field: 'total_revenue_pln', agg: 'avg', distinctField: 'order_key', unit: 'PLN' },
+      { key: 'avg_visit_revenue_pln', label: 'Średni przychód na wizytę (PLN)', field: 'total_revenue_pln', agg: 'avg', unit: 'PLN' },
+      { key: 'settled_count', label: 'Liczba rozliczonych zleceń', field: 'settled_order_key', agg: 'distinct', unit: 'rozl.' },
+      { key: 'count', label: 'Wszystkie zlecenia w puli bilingu', field: 'order_key', agg: 'distinct', unit: 'zlec.' },
       { key: 'visits_count', label: 'Suma odbytych wizyt', agg: 'sum', unit: 'wiz.' },
       { key: 'rbh', label: 'Suma roboczogodzin (RBH)', agg: 'sum', unit: 'h' },
       { key: 'km', label: 'Przejechane kilometry', agg: 'sum', unit: 'km' }
     ],
     columns: [
       { key: 'id', label: 'Nr zlecenia', type: 'code' },
+      { key: 'visit_info', label: 'Wizyta', type: 'badge' },
       { key: 'mode', label: 'Tryb', type: 'badge' },
       { key: 'month', label: 'Miesiąc', type: 'text' },
       { key: 'date', label: 'Data realizacji', type: 'text' },
@@ -651,6 +654,93 @@ export const resolveDynamicDateBounds = (cfg) => {
   return { from: '', to: '' }
 }
 
+const ROMAN_VISIT_LABELS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
+
+const parseSingleAnalyticsDateToken = (tok) => {
+  if (!tok) return ''
+  const pad = n => String(n).padStart(2, '0')
+  if (tok instanceof Date && !isNaN(tok.getTime())) {
+    return `${tok.getFullYear()}-${pad(tok.getMonth() + 1)}-${pad(tok.getDate())}`
+  }
+  const clean = String(tok).replace(/\([^)]*\)/g, '').trim()
+  if (!clean || clean === '-' || clean.toLowerCase() === 'brak daty') return ''
+
+  const mIso = clean.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/)
+  if (mIso) return `${mIso[1]}-${pad(mIso[2])}-${pad(mIso[3])}`
+
+  const mPl = clean.match(/^(\d{1,2})[-./](\d{1,2})[-./](\d{4})/)
+  if (mPl) return `${mPl[3]}-${pad(mPl[2])}-${pad(mPl[1])}`
+
+  const d = new Date(clean)
+  if (!isNaN(d.getTime())) {
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  }
+  return ''
+}
+
+const normalizeAnalyticsIsoDate = (rawVal) => {
+  if (!rawVal) return ''
+  if (rawVal instanceof Date) return parseSingleAnalyticsDateToken(rawVal)
+  const str = String(rawVal).trim()
+  if (!str || str === '-' || str.toLowerCase() === 'brak daty') return ''
+
+  const tokens = str.split(/[,;\n|]+/)
+  let latest = ''
+  for (let i = 0; i < tokens.length; i++) {
+    const iso = parseSingleAnalyticsDateToken(tokens[i])
+    if (iso && (!latest || iso >= latest)) latest = iso
+  }
+  return latest || parseSingleAnalyticsDateToken(str)
+}
+
+const reconcileAnalyticsVisitAmounts = (rawAmounts, targetTotal) => {
+  const n = rawAmounts.length
+  if (n === 0) return []
+  const total = Math.round((Number(targetTotal) || 0) * 100) / 100
+  if (total <= 0) {
+    return rawAmounts.map(v => Math.round((Number(v) || 0) * 100) / 100)
+  }
+  const sumRaw = rawAmounts.reduce((acc, v) => acc + (Number(v) || 0), 0)
+  if (Math.abs(sumRaw - total) <= 0.05) {
+    return rawAmounts.map(v => Math.round((Number(v) || 0) * 100) / 100)
+  }
+  if (sumRaw === 0) {
+    const evenShare = Math.floor((total / n) * 100) / 100
+    let accEven = 0
+    return rawAmounts.map((_, idx) => {
+      const val = idx === n - 1 ? Math.round((total - accEven) * 100) / 100 : evenShare
+      accEven += val
+      return val
+    })
+  }
+  const zeroIndices = []
+  rawAmounts.forEach((v, idx) => {
+    if ((Number(v) || 0) === 0) zeroIndices.push(idx)
+  })
+  if (total > sumRaw && zeroIndices.length > 0) {
+    const rem = total - sumRaw
+    const zShare = Math.floor((rem / zeroIndices.length) * 100) / 100
+    let zAcc = 0
+    return rawAmounts.map((v, idx) => {
+      const cur = Number(v) || 0
+      if (cur > 0) return Math.round(cur * 100) / 100
+      const isLastZero = idx === zeroIndices[zeroIndices.length - 1]
+      const addVal = isLastZero ? Math.round((rem - zAcc) * 100) / 100 : zShare
+      zAcc += addVal
+      return addVal
+    })
+  }
+  const ratio = total / sumRaw
+  let accScaled = 0
+  return rawAmounts.map((v, idx) => {
+    const sc = idx === n - 1
+      ? Math.round((total - accScaled) * 100) / 100
+      : Math.round((Number(v) || 0) * ratio * 100) / 100
+    accScaled += sc
+    return sc
+  })
+}
+
 const computeMetricValue = (rows, metricDef) => {
   if (!metricDef || !rows.length) return 0
   if (metricDef.agg === 'count') return rows.length
@@ -670,7 +760,18 @@ const computeMetricValue = (rows, metricDef) => {
   if (metricDef.agg === 'min') return Math.round(Math.min(...nums) * 100) / 100
 
   const sum = nums.reduce((a, b) => a + b, 0)
-  if (metricDef.agg === 'avg') return Math.round((sum / rows.length) * 100) / 100
+  if (metricDef.agg === 'avg') {
+    let denom = rows.length
+    if (metricDef.distinctField) {
+      const ds = new Set()
+      rows.forEach(r => {
+        const dv = String(r[metricDef.distinctField] ?? '').trim()
+        if (dv && dv !== '-') ds.add(dv)
+      })
+      if (ds.size > 0) denom = ds.size
+    }
+    return Math.round((sum / denom) * 100) / 100
+  }
   return Math.round(sum * 100) / 100
 }
 
@@ -913,62 +1014,247 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     const mapStore = useMapStore()
     const storageStore = useStorageStore()
 
-    // 1. BILLINGS
-    const billMap = new Map()
-    ;(rawDatasets.value.BILLINGS || []).forEach(r => {
-      if (r?.id) billMap.set(String(r.id).toLowerCase(), r)
+    // 1. BILLINGS (rozbicie wielowizytowych rozliczeń per technik i data wizyty + 0 ms live sync)
+    const techNameLookup = new Map()
+    ;[...(scheduleStore.techList || []), ...(storageStore.techs || [])].forEach(t => {
+      const nm = String(t?.name || '').trim()
+      const tid = String(t?.id || '').trim()
+      if (nm) {
+        techNameLookup.set(nm.toLowerCase(), nm)
+        if (tid) techNameLookup.set(tid.toLowerCase(), nm)
+      }
     })
+    const resolveAnalyticsTech = (rawTech) => {
+      const s = String(rawTech || '').trim()
+      if (!s) return 'Nieprzypisany'
+      return techNameLookup.get(s.toLowerCase()) || s
+    }
+
+    const billRowsByOrder = new Map()
+    ;(rawDatasets.value.BILLINGS || []).forEach((r, idx) => {
+      if (!r?.id && !r?.order_key) return
+      const ordKey = String(r.order_key || r.id || '').replace(/^#/, '').trim().toLowerCase()
+      if (!ordKey) return
+      const cleanDate = normalizeAnalyticsIsoDate(r.date)
+      const isSettledFlag = Number(r.is_settled_num) > 0 || r.status === 'Rozliczone'
+      const normalizedRow = {
+        ...r,
+        row_uid: r.row_uid || `${ordKey}__v${r.visit_nr || (idx + 1)}`,
+        order_key: ordKey,
+        settled_order_key: r.settled_order_key !== undefined ? r.settled_order_key : (isSettledFlag ? ordKey : ''),
+        visit_info: r.visit_info || (Number(r.visits_count) > 1 ? `Wizyty (${r.visits_count})` : 'Wizyta I'),
+        date: cleanDate,
+        month: cleanDate ? cleanDate.slice(0, 7) : 'Brak daty',
+        tech: resolveAnalyticsTech(r.tech),
+        visits_count: r.row_uid ? (Number(r.visits_count) || 1) : (Number(r.visits_count) || 1)
+      }
+      if (!billRowsByOrder.has(ordKey)) billRowsByOrder.set(ordKey, [])
+      billRowsByOrder.get(ordKey).push(normalizedRow)
+    })
+
     ;(billingsStore.billings || []).forEach(b => {
       const tid = String(b.ticket_id || b.id || '').trim()
       if (!tid) return
-      const key = tid.toLowerCase()
-      const sd = (typeof b.saved_data === 'string' ? (() => { try { return JSON.parse(b.saved_data) } catch (_) { return {} } })() : b.saved_data) || {}
-      const dIso = String(sd.date || b.closed_date || '').slice(0, 10)
-      if (!billMap.has(key) || sd.visits_array || b.billing_state) {
-        const prev = billMap.get(key) || {}
-        const mode = sd.settlement_mode || b.settlement_mode || prev.mode || (/^(EE_|EKO-|OES\/)/i.test(tid) ? 'EKOEN' : 'EEP')
-        const stTxt = String(sd.status_rozliczenia || b.ticket_status || b.status || prev.status || '').toLowerCase()
-        const isPre = stTxt.includes('wstępn') || stTxt.includes('wstepn') || b.billing_state === 'PRE_SETTLED'
-        const hasMoney = (Number(sd.total_eur ?? b.total_eur) > 0 || Number(sd.total_pln ?? b.total_pln) > 0 || Number(sd.internal_cost_pln) > 0) && !isPre
-        const isSet = !isPre && (
-          b.billing_state === 'SETTLED' ||
-          b.billing_state === 'CORRECTED' ||
-          stTxt.includes('poprawion') ||
-          (stTxt.includes('rozlicz') && !stTxt.includes('nierozlicz')) ||
-          hasMoney
-        )
+      const ordKey = tid.replace(/^#/, '').toLowerCase()
+      const existingRows = billRowsByOrder.get(ordKey) || []
+      const prev = existingRows[existingRows.length - 1] || {}
 
-        billMap.set(key, {
-          ...prev,
-          id: tid,
-          date: dIso || prev.date || '',
-          month: (dIso || prev.date || '').slice(0, 7) || 'Brak daty',
-          mode,
-          status: isPre ? 'Wstępnie rozliczone' : (isSet ? 'Rozliczone' : (prev.status || 'Do rozliczenia')),
-          is_settled_num: isSet ? 1 : 0,
-          client: sd.client || b.client || prev.client || 'EKOEN',
-          qp: normalizeShortQp(sd.qp || b.qp || prev.qp) || '-',
-          tech: sd.tech || b.technician || prev.tech || 'Nieprzypisany',
-          offer_number: sd.offer_number || b.offer_number || prev.offer_number || '-',
-          eur: mode === 'EEP' ? (Number(sd.total_eur ?? b.total_eur ?? prev.eur) || 0) : 0,
-          order_cost_eur: mode === 'EEP' ? (Number(sd.order_cost_eur ?? prev.order_cost_eur) || 0) : 0,
-          pln: mode === 'EKOEN' ? (Number(sd.total_pln ?? b.total_pln ?? prev.pln) || 0) : 0,
-          internal_pln: mode === 'EKOEN' ? (Number(sd.internal_cost_pln ?? prev.internal_pln) || 0) : 0,
-          labor_pln: mode === 'EKOEN' ? (Number(sd.labor_cost_pln ?? prev.labor_pln) || 0) : 0,
-          invoice_issued: mode === 'EKOEN' ? (sd.invoice_issued || b.invoice_issued || 'NIE') : 'N/D (EEP)',
-          revisit: (sd.status_revisit === 'TAK' || sd.status_revisit === true) ? 'TAK' : (prev.revisit || 'NIE'),
-          rbh: Number(sd.rbh ?? prev.rbh) || 0,
-          km: Number(sd.km ?? prev.km) || 0,
-          route: sd.route || prev.route || '',
-          lodging: sd.lodging || prev.lodging || 'NIE',
-          visits_count: Array.isArray(sd.visits_array) ? sd.visits_array.length : (prev.visits_count || 1),
-          items_summary: prev.items_summary || String(sd.items_str || b.items_str || '-').replace(/\n+/g, ' | '),
-          report_url: sd.report_url || b.report_url || prev.report_url || ''
+      const sd = (typeof b.saved_data === 'string'
+        ? (() => { try { return JSON.parse(b.saved_data) } catch (_) { return {} } })()
+        : b.saved_data) || {}
+
+      const visitsArr = Array.isArray(sd.visits_array) ? sd.visits_array : []
+
+      if (existingRows.length > 1 && visitsArr.length === 0 && b.billing_state !== 'UNSETTLED') {
+        return
+      }
+      if (existingRows.length > 0 && visitsArr.length === 0 && !b.billing_state) {
+        return
+      }
+
+      const mode = sd.settlement_mode || b.settlement_mode || prev.mode || (/^(EE_|EKO-|OES\/)/i.test(tid) ? 'EKOEN' : 'EEP')
+      const stTxt = String(sd.status_rozliczenia || b.ticket_status || b.status || prev.status || '').toLowerCase()
+      const isUnsettledExplicit = b.billing_state === 'UNSETTLED' && visitsArr.length === 0
+      const isPre = !isUnsettledExplicit && (stTxt.includes('wstępn') || stTxt.includes('wstepn') || b.billing_state === 'PRE_SETTLED')
+      const rootEur = mode === 'EEP' ? (Number(sd.total_eur ?? b.total_eur ?? (isUnsettledExplicit ? 0 : prev.eur)) || 0) : 0
+      const rootOrdCostEur = mode === 'EEP' ? (Number(sd.order_cost_eur ?? (isUnsettledExplicit ? 0 : prev.order_cost_eur)) || 0) : 0
+      const rootPln = mode === 'EKOEN' ? (Number(sd.total_pln ?? b.total_pln ?? (isUnsettledExplicit ? 0 : prev.pln)) || 0) : 0
+      const rootIntPln = mode === 'EKOEN' ? (Number(sd.internal_cost_pln ?? (isUnsettledExplicit ? 0 : prev.internal_pln)) || 0) : 0
+      const rootLabPln = mode === 'EKOEN' ? (Number(sd.labor_cost_pln ?? (isUnsettledExplicit ? 0 : prev.labor_pln)) || 0) : 0
+      const rootRbh = Number(sd.rbh ?? (isUnsettledExplicit ? 0 : prev.rbh)) || 0
+      const rootKm = Number(sd.km ?? (isUnsettledExplicit ? 0 : prev.km)) || 0
+
+      const hasMoney = (rootEur > 0 || rootPln > 0 || rootIntPln > 0) && !isPre && !isUnsettledExplicit
+      const isSet = !isUnsettledExplicit && !isPre && (
+        b.billing_state === 'SETTLED' ||
+        b.billing_state === 'CORRECTED' ||
+        stTxt.includes('poprawion') ||
+        (stTxt.includes('rozlicz') && !stTxt.includes('nierozlicz')) ||
+        hasMoney
+      )
+
+      const statusLabel = isPre ? 'Wstępnie rozliczone' : (isSet ? 'Rozliczone' : 'Do rozliczenia')
+      const baseDateIso = normalizeAnalyticsIsoDate(
+        sd.date || (visitsArr.length > 0 ? visitsArr[visitsArr.length - 1]?.date : '') || b.closed_date || prev.date
+      )
+      const baseMonth = baseDateIso ? baseDateIso.slice(0, 7) : 'Brak daty'
+      const baseClient = sd.client || b.client || prev.client || 'EKOEN'
+      const baseQp = normalizeShortQp(sd.qp || b.qp || prev.qp) || '-'
+      const baseTech = resolveAnalyticsTech(sd.tech || b.technician || prev.tech)
+      const baseOffer = sd.offer_number || b.offer_number || prev.offer_number || '-'
+      const baseFv = mode === 'EKOEN' ? (String(sd.invoice_issued || b.invoice_issued || 'NIE').toUpperCase() === 'TAK' ? 'TAK' : 'NIE') : 'N/D (EEP)'
+      const baseRevisit = (sd.status_revisit === 'TAK' || sd.status_revisit === true) ? 'TAK' : (prev.revisit || 'NIE')
+      const baseRoute = sd.route || prev.route || ''
+      const baseLodging = String(sd.lodging || prev.lodging || 'NIE').toUpperCase() === 'TAK' ? 'TAK' : 'NIE'
+      const baseItems = String(sd.items_str || b.items_str || prev.items_summary || '-').replace(/---\s*WIZYTA[^-]+---\n?/gi, '').replace(/\n+/g, ' | ').trim()
+      const baseRepUrl = sd.report_url || b.report_url || prev.report_url || ''
+
+      if (visitsArr.length > 1) {
+        const vTotal = visitsArr.length
+        const rawVEurs = []
+        const rawVOrdCosts = []
+        const rawVPlns = []
+        const rawVIntPlns = []
+        const rawVLabPlns = []
+        const rawVRbhs = []
+        const rawVKms = []
+        const rawVSummaries = []
+
+        visitsArr.forEach(v => {
+          const vMode = String(v?.settlement_mode || mode).toUpperCase() === 'EKOEN' ? 'EKOEN' : 'EEP'
+          const vRbh = Number(v?.rbg_qty ?? v?.rbh) || 0
+          const vKm = Number(v?.travel_km ?? v?.km) || 0
+          rawVRbhs.push(vRbh)
+          rawVKms.push(vKm)
+
+          if (vMode === 'EEP') {
+            let svcSum = 0
+            const svcNames = []
+            ;(v?.selected_services || []).forEach(s => {
+              svcSum += Number(s?.price) || 0
+              if (s?.lp || s?.name) svcNames.push(String(s.lp || s.name))
+            })
+            const rbhEur = vRbh * (Number(v?.rbg_rate) || 60)
+            const trEur = v?.travel_type === 'km'
+              ? vKm * (Number(v?.travel_rate) || 0.60)
+              : (Number(v?.travel_flat) || 0)
+            rawVEurs.push(Math.round((svcSum + rbhEur + trEur) * 100) / 100)
+            rawVOrdCosts.push(Number(v?.order_cost_eur) || 0)
+            rawVPlns.push(0)
+            rawVIntPlns.push(0)
+            rawVLabPlns.push(0)
+
+            const scopeParts = []
+            if (svcNames.length) scopeParts.push(svcNames.join(', '))
+            if (vRbh > 0) scopeParts.push(`${vRbh} RBH`)
+            if (trEur > 0) scopeParts.push(`Dojazd: ${trEur.toFixed(0)} €`)
+            rawVSummaries.push(scopeParts.join(' + ') || baseItems || '-')
+          } else {
+            rawVEurs.push(0)
+            rawVOrdCosts.push(0)
+            rawVPlns.push(Number(v?.total_pln) || 0)
+            rawVIntPlns.push(Number(v?.internal_cost_pln) || 0)
+            rawVLabPlns.push(Number(v?.labor_cost_pln) || 0)
+            const vOff = v?.offer_number || baseOffer
+            const vRt = v?.route || baseRoute
+            rawVSummaries.push([`Oferta: ${vOff}`, vRt ? `Trasa: ${vRt}` : ''].filter(Boolean).join(' | '))
+          }
         })
+
+        const adjEurs = mode === 'EEP' ? reconcileAnalyticsVisitAmounts(rawVEurs, rootEur) : rawVEurs
+        const adjOrdCosts = mode === 'EEP' ? reconcileAnalyticsVisitAmounts(rawVOrdCosts, rootOrdCostEur) : rawVOrdCosts
+        const adjPlns = mode === 'EKOEN' ? reconcileAnalyticsVisitAmounts(rawVPlns, rootPln) : rawVPlns
+        const adjIntPlns = mode === 'EKOEN' ? reconcileAnalyticsVisitAmounts(rawVIntPlns, rootIntPln) : rawVIntPlns
+        const adjLabPlns = mode === 'EKOEN' ? reconcileAnalyticsVisitAmounts(rawVLabPlns, rootLabPln) : rawVLabPlns
+        const adjRbhs = reconcileAnalyticsVisitAmounts(rawVRbhs, rootRbh)
+        const adjKms = reconcileAnalyticsVisitAmounts(rawVKms, rootKm)
+
+        const expandedVisitRows = visitsArr.map((v, vIdx) => {
+          const vLabel = v?.label || ROMAN_VISIT_LABELS[vIdx] || String(vIdx + 1)
+          const vIso = normalizeAnalyticsIsoDate(v?.date) || baseDateIso
+          const vMode = String(v?.settlement_mode || mode).toUpperCase() === 'EKOEN' ? 'EKOEN' : 'EEP'
+          const vFv = vMode === 'EKOEN'
+            ? (String(v?.invoice_issued || baseFv).toUpperCase() === 'TAK' ? 'TAK' : 'NIE')
+            : 'N/D (EEP)'
+
+          return {
+            ...prev,
+            row_uid: `${ordKey}__v${vIdx + 1}`,
+            order_key: ordKey,
+            settled_order_key: isSet ? ordKey : '',
+            id: tid,
+            visit_nr: vIdx + 1,
+            visits_total: vTotal,
+            visit_info: `Wizyta ${vLabel} (${vIdx + 1}/${vTotal})`,
+            date: vIso,
+            month: vIso ? vIso.slice(0, 7) : baseMonth,
+            mode: vMode,
+            status: statusLabel,
+            is_settled_num: isSet ? (1 / vTotal) : 0,
+            client: v?.client || baseClient,
+            qp: baseQp,
+            tech: v?.tech ? resolveAnalyticsTech(v.tech) : baseTech,
+            offer_number: v?.offer_number || baseOffer,
+            eur: adjEurs[vIdx] || 0,
+            order_cost_eur: adjOrdCosts[vIdx] || 0,
+            pln: adjPlns[vIdx] || 0,
+            internal_pln: adjIntPlns[vIdx] || 0,
+            labor_pln: adjLabPlns[vIdx] || 0,
+            invoice_issued: vFv,
+            revisit: (v?.status_revisit === true || String(v?.status_revisit).toUpperCase() === 'TAK') ? 'TAK' : baseRevisit,
+            rbh: adjRbhs[vIdx] || 0,
+            km: adjKms[vIdx] || 0,
+            route: v?.route || baseRoute,
+            lodging: String(v?.lodging || '').toUpperCase() === 'TAK' ? 'TAK' : baseLodging,
+            visits_count: 1,
+            items_summary: rawVSummaries[vIdx] || baseItems || '-',
+            report_url: v?.report_url || baseRepUrl
+          }
+        })
+
+        billRowsByOrder.set(ordKey, expandedVisitRows)
+      } else {
+        const singleV = visitsArr[0] || null
+        const singleIso = normalizeAnalyticsIsoDate(singleV?.date) || baseDateIso
+        const singleTech = singleV?.tech ? resolveAnalyticsTech(singleV.tech) : baseTech
+
+        billRowsByOrder.set(ordKey, [{
+          ...prev,
+          row_uid: `${ordKey}__v1`,
+          order_key: ordKey,
+          settled_order_key: isSet ? ordKey : '',
+          id: tid,
+          visit_nr: 1,
+          visits_total: 1,
+          visit_info: statusLabel === 'Do rozliczenia' ? 'Do rozliczenia' : 'Wizyta I',
+          date: singleIso,
+          month: singleIso ? singleIso.slice(0, 7) : baseMonth,
+          mode,
+          status: statusLabel,
+          is_settled_num: isSet ? 1 : 0,
+          client: singleV?.client || baseClient,
+          qp: baseQp,
+          tech: singleTech,
+          offer_number: singleV?.offer_number || baseOffer,
+          eur: rootEur,
+          order_cost_eur: rootOrdCostEur,
+          pln: rootPln,
+          internal_pln: rootIntPln,
+          labor_pln: rootLabPln,
+          invoice_issued: baseFv,
+          revisit: baseRevisit,
+          rbh: rootRbh,
+          km: rootKm,
+          route: singleV?.route || baseRoute,
+          lodging: baseLodging,
+          visits_count: 1,
+          items_summary: baseItems || '-',
+          report_url: singleV?.report_url || baseRepUrl
+        }])
       }
     })
 
-    const billings = attachFastHaystack(Array.from(billMap.values()).map(r => {
+    const billings = attachFastHaystack(Array.from(billRowsByOrder.values()).flat().map(r => {
       const eur = Number(r.eur) || 0
       const pln = Number(r.pln) || 0
       const ordCostEur = Number(r.order_cost_eur) || 0
