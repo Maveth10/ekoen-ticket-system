@@ -982,7 +982,7 @@
         </div>
 
         <!-- ================================================================ -->
-        <!-- ZAKŁADKA 4: POWIADOMIENIA I ALERTY (Z ZEBRĄ I TESTEM DŹWIĘKU)    -->
+        <!-- ZAKŁADKA 4: POWIADOMIENIA I ALERTY (SPÓJNA LISTA ZEBRA)          -->
         <!-- ================================================================ -->
         <div v-else-if="activeTab === 'notifications'" class="p-5 sm:p-8 animate-fadeIn space-y-6">
           <div class="flex items-center justify-between gap-3 flex-wrap max-w-3xl">
@@ -990,127 +990,99 @@
               Powiadomienia, Dźwięki i Alerty Operacyjne
             </h2>
 
-            <div class="flex items-center gap-2">
-              <button
-                type="button"
-                @click="testNotificationSound"
-                class="px-3.5 py-2 rounded-xl border text-xs font-extrabold hover:border-[var(--acc)] hover:text-[var(--acc)] transition-colors cursor-pointer"
-                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
-              >
-                🔔 Testuj dźwięk
-              </button>
-              <button
-                v-if="browserNotifPermission !== 'granted'"
-                type="button"
-                @click="requestBrowserNotifications"
-                class="px-3.5 py-2 rounded-xl bg-[var(--acc)] text-white text-xs font-black uppercase tracking-wider cursor-pointer hover:brightness-95"
-              >
-                Włącz Push Przeglądarki
-              </button>
-            </div>
-          </div>
-
-          <!-- Wybór motywu dźwiękowego i głośności -->
-          <div
-            class="max-w-3xl p-5 rounded-2xl border space-y-4 transition-opacity"
-            :class="[
-              isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200',
-              store.soundEnabled === false ? 'opacity-55' : ''
-            ]"
-          >
-            <div class="flex items-center justify-between gap-4 flex-wrap">
-              <div>
-                <div class="text-[10.5px] font-black uppercase tracking-widest text-[var(--acc)]">
-                  Brzmienie sygnału powiadomień (kliknij, aby odsłuchać)
-                </div>
-                <p class="text-xs text-slate-400 font-medium mt-0.5">
-                  Wybierz dźwięk używany przy nowych wiadomościach czatu i alertach systemowych.
-                </p>
-              </div>
-
-              <div class="flex items-center gap-2.5 min-w-[210px]">
-                <span class="text-[11px] font-black uppercase tracking-wider text-slate-400 whitespace-nowrap">
-                  Głośność: <strong class="font-mono text-[var(--acc)]">{{ store.soundVolume ?? 80 }}%</strong>
-                </span>
-                <input
-                  type="range"
-                  min="10"
-                  max="100"
-                  step="5"
-                  v-model.number="store.soundVolume"
-                  @change="save(); store.playNotificationSound()"
-                  class="flex-1 accent-[var(--acc)] cursor-pointer"
-                />
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <button
-                v-for="snd in NOTIFICATION_SOUND_PRESETS"
-                :key="snd.id"
-                type="button"
-                @click="selectSoundPreset(snd.id)"
-                class="p-3 rounded-xl border-2 text-left flex items-center justify-between gap-3 transition-all cursor-pointer group"
-                :class="(store.soundPreset || 'ekoen_chime') === snd.id
-                  ? 'border-[var(--acc)] bg-[var(--acc-soft)] shadow-2xs'
-                  : (isDark ? 'border-slate-800 bg-slate-900 hover:border-slate-700' : 'border-slate-200 bg-white hover:border-slate-300')"
-              >
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span
-                      class="text-xs font-black truncate"
-                      :class="(store.soundPreset || 'ekoen_chime') === snd.id ? 'text-[var(--acc)]' : (isDark ? 'text-slate-100' : 'text-slate-800')"
-                    >
-                      {{ snd.name }}
-                    </span>
-                    <span
-                      v-if="snd.tag"
-                      class="px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase border"
-                      :class="isDark ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-200'"
-                    >
-                      {{ snd.tag }}
-                    </span>
-                  </div>
-                  <div class="text-[10.5px] text-slate-400 font-medium truncate mt-0.5">
-                    {{ snd.desc }}
-                  </div>
-                </div>
-
-                <span
-                  class="w-8 h-8 rounded-lg border flex items-center justify-center text-[11px] font-black shrink-0 transition-colors"
-                  :class="(store.soundPreset || 'ekoen_chime') === snd.id
-                    ? 'bg-[var(--acc)] text-white border-[var(--acc)]'
-                    : (isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300 group-hover:text-[var(--acc)]' : 'bg-slate-50 border-slate-200 text-slate-600 group-hover:text-[var(--acc)]')"
-                  title="Odsłuchaj i wybierz"
-                >
-                  ▶
-                </span>
-              </button>
-            </div>
+            <button
+              v-if="browserNotifPermission !== 'granted'"
+              type="button"
+              @click="requestBrowserNotifications"
+              class="px-3.5 py-2 rounded-xl bg-[var(--acc)] text-white text-xs font-black uppercase tracking-wider cursor-pointer hover:brightness-95"
+            >
+              Włącz Push Przeglądarki
+            </button>
           </div>
 
           <div
             class="max-w-3xl rounded-2xl border overflow-hidden divide-y"
             :class="isDark ? 'border-slate-800 divide-slate-800' : 'border-slate-200 divide-slate-200'"
           >
-            <!-- Główny przełącznik dźwięku ze store'a -->
+            <!-- 1. Główny przełącznik dźwięku -->
             <label
               class="flex items-center justify-between p-4 cursor-pointer transition-colors hover:bg-[var(--acc-soft)]"
               :class="getZebraRowBg(0)"
             >
               <div class="pr-4">
                 <div class="font-extrabold text-sm">Sygnały dźwiękowe powiadomień i czatu</div>
-                <div class="text-xs text-slate-400 mt-0.5">Odtwarzaj wybrany wyżej dźwięk przy nowych wiadomościach oraz zdarzeniach z Axon Connect / EKOEN.</div>
+                <div class="text-xs text-slate-400 mt-0.5">Odtwarzaj sygnał audio przy nowych wiadomościach czatu oraz zdarzeniach z Axon Connect i EKOEN.</div>
               </div>
               <input type="checkbox" v-model="store.soundEnabled" @change="saveWithToast('Zaktualizowano ustawienia dźwięku')" class="w-5 h-5 rounded accent-[var(--acc)] shrink-0" />
             </label>
 
-            <!-- Dodatkowe reguły alertów -->
+            <!-- 2. Wybór brzmienia i głośności wkomponowany w tabelę -->
+            <div
+              class="p-4 space-y-3 transition-opacity"
+              :class="[
+                getZebraRowBg(1),
+                store.soundEnabled === false ? 'opacity-50 pointer-events-none' : ''
+              ]"
+            >
+              <div class="flex items-center justify-between gap-3 flex-wrap">
+                <div class="min-w-0">
+                  <div class="font-extrabold text-sm">Brzmienie i głośność sygnału</div>
+                  <div class="text-xs text-slate-400 mt-0.5 truncate">{{ activeSoundPresetMeta.desc }}</div>
+                </div>
+
+                <button
+                  type="button"
+                  @click="testNotificationSound"
+                  class="h-8 px-3 rounded-xl border text-[11px] font-extrabold flex items-center gap-1.5 hover:border-[var(--acc)] hover:text-[var(--acc)] transition-colors cursor-pointer shrink-0"
+                  :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
+                >
+                  <svg class="w-3.5 h-3.5 text-[var(--acc)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                  <span>Odsłuchaj</span>
+                </button>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div class="sm:col-span-7">
+                  <select
+                    :value="store.soundPreset || 'ekoen_chime'"
+                    @change="selectSoundPreset($event.target.value)"
+                    class="w-full h-10 px-3.5 rounded-xl border font-bold text-xs focus:outline-none focus:border-[var(--acc)] cursor-pointer transition-colors"
+                    :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-white text-slate-800'"
+                  >
+                    <option v-for="snd in NOTIFICATION_SOUND_PRESETS" :key="snd.id" :value="snd.id">
+                      {{ snd.name }} — {{ snd.tag }}
+                    </option>
+                  </select>
+                </div>
+
+                <div
+                  class="sm:col-span-5 h-10 px-3.5 rounded-xl border flex items-center gap-2.5"
+                  :class="isDark ? 'border-slate-700 bg-[#0b1120]' : 'border-slate-200 bg-white'"
+                >
+                  <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+                  <input
+                    type="range"
+                    min="10"
+                    max="100"
+                    step="5"
+                    v-model.number="store.soundVolume"
+                    @change="save(); store.playNotificationSound()"
+                    :style="{ background: volumeSliderTrackBg }"
+                    class="settings-range flex-1 cursor-pointer"
+                  />
+                  <span class="text-xs font-mono font-black text-[var(--acc)] w-9 text-right shrink-0">
+                    {{ store.soundVolume ?? 80 }}%
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 3. Pozostałe reguły alertów operacyjnych -->
             <label
               v-for="(rule, rIdx) in notificationRulesList"
               :key="rule.key"
               class="flex items-center justify-between p-4 cursor-pointer transition-colors hover:bg-[var(--acc-soft)]"
-              :class="getZebraRowBg(rIdx + 1)"
+              :class="getZebraRowBg(rIdx + 2)"
             >
               <div class="pr-4">
                 <div class="font-extrabold text-sm">{{ rule.title }}</div>
@@ -2475,9 +2447,19 @@ const saveScheduleWeekendPref = () => {
   } catch (_) {}
 }
 
+const activeSoundPresetMeta = computed(() =>
+  NOTIFICATION_SOUND_PRESETS.find(p => p.id === (store.soundPreset || 'ekoen_chime')) || NOTIFICATION_SOUND_PRESETS[0]
+)
+
+const volumeSliderTrackBg = computed(() => {
+  const val = Math.max(10, Math.min(100, Number(store.soundVolume ?? 80)))
+  const pct = Math.round(((val - 10) / 90) * 100)
+  const restCol = isDark.value ? '#1e293b' : '#e2e8f0'
+  return `linear-gradient(to right, ${activeAccentHex.value} 0%, ${activeAccentHex.value} ${pct}%, ${restCol} ${pct}%, ${restCol} 100%)`
+})
+
 const selectSoundPreset = (presetId) => {
   store.soundPreset = presetId
-  if (store.soundEnabled === false) store.soundEnabled = true
   store.saveSettings()
   store.playNotificationSound(presetId)
   const found = NOTIFICATION_SOUND_PRESETS.find(p => p.id === presetId)
@@ -3257,6 +3239,38 @@ const tabs = computed(() => {
 <style scoped>
 .animate-fadeIn { animation: fadeIn 0.2s ease-out; }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+.settings-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  border-radius: 9999px;
+  outline: none;
+}
+.settings-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: var(--acc);
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.28);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+.settings-range::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+.settings-range::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: var(--acc);
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.28);
+  cursor: pointer;
+}
 
 .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
 .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
