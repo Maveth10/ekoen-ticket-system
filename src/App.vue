@@ -222,53 +222,56 @@
       </template>
 
       <!-- GLOBALNY POPUP NOWEJ WIADOMOŚCI W CZACIE FEEDBACKOWYM -->
-      <div
-        v-if="settingsStore.feedbackPopup"
-        class="fixed bottom-6 right-6 z-[100050] w-[340px] max-w-[calc(100vw-2rem)] rounded-2xl border p-4 shadow-2xl animate-fadeIn backdrop-blur-xl"
-        :class="isDark ? 'bg-slate-900/95 border-slate-700 text-slate-100' : 'bg-white/95 border-slate-200 text-slate-800'"
-      >
-        <div class="flex items-start justify-between gap-3">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <div
-              class="w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0 shadow-sm"
-              :style="{ backgroundColor: activeAccentHex }"
-            >
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            </div>
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5">
-                <span class="w-2 h-2 rounded-full bg-rose-500 animate-ping shrink-0"></span>
-                <span class="text-[10px] font-black uppercase tracking-widest text-[var(--acc)]">Nowa wiadomość</span>
+      <Teleport to="body">
+        <div
+          v-if="settingsStore.feedbackPopup"
+          :style="accentCssVars"
+          class="fixed bottom-6 right-6 z-[2147483000] w-[350px] max-w-[calc(100vw-2rem)] rounded-2xl border p-4 shadow-2xl animate-fadeIn backdrop-blur-xl font-sans"
+          :class="isDark ? 'bg-slate-900/95 border-slate-700 text-slate-100' : 'bg-white/95 border-slate-200 text-slate-800'"
+        >
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div
+                class="w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0 shadow-sm"
+                :style="{ backgroundColor: activeAccentHex }"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
               </div>
-              <div class="text-xs font-black truncate mt-0.5">{{ settingsStore.feedbackPopup.senderName }}</div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full bg-rose-500 animate-ping shrink-0"></span>
+                  <span class="text-[10px] font-black uppercase tracking-widest text-[var(--acc)]">Nowa wiadomość</span>
+                </div>
+                <div class="text-xs font-black truncate mt-0.5">{{ settingsStore.feedbackPopup.senderName }}</div>
+              </div>
             </div>
+
+            <button
+              type="button"
+              @click="settingsStore.dismissFeedbackPopup()"
+              class="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-500 transition-colors cursor-pointer shrink-0"
+            >✕</button>
           </div>
 
-          <button
-            type="button"
-            @click="settingsStore.dismissFeedbackPopup()"
-            class="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-500 transition-colors cursor-pointer shrink-0"
-          >✕</button>
-        </div>
-
-        <div
-          class="mt-2.5 p-2.5 rounded-xl border text-xs font-medium line-clamp-3 whitespace-pre-line"
-          :class="isDark ? 'bg-[#0b1120]/80 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200/80 text-slate-700'"
-        >
-          {{ settingsStore.feedbackPopup.text }}
-        </div>
-
-        <div class="mt-3 flex items-center justify-between gap-2">
-          <span class="text-[10px] font-mono text-slate-400">{{ settingsStore.feedbackPopup.createdAt }}</span>
-          <button
-            type="button"
-            @click="openFeedbackFromGlobalPopup"
-            class="px-3.5 py-1.5 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer shadow-xs transition-all"
+          <div
+            class="mt-2.5 p-2.5 rounded-xl border text-xs font-medium line-clamp-3 whitespace-pre-line"
+            :class="isDark ? 'bg-[#0b1120]/80 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200/80 text-slate-700'"
           >
-            Otwórz czat →
-          </button>
+            {{ settingsStore.feedbackPopup.text }}
+          </div>
+
+          <div class="mt-3 flex items-center justify-between gap-2">
+            <span class="text-[10px] font-mono text-slate-400">{{ settingsStore.feedbackPopup.createdAt }}</span>
+            <button
+              type="button"
+              @click="openFeedbackFromGlobalPopup"
+              class="px-3.5 py-1.5 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer shadow-xs transition-all"
+            >
+              Otwórz czat →
+            </button>
+          </div>
         </div>
-      </div>
+      </Teleport>
     </template>
 
   </div>

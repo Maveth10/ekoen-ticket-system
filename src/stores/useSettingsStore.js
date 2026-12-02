@@ -9,7 +9,10 @@ let isHydratingFromCloud = false
 
 let feedbackPollTimer = null
 let feedbackInflightPromise = null
-let feedbackVisibilityHandler = null
+let feedbackFocusHandler = null
+let activeFeedbackSends = 0
+let lastServerPulseVer = ''
+let hasBaselineForEmail = false
 const knownFeedbackMsgIds = new Set()
 const localPreviewByMsgId = new Map()
 let baselineLoadedForEmail = ''
@@ -283,6 +286,12 @@ export const useSettingsStore = defineStore('settings', {
     },
 
     pullCloudSettings(userEmail) {
+      const auth = useAuthStore()
+      const role = String(auth.user?.role || '').toUpperCase()
+      if (role && !['CLIENT', 'CLIENT VIP', 'CLIENT REGULAR'].includes(role)) {
+        this.initFeedbackSync()
+      }
+
       if (typeof google === 'undefined' || !google.script || !google.script.run) return
       const email = userEmail || 'CURRENT_USER'
       google.script.run
@@ -310,7 +319,7 @@ export const useSettingsStore = defineStore('settings', {
     },
 
     // =====================================================================
-    // SILNIK CHANGELOGU, CZATU 0 MS I GLOBALNYCH POWIADOMIEŃ LIVE
+    // SILNIK CHANGELOGU, CZATU 0 MS I GLOBALNYCH POWIADOMIEŃ LIVE (4.5s)
     // =====================================================================
     _fbKeys() {
       const auth = useAuthStore()
@@ -347,15 +356,31 @@ export const useSettingsStore = defineStore('settings', {
           resolve({ success: true, __localSkip: true })
           return
         }
+        let settled = false
+        const safetyTimer = setTimeout(() => {
+          if (!settled) {
+            settled = true
+            resolve({ success: false, __timeout: true })
+          }
+        }, 12000)
+
         google.script.run
           .withSuccessHandler((raw) => {
+            if (settled) return
+            settled = true
+            clearTimeout(safetyTimer)
             try {
               resolve(typeof raw === 'string' ? JSON.parse(raw) : (raw || { success: false }))
             } catch (e) {
               reject(e)
             }
           })
-          .withFailureHandler((err) => reject(err))
+          .withFailureHandler((err) => {
+            if (settled) return
+            settled = true
+            clearTimeout(safetyTimer)
+            reject(err)
+          })
           [fnName](...args)
       })
     },
@@ -367,7 +392,6 @@ export const useSettingsStore = defineStore('settings', {
       } else if (targetStr.startsWith('DEV:')) {
         this.markFeedbackThreadRead(targetStr.slice(4))
       }
-      this._scheduleNextFeedbackPoll()
     },
 
     markMyFeedbackRead() {
@@ -433,87 +457,94 @@ export const useSettingsStore = defineStore('settings', {
 
       if (baselineLoadedForEmail !== email) {
         knownFeedbackMsgIds.clear()
+        lastServerPulseVer = ''
+        hasBaselineForEmail = false
         baselineLoadedForEmail = email
+
+        try {
+          const rawRead = localStorage.getItem(readKey)
+          if (rawRead) {
+            const parsedRead = JSON.parse(rawRead)
+            this.feedbackReadMap = {
+              initialized: Boolean(parsedRead?.initialized),
+              myLastReadId: parsedRead?.myLastReadId || '',
+              threadsLastReadId: parsedRead?.threadsLastReadId || {}
+            }
+          } else {
+            this.feedbackReadMap = { initialized: false, myLastReadId: '', threadsLastReadId: {} }
+          }
+        } catch (_) {}
+
+        try {
+          const rawCache = localStorage.getItem(cacheKey)
+          if (rawCache) {
+            const parsed = JSON.parse(rawCache)
+            if (Array.isArray(parsed?.changelog)) this.changelogEntries = parsed.changelog
+            if (Array.isArray(parsed?.myMessages)) {
+              this.myFeedbackMessages = parsed.myMessages
+              parsed.myMessages.forEach(m => { if (m?.id) knownFeedbackMsgIds.add(m.id) })
+            }
+            if (isDev && Array.isArray(parsed?.threads)) {
+              this.feedbackThreads = parsed.threads
+              parsed.threads.forEach(th => {
+                ;(th.messages || []).forEach(m => { if (m?.id) knownFeedbackMsgIds.add(m.id) })
+              })
+            }
+            if (this.feedbackReadMap.initialized) {
+              hasBaselineForEmail = true
+            }
+          }
+        } catch (_) {}
+
+        this.fetchFeedbackHub(true, !this.feedbackReadMap.initialized, true)
       }
 
-      try {
-        const rawRead = localStorage.getItem(readKey)
-        if (rawRead) {
-          const parsedRead = JSON.parse(rawRead)
-          this.feedbackReadMap = {
-            initialized: Boolean(parsedRead?.initialized),
-            myLastReadId: parsedRead?.myLastReadId || '',
-            threadsLastReadId: parsedRead?.threadsLastReadId || {}
-          }
-        } else {
-          this.feedbackReadMap = { initialized: false, myLastReadId: '', threadsLastReadId: {} }
-        }
-      } catch (_) {}
-
-      try {
-        const rawCache = localStorage.getItem(cacheKey)
-        if (rawCache) {
-          const parsed = JSON.parse(rawCache)
-          if (Array.isArray(parsed?.changelog)) this.changelogEntries = parsed.changelog
-          if (Array.isArray(parsed?.myMessages)) {
-            this.myFeedbackMessages = parsed.myMessages
-            parsed.myMessages.forEach(m => { if (m?.id) knownFeedbackMsgIds.add(m.id) })
-          }
-          if (isDev && Array.isArray(parsed?.threads)) {
-            this.feedbackThreads = parsed.threads
-            parsed.threads.forEach(th => {
-              ;(th.messages || []).forEach(m => { if (m?.id) knownFeedbackMsgIds.add(m.id) })
-            })
-          }
-        }
-      } catch (_) {}
-
-      this.fetchFeedbackHub(true, !this.feedbackReadMap.initialized && knownFeedbackMsgIds.size === 0)
-      this._scheduleNextFeedbackPoll()
-
-      if (typeof document !== 'undefined' && !feedbackVisibilityHandler) {
-        feedbackVisibilityHandler = () => {
-          if (!document.hidden) {
-            this.fetchFeedbackHub(true, false)
-          }
-          this._scheduleNextFeedbackPoll()
-        }
-        document.addEventListener('visibilitychange', feedbackVisibilityHandler)
-      }
+      this._ensureFeedbackHeartbeat()
     },
 
     stopFeedbackSync() {
       if (feedbackPollTimer) {
-        clearTimeout(feedbackPollTimer)
+        clearInterval(feedbackPollTimer)
         feedbackPollTimer = null
       }
-      if (typeof document !== 'undefined' && feedbackVisibilityHandler) {
-        document.removeEventListener('visibilitychange', feedbackVisibilityHandler)
-        feedbackVisibilityHandler = null
+      if (typeof window !== 'undefined' && feedbackFocusHandler) {
+        window.removeEventListener('focus', feedbackFocusHandler)
+        document.removeEventListener('visibilitychange', feedbackFocusHandler)
+        feedbackFocusHandler = null
       }
       this.activeFeedbackViewTarget = ''
       this.feedbackPopup = null
       baselineLoadedForEmail = ''
+      lastServerPulseVer = ''
+      hasBaselineForEmail = false
       knownFeedbackMsgIds.clear()
     },
 
-    _scheduleNextFeedbackPoll() {
-      if (feedbackPollTimer) {
-        clearTimeout(feedbackPollTimer)
-        feedbackPollTimer = null
+    _ensureFeedbackHeartbeat() {
+      if (!feedbackPollTimer) {
+        feedbackPollTimer = setInterval(() => {
+          const { email } = this._fbKeys()
+          if (!email || email === 'anon' || activeFeedbackSends > 0) return
+          this.fetchFeedbackHub(true, false, false)
+        }, 4500)
       }
-      const { email } = this._fbKeys()
-      if (!email || email === 'anon') return
-      if (typeof document !== 'undefined' && document.hidden) return
 
-      const intervalMs = this.activeFeedbackViewTarget ? 7000 : 16000
-      feedbackPollTimer = setTimeout(async () => {
-        await this.fetchFeedbackHub(true, false)
-        this._scheduleNextFeedbackPoll()
-      }, intervalMs)
+      if (typeof window !== 'undefined' && !feedbackFocusHandler) {
+        feedbackFocusHandler = () => {
+          if (typeof document !== 'undefined' && document.hidden) return
+          if (activeFeedbackSends === 0) {
+            this.fetchFeedbackHub(true, false, false)
+            setTimeout(() => {
+              if (activeFeedbackSends === 0) this.fetchFeedbackHub(true, false, false)
+            }, 1600)
+          }
+        }
+        window.addEventListener('focus', feedbackFocusHandler)
+        document.addEventListener('visibilitychange', feedbackFocusHandler)
+      }
     },
 
-    async fetchFeedbackHub(silent = true, isFirstEverSetup = false) {
+    async fetchFeedbackHub(silent = true, isFirstEverSetup = false, forceFull = false) {
       const { email, isDev } = this._fbKeys()
       if (!email || email === 'anon') return
       if (feedbackInflightPromise) return feedbackInflightPromise
@@ -522,12 +553,19 @@ export const useSettingsStore = defineStore('settings', {
         this.isFeedbackLoading = true
       }
 
-      const hadBaselineBeforeFetch = knownFeedbackMsgIds.size > 0
+      const wasBootstrapped = hasBaselineForEmail
+      const verArg = forceFull ? '' : lastServerPulseVer
 
       feedbackInflightPromise = (async () => {
         try {
-          const res = await this._runFeedbackGas('getChangelogAndFeedbackData', email, isDev)
-          if (!res || res.success === false || res.__localSkip) return
+          const res = await this._runFeedbackGas('getChangelogAndFeedbackData', email, isDev, verArg)
+          if (!res || res.success === false || res.__localSkip || res.__timeout) return
+
+          if (res.unchanged) {
+            hasBaselineForEmail = true
+            return
+          }
+          if (res.ver) lastServerPulseVer = res.ver
 
           const attachLocalPreviews = (msgs = []) =>
             msgs.map(m => {
@@ -544,7 +582,6 @@ export const useSettingsStore = defineStore('settings', {
               }))
             : []
 
-          // Zachowujemy wiadomości optymistyczne (TEMP_...), które są jeszcze w locie do GAS
           const pendingMy = (this.myFeedbackMessages || []).filter(m => String(m.id || '').startsWith('TEMP_'))
           const mergedMy = [...nextMyServer, ...pendingMy]
 
@@ -584,7 +621,6 @@ export const useSettingsStore = defineStore('settings', {
             })
           })
 
-          // Wykrycie nowych wiadomości przychodzących do globalnego popupa
           let newestIncoming = null
 
           if (!this.feedbackReadMap.initialized) {
@@ -606,12 +642,11 @@ export const useSettingsStore = defineStore('settings', {
 
           if (isDev) {
             mergedThreads.forEach(th => {
-              const tKey = th.userEmail.toLowerCase()
               ;(th.messages || []).forEach(m => {
                 if (!m?.id || String(m.id).startsWith('TEMP_')) return
                 const isNew = !knownFeedbackMsgIds.has(m.id)
                 knownFeedbackMsgIds.add(m.id)
-                if (isNew && !isFirstEverSetup && hadBaselineBeforeFetch && m.senderRole === 'USER' && tKey !== email) {
+                if (isNew && !isFirstEverSetup && wasBootstrapped && m.senderRole === 'USER') {
                   newestIncoming = { ...m, threadEmail: th.userEmail }
                 }
               })
@@ -621,26 +656,25 @@ export const useSettingsStore = defineStore('settings', {
               if (!m?.id || String(m.id).startsWith('TEMP_')) return
               const isNew = !knownFeedbackMsgIds.has(m.id)
               knownFeedbackMsgIds.add(m.id)
-              if (isNew && !isFirstEverSetup && hadBaselineBeforeFetch && m.senderRole === 'DEV') {
+              if (isNew && !isFirstEverSetup && wasBootstrapped && m.senderRole === 'DEV') {
                 newestIncoming = { ...m, threadEmail: email }
               }
             })
           }
 
+          hasBaselineForEmail = true
           this.changelogEntries = nextChangelog
           this.myFeedbackMessages = mergedMy
           if (isDev) this.feedbackThreads = mergedThreads
           this._persistFeedbackHubCache()
 
-          // Jeśli użytkownik właśnie patrzy na otwarty wątek -> oznacz jako przeczytane od ręki
-          const isDocVisible = typeof document === 'undefined' || !document.hidden
+          const isDocVisible = typeof document === 'undefined' || (!document.hidden && document.hasFocus?.() !== false)
           if (isDocVisible && this.activeFeedbackViewTarget === 'USER_MODAL') {
             this.markMyFeedbackRead()
           } else if (isDocVisible && this.activeFeedbackViewTarget.startsWith('DEV:')) {
             this.markFeedbackThreadRead(this.activeFeedbackViewTarget.slice(4))
           }
 
-          // Globalny popup, jeśli nowa wiadomość nie dotyczy aktualnie oglądanego na żywo okna
           if (newestIncoming) {
             const viewingSame =
               isDocVisible &&
@@ -648,19 +682,27 @@ export const useSettingsStore = defineStore('settings', {
                 (isDev && this.activeFeedbackViewTarget === `DEV:${newestIncoming.threadEmail.toLowerCase()}`))
 
             if (!viewingSame) {
+              const senderLabel = newestIncoming.senderRole === 'DEV'
+                ? 'DEV / Administrator'
+                : formatAccountName(newestIncoming.threadEmail)
+              const bodyPreview = newestIncoming.text || (newestIncoming.imageUrl ? '📷 Przesłano zrzut ekranu' : 'Nowa wiadomość')
+
               this.feedbackPopup = {
                 id: newestIncoming.id,
-                senderName: newestIncoming.senderRole === 'DEV'
-                  ? 'DEV / Administrator'
-                  : formatAccountName(newestIncoming.threadEmail),
+                senderName: senderLabel,
                 senderRole: newestIncoming.senderRole,
                 threadEmail: newestIncoming.threadEmail,
-                text: newestIncoming.text || (newestIncoming.imageUrl ? '📷 Przesłano zrzut ekranu' : 'Nowa wiadomość'),
+                text: bodyPreview,
                 imageUrl: newestIncoming.thumbUrl || newestIncoming.imageUrl || '',
                 createdAt: newestIncoming.createdAt || ''
               }
               if (this.soundEnabled !== false) {
                 playSubtleFeedbackChime()
+              }
+              if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && (typeof document !== 'undefined' && document.hidden)) {
+                try {
+                  new Notification(`EKOEN Czat — ${senderLabel}`, { body: bodyPreview })
+                } catch (_) {}
               }
             }
           }
@@ -675,7 +717,6 @@ export const useSettingsStore = defineStore('settings', {
       return feedbackInflightPromise
     },
 
-    // Optymistyczne wysłanie wiadomości w 0 ms (bez blokowania pola wpisywania!)
     sendChatFeedbackOptimistic({ senderRole, targetEmail, text, imageObj, onError }) {
       const { email, isDev } = this._fbKeys()
       const cleanTarget = String(targetEmail || email).trim()
@@ -700,7 +741,6 @@ export const useSettingsStore = defineStore('settings', {
         isPending: true
       }
 
-      // 1. Natychmiastowe dopisanie do UI w 0 ms
       if (senderRole === 'USER' || cleanTarget.toLowerCase() === email) {
         this.myFeedbackMessages = [...this.myFeedbackMessages, optimisticMsg]
       }
@@ -732,7 +772,6 @@ export const useSettingsStore = defineStore('settings', {
         }
       }
 
-      // 2. Asynchroniczny zapis na serwerze w tle
       const payload = {
         targetUserEmail: cleanTarget,
         userEmail: cleanTarget,
@@ -745,6 +784,7 @@ export const useSettingsStore = defineStore('settings', {
         imageName: imageObj?.name || ''
       }
 
+      activeFeedbackSends++
       this._runFeedbackGas('sendFeedbackMessage', payload)
         .then((res) => {
           if (!res || res.success === false) {
@@ -752,6 +792,7 @@ export const useSettingsStore = defineStore('settings', {
           }
           const saved = res.message || { ...optimisticMsg, id: 'FB_' + Date.now(), isPending: false }
           knownFeedbackMsgIds.add(saved.id)
+          lastServerPulseVer = ''
           if (imageObj?.dataUrl) {
             localPreviewByMsgId.set(saved.id, imageObj.dataUrl)
           }
@@ -791,6 +832,9 @@ export const useSettingsStore = defineStore('settings', {
           }
           if (typeof onError === 'function') onError(err)
         })
+        .finally(() => {
+          activeFeedbackSends = Math.max(0, activeFeedbackSends - 1)
+        })
     },
 
     async publishChangelogEntry(formPayload) {
@@ -804,6 +848,7 @@ export const useSettingsStore = defineStore('settings', {
       }
       const res = await this._runFeedbackGas('addChangelogEntry', payload)
       if (res && res.success !== false) {
+        lastServerPulseVer = ''
         const created = res.entry || {
           id: 'CHG_' + Date.now(),
           ...payload,
