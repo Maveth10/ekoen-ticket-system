@@ -1,14 +1,14 @@
 <template>
   <div
     :style="accentCssVars"
-    class="flex flex-col w-full h-full relative z-10 overflow-y-auto overflow-x-hidden analytics-custom-scrollbar font-sans transition-colors duration-300"
+    class="w-full h-full relative z-10 overflow-y-auto overflow-x-hidden analytics-custom-scrollbar font-sans transition-colors duration-300"
     :class="[
       isDark ? 'bg-[#0b1120] text-slate-100' : 'bg-[#f4f6f8] text-slate-800',
       effectWrapperClass
     ]"
     @click="closeAllPopovers"
   >
-    <div class="w-full max-w-full min-w-0 flex flex-col pb-16 min-h-full overflow-x-hidden">
+    <div class="w-full max-w-full min-w-0 flex flex-col pb-28 sm:pb-36 min-h-full">
 
       <!-- ================================================================ -->
       <!-- 1. UNIWERSALNE KPI (MODELE W AKTYWNEJ KATEGORII)                 -->
@@ -312,7 +312,7 @@
       <!-- ================================================================ -->
       <!-- 3. 4 KARTY PODSUMOWANIA ANALITYCZNEGO                            -->
       <!-- ================================================================ -->
-      <div v-if="!isInitialColdLoading && store.workspaceMode !== 'gallery'" class="px-3.5 sm:px-6 pt-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
+      <div v-if="!isInitialColdLoading && store.workspaceMode !== 'gallery'" class="px-3.5 sm:px-6 lg:px-8 pt-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
 
         <div
           class="analytics-card rounded-2xl border p-4 shadow-sm flex items-center justify-between gap-3"
@@ -408,7 +408,7 @@
       <!-- ================================================================ -->
       <!-- 4. GŁÓWNA PRZESTRZEŃ ROBOCZA (AnalyticsList.vue)                 -->
       <!-- ================================================================ -->
-      <div class="px-3.5 sm:px-6 pt-4 pb-8 flex-1 flex flex-col relative shrink-0 w-full max-w-full min-w-0 overflow-x-hidden">
+      <div class="px-3.5 sm:px-6 lg:px-8 pt-4 pb-20 sm:pb-28 flex-1 flex flex-col relative shrink-0 w-full max-w-full min-w-0">
         <div v-if="isInitialColdLoading" class="flex-1 flex flex-col gap-3 w-full">
           <SkeletonCard v-for="n in 4" :key="n" />
         </div>
@@ -434,6 +434,9 @@
           @edit-model="openStudioForModel"
           @delete-model="mod => confirmDeleteUserModelById(mod.id)"
         />
+
+        <!-- Stały bufor dolny gwarantujący odstęp od krawędzi ekranu w każdej przeglądarce -->
+        <div class="h-12 sm:h-16 shrink-0 pointer-events-none" aria-hidden="true"></div>
       </div>
 
     </div>

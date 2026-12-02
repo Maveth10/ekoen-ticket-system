@@ -61,8 +61,9 @@
           >
             <span class="text-[11px] font-black uppercase tracking-widest text-slate-400">1. Dane osobowe, pojazd i strefa</span>
             <div class="flex items-center gap-3 flex-wrap">
-              <!-- Przełącznik statusu aktywności w systemie -->
+              <!-- Przełącznik statusu aktywności w systemie (tylko role zarządzające) -->
               <div
+                v-if="canManage"
                 class="flex p-0.5 rounded-xl border"
                 :class="isDark ? 'bg-[#0b1120] border-slate-700' : 'bg-slate-100 border-slate-200'"
               >
@@ -346,7 +347,7 @@
         :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
       >
         <button
-          v-if="isEditing && props.techData?.id"
+          v-if="canManage && isEditing && props.techData?.id"
           type="button"
           @click="$emit('delete', props.techData.id)"
           class="h-10 px-4 rounded-xl border text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
@@ -400,7 +401,7 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'save', 'delete'])
 
-const { isDark, activeAccentHex, accentCssVars, hexWithAlpha } = useModalIntelligence()
+const { isDark, canManage, activeAccentHex, accentCssVars, hexWithAlpha } = useModalIntelligence()
 
 const inputClass = computed(() => [
   'w-full h-10 px-3.5 rounded-xl border text-xs outline-none focus:border-[var(--acc)] transition-colors',

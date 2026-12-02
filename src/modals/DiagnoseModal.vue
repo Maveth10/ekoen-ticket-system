@@ -40,7 +40,7 @@
             </span>
 
             <button
-              v-if="v.id === activeVisitId && idx > 0"
+              v-if="v.id === activeVisitId && idx > 0 && !visitHasLockedForeignParts(v)"
               type="button"
               @click.stop="promptDeleteVisit(v.id)"
               class="ml-2 -mr-2 w-4 h-4 flex items-center justify-center rounded-full bg-rose-500 text-white hover:bg-rose-600 hover:scale-110 transition-all shadow-2xs cursor-pointer"
@@ -269,13 +269,21 @@
                       <span class="text-[9.5px] font-black uppercase tracking-wider text-slate-400 shrink-0">Auto technika:</span>
                       <select
                         v-model="selectedTechName"
+                        :disabled="isTechnician && availableTechNames.length > 0"
                         @change="techMissingWarning = false"
-                        class="w-full bg-transparent text-xs font-extrabold outline-none cursor-pointer"
+                        class="w-full bg-transparent text-xs font-extrabold outline-none cursor-pointer disabled:cursor-default"
                         :class="isDark ? 'text-slate-100' : 'text-slate-800'"
                       >
-                        <option value="">-- Wybierz serwisanta --</option>
+                        <option v-if="!isTechnician || availableTechNames.length === 0" value="">-- Wybierz serwisanta --</option>
                         <option v-for="tName in availableTechNames" :key="tName" :value="tName">{{ tName }}</option>
                       </select>
+                      <span
+                        v-if="isTechnician && selectedTechName"
+                        class="text-[8.5px] font-black uppercase px-1.5 py-0.5 rounded border shrink-0"
+                        :style="{ backgroundColor: `${activeAccentHex}15`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
+                      >
+                        Moje auto
+                      </span>
                     </div>
                     <p v-if="techMissingWarning" class="text-[10.5px] font-bold text-amber-500">
                       Wybierz auto technika powyżej lub przełącz magazyn na Zieloną Górę / Warszawę.
@@ -389,7 +397,7 @@
                           </div>
                         </div>
 
-                        <div class="flex items-center gap-2 shrink-0">
+                        <div v-if="canModifyConsumedPart(p)" class="flex items-center gap-2 shrink-0">
                           <div
                             class="flex items-center rounded-lg border"
                             :class="isDark ? 'bg-slate-950 border-slate-700' : 'bg-slate-100 border-slate-200'"
@@ -401,6 +409,14 @@
                           <button type="button" @click="removePart(idx)" class="text-slate-400 hover:text-rose-500 transition-colors p-1 cursor-pointer">
                             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                           </button>
+                        </div>
+                        <div
+                          v-else
+                          class="px-2.5 py-1 rounded-lg border text-xs font-black font-mono shrink-0 opacity-75"
+                          :class="isDark ? 'bg-slate-950 border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'"
+                          title="Część pobrana z auta innego serwisanta (zablokowana przed zmianą)"
+                        >
+                          x{{ p.qty }}
                         </div>
                       </div>
                     </div>
@@ -561,7 +577,7 @@ import { useTicketsStore } from '../stores/useTicketsStore'
 import { useBillingsStore } from '../stores/useBillingsStore'
 import { useStorageStore } from '../stores/useStorageStore'
 import { useScheduleStore } from '../stores/useScheduleStore'
-import { useTechniciansStore } from '../stores/useTechniciansStore'
+import { useTechniciansStore, isTechActive } from '../stores/useTechniciansStore'
 import { useMapStore } from '../stores/useMapStore'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useSettingsStore } from '../stores/useSettingsStore'
@@ -603,7 +619,13 @@ const mapStore = useMapStore()
 const authStore = useAuthStore()
 const settingsStore = useSettingsStore()
 const { isDark, primaryColor } = useTheme()
-const { ensureReferenceData, findStationByQp } = useModalIntelligence()
+const {
+  isTechnician,
+  myTechName,
+  isMyTechRecord,
+  ensureReferenceData,
+  findStationByQp
+} = useModalIntelligence()
 
 const activeAccentHex = computed(() => {
   if (!authStore.isDev) return '#58b347'
@@ -652,22 +674,32 @@ const handleKeydown = (e) => {
 onMounted(() => window.addEventListener('keydown', handleKeydown))
 onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
 
-// Tłumaczenie ewentualnego UUID technika na pełne imię i nazwisko
+// Tłumaczenie UUID na imię i nazwisko (z pominięciem archiwalnych na liście wyboru auta)
 const allKnownTechs = computed(() => {
   const mapById = new Map()
   const namesSet = new Set()
+  const inactiveLow = new Set(
+    (techniciansStore.technicians || [])
+      .filter(t => !isTechActive(t))
+      .map(t => String(t?.name || '').trim().toLowerCase())
+      .filter(Boolean)
+  )
 
   const addTech = (t) => {
     if (!t) return
     if (typeof t === 'string') {
       const clean = t.trim()
-      if (clean && !/^[0-9a-f-]{24,}$/i.test(clean)) namesSet.add(clean)
+      if (clean && !/^[0-9a-f-]{24,}$/i.test(clean) && !inactiveLow.has(clean.toLowerCase())) {
+        namesSet.add(clean)
+      }
       return
     }
     const nm = String(t.name || '').trim()
     if (nm) {
-      namesSet.add(nm)
       if (t.id) mapById.set(String(t.id).toLowerCase(), nm)
+      if (isTechActive(t) && !inactiveLow.has(nm.toLowerCase())) {
+        namesSet.add(nm)
+      }
     }
   }
 
@@ -739,6 +771,10 @@ const ticketFaultSummary = computed(() => {
 })
 
 const availableTechNames = computed(() => {
+  if (isTechnician.value) {
+    const own = myTechName.value || allKnownTechs.value.names.find(n => isMyTechRecord(n)) || ''
+    return own ? [own] : []
+  }
   const list = [...allKnownTechs.value.names]
   const ticketTech = resolveTechHumanName(currentTicket.value?.technician_id || currentTicket.value?.technician)
   if (ticketTech && !list.includes(ticketTech)) list.unshift(ticketTech)
@@ -947,14 +983,17 @@ watch(() => [props.show, props.ticketId], ([isOpen]) => {
   showOriginalIssue.value = false
 
   const t = currentTicket.value || {}
-  const defaultTech =
+  const ticketTech =
     resolveTechHumanName(t.technician_id || t.technician || t.tech) ||
     detectFallbackTechFromSchedule()
+  const activeVanTech = isTechnician.value
+    ? (availableTechNames.value[0] || myTechName.value || '')
+    : ticketTech
 
-  selectedTechName.value = defaultTech
-  warehouseType.value = defaultTech ? 'terenowy' : 'zg_stock'
+  selectedTechName.value = activeVanTech
+  warehouseType.value = activeVanTech ? 'terenowy' : 'zg_stock'
 
-  visits.value = parseVisitsText(t.raw_diagnoza, t.notes, t.parts_str, defaultTech)
+  visits.value = parseVisitsText(t.raw_diagnoza, t.notes, t.parts_str, ticketTech)
   initialPartsSnapshot.value = JSON.parse(JSON.stringify(flattenVisitsParts(visits.value)))
   activeVisitId.value = visits.value[0]?.id || null
   accState.value = {
@@ -962,6 +1001,16 @@ watch(() => [props.show, props.ticketId], ([isOpen]) => {
     notes: Boolean(activeVisit.value.notes)
   }
 })
+
+const canModifyConsumedPart = (p) => {
+  if (!p) return false
+  if (!isTechnician.value) return true
+  if (p.warehouse === 'zg_stock' || p.warehouse === 'warsaw_stock' || p.warehouse === 'wa_stock') return true
+  return !p.tech || isMyTechRecord(p.tech)
+}
+
+const visitHasLockedForeignParts = (v) =>
+  Boolean(isTechnician.value && Array.isArray(v?.parts) && v.parts.some(p => !canModifyConsumedPart(p)))
 
 const switchVisit = (id) => { activeVisitId.value = id }
 
@@ -974,6 +1023,8 @@ const addVisit = () => {
 }
 
 const promptDeleteVisit = (id) => {
+  const target = visits.value.find(v => v.id === id)
+  if (visitHasLockedForeignParts(target)) return
   confirmDeleteVisitModal.value = { show: true, visitId: id }
 }
 
@@ -981,7 +1032,7 @@ const confirmDeleteVisitNow = () => {
   const id = confirmDeleteVisitModal.value.visitId
   confirmDeleteVisitModal.value = { show: false, visitId: null }
   const idx = visits.value.findIndex(v => v.id === id)
-  if (idx <= 0) return
+  if (idx <= 0 || visitHasLockedForeignParts(visits.value[idx])) return
 
   visits.value.splice(idx, 1)
   visits.value.forEach((v, index) => {
@@ -1054,6 +1105,9 @@ const addCustomPart = (name) => {
 }
 
 const addPartToList = (name, qty, sku = '') => {
+  if (isTechnician.value && warehouseType.value === 'terenowy') {
+    selectedTechName.value = availableTechNames.value[0] || myTechName.value || ''
+  }
   if (warehouseType.value === 'terenowy' && !selectedTechName.value) {
     techMissingWarning.value = true
     return false
@@ -1080,13 +1134,15 @@ const addPartToList = (name, qty, sku = '') => {
 
 const updatePartQty = (idx, delta) => {
   const v = activeVisit.value
-  if (!v.parts) return
+  if (!v.parts || !canModifyConsumedPart(v.parts[idx])) return
   v.parts[idx].qty += delta
   if (v.parts[idx].qty <= 0) v.parts.splice(idx, 1)
 }
 
 const removePart = (idx) => {
-  activeVisit.value.parts?.splice(idx, 1)
+  const v = activeVisit.value
+  if (!v?.parts || !canModifyConsumedPart(v.parts[idx])) return
+  v.parts.splice(idx, 1)
 }
 
 const formatSourceBadge = (p) => {

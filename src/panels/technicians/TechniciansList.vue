@@ -1,5 +1,5 @@
 <template>
-  <div class="w-full flex flex-col gap-3 relative z-10">
+  <div class="w-full flex flex-col gap-3 pb-16 relative z-10">
     <div
       v-if="technicians.length === 0"
       class="py-16 sm:py-20 px-4 text-center font-bold border rounded-2xl shadow-sm w-full"
@@ -25,7 +25,7 @@
       >
         <!-- Lewa sekcja: Zaznaczenie + Awatar + Imię i Status obecności -->
         <div class="flex items-center gap-3 sm:gap-4 min-w-[210px] flex-1">
-          <div class="flex items-center pl-1" @click.stop>
+          <div v-if="canManage" class="flex items-center pl-1" @click.stop>
             <div
               @click.stop="$emit('toggle-select', tech.id)"
               class="w-1.5 h-6 rounded-full cursor-pointer transition-all shrink-0"
@@ -65,6 +65,12 @@
               >
                 {{ tech.name }}
               </h3>
+              <span
+                v-if="isTechnician && isMyTechRecord(tech)"
+                class="px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider border shrink-0 bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]"
+              >
+                Moja karta
+              </span>
               <span
                 v-if="!isTechActive(tech)"
                 class="px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider border shrink-0"
@@ -346,7 +352,7 @@
               </button>
 
               <button
-                v-if="canManage"
+                v-if="canEditTechRecord(tech)"
                 type="button"
                 @click="$emit('edit-tech', tech)"
                 class="border px-3.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)]"
@@ -427,7 +433,7 @@
             />
 
             <button
-              v-else-if="getCardTab(tech.id) === 'CERTS' && canManage"
+              v-else-if="getCardTab(tech.id) === 'CERTS' && canEditTechRecord(tech)"
               type="button"
               @click="toggleInlineCertAdder(tech.id)"
               class="h-8 px-3.5 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-all"
@@ -705,7 +711,7 @@
                   </div>
 
                   <button
-                    v-if="canManage"
+                    v-if="canEditTechRecord(tech)"
                     type="button"
                     @click="removeCertInline(tech, cert.uid)"
                     class="text-slate-400 hover:text-red-500 text-xs font-black px-1.5 py-0.5 rounded cursor-pointer"
@@ -877,7 +883,7 @@ const ticketsStore = useTicketsStore()
 const scheduleStore = useScheduleStore()
 const storageStore = useStorageStore()
 const settingsStore = useSettingsStore()
-const { isDark, canManage } = useModalIntelligence()
+const { isDark, canManage, isTechnician, isMyTechRecord, canEditTechRecord } = useModalIntelligence()
 
 const getTechColor = (tech) => tech?.zone_color || tech?.color || props.accentHex
 

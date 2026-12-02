@@ -181,7 +181,17 @@
 
       <button v-if="canShowPanel('tickets')" @click="switchMainModule('tickets')" :class="getBtnClass(currentView === 'tickets')">
         <div :class="getIndicatorClass(currentView === 'tickets')"></div>
-        <div class="w-8 flex justify-center shrink-0"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8l8 8v10a2 2 0 0 1-2 2z"/><polyline points="14 2 14 10 22 10"/><line x1="9" x2="15" y1="15" y2="15"/><line x1="9" x2="11" y1="11" y2="11"/></svg></div>
+        <div class="w-8 flex justify-center shrink-0 relative">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8l8 8v10a2 2 0 0 1-2 2z"/><polyline points="14 2 14 10 22 10"/><line x1="9" x2="15" y1="15" y2="15"/><line x1="9" x2="11" y1="11" y2="11"/></svg>
+          <span
+            v-if="techAttentionTicketsCount > 0"
+            class="absolute -top-1.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-black font-mono flex items-center justify-center shadow-sm ring-2 animate-pulse"
+            :class="isDark ? 'ring-slate-900' : 'ring-white'"
+            :title="`Zlecenia z dopisanymi uwagami: ${techAttentionTicketsCount}`"
+          >
+            {{ techAttentionTicketsCount > 99 ? '99' : techAttentionTicketsCount }}
+          </span>
+        </div>
         <span class="ml-3 text-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-75">Aktualne zgłoszenia</span>
       </button>
 
@@ -213,7 +223,7 @@
 
       <button v-if="auth.offerPermissions.canViewPanel" @click="openOffersModule" :class="getBtnClass(currentView === 'offers')">
         <div :class="getIndicatorClass(currentView === 'offers')"></div>
-        <div class="w-8 flex justify-center shrink-0">
+        <div class="w-8 flex justify-center shrink-0 relative">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
             <polyline points="14 2 14 8 20 8"/>
@@ -221,6 +231,14 @@
             <line x1="16" y1="17" x2="8" y2="17"/>
             <polyline points="10 9 9 9 8 9"/>
           </svg>
+          <span
+            v-if="adminOfferRequestsCount > 0"
+            class="absolute -top-1.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-black font-mono flex items-center justify-center shadow-sm ring-2 animate-pulse"
+            :class="isDark ? 'ring-slate-900' : 'ring-white'"
+            :title="`Prośby o wycenę / oferty robocze: ${adminOfferRequestsCount}`"
+          >
+            {{ adminOfferRequestsCount > 99 ? '99' : adminOfferRequestsCount }}
+          </span>
         </div>
         <span class="ml-3 text-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-75">
           {{ currentView === 'offers' ? 'Oferty (Menu →)' : 'Oferty i Wyceny' }}
@@ -236,18 +254,14 @@
           <svg class="w-5 h-5 transition-all duration-300 group-hover:scale-110" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
           <span
             v-if="settingsStore.totalFeedbackUnread > 0"
-            class="absolute -top-1.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-500 text-white text-[8.5px] font-black font-mono flex items-center justify-center shadow-sm group-hover:opacity-0 transition-opacity animate-pulse"
+            class="absolute -top-1.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-black font-mono flex items-center justify-center shadow-sm ring-2 animate-pulse"
+            :class="isDark ? 'ring-slate-900' : 'ring-white'"
+            :title="`Nieprzeczytane wiadomości w czacie: ${settingsStore.totalFeedbackUnread}`"
           >
             {{ settingsStore.totalFeedbackUnread > 99 ? '99' : settingsStore.totalFeedbackUnread }}
           </span>
         </div>
-        <span class="ml-3 text-sm flex-1 text-left opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-75">Ustawienia</span>
-        <span
-          v-if="settingsStore.totalFeedbackUnread > 0"
-          class="mr-3 px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black font-mono shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-75"
-        >
-          {{ settingsStore.totalFeedbackUnread }}
-        </span>
+        <span class="ml-3 text-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-75">Ustawienia</span>
       </button>
 
       <button
@@ -269,19 +283,168 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useOffersStore } from '../../stores/useOffersStore'
+import { useTicketsStore } from '../../stores/useTicketsStore'
+import { useTechniciansStore } from '../../stores/useTechniciansStore'
 import { useAnalyticsStore } from '../../stores/useAnalyticsStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useTheme } from '../../composables/useTheme'
+import { formatAccountName } from '../../composables/userFormat'
 import SystemCredits from '../../common/SystemCredits.vue'
 
 const auth = useAuthStore()
 const offersStore = useOffersStore()
+const ticketsStore = useTicketsStore()
+const techniciansStore = useTechniciansStore()
 const analyticsStore = useAnalyticsStore()
 const settingsStore = useSettingsStore()
 const { isDark, primaryColor } = useTheme()
+
+const normalizePersonKey = (val) =>
+  String(val || '')
+    .replace(/[łŁ]/g, 'l')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+const normalizedUserRole = computed(() => String(auth.user?.role || '').trim().toUpperCase())
+const isAdminOrHigher = computed(() => auth.isDev || normalizedUserRole.value === 'ADMIN')
+const isTechnicianRole = computed(() =>
+  normalizedUserRole.value === 'TECHNICIAN' || normalizedUserRole.value === 'SUBCONTRACTOR'
+)
+
+// Plakietka na Ofertach dla ADMIN i DEV: liczba próśb o ofertę / szkiców do wyceny
+const adminOfferRequestsCount = computed(() => {
+  if (!isAdminOrHigher.value) return 0
+  if (offersStore.kpiStats && typeof offersStore.kpiStats.draftsCount === 'number') {
+    return offersStore.kpiStats.draftsCount
+  }
+  return (offersStore.offers || []).filter(o => {
+    const st = String(o.status_offer || '').trim().toUpperCase()
+    if (['ANULOWANE', 'ODRZUCONA', 'ZAAKCEPTOWANA', 'WYSŁANA', 'ARCHIWUM'].includes(st)) return false
+    return st === 'PRZYGOTOWANIE' || !o.offer_number || o.offer_number === '-'
+  }).length
+})
+
+// Identyfikacja zalogowanego technika po e-mailu / loginie (odporna na polskie znaki)
+const currentTechIdentity = computed(() => {
+  const rawLogin = String(auth.user?.email || auth.user?.username || '').trim()
+  if (!rawLogin) return { ids: new Set(), names: new Set() }
+
+  const loginLow = rawLogin.toLowerCase()
+  const localPartKey = normalizePersonKey(loginLow.split('@')[0])
+  const formattedKey = normalizePersonKey(formatAccountName(rawLogin))
+
+  const ids = new Set()
+  const names = new Set()
+  if (localPartKey) names.add(localPartKey)
+  if (formattedKey) names.add(formattedKey)
+
+  const localTokens = localPartKey.split(' ').filter(Boolean)
+
+  ;(techniciansStore.technicians || []).forEach(t => {
+    if (!t) return
+    const tMail = String(t.email || '').trim().toLowerCase()
+    const tNameNorm = normalizePersonKey(t.name)
+    const tTokens = tNameNorm.split(' ').filter(Boolean)
+
+    const exactEmail = Boolean(tMail && tMail === loginLow)
+    const exactName = Boolean(tNameNorm && (tNameNorm === localPartKey || tNameNorm === formattedKey))
+    const initialAndSurname = Boolean(
+      localTokens.length === 2 &&
+      localTokens[0].length === 1 &&
+      tTokens.length >= 2 &&
+      tTokens[0].startsWith(localTokens[0]) &&
+      tTokens[tTokens.length - 1] === localTokens[1]
+    )
+
+    if (exactEmail || exactName || initialAndSurname) {
+      if (t.id) ids.add(String(t.id).trim().toLowerCase())
+      if (tNameNorm) names.add(tNameNorm)
+    }
+  })
+
+  return { ids, names }
+})
+
+// Plakietka na Aktualnych zgłoszeniach dla TECHNICIAN: przypisane zlecenia z dopisanymi uwagami
+const techAttentionTicketsCount = computed(() => {
+  if (!isTechnicianRole.value) return 0
+  const { ids, names } = currentTechIdentity.value
+  if (ids.size === 0 && names.size === 0) return 0
+
+  const seenCodes = new Set()
+  let count = 0
+
+  ;(ticketsStore.tickets || []).forEach(t => {
+    if (!t) return
+    const code = String(t.ticket_code || t.ekoen_code || t.ticket_number || t.id || '').trim().toLowerCase()
+    if (!code || seenCodes.has(code)) return
+    seenCodes.add(code)
+
+    const stCombined = `${t.status || ''} ${t.ticket_status || ''} ${t.settlement_status || ''}`.toLowerCase()
+    if (stCombined.includes('anulow') || stCombined.includes('cancel')) return
+    const isClosedAndSettled =
+      (stCombined.includes('zakończ') || stCombined.includes('zamknięt') || stCombined.includes('closed')) &&
+      (stCombined.includes('rozliczone') || stCombined.includes('poprawione')) &&
+      !stCombined.includes('nierozliczone') &&
+      !stCombined.includes('wstępn')
+    if (isClosedAndSettled) return
+
+    const attStatus = String(t.attention_status || '').trim()
+    const attNote = String(t.attention_note || '').trim()
+    const hasAttention =
+      (attNote !== '' && attNote !== '-') ||
+      (attStatus !== '' && !['BRAK', 'NONE', 'FALSE', '0', 'OK'].includes(attStatus.toUpperCase()))
+    if (!hasAttention) return
+
+    const rawAssigned = String(t.technician_id || t.technician || t.tech || '').trim()
+    if (!rawAssigned) return
+
+    const assignedParts = rawAssigned.split(/[,;/]+/).map(s => s.trim()).filter(Boolean)
+    const isMine = assignedParts.some(part => {
+      if (ids.has(part.toLowerCase())) return true
+      const normPart = normalizePersonKey(part)
+      return Boolean(normPart && names.has(normPart))
+    })
+
+    if (isMine) count++
+  })
+
+  return count
+})
+
+let sidebarBadgePollTimer = null
+
+const refreshSidebarBadgeSources = () => {
+  if (typeof document !== 'undefined' && document.hidden) return
+  if (isAdminOrHigher.value) {
+    offersStore.fetchOffersData?.(true)
+  }
+  if (isTechnicianRole.value) {
+    ticketsStore.fetchTicketsData?.(true)
+    if (!techniciansStore.technicians?.length) {
+      techniciansStore.fetchTechniciansData?.(true)
+    }
+  }
+}
+
+onMounted(() => {
+  refreshSidebarBadgeSources()
+  sidebarBadgePollTimer = setInterval(refreshSidebarBadgeSources, 60000)
+})
+
+onUnmounted(() => {
+  if (sidebarBadgePollTimer) {
+    clearInterval(sidebarBadgePollTimer)
+    sidebarBadgePollTimer = null
+  }
+})
 
 const props = defineProps({
   currentView: String

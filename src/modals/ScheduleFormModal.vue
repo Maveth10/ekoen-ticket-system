@@ -27,8 +27,15 @@
             </div>
 
             <h3 class="text-sm font-black uppercase tracking-widest" :class="isDark ? 'text-white' : 'text-slate-800'">
-              {{ isEditingMode ? 'Edycja Zdarzenia w Grafiku' : 'Kreator Zdarzenia' }}
+              {{ isForeignTechEventLocked ? 'Podgląd Zdarzenia w Grafiku' : (isEditingMode ? 'Edycja Zdarzenia w Grafiku' : 'Kreator Zdarzenia') }}
             </h3>
+            <span
+              v-if="isForeignTechEventLocked"
+              class="text-[9.5px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-lg border"
+              :class="isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/35' : 'bg-amber-50 text-amber-800 border-amber-200'"
+            >
+              Tylko podgląd
+            </span>
 
             <span
               v-if="activeData.ticket_id"
@@ -63,6 +70,15 @@
           class="p-6 sm:p-7 space-y-5 overflow-y-auto schedule-custom-scrollbar flex-1"
           :class="isDark ? 'bg-[#0b1120]/60' : 'bg-[#f8fafc]'"
         >
+          <div
+            v-if="isForeignTechEventLocked"
+            class="px-4 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-2"
+            :class="isDark ? 'bg-amber-500/10 border-amber-500/30 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-800'"
+          >
+            <span>Podgląd wydarzenia przypisanego do innego serwisanta — edycja jest zablokowana.</span>
+          </div>
+
+          <div :class="isForeignTechEventLocked ? 'pointer-events-none opacity-80 select-none' : ''" class="space-y-5">
           <!-- WYBÓR TYPU ZDARZENIA -->
           <div
             class="grid grid-cols-3 gap-2.5 rounded-2xl transition-all duration-150"
@@ -206,9 +222,10 @@
 
               <div class="relative w-full">
                 <div
-                  @click="isTechDropdownOpen = !isTechDropdownOpen"
-                  class="w-full h-[44px] px-3.5 rounded-xl text-xs font-extrabold flex items-center justify-between cursor-pointer transition-all border"
+                  @click="!isTechnician && !isForeignTechEventLocked ? (isTechDropdownOpen = !isTechDropdownOpen) : null"
+                  class="w-full h-[44px] px-3.5 rounded-xl text-xs font-extrabold flex items-center justify-between transition-all border"
                   :class="[
+                    isTechnician ? 'cursor-default' : 'cursor-pointer',
                     isFieldHighlighted('technician_id')
                       ? 'border-sky-400 bg-sky-500/15 ring-2 ring-sky-400/40'
                       : (isDark ? 'bg-slate-900 border-slate-700 text-slate-100 hover:border-slate-600' : 'bg-white border-slate-200 text-slate-800 hover:border-slate-300'),
@@ -219,16 +236,23 @@
                     <span v-if="selectedTechColor" class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: selectedTechColor }"></span>
                     <span class="truncate">{{ selectedTechName }}</span>
                   </div>
-                  <svg class="w-4 h-4 shrink-0 transition-transform duration-200 text-slate-400" :class="isTechDropdownOpen ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+                  <span
+                    v-if="isTechnician && !isForeignTechEventLocked"
+                    class="text-[9px] font-black uppercase px-2 py-0.5 rounded border shrink-0"
+                    :style="{ backgroundColor: `${activeAccentHex}15`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
+                  >
+                    Moje konto
+                  </span>
+                  <svg v-else-if="!isTechnician" class="w-4 h-4 shrink-0 transition-transform duration-200 text-slate-400" :class="isTechDropdownOpen ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
                 </div>
 
                 <div
-                  v-if="isTechDropdownOpen"
+                  v-if="isTechDropdownOpen && !isTechnician"
                   class="absolute top-full left-0 right-0 mt-1.5 border rounded-2xl shadow-2xl z-[2020] overflow-hidden max-h-[240px] overflow-y-auto schedule-custom-scrollbar divide-y"
                   :class="isDark ? 'bg-slate-900 border-slate-700 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'"
                 >
                   <div
-                    v-for="tech in mergedTechList"
+                    v-for="tech in selectableTechList"
                     :key="tech.id"
                     @click="selectTech(tech)"
                     class="px-3.5 py-2.5 text-xs font-bold transition-colors flex items-center justify-between gap-2"
@@ -437,6 +461,8 @@
             </div>
           </div>
 
+          </div>
+
           <div v-if="validationBanner" class="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-bold text-rose-500">
             {{ validationBanner }}
           </div>
@@ -453,20 +479,27 @@
             type="button"
             @click="closeModal"
             class="px-5 py-3 border font-extrabold rounded-xl text-xs uppercase tracking-wider transition-colors cursor-pointer shrink-0"
-            :class="isDark ? 'border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700' : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'"
+            :class="[
+              isDark ? 'border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700' : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100',
+              isForeignTechEventLocked && activeData.event_type === 'absence' ? 'ml-auto' : ''
+            ]"
           >
-            Anuluj
+            {{ isForeignTechEventLocked ? 'Zamknij' : 'Anuluj' }}
           </button>
 
           <!-- ŚRODKOWY SLOT W TRYBIE EDYCJI: Schowek + Zapisz kopię -->
           <template v-if="isEditingMode">
             <button
+              v-if="!isForeignAbsenceEditLocked && (!isForeignTechEventLocked || activeData.event_type !== 'absence')"
               type="button"
               @click="handleCopyToClipboard"
               class="px-3.5 py-3 rounded-xl text-xs font-extrabold border transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
-              :class="copiedFeedback
-                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-500'
-                : (isDark ? 'border-slate-700 bg-slate-800 hover:border-sky-500/50 text-slate-200 hover:text-sky-400' : 'border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-200 text-slate-700 hover:text-sky-700')"
+              :class="[
+                copiedFeedback
+                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-500'
+                  : (isDark ? 'border-slate-700 bg-slate-800 hover:border-sky-500/50 text-slate-200 hover:text-sky-400' : 'border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-200 text-slate-700 hover:text-sky-700'),
+                isForeignTechEventLocked ? 'ml-auto' : ''
+              ]"
               title="Skopiuj dane zdarzenia do schowka, zamknij okno i wklej w nowym terminie"
             >
               <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
@@ -474,6 +507,7 @@
             </button>
 
             <button
+              v-if="!isForeignTechEventLocked"
               type="button"
               @click="handleSaveAsCopy"
               class="flex-1 py-3 px-3 rounded-xl text-xs font-extrabold border transition-all flex items-center justify-center gap-1.5 cursor-pointer"
@@ -517,6 +551,7 @@
           </div>
 
           <button
+            v-if="!isForeignTechEventLocked"
             type="button"
             @click="handleSubmit"
             class="flex-1 text-white font-black py-3 px-5 rounded-xl text-xs uppercase tracking-widest transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer hover:brightness-95"
@@ -540,7 +575,7 @@ import {
   resolveAbsenceDisplayMeta,
   normalizePersonIdentity
 } from '../stores/useScheduleStore'
-import { useTechniciansStore } from '../stores/useTechniciansStore'
+import { useTechniciansStore, isTechActive } from '../stores/useTechniciansStore'
 import { useOffersStore } from '../stores/useOffersStore'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useSettingsStore } from '../stores/useSettingsStore'
@@ -573,6 +608,10 @@ const settingsStore = useSettingsStore()
 const { isDark, primaryColor } = useTheme()
 
 const {
+  isTechnician,
+  myTechId,
+  myTechName,
+  isMyTechRecord,
   ensureReferenceData,
   unifiedTickets,
   stationsIndex
@@ -622,15 +661,34 @@ const closePopovers = () => {
   isTechDropdownOpen.value = false
 }
 
-// Połączona lista techników (uwzględnia nowo dodanych w TechniciansFormModal w 0 ms)
+// Połączona lista aktywnych techników (+ bieżący właściciel przy podglądzie historycznego wpisu)
 const mergedTechList = computed(() => {
+  const curRef = String(form.value.technician_id || '').trim().toLowerCase()
   const byId = new Map()
-  ;(store.techList || []).forEach(t => { if (t?.id) byId.set(String(t.id), t) })
+  ;(store.techList || []).filter(isTechActive).forEach(t => {
+    if (t?.id) byId.set(String(t.id), t)
+  })
   ;(techniciansStore.technicians || []).forEach(t => {
-    if (t?.id && !byId.has(String(t.id))) byId.set(String(t.id), t)
+    if (!t?.id || byId.has(String(t.id))) return
+    const isCurrentOwner = curRef && (
+      String(t.id).toLowerCase() === curRef ||
+      String(t.name || '').trim().toLowerCase() === curRef
+    )
+    if (isTechActive(t) || isCurrentOwner) {
+      byId.set(String(t.id), t)
+    }
   })
   return Array.from(byId.values())
 })
+
+const selectableTechList = computed(() =>
+  isTechnician.value ? mergedTechList.value.filter(t => isMyTechRecord(t)) : mergedTechList.value
+)
+
+const resolveOwnScheduleTechId = () => {
+  const hit = mergedTechList.value.find(t => isMyTechRecord(t))
+  return hit?.id || myTechId.value || myTechName.value || ''
+}
 
 const clipboardEvent = computed(() => sharedClipboardEvent.value)
 
@@ -825,8 +883,10 @@ const pastePreviewState = computed(() => {
     previewEnd = formatLocalInput(new Date(startObj.getTime() + durMs), false)
   }
 
-  let targetTechId = form.value.technician_id || clip.technician_id || ''
-  if (targetTechId && clip.event_type !== 'absence') {
+  let targetTechId = isTechnician.value
+    ? resolveOwnScheduleTechId()
+    : (form.value.technician_id || clip.technician_id || '')
+  if (!isTechnician.value && targetTechId && clip.event_type !== 'absence') {
     const techObj = mergedTechList.value.find(t => t.id === targetTechId || t.name === targetTechId)
     if (techObj && checkTechAbsentOnDay(techObj.id, techObj.name, targetDayStr)) {
       targetTechId = ''
@@ -1139,7 +1199,10 @@ const applyAutocompleteItem = (item, linkTicket = true) => {
     form.value.description = item.address || ''
   }
 
-  if (!form.value.technician_id && item.techId) {
+  if (isTechnician.value) {
+    form.value.technician_id = resolveOwnScheduleTechId()
+    validationMissingTech.value = false
+  } else if (!form.value.technician_id && item.techId) {
     const techObj = mergedTechList.value.find(
       x => x.id === item.techId || String(x.name || '').toLowerCase() === String(item.techId).toLowerCase()
     )
@@ -1215,6 +1278,7 @@ const selectedTechColor = computed(() =>
 )
 
 const selectTech = (tech) => {
+  if (isTechnician.value && !isMyTechRecord(tech)) return
   if (form.value.event_type !== 'absence' && isTechAbsent(tech.id, tech.name)) return
   form.value.technician_id = tech.id
   isTechDropdownOpen.value = false
@@ -1245,6 +1309,11 @@ watch(() => props.show, (newVal) => {
     if (evType === 'service') defaultSub = 'Awaria'
     else if (evType === 'absence') defaultSub = 'L4'
 
+    const isEditingExisting = Boolean(
+      props.initialData.isEditing ||
+      (props.initialData.id && (store.events || []).some(e => String(e.id) === String(props.initialData.id)))
+    )
+
     const rawTech = String(props.initialData.technician_id || '').trim()
     const matchedTech = rawTech
       ? mergedTechList.value.find(t => t.id === rawTech || String(t.name || '').toLowerCase() === rawTech.toLowerCase())
@@ -1261,8 +1330,13 @@ watch(() => props.show, (newVal) => {
       }
     }
 
-    const resolvedTechId = matchedTech ? matchedTech.id : rawTech
-    const resolvedTechLabel = matchedTech ? matchedTech.name : rawTech
+    const ownTechId = isTechnician.value ? resolveOwnScheduleTechId() : ''
+    const resolvedTechId = (isTechnician.value && !isEditingExisting)
+      ? ownTechId
+      : (matchedTech ? matchedTech.id : rawTech)
+    const resolvedTechLabel = (isTechnician.value && !isEditingExisting)
+      ? (myTechName.value || ownTechId)
+      : (matchedTech ? matchedTech.name : rawTech)
     const maskExistingAbsence =
       Boolean(props.initialData.isEditing) &&
       evType === 'absence' &&
@@ -1327,6 +1401,11 @@ const syncVisitPreviewToOffers = (payload) => {
   })
 }
 
+const isForeignTechEventLocked = computed(() => {
+  if (!isEditingMode.value || !isTechnician.value) return false
+  return !isMyTechRecord(activeData.value.technician_id) && !isMyTechRecord(selectedTechName.value)
+})
+
 const isForeignAbsenceEditLocked = computed(() =>
   isEditingMode.value &&
   activeData.value.event_type === 'absence' &&
@@ -1335,8 +1414,16 @@ const isForeignAbsenceEditLocked = computed(() =>
 )
 
 const validateBeforeSave = () => {
+  if (isForeignTechEventLocked.value) {
+    validationBanner.value = 'Możesz edytować wyłącznie własne wydarzenia w harmonogramie.'
+    return false
+  }
   if (isForeignAbsenceEditLocked.value) {
     validationBanner.value = 'Tylko właściciel wpisu oraz Administrator mogą edytować szczegóły tej nieobecności.'
+    return false
+  }
+  if (isTechnician.value && !isMyTechRecord(form.value.technician_id) && !isMyTechRecord(selectedTechName.value)) {
+    validationBanner.value = 'Możesz przypisywać wydarzenia wyłącznie do własnego konta serwisanta.'
     return false
   }
   if (!form.value.technician_id) {

@@ -538,8 +538,8 @@
                   >
                     <div class="text-[9px] font-black uppercase tracking-widest text-slate-400">Termin w harmonogramie</div>
 
-                    <!-- Przełącznik: Nowa wizyta vs Edycja obecnej (gdy zlecenie ma już historię wizyt) -->
-                    <div v-if="getTicketScheduleEvent(t)" class="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl">
+                    <!-- Przełącznik: Nowa wizyta vs Edycja obecnej (dla technika tylko gdy ostatnia wizyta należy do niego) -->
+                    <div v-if="getTicketScheduleEvent(t) && canEditLatestScheduleEvent(t)" class="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl">
                       <button
                         type="button"
                         @click="switchScheduleMode(t, 'NEW')"
@@ -566,10 +566,11 @@
 
                     <select
                       v-model="scheduleForm.tech"
-                      class="w-full text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 outline-none focus:border-[#58b347]"
+                      :disabled="isTechnician"
+                      class="w-full text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 outline-none focus:border-[#58b347] disabled:opacity-75 disabled:cursor-not-allowed"
                     >
-                      <option value="">-- Wybierz technika --</option>
-                      <option v-for="tech in availableScheduleTechs" :key="tech.id || tech.name || tech" :value="tech.id || tech.name || tech">
+                      <option v-if="!isTechnician" value="">-- Wybierz technika --</option>
+                      <option v-for="tech in quickPopoverTechOptions" :key="tech.id || tech.name || tech" :value="tech.id || tech.name || tech">
                         {{ tech.name || tech }}
                       </option>
                     </select>
@@ -1021,6 +1022,7 @@ import { useReportsStore } from '../../stores/useReportsStore'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useTheme } from '../../composables/useTheme'
 import { useTicketAutoStatus } from '../../composables/useTicketAutoStatus'
+import { useModalIntelligence } from '../../composables/useModalIntelligence'
 import { formatAccountName } from '../../composables/userFormat'
 import SkeletonCard from '../../common/SkeletonCard.vue'
 import TicketOfferAction from '../../common/TicketOfferAction.vue'
@@ -1052,6 +1054,7 @@ const storageStore = useStorageStore()
 const reportsStore = useReportsStore()
 const authStore = useAuthStore()
 const { isDark } = useTheme()
+const { isTechnician, myTechId, myTechName, isMyTechRecord } = useModalIntelligence()
 
 const { getAutoTicketStatusInfo } = useTicketAutoStatus(computed(() => props.reportsIndex))
 
@@ -1639,19 +1642,35 @@ const resolveTechValue = (techRaw) => {
   return matched ? (matched.id || matched.name || matched) : techRaw
 }
 
+const quickPopoverTechOptions = computed(() => {
+  if (!isTechnician.value) return availableScheduleTechs.value
+  const own = availableScheduleTechs.value.filter(t => isMyTechRecord(t))
+  if (own.length > 0) return own
+  const fallbackVal = myTechId.value || myTechName.value
+  return fallbackVal ? [{ id: fallbackVal, name: myTechName.value || fallbackVal }] : []
+})
+
+const canEditLatestScheduleEvent = (t) => {
+  const latest = getTicketScheduleEvent(t)
+  if (!latest) return false
+  if (!isTechnician.value) return true
+  return isMyTechRecord(latest.technician_id || latest.extendedProps?.technicianName || '')
+}
+
 const switchScheduleMode = (t, mode) => {
   const latest = getTicketScheduleEvent(t)
-  if (mode === 'EDIT' && latest) {
+  const ownTechVal = resolveTechValue(myTechId.value || myTechName.value)
+  if (mode === 'EDIT' && latest && canEditLatestScheduleEvent(t)) {
     scheduleForm.value = {
       mode: 'EDIT',
       date: toInputDateStr(latest.start_time),
-      tech: resolveTechValue(latest.technician_id || t.technician_id || '')
+      tech: isTechnician.value ? ownTechVal : resolveTechValue(latest.technician_id || t.technician_id || '')
     }
   } else {
     scheduleForm.value = {
       mode: 'NEW',
       date: toInputDateStr(new Date()),
-      tech: resolveTechValue(t.technician_id || latest?.technician_id || '')
+      tech: isTechnician.value ? ownTechVal : resolveTechValue(t.technician_id || latest?.technician_id || '')
     }
   }
 }
@@ -1667,10 +1686,9 @@ const openQuickSchedule = (t) => {
   }
 
   const latest = getTicketScheduleEvent(t)
-  if (!latest) {
+  if (!latest || !canEditLatestScheduleEvent(t)) {
     switchScheduleMode(t, 'NEW')
   } else {
-    // Jeśli ostatnia wizyta była w przeszłości -> domyślnie dodajemy kolejną wizytę; jeśli dziś/w przyszłości -> edytujemy obecną
     const todayStart = new Date()
     todayStart.setHours(0, 0, 0, 0)
     const isPastVisit = parseScheduleTimestamp(latest.start_time) < todayStart.getTime()
@@ -1684,14 +1702,19 @@ const saveQuickSchedule = (t) => {
   if (!scheduleForm.value.date) return
 
   const latest = getTicketScheduleEvent(t)
-  const isEdit = scheduleForm.value.mode === 'EDIT' && latest
+  const isEdit = scheduleForm.value.mode === 'EDIT' && latest && canEditLatestScheduleEvent(t)
+  const finalTech = isTechnician.value
+    ? resolveTechValue(myTechId.value || myTechName.value)
+    : scheduleForm.value.tech
+  if (isTechnician.value && !finalTech) return
+
   const shortQp = getShortQp(t.qp_id || t.station_id)
   const titleParts = [shortQp !== '-' ? shortQp : '', t.city || '', t.title || t.subject || ''].filter(Boolean)
 
   scheduleStore.saveEventToCloud({
     id: isEdit ? latest.id : 'temp_' + Date.now(),
     ticket_id: String(t.id || t.ticket_code || t.ticket_number || ''),
-    technician_id: scheduleForm.value.tech,
+    technician_id: finalTech,
     title: isEdit ? latest.title : (titleParts.join(' • ') || 'Wizyta serwisowa'),
     description: isEdit ? latest.description : (t.description || ''),
     start_time: `${scheduleForm.value.date}T08:00:00`,

@@ -49,7 +49,7 @@
             :class="isDark ? 'bg-slate-950/70 border-slate-800' : 'bg-slate-100 border-slate-200/70'"
           >
             <button
-              v-for="opTab in ['PRZESUNIĘCIE', 'DOSTAWA', 'ZUŻYCIE']"
+              v-for="opTab in availableOperationTabs"
               :key="opTab"
               type="button"
               @click="switchOperationType(opTab)"
@@ -298,11 +298,12 @@
               <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Serwisant meldujący zużycie *</label>
               <select
                 v-model="form.technician_id"
-                class="som-input w-full h-[42px] px-3 border rounded-xl text-xs font-bold focus:outline-none cursor-pointer"
+                :disabled="isTechnician"
+                class="som-input w-full h-[42px] px-3 border rounded-xl text-xs font-bold focus:outline-none cursor-pointer disabled:opacity-80 disabled:cursor-default"
                 :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
               >
-                <option value="" disabled>-- Wybierz serwisanta --</option>
-                <option v-for="t in store.techs" :key="t.id" :value="t.id">{{ t.name }}</option>
+                <option v-if="!isTechnician" value="" disabled>-- Wybierz serwisanta --</option>
+                <option v-for="t in selectableReportingTechs" :key="t.id" :value="t.id">{{ t.name }}</option>
               </select>
             </div>
 
@@ -461,7 +462,15 @@ const ticketsStore = useTicketsStore()
 const authStore = useAuthStore()
 const settingsStore = useSettingsStore()
 const { isDark, primaryColor } = useTheme()
-const { ensureReferenceData, unifiedTickets } = useModalIntelligence()
+const {
+  isTechnician,
+  myTechRecord,
+  myTechId,
+  myTechName,
+  isMyTechRecord,
+  ensureReferenceData,
+  unifiedTickets
+} = useModalIntelligence()
 
 const activeAccentHex = computed(() => {
   if (!authStore.isDev) return '#58b347'
@@ -529,12 +538,31 @@ const clearSelectedPart = () => {
   isPartListOpen.value = true
 }
 
+const availableOperationTabs = computed(() =>
+  isTechnician.value ? ['PRZESUNIĘCIE', 'ZUŻYCIE'] : ['PRZESUNIĘCIE', 'DOSTAWA', 'ZUŻYCIE']
+)
+
+const selectableReportingTechs = computed(() => {
+  if (!isTechnician.value) return store.techs || []
+  const ownInStore = (store.techs || []).filter(t => isMyTechRecord(t))
+  if (ownInStore.length > 0) return ownInStore
+  if (myTechId.value && myTechName.value) {
+    return [{ id: myTechId.value, name: myTechName.value }]
+  }
+  return []
+})
+
+const ownStorageTechId = computed(() =>
+  selectableReportingTechs.value[0]?.id || myTechId.value || ''
+)
+
 const availableLocations = computed(() => {
   const locs = [
     { id: 'ZG', name: 'Centrala (Zielona Góra)' },
     { id: 'WA', name: 'Filia (Warszawa)' }
   ]
-  ;(store.techs || []).forEach(t => {
+  const techPool = isTechnician.value ? selectableReportingTechs.value : (store.techs || [])
+  techPool.forEach(t => {
     locs.push({ id: t.id, name: `Auto: ${t.name}`, techName: t.name })
   })
   return locs
@@ -545,7 +573,8 @@ const getStockAtLocation = (part, locId) => {
   if (locId === 'ZG') return parseInt(part.zg_stock, 10) || 0
   if (locId === 'WA') return parseInt(part.warsaw_stock, 10) || 0
 
-  const tech = (store.techs || []).find(t => String(t.id) === String(locId))
+  const tech = (store.techs || []).find(t => String(t.id) === String(locId)) ||
+    (myTechRecord.value && String(myTechRecord.value.id) === String(locId) ? myTechRecord.value : null)
   if (!tech?.name) return 0
   const tLow = tech.name.toLowerCase().trim()
   const colKey = Object.keys(part).find(k => k.toLowerCase().trim() === tLow)
@@ -576,8 +605,25 @@ const swapTransferLocations = () => {
 }
 
 const switchOperationType = (nextType) => {
+  if (isTechnician.value && nextType === 'DOSTAWA') return
   form.value.type = nextType
   errorMsg.value = ''
+
+  if (isTechnician.value) {
+    const ownId = ownStorageTechId.value
+    const allowed = ['ZG', 'WA', ownId].filter(Boolean)
+    if (nextType === 'ZUŻYCIE') {
+      form.value.technician_id = ownId
+      if (!allowed.includes(form.value.from)) form.value.from = ownId || 'ZG'
+    } else if (nextType === 'PRZESUNIĘCIE' && ownId) {
+      if (!allowed.includes(form.value.from)) form.value.from = 'ZG'
+      if (!allowed.includes(form.value.to) || (form.value.from !== ownId && form.value.to !== ownId)) {
+        form.value.to = form.value.from === ownId ? 'ZG' : ownId
+      }
+    }
+    return
+  }
+
   if (nextType === 'DOSTAWA' && !['ZG', 'WA'].includes(form.value.to)) {
     form.value.to = 'ZG'
   }
@@ -683,14 +729,42 @@ watch(() => props.show, (newVal) => {
     partSearchText.value = form.value.part_sku || ''
   }
 
-  if (props.initialTechnicianId) {
+  if (isTechnician.value) {
+    const ownId = ownStorageTechId.value
+    if (form.value.type === 'DOSTAWA') form.value.type = 'PRZESUNIĘCIE'
+    form.value.technician_id = ownId
+
+    const allowed = ['ZG', 'WA', ownId].filter(Boolean)
+    const explicitCentralSource = props.initialSource === 'ZG' || props.initialSource === 'WA'
+
+    if (form.value.type === 'ZUŻYCIE') {
+      if (explicitCentralSource) {
+        form.value.from = props.initialSource
+      } else if (ownId && (!selectedPartObj.value || getStockAtLocation(selectedPartObj.value, ownId) > 0)) {
+        form.value.from = ownId
+      } else if (selectedPartObj.value && getStockAtLocation(selectedPartObj.value, 'ZG') > 0) {
+        form.value.from = 'ZG'
+      } else if (selectedPartObj.value && getStockAtLocation(selectedPartObj.value, 'WA') > 0) {
+        form.value.from = 'WA'
+      } else {
+        form.value.from = ownId || 'ZG'
+      }
+    } else {
+      if (!allowed.includes(form.value.from)) form.value.from = 'ZG'
+      if (!allowed.includes(form.value.to) || (ownId && form.value.from !== ownId && form.value.to !== ownId)) {
+        form.value.to = form.value.from === ownId ? 'ZG' : (ownId || 'WA')
+      }
+    }
+  } else if (props.initialTechnicianId) {
     const techNeedle = String(props.initialTechnicianId).trim().toLowerCase()
     const matchedTech = (store.techs || []).find(
       t => String(t.id || '').toLowerCase() === techNeedle || String(t.name || '').toLowerCase() === techNeedle
     )
     if (matchedTech) {
       form.value.technician_id = matchedTech.id
-      if (form.value.type === 'ZUŻYCIE') form.value.from = matchedTech.id
+      if (form.value.type === 'ZUŻYCIE' && !['ZG', 'WA'].includes(props.initialSource)) {
+        form.value.from = matchedTech.id
+      }
     }
   } else if (form.value.type === 'ZUŻYCIE' && form.value.from && !['ZG', 'WA'].includes(form.value.from)) {
     form.value.technician_id = form.value.from
@@ -706,7 +780,7 @@ watch(() => props.show, (newVal) => {
 })
 
 watch(() => form.value.technician_id, (newTech) => {
-  if (form.value.type === 'ZUŻYCIE' && newTech) {
+  if (!isTechnician.value && form.value.type === 'ZUŻYCIE' && newTech && !['ZG', 'WA'].includes(form.value.from)) {
     form.value.from = newTech
   }
 })
@@ -725,7 +799,8 @@ const syncDeltaToTicketsCatalog = () => {
     if (locId === 'ZG') catPart.stocks.zg_stock = (Number(catPart.stocks.zg_stock) || 0) + delta
     else if (locId === 'WA') catPart.stocks.warsaw_stock = (Number(catPart.stocks.warsaw_stock) || 0) + delta
     else {
-      const tech = (store.techs || []).find(t => String(t.id) === String(locId))
+      const tech = (store.techs || []).find(t => String(t.id) === String(locId)) ||
+        (myTechRecord.value && String(myTechRecord.value.id) === String(locId) ? myTechRecord.value : null)
       if (tech?.name) {
         const key = Object.keys(catPart.stocks).find(k => k.toLowerCase() === tech.name.toLowerCase()) || tech.name.toLowerCase()
         catPart.stocks[key] = (Number(catPart.stocks[key]) || 0) + delta
@@ -752,6 +827,27 @@ const handleSubmit = () => {
   if ((Number(form.value.quantity) || 0) <= 0) {
     errorMsg.value = 'Podaj prawidłową ilość większą od zera.'
     return
+  }
+  if (isTechnician.value) {
+    const ownId = ownStorageTechId.value
+    const allowed = ['ZG', 'WA', ownId].filter(Boolean)
+    if (form.value.type === 'DOSTAWA') {
+      errorMsg.value = 'Rejestracja zewnętrznych dostaw jest dostępna wyłącznie dla administracji magazynu.'
+      return
+    }
+    if (!allowed.includes(form.value.from)) {
+      errorMsg.value = 'Możesz pobierać części wyłącznie z własnego auta lub magazynu ZG / WAW.'
+      return
+    }
+    if (form.value.type === 'PRZESUNIĘCIE') {
+      if (!allowed.includes(form.value.to) || !ownId || (form.value.from !== ownId && form.value.to !== ownId)) {
+        errorMsg.value = 'Możesz przesuwać części wyłącznie pomiędzy magazynem głównym (ZG / WAW) a własnym autem.'
+        return
+      }
+    }
+    if (form.value.type === 'ZUŻYCIE' && ownId) {
+      form.value.technician_id = ownId
+    }
   }
   if (exceedsSourceStock.value) {
     errorMsg.value = `Brak wystarczającej ilości w wybranym źródle (dostępne: ${currentSourceStock.value}).`

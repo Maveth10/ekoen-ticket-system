@@ -355,7 +355,7 @@
                           >
                             {{ mob.qty }} <span class="text-[9px] uppercase text-slate-400 font-bold">{{ activePartDetails.unit || 'szt.' }}</span>
                           </div>
-                          <div class="flex gap-1.5">
+                          <div v-if="canManage || isMyTechRecord(mob.techId) || isMyTechRecord(mob.techName)" class="flex gap-1.5">
                             <button
                               @click.stop="openMovementModal((activePartDetails.id_sku || activePartDetails.sku), 'PRZESUNIĘCIE', mob.techId, 'ZG')"
                               class="text-[9px] font-extrabold border border-[var(--acc-border)] text-[var(--acc)] px-2.5 py-1 rounded-lg hover:bg-[var(--acc-soft)] uppercase tracking-widest cursor-pointer"
@@ -646,7 +646,7 @@ import { useStorageStore, STORAGE_UI_KEY } from '../../stores/useStorageStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useTicketsStore } from '../../stores/useTicketsStore'
 import { useScheduleStore } from '../../stores/useScheduleStore'
-import { useTechniciansStore } from '../../stores/useTechniciansStore'
+import { useTechniciansStore, isTechActive } from '../../stores/useTechniciansStore'
 import { useSmartKpiFilters } from '../../composables/useSmartKpiFilters'
 import { isChannelBusy, useModalIntelligence } from '../../composables/useModalIntelligence'
 
@@ -667,6 +667,9 @@ const techniciansStore = useTechniciansStore()
 const {
   isDark,
   canManage,
+  isTechnician,
+  myTechId,
+  isMyTechRecord,
   activeAccentHex,
   accentCssVars,
   effectWrapperClass,
@@ -796,6 +799,7 @@ const movementInitialSource = ref('')
 const movementInitialDest = ref('')
 
 const openAddPartModal = (part = null) => {
+  if (!canManage.value) return
   partToEditData.value = part ? JSON.parse(JSON.stringify(part)) : null
   showAddPartModal.value = true
 }
@@ -805,7 +809,35 @@ const closeAddPartModal = () => {
   partToEditData.value = null
 }
 
+const isAllowedTechWarehouseLoc = (locId) => {
+  if (!locId) return true
+  const up = String(locId).trim().toUpperCase()
+  if (up === 'ZG' || up === 'WA' || up === 'WAW') return true
+  return isMyTechRecord(locId)
+}
+
 const openMovementModal = (sku = '', defaultType = 'PRZESUNIĘCIE', from = '', to = '') => {
+  if (isTechnician.value) {
+    if (!isAllowedTechWarehouseLoc(from) || !isAllowedTechWarehouseLoc(to)) {
+      showToast('Możesz dysponować wyłącznie własnym autem oraz magazynem ZG / WAW.', 3000)
+      return
+    }
+    const ownTech = (store.techs || []).find(t => isMyTechRecord(t))
+    const ownId = ownTech?.id || myTechId.value || ''
+    const safeType = defaultType === 'DOSTAWA' ? 'PRZESUNIĘCIE' : defaultType
+    const safeFrom = from || (safeType === 'ZUŻYCIE' ? (ownId || 'ZG') : 'ZG')
+    const safeTo = safeType === 'PRZESUNIĘCIE'
+      ? (to || (safeFrom === ownId ? 'ZG' : ownId))
+      : to
+
+    movementInitialSku.value = sku
+    movementInitialType.value = safeType
+    movementInitialSource.value = safeFrom
+    movementInitialDest.value = safeTo
+    showMovementModal.value = true
+    return
+  }
+
   movementInitialSku.value = sku
   movementInitialType.value = defaultType
   movementInitialSource.value = from
@@ -871,6 +903,7 @@ const formatLogRoute = (log) => {
 
 // --- NATYCHMIASTOWY ZAPIS 0 MS PRZEZ KOLEJKĘ FIFO W STORE ---
 const handleSavePart = (payload) => {
+  if (!canManage.value) return
   closeAddPartModal()
   store.savePartToCloud(
     payload,
@@ -880,11 +913,13 @@ const handleSavePart = (payload) => {
 }
 
 const handleDeletePart = (skuOrId) => {
+  if (!canManage.value) return
   closeAddPartModal()
   confirmModal.value = {
     show: true,
     message: 'Czy na pewno chcesz usunąć tę pozycję z katalogu magazynu?',
     onConfirm: () => {
+      if (!canManage.value) return
       store.deletePartFromCloud(
         skuOrId,
         () => {
@@ -898,6 +933,16 @@ const handleDeletePart = (skuOrId) => {
 }
 
 const handleSaveMovement = (payload) => {
+  if (isTechnician.value) {
+    if (
+      payload?.type === 'DOSTAWA' ||
+      !isAllowedTechWarehouseLoc(payload?.from) ||
+      (payload?.type === 'PRZESUNIĘCIE' && (!isAllowedTechWarehouseLoc(payload?.to) || (!isMyTechRecord(payload?.from) && !isMyTechRecord(payload?.to))))
+    ) {
+      showToast('Brak uprawnień do wykonania tej operacji na cudzym stanie magazynowym.', 3200)
+      return
+    }
+  }
   showMovementModal.value = false
   store.saveOperationToCloud(
     payload,
@@ -1099,7 +1144,11 @@ const groupedParts = computed(() => {
       color: null
     })
 
-    ;(store.techs || []).forEach(tech => {
+    const orderedMobileTechs = isTechnician.value
+      ? [...(store.techs || [])].sort((a, b) => Number(isMyTechRecord(b)) - Number(isMyTechRecord(a)))
+      : (store.techs || [])
+
+    orderedMobileTechs.forEach(tech => {
       const items = []
       filteredParts.value.forEach(p => {
         const qty = getTechStockOnPart(p, tech.name)
@@ -1309,7 +1358,7 @@ onMounted(() => {
   }
 
   if ((!store.techs || store.techs.length === 0) && Array.isArray(techniciansStore.technicians) && techniciansStore.technicians.length > 0) {
-    store.techs = [...techniciansStore.technicians]
+    store.techs = techniciansStore.technicians.filter(isTechActive)
   }
 
   store.fetchStorageData(store.parts && store.parts.length > 0)

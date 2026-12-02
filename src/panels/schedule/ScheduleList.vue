@@ -296,7 +296,7 @@
               <div
                 v-for="ev in cal.eventsByDate.value[day.YYYY_MM_DD] || []"
                 :key="ev.id"
-                :draggable="!ev.extendedProps.isAbsenceMasked"
+                :draggable="!ev.extendedProps.isAbsenceMasked && isOwnScheduleEvent(ev)"
                 @dragstart="onDragStartEvent($event, ev)"
                 @dragend="onGlobalDragEnd"
                 class="border rounded px-1.5 py-1.5 text-[9px] font-bold transition-all shrink-0 flex flex-col group/monthcard relative z-10"
@@ -312,7 +312,7 @@
                 :style="ev.computedStyle"
                 @contextmenu.stop
                 @click.stop="openEditEventModal(ev)"
-                :title="ev.extendedProps.isAbsenceMasked ? 'Nieobecność' : 'Kliknij, aby edytować zdarzenie'"
+                :title="ev.extendedProps.isAbsenceMasked ? 'Nieobecność' : (isOwnScheduleEvent(ev) ? 'Kliknij, aby edytować zdarzenie' : 'Kliknij, aby podejrzeć zdarzenie')"
               >
                 <div class="flex justify-between items-start gap-1 w-full">
                   <span class="text-[8px] uppercase tracking-widest truncate mt-0.5 font-black" :style="{ color: ev.extendedProps.techColor }">
@@ -323,7 +323,7 @@
                     <svg v-if="hasAbsenceConflict(ev, day.YYYY_MM_DD)" class="w-3.5 h-3.5 text-red-500 animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" title="Uwaga: Technik ma w tym dniu wpisaną nieobecność!"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
 
                     <button
-                      v-if="ev.extendedProps.event_type !== 'absence'"
+                      v-if="ev.extendedProps.event_type !== 'absence' && isOwnScheduleEvent(ev)"
                       type="button"
                       @click.stop="duplicateEventToNextDay(ev)"
                       class="opacity-0 group-hover/monthcard:opacity-100 text-slate-400 hover:text-sky-500 transition-all p-0.5 -mt-1 rounded cursor-pointer"
@@ -333,7 +333,7 @@
                     </button>
 
                     <button
-                      v-if="!ev.extendedProps.isAbsenceMasked"
+                      v-if="!ev.extendedProps.isAbsenceMasked && isOwnScheduleEvent(ev)"
                       type="button"
                       @click.stop="$emit('confirm-delete-event', ev.id)"
                       class="opacity-0 group-hover/monthcard:opacity-100 text-slate-400 hover:text-red-500 transition-all p-0.5 -mt-1 -mr-1 rounded cursor-pointer"
@@ -477,7 +477,7 @@
                         matrixDragHover.blocked ? 'text-red-500' : 'text-[var(--acc)]'
                       ]"
                     >
-                      {{ matrixDragHover.blocked ? 'Nieobecność — zablokowane' : `Przypisz: ${tech.name}` }}
+                      {{ matrixDragHover.blocked ? (matrixDragHover.reason || 'Nieobecność — zablokowane') : `Przypisz: ${tech.name}` }}
                     </span>
                   </div>
 
@@ -485,7 +485,7 @@
                   <div
                     v-for="ev in getMatrixCellEvents(tech, day.YYYY_MM_DD)"
                     :key="'mev_' + ev.id + '_' + day.YYYY_MM_DD"
-                    :draggable="ev.extendedProps.event_type !== 'absence'"
+                    :draggable="ev.extendedProps.event_type !== 'absence' && isOwnScheduleEvent(ev)"
                     @dragstart="onDragStartEvent($event, ev)"
                     @dragend="onGlobalDragEnd"
                     @click.stop="openEditEventModal(ev)"
@@ -495,7 +495,7 @@
                       getMatrixCardMeta(ev).cardClass,
                       isDragging && dragPayload?.data?.id === ev.id ? 'opacity-40' : ''
                     ]"
-                    :title="ev.extendedProps.isAbsenceMasked ? 'Nieobecność' : 'Kliknij, aby edytować zdarzenie'"
+                    :title="ev.extendedProps.isAbsenceMasked ? 'Nieobecność' : (isOwnScheduleEvent(ev) ? 'Kliknij, aby edytować zdarzenie' : 'Kliknij, aby podejrzeć zdarzenie')"
                   >
                     <div class="w-full flex items-center justify-between gap-1 mb-1">
                       <div class="flex items-center gap-1 flex-wrap min-w-0">
@@ -512,13 +512,14 @@
                       </div>
 
                       <div
-                        v-if="!ev.extendedProps.isAbsenceMasked"
+                        v-if="!ev.extendedProps.isAbsenceMasked && isOwnScheduleEvent(ev)"
                         @click.stop
                         class="bg-slate-900/95 text-white rounded-md px-1.5 py-0.5 flex items-center gap-1 text-[10px] font-black shadow-sm shrink-0 opacity-85 group-hover/mcard:opacity-100 transition-opacity"
                       >
                         <template v-if="ev.extendedProps.event_type !== 'absence'">
                           <button type="button" @click.stop="moveMatrixEventDay(ev, -1)" class="hover:text-[var(--acc)] px-0.5 cursor-pointer" title="Przesuń na poprzedni dzień">←</button>
                           <button
+                            v-if="!isTechnician"
                             type="button"
                             :disabled="techIdx === 0 || tech.isUnassigned"
                             @click.stop="moveMatrixEventTech(ev, techIdx, -1, day.YYYY_MM_DD)"
@@ -526,6 +527,7 @@
                             title="Przenieś do technika wyżej"
                           >↑</button>
                           <button
+                            v-if="!isTechnician"
                             type="button"
                             :disabled="techIdx >= matrixRealTechCount - 1 || tech.isUnassigned"
                             @click.stop="moveMatrixEventTech(ev, techIdx, 1, day.YYYY_MM_DD)"
@@ -564,24 +566,34 @@
                     </button>
                   </div>
 
-                  <!-- Puste sloty "+ Dodaj" -->
-                  <button
-                    v-for="slotIdx in getEmptyMatrixSlotCount(tech, day.YYYY_MM_DD)"
-                    :key="'mslot_' + tech.id + '_' + day.YYYY_MM_DD + '_' + slotIdx"
-                    type="button"
-                    @click.stop="openMatrixSlotModal(tech, day.YYYY_MM_DD)"
-                    class="min-h-[54px] w-full rounded-xl border border-dashed hover:border-[var(--acc)] hover:bg-[var(--acc-soft)] hover:text-[var(--acc)] text-[10px] font-bold flex items-center justify-center transition-all cursor-pointer select-none"
-                    :class="isDark ? 'border-slate-700/80 bg-[#0b1120]/35 text-slate-500' : 'border-slate-300/80 bg-white/40 text-slate-400'"
-                  >
-                    + Dodaj
-                  </button>
+                  <!-- Puste sloty "+ Dodaj" (aktywne tylko dla uprawnionego wiersza, pasywne na cudzych) -->
+                  <template v-if="canAssignToTechRow(tech)">
+                    <button
+                      v-for="slotIdx in getEmptyMatrixSlotCount(tech, day.YYYY_MM_DD)"
+                      :key="'mslot_' + tech.id + '_' + day.YYYY_MM_DD + '_' + slotIdx"
+                      type="button"
+                      @click.stop="openMatrixSlotModal(tech, day.YYYY_MM_DD)"
+                      class="min-h-[54px] w-full rounded-xl border border-dashed hover:border-[var(--acc)] hover:bg-[var(--acc-soft)] hover:text-[var(--acc)] text-[10px] font-bold flex items-center justify-center transition-all cursor-pointer select-none"
+                      :class="isDark ? 'border-slate-700/80 bg-[#0b1120]/35 text-slate-500' : 'border-slate-300/80 bg-white/40 text-slate-400'"
+                    >
+                      + Dodaj
+                    </button>
+                  </template>
+                  <template v-else>
+                    <div
+                      v-for="slotIdx in getEmptyMatrixSlotCount(tech, day.YYYY_MM_DD)"
+                      :key="'mslot_ro_' + tech.id + '_' + day.YYYY_MM_DD + '_' + slotIdx"
+                      class="min-h-[54px] w-full rounded-xl border border-dashed opacity-35 pointer-events-none select-none"
+                      :class="isDark ? 'border-slate-800 bg-[#0b1120]/20' : 'border-slate-200 bg-white/25'"
+                    ></div>
+                  </template>
                 </div>
               </div>
             </div>
 
             <!-- Pasek dodawania kolejnego wiersza dla danego technika -->
             <div
-              v-if="!tech.isUnassigned"
+              v-if="!tech.isUnassigned && canAssignToTechRow(tech)"
               class="border-t py-1.5 px-4 flex items-center justify-center gap-2"
               :class="isDark ? 'bg-[#0b1120]/50 border-slate-800' : 'bg-slate-50/90 border-slate-200/70'"
             >
@@ -724,8 +736,43 @@
 
             <div
               v-for="ev in cal.eventsByDate.value[day.YYYY_MM_DD] || []"
+              :key="ev.id"<button
+                    v-if="!abs.extendedProps.isAbsenceMasked && isOwnScheduleEvent(abs)"
+                    @click.stop="$emit('confirm-delete-event', abs.id)"
+                    class="text-slate-400 hover:text-red-500 p-1 rounded transition-colors ml-1 border border-transparent hover:border-red-400/40 cursor-pointer"
+                  >
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div
+              v-for="hour in cal.calendarHours"
+              :key="'bg' + hour"
+              class="h-[120px] border-b w-full relative pointer-events-none z-0"
+              :class="isDark ? 'border-slate-800/75' : 'border-slate-100/80'"
+            >
+              <div class="absolute inset-x-0 top-[60px] border-t border-dashed" :class="isDark ? 'border-slate-800/60' : 'border-slate-100'"></div>
+            </div>
+
+            <div
+              v-if="dragHoverSlot.active && dragHoverSlot.dateStr === day.YYYY_MM_DD"
+              class="absolute left-1 right-1 rounded-lg border-2 border-dashed border-[var(--acc)] bg-[var(--acc-soft)] z-[200] pointer-events-none transition-all duration-75 flex items-center justify-center shadow-inner"
+              :style="`top: ${dragHoverSlot.top}px; height: ${dragHoverSlot.height}px;`"
+            >
+              <span
+                class="text-[var(--acc)] font-black text-[10px] uppercase tracking-widest px-3 py-1 rounded shadow-sm"
+                :class="isDark ? 'bg-slate-900/95' : 'bg-white/95'"
+              >
+                {{ dragHoverSlot.text }}
+              </span>
+            </div>
+
+            <div
+              v-for="ev in cal.eventsByDate.value[day.YYYY_MM_DD] || []"
               :key="ev.id"
-              draggable="true"
+              :draggable="!ev.extendedProps.isAbsenceMasked && isOwnScheduleEvent(ev)"
               @dragstart="onDragStartEvent($event, ev)"
               @dragend="onGlobalDragEnd"
               class="absolute rounded-lg pt-1.5 px-2 pb-2 border text-xs cursor-pointer transition-all duration-200 flex flex-col group/card origin-top-left"
@@ -740,7 +787,7 @@
               :style="ev.computedStyle"
               @contextmenu.stop
               @click.stop="openEditEventModal(ev)"
-              title="Kliknij, aby edytować wizytę"
+              :title="isOwnScheduleEvent(ev) ? 'Kliknij, aby edytować wizytę' : 'Kliknij, aby podejrzeć wizytę'"
             >
               <div
                 class="flex justify-between items-start mb-1 border-b pb-1 shrink-0 gap-1"
@@ -749,7 +796,7 @@
                 <span class="font-black text-[9px] uppercase tracking-wider truncate" :style="{ color: ev.extendedProps.techColor }">
                   {{ ev.extendedProps.technicianName }}
                 </span>
-                <div class="flex items-center gap-0.5 shrink-0 z-50 -mt-0.5 -mr-0.5">
+                <div v-if="isOwnScheduleEvent(ev)" class="flex items-center gap-0.5 shrink-0 z-50 -mt-0.5 -mr-0.5">
                   <button
                     v-if="ev.extendedProps.event_type !== 'absence'"
                     type="button"
@@ -879,7 +926,7 @@
               </div>
 
               <div
-                v-if="ev.extendedProps.event_type !== 'absence' && !ev.extendedProps.all_day"
+                v-if="ev.extendedProps.event_type !== 'absence' && !ev.extendedProps.all_day && isOwnScheduleEvent(ev)"
                 class="absolute bottom-0 left-0 right-0 h-3 bg-gradient-to-t from-slate-400/30 to-transparent cursor-ns-resize opacity-0 group-hover/card:opacity-100 transition-opacity z-[100]"
                 @mousedown.stop="cal.startResize($event, ev)"
               ></div>
@@ -917,7 +964,35 @@ const emit = defineEmits(['confirm-delete-event', 'rotate-view', 'quick-search-q
 
 const store = useScheduleStore()
 const cal = useCalendar()
-const { isDark, accentCssVars } = useModalIntelligence()
+const {
+  isDark,
+  isTechnician,
+  myTechId,
+  myTechName,
+  isMyTechRecord,
+  accentCssVars
+} = useModalIntelligence()
+
+const isOwnScheduleEvent = (ev) => {
+  if (!ev) return false
+  if (!isTechnician.value) return true
+  return (
+    isMyTechRecord(ev.technician_id) ||
+    isMyTechRecord(ev.extendedProps?.technicianId) ||
+    isMyTechRecord(ev.extendedProps?.technicianName)
+  )
+}
+
+const canAssignToTechRow = (tech) => {
+  if (!tech || tech.isUnassigned) return false
+  if (!isTechnician.value) return true
+  return isMyTechRecord(tech)
+}
+
+const resolveOwnCalendarTechId = () => {
+  const own = (store.techList || []).find(t => isMyTechRecord(t))
+  return own?.id || myTechId.value || myTechName.value || ''
+}
 
 // Responsywne zwijanie Backlogu na ekranach < 1024px
 const isBelowLg = ref(typeof window !== 'undefined' ? window.innerWidth < 1024 : false)
@@ -1323,6 +1398,7 @@ const getMatrixCardMeta = (ev) =>
   matrixPreparedCache.value.cardMetas.get(ev.id) || computeCardMetaOnce(ev, isDark.value)
 
 const addExtraRowForTech = (techId) => {
+  if (isTechnician.value && !isMyTechRecord(techId)) return
   extraRowsByTech.value = {
     ...extraRowsByTech.value,
     [techId]: (extraRowsByTech.value[techId] || 0) + 1
@@ -1331,6 +1407,7 @@ const addExtraRowForTech = (techId) => {
 }
 
 const removeExtraRowForTech = (techId) => {
+  if (isTechnician.value && !isMyTechRecord(techId)) return
   const cur = extraRowsByTech.value[techId] || 0
   if (cur <= 0) return
   extraRowsByTech.value = {
@@ -1344,6 +1421,7 @@ const checkTechHasAbsenceOnDate = (tech, dateStr) =>
   (cal.absencesByDate.value[dateStr] || []).some(abs => doesEventBelongToTech(abs, tech))
 
 const moveMatrixEventDay = (ev, dir) => {
+  if (!isOwnScheduleEvent(ev)) return
   const s = parseSafeDate(ev.start_time)
   if (!s) return
   let delta = dir
@@ -1370,6 +1448,7 @@ const moveMatrixEventDay = (ev, dir) => {
 }
 
 const moveMatrixEventTech = (ev, currentIdx, dir, dateStr) => {
+  if (isTechnician.value || !isOwnScheduleEvent(ev)) return
   const targetTech = matrixRealTechList.value[currentIdx + dir]
   if (!targetTech) return
   if (checkTechHasAbsenceOnDate(targetTech, dateStr)) {
@@ -1380,6 +1459,7 @@ const moveMatrixEventTech = (ev, currentIdx, dir, dateStr) => {
 }
 
 const duplicateMatrixEventNextDay = (ev) => {
+  if (!isOwnScheduleEvent(ev)) return
   const s = parseSafeDate(ev.start_time)
   let delta = 1
   if (s && !props.matrixShowWeekend && s.getDay() === 5) delta = 3
@@ -1387,6 +1467,10 @@ const duplicateMatrixEventNextDay = (ev) => {
 }
 
 const openMatrixSlotModal = (tech, dateStr) => {
+  if (!canAssignToTechRow(tech)) {
+    emit('notify', 'Możesz dodawać wydarzenia wyłącznie we własnym wierszu grafiku.')
+    return
+  }
   if (checkTechHasAbsenceOnDate(tech, dateStr)) {
     emit('notify', `Pracownik ${tech.name} ma w tym dniu wpisaną nieobecność.`)
     return
@@ -1421,8 +1505,11 @@ const onDragOverMatrixCell = (e, tech, dateStr) => {
   if (matrixDragHover.value.active && matrixDragHover.value.techId === tech.id && matrixDragHover.value.dateStr === dateStr) {
     return
   }
-  const blocked = checkTechHasAbsenceOnDate(tech, dateStr)
-  matrixDragHover.value = { active: true, techId: tech.id, dateStr, blocked }
+  const foreignRowBlocked = !canAssignToTechRow(tech)
+  const absenceBlocked = !foreignRowBlocked && checkTechHasAbsenceOnDate(tech, dateStr)
+  const blocked = foreignRowBlocked || absenceBlocked
+  const reason = foreignRowBlocked ? 'Tylko własny wiersz' : (absenceBlocked ? 'Nieobecność — zablokowane' : '')
+  matrixDragHover.value = { active: true, techId: tech.id, dateStr, blocked, reason }
 }
 
 const onDragLeaveMatrixCell = (e, techId, dateStr) => {
@@ -1434,8 +1521,20 @@ const onDragLeaveMatrixCell = (e, techId, dateStr) => {
 
 const onDropMatrixCell = (e, tech, dateStr) => {
   isDragging.value = false
-  matrixDragHover.value = { active: false, techId: '', dateStr: '', blocked: false }
+  matrixDragHover.value = { active: false, techId: '', dateStr: '', blocked: false, reason: '' }
   if (!dragPayload.value || tech.isUnassigned) return
+
+  if (!canAssignToTechRow(tech)) {
+    emit('notify', 'Możesz planować wizyty wyłącznie we własnym wierszu grafiku.')
+    dragPayload.value = null
+    return
+  }
+
+  if (dragPayload.value.type === 'event' && !isOwnScheduleEvent(dragPayload.value.data)) {
+    emit('notify', 'Możesz przesuwać wyłącznie własne wydarzenia w grafiku.')
+    dragPayload.value = null
+    return
+  }
 
   if (checkTechHasAbsenceOnDate(tech, dateStr)) {
     emit('notify', `Pracownik ${tech.name} ma w tym dniu wpisaną nieobecność — zablokowano.`)
@@ -1487,6 +1586,10 @@ const onDragStartBacklog = (e, ticket) => {
 }
 
 const onDragStartEvent = (e, ev) => {
+  if (!isOwnScheduleEvent(ev)) {
+    e.preventDefault()
+    return
+  }
   e.stopPropagation()
   isDragging.value = true
   const rect = e.target.getBoundingClientRect()
@@ -1498,6 +1601,12 @@ const onDragStartEvent = (e, ev) => {
 
 const resolveDragTargetTech = (p) => {
   if (!p || !p.data) return ''
+  if (isTechnician.value) {
+    if (store.selectedTechId && store.selectedTechId !== 'ALL' && !isMyTechRecord(store.selectedTechId)) {
+      return ''
+    }
+    return resolveOwnCalendarTechId()
+  }
   let tech = store.selectedTechId
   if (!tech || tech === 'ALL') {
     tech = p.data.technician_id || p.data.actualTechId || p.data.past_visits?.[0]?.technician_id || ''
@@ -1668,9 +1777,18 @@ const onDropDayColumn = (e, dateStr) => {
   if (!dragPayload.value) return
 
   const p = dragPayload.value
+  if (p.type === 'event' && !isOwnScheduleEvent(p.data)) {
+    dragPayload.value = null
+    return
+  }
   const targetTech = resolveDragTargetTech(p)
   if (!targetTech) {
-    emit('notify', 'Wybierz technika z listy powyżej (lub przełącz na widok Matryca).')
+    emit(
+      'notify',
+      isTechnician.value
+        ? 'Przełącz filtr widoku na własne konto lub Całą flotę, aby zaplanować swoją wizytę.'
+        : 'Wybierz technika z listy powyżej (lub przełącz na widok Matryca).'
+    )
     dragPayload.value = null
     return
   }
@@ -1743,7 +1861,7 @@ const openManualEventModal = () => {
   editingEventData.value = {
     id: `temp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     ticket_id: null,
-    technician_id: payload.techId || '',
+    technician_id: isTechnician.value ? resolveOwnCalendarTechId() : (payload.techId || ''),
     title: '',
     start_time: payload.startDate,
     end_time: '',
@@ -1758,7 +1876,7 @@ const onEmptySlotClick = (dateStr, hour) => {
   editingEventData.value = {
     id: `temp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     ticket_id: null,
-    technician_id: payload.techId || '',
+    technician_id: isTechnician.value ? resolveOwnCalendarTechId() : (payload.techId || ''),
     title: '',
     start_time: payload.startDate,
     end_time: '',
@@ -1808,7 +1926,7 @@ const shiftIsoDateTimeByDays = (rawIso, daysDelta) => {
 }
 
 const duplicateEventByDays = (ev, daysDelta = 1) => {
-  if (!ev) return
+  if (!ev || !isOwnScheduleEvent(ev)) return
   const nextStart = shiftIsoDateTimeByDays(ev.start_time, daysDelta)
   const nextEnd = ev.end_time ? shiftIsoDateTimeByDays(ev.end_time, daysDelta) : nextStart
   if (!nextStart) return
@@ -1830,6 +1948,10 @@ const duplicateEventByDays = (ev, daysDelta = 1) => {
 const duplicateEventToNextDay = (ev) => duplicateEventByDays(ev, 1)
 
 const saveManualEvent = (payload) => {
+  if (isTechnician.value && !isMyTechRecord(payload?.technician_id)) {
+    emit('notify', 'Możesz zapisywać wydarzenia wyłącznie na własnym koncie serwisanta.')
+    return
+  }
   store.saveEventToCloud(payload)
   showEventModal.value = false
 }

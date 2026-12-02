@@ -310,7 +310,7 @@ import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useScheduleStore, SCHEDULE_UI_KEY, resolveAbsenceDisplayMeta } from '../../stores/useScheduleStore'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useTicketsStore } from '../../stores/useTicketsStore'
-import { useTechniciansStore } from '../../stores/useTechniciansStore'
+import { useTechniciansStore, isTechActive } from '../../stores/useTechniciansStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useScheduleLayout } from '../../composables/useCalendar'
 import { useSearchFilters } from '../../composables/useSearchFilters'
@@ -335,6 +335,8 @@ const { checkTicketSearch } = useSearchFilters()
 
 const {
   isDark,
+  isTechnician,
+  isMyTechRecord,
   activeAccentHex,
   accentCssVars,
   effectWrapperClass,
@@ -1133,6 +1135,14 @@ const jumpToSearchResult = (item) => {
 }
 
 const confirmDeleteEvent = (id) => {
+  if (isTechnician.value) {
+    const targetEv = (store.events || []).find(ev => String(ev.id) === String(id))
+    const evOwner = targetEv?.technician_id || targetEv?.extendedProps?.technicianName || ''
+    if (!targetEv || !isMyTechRecord(evOwner)) {
+      showToast('Możesz usuwać wyłącznie własne wydarzenia w grafiku.', 3000)
+      return
+    }
+  }
   confirmModal.value = {
     show: true,
     message: 'Czy na pewno chcesz usunąć tę wizytę z kalendarza? Zgłoszenie wróci do Backlogu.',
@@ -1225,7 +1235,7 @@ watch(
   () => techniciansStore.technicians,
   (liveTechs) => {
     if (Array.isArray(liveTechs) && liveTechs.length > 0) {
-      store.techList = [...liveTechs]
+      store.techList = liveTechs.filter(isTechActive)
       store.setupTechTabs()
     }
   }

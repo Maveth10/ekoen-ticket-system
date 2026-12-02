@@ -62,7 +62,7 @@
               </div>
             </div>
 
-            <button v-if="selectedIds.length > 0" @click="massDelete" class="bg-red-50 text-red-600 border border-red-100 font-extrabold px-4 py-2.5 rounded-xl text-[13px] hover:bg-red-100 shadow-sm transition-all flex items-center gap-2 h-[42px]">
+            <button v-if="canDeleteRecords && selectedIds.length > 0" @click="massDelete" class="bg-red-50 text-red-600 border border-red-100 font-extrabold px-4 py-2.5 rounded-xl text-[13px] hover:bg-red-100 shadow-sm transition-all flex items-center gap-2 h-[42px]">
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
               Usuń ({{ selectedIds.length }})
             </button>
@@ -1843,6 +1843,7 @@
                     <div class="flex items-center justify-between gap-2 pt-1">
                       <span class="text-[9px] font-semibold text-slate-400 truncate">{{ f.description || f.updated || '' }}</span>
                       <button
+                        v-if="canDeleteRecords"
                         type="button"
                         @click.stop="archiveCaseFile(f)"
                         class="px-2 py-0.5 rounded-md border border-red-200 bg-red-50 hover:bg-red-600 text-red-600 hover:text-white text-[9.5px] font-black uppercase tracking-wider flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
@@ -1850,7 +1851,7 @@
                       >
                         <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
                         <span>Usuń</span>
-                      </button>
+                      </button> 
                     </div>
                   </div>
                 </div>
@@ -1962,6 +1963,7 @@ import { useAuthStore } from '../../stores/useAuthStore'
 import { useSearchFilters } from '../../composables/useSearchFilters'
 import { useSmartKpiFilters } from '../../composables/useSmartKpiFilters'
 import { useTicketAutoStatus } from '../../composables/useTicketAutoStatus'
+import { useModalIntelligence } from '../../composables/useModalIntelligence'
 import { formatAccountName } from '../../composables/userFormat'
 
 import UniversalKpi from '../../common/UniversalKpi.vue'
@@ -1990,6 +1992,7 @@ const storageStore = useStorageStore()
 const scheduleStore = useScheduleStore()
 const settingsStore = useSettingsStore()
 const authStore = useAuthStore()
+const { canDeleteRecords, isTechnician, myTechId, myTechName } = useModalIntelligence()
 const { checkTicketSearch } = useSearchFilters()
 
 const ticketReportsMap = ref({})
@@ -2746,7 +2749,9 @@ const columns = ref([
   { id: 'audit', label: 'RAPORT / OFERTA / UWAGI', visible: true, sortable: true, width: '188px' }
 ])
 
-const visibleColumns = computed(() => columns.value.filter(c => c.visible))
+const visibleColumns = computed(() =>
+  columns.value.filter(c => c.visible && (c.id !== 'actions' || canDeleteRecords.value))
+)
 
 const sortTicketArray = (arr) => {
   if (!currentSort.value.col) return arr
@@ -2868,7 +2873,7 @@ const openAttachmentsList = (ticketOrUrl) => {
     }
     visitReportForm.value = {
       date: new Date().toISOString().slice(0, 10),
-      tech: t.technician_id || '',
+      tech: isTechnician.value ? (myTechName.value || t.technician_id || '') : (t.technician_id || ''),
       note: ''
     }
 
@@ -3031,6 +3036,7 @@ const submitCaseVisitReport = async () => {
 }
 
 const archiveCaseFile = (file) => {
+  if (!canDeleteRecords.value) return
   const isRep = file.category === 'RAPORT'
   confirmModal.value = {
     show: true,
@@ -3260,7 +3266,9 @@ const openStorageOperationForTicket = (t) => {
   const code = String(t.ekoen_code || t.ticket_code || t.ticket_number || t.id || '').replace(/^#/, '').trim()
   storageOpTargetTicket.value = t
   storageOpTicketNumber.value = code
-  storageOpTechnicianId.value = String(t.technician_id || '').trim()
+  storageOpTechnicianId.value = isTechnician.value
+    ? (myTechId.value || myTechName.value || String(t.technician_id || '').trim())
+    : String(t.technician_id || '').trim()
   showTicketStorageOpModal.value = true
 }
 
@@ -3305,7 +3313,7 @@ const openScheduleModalForTicket = (t) => {
   const todayIso = new Date().toISOString().slice(0, 10)
   quickScheduleInitData.value = {
     ticket_id: code,
-    technician_id: t.technician_id || '',
+    technician_id: isTechnician.value ? (myTechId.value || myTechName.value || '') : (t.technician_id || ''),
     title: [qp, t.city, t.title || t.subject].filter(Boolean).join(' • ') || 'Wizyta serwisowa',
     description: [t.city, t.address || t.street, t.description].filter(Boolean).join('\n'),
     event_type: 'service',
@@ -3684,11 +3692,13 @@ const handleScroll = (e) => {
 }
 
 const toggleSelectAll = () => {
+  if (!canDeleteRecords.value) return
   if (selectedIds.value.length === filteredTickets.value.length) selectedIds.value = []
   else selectedIds.value = filteredTickets.value.map(t => t.id)
 }
 
 const toggleSelectOne = (id) => {
+  if (!canDeleteRecords.value) return
   if (selectedIds.value.includes(id)) selectedIds.value = selectedIds.value.filter(x => x !== id)
   else selectedIds.value.push(id)
 }
@@ -3746,9 +3756,11 @@ const handleUpdateAxonTransfer = (payload) => {
 }
 
 const massDelete = () => {
+  if (!canDeleteRecords.value) return
   confirmModal.value = {
     show: true, message: `Czy na pewno chcesz usunąć ${selectedIds.value.length} zgłoszeń?`,
     onConfirm: () => {
+      if (!canDeleteRecords.value) return
       selectedIds.value.forEach(id => store.deleteTicketFromBase(id))
       selectedIds.value = []
     }

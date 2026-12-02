@@ -863,7 +863,7 @@ const techniciansStore = useTechniciansStore()
 const authStore = useAuthStore()
 const settingsStore = useSettingsStore()
 const { isDark, primaryColor } = useTheme()
-const { ensureReferenceData, findStationByQp, unifiedTickets } = useModalIntelligence()
+const { canDeleteRecords, ensureReferenceData, findStationByQp, unifiedTickets } = useModalIntelligence()
 
 const activeAccentHex = computed(() => {
   if (!authStore.isDev) return '#58b347'
@@ -1599,7 +1599,8 @@ const saveBtnText = computed(() => {
 })
 
 const canDelete = computed(() =>
-  bState.value === 'PRE_SETTLED' || bState.value === 'SETTLED' || bState.value === 'CORRECTED' || tStatus.value.toLowerCase().includes('rozlicz')
+  canDeleteRecords.value &&
+  (bState.value === 'PRE_SETTLED' || bState.value === 'SETTLED' || bState.value === 'CORRECTED' || tStatus.value.toLowerCase().includes('rozlicz'))
 )
 
 // Natychmiastowa (0 ms) synchronizacja rozliczenia w Zgłoszeniach, Harmonogramie i Rozliczeniach
@@ -1753,6 +1754,7 @@ const saveSettlement = (asPreSettled = false) => {
 }
 
 const executeDeleteSettlement = () => {
+  if (!canDeleteRecords.value) return
   isSaving.value = true
   const payload = {
     ticket_id: currentTicketDisplayId.value,

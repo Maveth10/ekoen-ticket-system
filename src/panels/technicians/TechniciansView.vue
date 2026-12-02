@@ -100,7 +100,7 @@
       </template>
     </UniversalSearch>
 
-    <div class="px-4 sm:px-6 lg:px-8 pt-5 sm:pt-6 pb-8 flex-1 flex flex-col relative shrink-0 min-h-0">
+    <div class="px-4 sm:px-6 lg:px-8 pt-5 sm:pt-6 pb-28 sm:pb-36 flex-1 flex flex-col relative shrink-0">
       <div v-if="store.isLoading && (!store.technicians || store.technicians.length === 0)" class="flex-1 flex flex-col gap-3 w-full">
         <div
           v-for="n in 5"
@@ -218,6 +218,7 @@ const settingsStore = useSettingsStore()
 const {
   isDark,
   canManage,
+  canEditTechRecord,
   activeAccentHex,
   accentCssVars,
   effectWrapperClass,
@@ -457,11 +458,14 @@ const toggleSelectOne = (id) => {
 }
 
 const openAddTechModal = (tech = null) => {
+  if (!tech && !canManage.value) return
+  if (tech && !canEditTechRecord(tech)) return
   operationTech.value = tech
   showAddTechModal.value = true
 }
 
 const saveTech = (payload) => {
+  if (!canManage.value && (!payload?.id || !canEditTechRecord(payload))) return
   showAddTechModal.value = false
   store.saveTechnician(payload, () => {
     toast.value = { show: true, msg: 'Pracownik i uprawnienia zapisane!' }
@@ -470,6 +474,7 @@ const saveTech = (payload) => {
 }
 
 const handleQuickSaveTech = (payload) => {
+  if (!canManage.value && (!payload?.id || !canEditTechRecord(payload))) return
   store.saveTechnician(payload, () => {
     toast.value = { show: true, msg: 'Zaktualizowano uprawnienia pracownika!' }
     setTimeout(() => { toast.value.show = false }, 2200)
@@ -477,11 +482,13 @@ const handleQuickSaveTech = (payload) => {
 }
 
 const confirmDeleteTechFromModal = (id) => {
+  if (!canManage.value) return
   showAddTechModal.value = false
   confirmDeleteTech({ id })
 }
 
 const confirmDeleteTech = (tech) => {
+  if (!canManage.value) return
   confirmModal.value = {
     show: true,
     message: 'Czy na pewno chcesz bezpowrotnie usunąć tego pracownika?',

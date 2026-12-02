@@ -8,8 +8,10 @@ import { useClientsStore } from '../stores/useClientsStore'
 import { useTicketsStore } from '../stores/useTicketsStore'
 import { useScheduleStore } from '../stores/useScheduleStore'
 import { useOffersStore } from '../stores/useOffersStore'
+import { useTechniciansStore } from '../stores/useTechniciansStore'
 import { useTheme } from './useTheme'
 import { resolveUserAccentHex, hexToRgba } from './techCredentials'
+import { formatAccountName } from './userFormat'
 
 export { hexToRgba }
 export const hexWithAlpha = hexToRgba
@@ -110,6 +112,16 @@ export const normalizeShortQp = (raw) => {
 
 const ELEVATED_APP_ROLES = ['DEV', 'ADMIN', 'SUPERADMIN', 'ZARZAD', 'MANAGER', 'KOORDYNATOR', 'DISPATCHER', 'DYSPOZYTOR', '*']
 
+export const normalizeTechIdentityKey = (val) =>
+  String(val || '')
+    .replace(/[łŁ]/g, 'l')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
 export function useModalIntelligence() {
   const authStore = useAuthStore()
   const settingsStore = useSettingsStore()
@@ -120,12 +132,121 @@ export function useModalIntelligence() {
   const ticketsStore = useTicketsStore()
   const scheduleStore = useScheduleStore()
   const offersStore = useOffersStore()
+  const techniciansStore = useTechniciansStore()
   const themeObj = useTheme()
   const { isDark } = themeObj
 
   const userRole = computed(() => String(authStore.user?.role || '').toUpperCase().trim())
   const isDev = computed(() => Boolean(authStore.isDev || userRole.value === 'DEV'))
+  const isTechnician = computed(() => ['TECHNICIAN', 'SUBCONTRACTOR'].includes(userRole.value))
   const canManage = computed(() => !userRole.value || isDev.value || ELEVATED_APP_ROLES.includes(userRole.value))
+  const canDeleteRecords = computed(() => canManage.value)
+  const canOperateTickets = computed(() => canManage.value || isTechnician.value)
+
+  // Jeśli zalogowany jest technik, cicho dociągnij bazę kadr do powiązania tożsamości
+  if (isTechnician.value && !techniciansStore.technicians?.length && !techniciansStore.isLoading) {
+    techniciansStore.fetchTechniciansData?.(true)
+  }
+
+  const allKnownTechsPool = computed(() => {
+    const out = []
+    const seen = new Set()
+    const pushList = (arr) => {
+      ;(arr || []).forEach(t => {
+        if (!t || typeof t !== 'object') return
+        const key = String(t.id || t.name || '').trim().toLowerCase()
+        if (!key || seen.has(key)) return
+        seen.add(key)
+        out.push(t)
+      })
+    }
+    pushList(techniciansStore.technicians)
+    pushList(scheduleStore.techList)
+    pushList(storageStore.techs)
+    pushList(mapStore.techs)
+    return out
+  })
+
+  const myTechRecord = computed(() => {
+    const rawLogin = String(authStore.user?.email || authStore.user?.username || '').trim()
+    if (!rawLogin) return null
+
+    const loginLow = rawLogin.toLowerCase()
+    const localRaw = loginLow.split('@')[0]
+    const localSpaced = normalizeTechIdentityKey(localRaw.replace(/[._-]+/g, ' '))
+    const localCompact = localSpaced.replace(/\s+/g, '')
+    const formattedKey = normalizeTechIdentityKey(formatAccountName(rawLogin))
+    const localTokens = localSpaced.split(' ').filter(Boolean)
+
+    const pool = allKnownTechsPool.value
+    if (pool.length === 0) return null
+
+    // 1. Dopasowanie po e-mailu, pełnym imieniu i nazwisku lub inicjale + nazwisku
+    for (let i = 0; i < pool.length; i++) {
+      const t = pool[i]
+      const tMail = String(t.email || '').trim().toLowerCase()
+      if (tMail && tMail === loginLow) return t
+
+      const tNameNorm = normalizeTechIdentityKey(t.name)
+      if (!tNameNorm) continue
+      if (tNameNorm === localSpaced || tNameNorm === formattedKey) return t
+
+      const tTokens = tNameNorm.split(' ').filter(Boolean)
+      if (tTokens.length >= 2) {
+        const tFirst = tTokens[0]
+        const tLast = tTokens[tTokens.length - 1]
+        if (`${tLast} ${tFirst}` === localSpaced) return t
+        if (`${tFirst}${tLast}` === localCompact || `${tFirst[0]}${tLast}` === localCompact) return t
+        if (localTokens.length === 2 && localTokens[0].length === 1 && tFirst.startsWith(localTokens[0]) && tLast === localTokens[1]) {
+          return t
+        }
+      }
+    }
+
+    // 2. Fallback dla loginu z samym unikalnym nazwiskiem (np. sagajdakow@...)
+    if (localTokens.length === 1 && localTokens[0].length >= 3) {
+      const needle = localTokens[0]
+      const surnameHits = pool.filter(t => {
+        const toks = normalizeTechIdentityKey(t.name).split(' ').filter(Boolean)
+        return toks.length > 0 && toks[toks.length - 1] === needle
+      })
+      if (surnameHits.length === 1) return surnameHits[0]
+    }
+
+    return null
+  })
+
+  const myTechId = computed(() => String(myTechRecord.value?.id || '').trim())
+  const myTechName = computed(() => String(myTechRecord.value?.name || '').trim())
+
+  const isMyTechRecord = (target) => {
+    if (!target) return false
+    const rawLogin = String(authStore.user?.email || authStore.user?.username || '').trim().toLowerCase()
+    const myIdLow = myTechId.value.toLowerCase()
+    const myNameNorm = normalizeTechIdentityKey(myTechName.value || formatAccountName(rawLogin))
+
+    if (typeof target === 'object') {
+      const tId = String(target.id || '').trim().toLowerCase()
+      const tMail = String(target.email || '').trim().toLowerCase()
+      const tName = normalizeTechIdentityKey(target.name)
+      if (myIdLow && tId && tId === myIdLow) return true
+      if (rawLogin && tMail && tMail === rawLogin) return true
+      if (myNameNorm && tName && tName === myNameNorm) return true
+      return false
+    }
+
+    const parts = String(target).split(/[,;/]+/).map(s => s.trim()).filter(Boolean)
+    return parts.some(part => {
+      const pLow = part.toLowerCase()
+      if (myIdLow && pLow === myIdLow) return true
+      if (rawLogin && pLow === rawLogin) return true
+      const pNorm = normalizeTechIdentityKey(part)
+      return Boolean(myNameNorm && pNorm && pNorm === myNameNorm)
+    })
+  }
+
+  const canEditTechRecord = (target) =>
+    Boolean(canManage.value || (isTechnician.value && isMyTechRecord(target)))
 
   // Kolor główny i efekty wizualne spięte 1:1 ze wzorcem z Bento
   const activeAccentHex = computed(() => resolveUserAccentHex(settingsStore, themeObj, authStore))
@@ -157,6 +278,9 @@ export function useModalIntelligence() {
     }
     if (!storageStore.parts?.length && !storageStore.isLoading) {
       storageStore.fetchStorageData?.(true)
+    }
+    if (!techniciansStore.technicians?.length && !techniciansStore.isLoading) {
+      techniciansStore.fetchTechniciansData?.(true)
     }
   }
 
@@ -500,7 +624,15 @@ export function useModalIntelligence() {
     isDark,
     userRole,
     isDev,
+    isTechnician,
     canManage,
+    canDeleteRecords,
+    canOperateTickets,
+    myTechRecord,
+    myTechId,
+    myTechName,
+    isMyTechRecord,
+    canEditTechRecord,
     activeAccentHex,
     accentCssVars,
     effectWrapperClass,
