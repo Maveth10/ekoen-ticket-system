@@ -443,6 +443,32 @@
                             <span class="flex-1 text-xs font-bold truncate" :class="isDark ? 'text-slate-200' : 'text-slate-700'" :title="item.displayName">
                               {{ item.displayName }}
                             </span>
+
+                            <!-- Krotność wykonania pozycji (np. x2 na dwóch złączach) -->
+                            <div
+                              v-if="isServiceSelected(item.id) && plName !== 'Dodatkowe'"
+                              @click.prevent.stop
+                              class="inline-flex items-center rounded-lg border overflow-hidden shrink-0"
+                              :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
+                            >
+                              <button
+                                type="button"
+                                @click.prevent.stop="changeServiceQty(item, -1)"
+                                class="w-5 h-5 flex items-center justify-center text-[11px] font-black hover:bg-black/10 cursor-pointer"
+                              >−</button>
+                              <span
+                                class="px-1.5 text-[10px] font-mono font-black"
+                                :style="getSelectedServiceQty(item.id) > 1 ? { color: activeAccentHex } : {}"
+                              >
+                                x{{ getSelectedServiceQty(item.id) }}
+                              </span>
+                              <button
+                                type="button"
+                                @click.prevent.stop="changeServiceQty(item, 1)"
+                                class="w-5 h-5 flex items-center justify-center text-[11px] font-black hover:bg-black/10 cursor-pointer"
+                              >+</button>
+                            </div>
+
                             <span
                               v-if="item.time"
                               class="text-[10px] font-mono font-bold px-2 py-0.5 rounded border shrink-0"
@@ -451,7 +477,7 @@
                               {{ item.time }} h
                             </span>
                             <span class="text-xs font-mono font-black w-16 text-right shrink-0" :style="{ color: activeAccentHex }">
-                              €{{ (Number(item.price) || 0).toFixed(2) }}
+                              €{{ ((Number(item.price) || 0) * (isServiceSelected(item.id) && plName !== 'Dodatkowe' ? getSelectedServiceQty(item.id) : 1)).toFixed(2) }}
                             </span>
                           </label>
                         </div>
@@ -794,7 +820,13 @@
 <script setup>
 import { useTicketAutoStatus } from '../composables/useTicketAutoStatus'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useBillingsStore } from '../stores/useBillingsStore'
+import {
+  useBillingsStore,
+  toRomanVisitLabel,
+  formatVisitCanonicalLine,
+  upgradeHistoricalVisitsWithPricelists,
+  resolveCanonicalPricelistName
+} from '../stores/useBillingsStore'
 import { useTicketsStore } from '../stores/useTicketsStore'
 import { useScheduleStore } from '../stores/useScheduleStore'
 import { useOffersStore } from '../stores/useOffersStore'
@@ -1091,12 +1123,34 @@ const initData = () => {
     ? String(schedHit.start_time).slice(0, 10)
     : String(currentTicket.value.closed_date || currentTicket.value.date_closed || new Date().toISOString()).slice(0, 10)
 
-  if (sd && Array.isArray(sd.visits_array) && sd.visits_array.length > 0) {
-    visits.value = JSON.parse(JSON.stringify(sd.visits_array)).map(v => ensureVisitExtendedFields(v, defaultOfferRef))
+  const rawItemsStr = String(sd?.items_str || currentTicket.value.items_str || '').trim()
+  const upgradeOpts = {
+    mode: settlementMode.value,
+    region: autoRegion,
+    date: sd?.date || fallbackDate,
+    tech: sd?.tech || currentTicket.value.technician || '',
+    client: sd?.client || currentTicket.value.client || 'EKOEN',
+    totalEur: parseFloat(sd?.total_eur ?? currentTicket.value.total_eur) || 0,
+    totalPln: parseFloat(sd?.total_pln ?? currentTicket.value.total_pln) || 0,
+    offerNumber: defaultOfferRef,
+    notes: currentTicket.value.notes || sd?.notes || '',
+    reportUrl: currentTicket.value.report_url || sd?.report_url || ''
+  }
+
+  const hydratedHistorical = upgradeHistoricalVisitsWithPricelists(
+    sd?.visits_array,
+    store.pricelists || {},
+    rawItemsStr,
+    upgradeOpts
+  )
+
+  if (hydratedHistorical.length > 0) {
+    visits.value = hydratedHistorical.map(v => ensureVisitExtendedFields(v, defaultOfferRef))
   } else {
     const diagnoza = currentTicket.value.raw_diagnoza || sd?.raw_diagnoza || ''
     const notatki = currentTicket.value.notes || sd?.notes || ''
-    visits.value = parseVisitsFromText(diagnoza, notatki, autoRegion).map(v => {
+    visits.value = parseVisitsFromText(diagnoza, notatki, autoRegion).map((v, idx) => {
+      v.label = toRomanVisitLabel(v.label, idx)
       v.client = currentTicket.value.client || ''
       v.tech = currentTicket.value.technician || ''
       v.date = v.date || fallbackDate
@@ -1113,8 +1167,7 @@ const initData = () => {
     store.fetchBillingsData?.()
   }
 
-  // Jeśli zlecenie nie miało jeszcze zapisanych pozycji w rozliczeniu, a istnieje wygenerowany Raport -> zaciągnij dane automatycznie!
-  const hasSavedVisits = Boolean(sd && Array.isArray(sd.visits_array) && sd.visits_array.length > 0)
+  const hasSavedVisits = hydratedHistorical.length > 0
   if (!hasSavedVisits && linkedReportDraft.value) {
     applyReportDraftToActiveVisit(linkedReportDraft.value)
   }
@@ -1153,30 +1206,42 @@ const applyReportDraftToActiveVisit = (draft) => {
 
   draft.actionRows.forEach((act, idx) => {
     const rawList = String(act.listKey || '').replace(/^cennik\s+/i, '').trim()
-    const matchedPl = availablePricelists.value.find(p => p.toLowerCase() === rawList.toLowerCase()) || ''
+    const matchedPl = resolveCanonicalPricelistName(rawList, availablePricelists.value)
     const qty = Math.max(1, Number(act.qty) || 1)
 
-    if (matchedPl && act.itemNum) {
-      const plItems = store.pricelists?.[matchedPl] || []
+    if (matchedPl && store.pricelists?.[matchedPl] && act.itemNum) {
+      const plItems = store.pricelists[matchedPl] || []
       const itemIdx = plItems.findIndex(it => String(it.lp || '').trim() === String(act.itemNum).trim())
 
-      if (itemIdx > -1 && qty === 1) {
+      if (itemIdx > -1) {
         const orig = plItems[itemIdx]
         const chkId = `mas_chk_${matchedPl.replace(/[^a-zA-Z0-9]/g, '_')}_${itemIdx}`
-        const price = Number(orig.prices && orig.prices.length >= regionIdx ? orig.prices[regionIdx - 1] : (orig.price || act.itemPrice || 0))
+        const unitPrice = Number(orig.prices && orig.prices.length >= regionIdx ? orig.prices[regionIdx - 1] : (orig.price || act.itemPrice || 0))
         const dispName = orig.lp ? `[${orig.lp}] ${orig.name}` : orig.name
 
         if (!v.pricelists.includes(matchedPl)) v.pricelists.push(matchedPl)
-        if (!v.checkboxes.includes(chkId)) {
+        const ex = v.selected_services.find(s => s.id === chkId)
+        if (ex) {
+          ex.qty = Math.max(ex.qty || 1, qty)
+          ex.unitPrice = unitPrice
+          ex.price = Math.round(unitPrice * ex.qty * 100) / 100
+        } else {
           v.checkboxes.push(chkId)
-          v.selected_services.push({ id: chkId, plname: matchedPl, lp: orig.lp || '', name: dispName, price })
+          v.selected_services.push({
+            id: chkId,
+            plname: matchedPl,
+            lp: orig.lp || '',
+            name: dispName,
+            unitPrice,
+            qty,
+            price: Math.round(unitPrice * qty * 100) / 100
+          })
         }
         expandedPricelist.value = matchedPl
         return
       }
     }
 
-    // Wiersze z ilością > 1 lub spoza standardowego cennika
     const totalPrice = (Number(act.itemPrice) || 0) * qty
     if (totalPrice > 0) {
       if (!v.pricelists.includes('Dodatkowe')) v.pricelists.push('Dodatkowe')
@@ -1189,6 +1254,8 @@ const applyReportDraftToActiveVisit = (draft) => {
         plname: 'Dodatkowe',
         lp: act.itemNum || '',
         name: `${prefix}${act.cleanText || act.displayText}${qtySuffix}`,
+        unitPrice: Number(act.itemPrice) || totalPrice,
+        qty: 1,
         price: totalPrice
       })
       if (!expandedPricelist.value) expandedPricelist.value = 'Dodatkowe'
@@ -1202,9 +1269,21 @@ const applyReportDraftToActiveVisit = (draft) => {
   }
 }
 
-// Jeśli cenniki w billingsStore załadują się chwilę po otwarciu modala, ponów automatyczne zaznaczenie checkboxów z raportu
+// Gdy cenniki doładują się po otwarciu modala -> dopnij checkboxy historyczne lub szkic raportu
 watch(() => availablePricelists.value.length, (len) => {
-  if (props.show && len > 0 && linkedReportDraft.value && (!activeVisit.value.selected_services || activeVisit.value.selected_services.length === 0)) {
+  if (!props.show || len === 0) return
+  if (visits.value.length > 0) {
+    visits.value = upgradeHistoricalVisitsWithPricelists(
+      visits.value,
+      store.pricelists || {},
+      '',
+      { mode: settlementMode.value, region: activeVisit.value?.region || 2 }
+    )
+    if (!expandedPricelist.value && activeVisit.value?.pricelists?.length > 0) {
+      expandedPricelist.value = activeVisit.value.pricelists[0]
+    }
+  }
+  if (linkedReportDraft.value && (!activeVisit.value.selected_services || activeVisit.value.selected_services.length === 0)) {
     applyReportDraftToActiveVisit(linkedReportDraft.value)
   }
 })
@@ -1357,19 +1436,37 @@ const getFilteredItems = (plName) => {
 const isServiceSelected = (chkId) =>
   Boolean(activeVisit.value.checkboxes && activeVisit.value.checkboxes.includes(chkId))
 
+const getSelectedServiceQty = (chkId) => {
+  const hit = (activeVisit.value.selected_services || []).find(s => s.id === chkId)
+  return Math.max(1, Number(hit?.qty) || 1)
+}
+
+const changeServiceQty = (item, delta) => {
+  const hit = (activeVisit.value.selected_services || []).find(s => s.id === item.id)
+  if (!hit) return
+  const nextQty = Math.max(1, Math.min(20, (Number(hit.qty) || 1) + delta))
+  const unitPrice = Number(item.price ?? hit.unitPrice) || 0
+  hit.qty = nextQty
+  hit.unitPrice = unitPrice
+  hit.price = Math.round(unitPrice * nextQty * 100) / 100
+}
+
 const toggleService = (item, event) => {
   const isChecked = event.target.checked
   if (!activeVisit.value.checkboxes) activeVisit.value.checkboxes = []
   if (!activeVisit.value.selected_services) activeVisit.value.selected_services = []
 
   if (isChecked) {
+    const unitPrice = Number(item.price) || 0
     activeVisit.value.checkboxes.push(item.id)
     activeVisit.value.selected_services.push({
       id: item.id,
       plname: item.plname,
       lp: item.lp,
       name: item.displayName,
-      price: Number(item.price) || 0
+      unitPrice,
+      qty: 1,
+      price: unitPrice
     })
   } else {
     activeVisit.value.checkboxes = activeVisit.value.checkboxes.filter(id => id !== item.id)
@@ -1398,10 +1495,11 @@ const addCustomService = () => {
     plname: 'Dodatkowe',
     lp: '',
     name,
+    unitPrice: price,
+    qty: 1,
     price
   })
 
-  // Ciche dopisanie własnej pozycji do Cennika Dodatkowe w bazie Google Sheets
   if (typeof google !== 'undefined' && google.script?.run && price > 0) {
     try { google.script.run.saveCustomServiceToPricelist({ name, price }) } catch (_) {}
   }
@@ -1421,9 +1519,15 @@ const recalculateRegionRates = () => {
     ;(v.selected_services || []).forEach(svc => {
       if (svc.plname !== 'Dodatkowe') {
         const items = store.pricelists?.[svc.plname] || []
-        const originalItem = items.find(i => (i.lp ? `[${i.lp}] ${i.name}` : i.name) === svc.name)
+        const originalItem = items.find(i =>
+          (svc.lp && String(i.lp || '').trim() === String(svc.lp).trim()) ||
+          (i.lp ? `[${i.lp}] ${i.name}` : i.name) === svc.name
+        )
         if (originalItem?.prices && originalItem.prices.length >= regionIdx) {
-          svc.price = Number(originalItem.prices[regionIdx - 1]) || 0
+          const unitPrice = Number(originalItem.prices[regionIdx - 1]) || 0
+          const qty = Math.max(1, Number(svc.qty) || 1)
+          svc.unitPrice = unitPrice
+          svc.price = Math.round(unitPrice * qty * 100) / 100
         }
       }
     })
@@ -1556,66 +1660,34 @@ const saveSettlement = (asPreSettled = false) => {
   const mainFixed = lastVisit.status_fixed || 'TAK'
   const mainRevisit = lastVisit.status_revisit ? 'TAK' : 'NIE'
 
-  visits.value.forEach(v => {
+  const multiVisitCount = visits.value.length
+
+  visits.value.forEach((v, vIdx) => {
+    v.label = toRomanVisitLabel(v.label, vIdx)
     v.settlement_mode = mode
 
     if (mode === 'EKOEN') {
-      const vPln = Number(v.total_pln) || 0
-      const vInt = Number(v.internal_cost_pln) || 0
       sumLaborPln += (Number(v.labor_cost_pln) || 0)
       sumKm += (Number(v.km) || 0)
-      combinedItemsParts.push(
-        `--- WIZYTA ${v.label} (EKOEN PLN) ---\nOferta: ${v.offer_number || '-'} | Netto FV: ${vPln.toFixed(2)} PLN` +
-        (vInt > 0 ? ` | Wew. bez FV: ${vInt.toFixed(2)} PLN` : '') +
-        (v.route ? ` | Trasa: ${v.route}` : '')
-      )
     } else {
-      let visitEur = 0
-      const plGroups = {}
-
-      ;(v.selected_services || []).forEach(svc => {
-        const pl = svc.plname || 'Inne'
-        const lp = svc.lp
-        const itemName = svc.name || 'Usługa'
-        const price = Number(svc.price) || 0
-
-        visitEur += price
-        if (!plGroups[pl]) plGroups[pl] = []
-        if (lp && String(lp).trim() !== '') plGroups[pl].push(lp)
-        else plGroups[pl].push(itemName)
-      })
-
-      const stringParts = []
-      Object.keys(plGroups).forEach(pl => {
-        const shortName = pl.replace('Axon Easy', 'AXE').replace('Axon', 'AX')
-        stringParts.push(plGroups[pl].length > 0 ? `${shortName}: ${plGroups[pl].join(', ')}` : shortName)
-      })
-      let vItemsStr = stringParts.join('; ')
-
       const vRbhQty = Number(v.rbg_qty) || 0
-      const vRbhRate = Number(v.rbg_rate) || 0
-      visitEur += (vRbhQty * vRbhRate)
       globalRbh += vRbhQty
-      if (vRbhQty > 0) vItemsStr += (vItemsStr ? ' + ' : '') + vRbhQty + ' rbh'
-
       if (v.travel_type === 'ryczalt') {
-        const f = Number(v.travel_flat) || 0
-        visitEur += f
-        globalTravelEur += f
+        globalTravelEur += (Number(v.travel_flat) || 0)
       } else {
-        const d = (Number(v.travel_km) || 0) * (Number(v.travel_rate) || 0)
-        visitEur += d
-        globalTravelEur += d
+        globalTravelEur += (Number(v.travel_km) || 0) * (Number(v.travel_rate) || 0)
         sumKm += (Number(v.travel_km) || 0)
       }
-
       globalOrderCostEur += (Number(v.order_cost_eur) || 0)
-
-      if (vItemsStr && vItemsStr.trim() !== '') combinedItemsParts.push(`--- WIZYTA ${v.label} ---\n${vItemsStr}`)
-      else if (visitEur > 0) combinedItemsParts.push(`--- WIZYTA ${v.label} ---\nRozliczenie dojazdu / Praca serwisanta`)
     }
 
-    if (v.notes && v.notes.trim() !== '') combinedNotesArr.push(`--- WIZYTA ${v.label} ---\n${v.notes}`)
+    combinedItemsParts.push(formatVisitCanonicalLine(v, vIdx, mode))
+
+    if (v.notes && v.notes.trim() !== '') {
+      combinedNotesArr.push(
+        multiVisitCount > 1 ? `[Wizyta ${v.label}]: ${v.notes.trim()}` : v.notes.trim()
+      )
+    }
   })
 
   const finalSaveStatus = asPreSettled
@@ -1636,7 +1708,7 @@ const saveSettlement = (asPreSettled = false) => {
     date: mainDate,
     tech: mainTech,
     type: mainType,
-    items_str: combinedItemsParts.join('\n\n'),
+    items_str: combinedItemsParts.join('\n'),
     total_eur: finalAmountEuro,
     order_cost_eur: mode === 'EEP' ? Number(globalOrderCostEur.toFixed(2)) : 0,
     total_pln: mode === 'EKOEN' ? Number(globalTotalPln.value.toFixed(2)) : 0,

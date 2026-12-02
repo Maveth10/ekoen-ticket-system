@@ -446,7 +446,13 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useBillingsStore, BILLINGS_UI_KEY } from '../../stores/useBillingsStore'
+import {
+  useBillingsStore,
+  BILLINGS_UI_KEY,
+  normalizeBillingItem,
+  formatVisitCanonicalLine,
+  parseSafeBillingMoney
+} from '../../stores/useBillingsStore'
 import { useTicketsStore } from '../../stores/useTicketsStore'
 import { useScheduleStore } from '../../stores/useScheduleStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
@@ -574,8 +580,17 @@ const computeBillingMetaRaw = (item) => {
     try { sd = JSON.parse(sd) } catch (_) { sd = null }
   }
   const dispId = String(item?.ticket_id || item?.id || '').toUpperCase().trim()
-  const rawMode = String(sd?.settlement_mode || item?.settlement_mode || '').toUpperCase()
-  const mode = rawMode === 'EKOEN' || (!rawMode && /^(EE_|EKO-|OES\/)/.test(dispId)) ? 'EKOEN' : 'EEP'
+  const eurRaw = parseSafeBillingMoney(item?.total_eur ?? sd?.total_eur)
+  const plnRaw = parseSafeBillingMoney(item?.total_pln ?? sd?.total_pln)
+  const intPlnRaw = parseSafeBillingMoney(item?.internal_cost_pln ?? sd?.internal_cost_pln)
+
+  const rawMode = String(item?.settlement_mode || sd?.settlement_mode || '').toUpperCase()
+  const mode = rawMode === 'EKOEN' || (eurRaw === 0 && (plnRaw > 0 || intPlnRaw > 0)) || (!rawMode && /^(EE_|EKO[-_]|OES[/_]|SERWIS[/_])/.test(dispId))
+    ? 'EKOEN'
+    : 'EEP'
+
+  const explicitState = String(item?.billing_state || sd?.billing_state || '').toUpperCase()
+  const isExplicitSettled = explicitState === 'SETTLED' || explicitState === 'CORRECTED'
 
   const combinedStatusText = [
     item?.billing_state,
@@ -587,23 +602,20 @@ const computeBillingMetaRaw = (item) => {
     item?.status
   ].filter(Boolean).join(' | ').toUpperCase()
 
-  const isWstepne =
-    item?.billing_state === 'PRE_SETTLED' ||
-    sd?.billing_state === 'PRE_SETTLED' ||
+  const isWstepne = !isExplicitSettled && (
+    explicitState === 'PRE_SETTLED' ||
     combinedStatusText.includes('WSTĘPN') ||
     combinedStatusText.includes('WSTEPN')
+  )
 
-  const eur = mode === 'EEP' ? (parseFloat(sd?.total_eur ?? item?.total_eur) || 0) : 0
-  const orderCostEur = mode === 'EEP' ? (parseFloat(sd?.order_cost_eur) || 0) : 0
-  const pln = mode === 'EKOEN' ? (parseFloat(sd?.total_pln ?? item?.total_pln) || 0) : 0
-  const internalPln = mode === 'EKOEN' ? (parseFloat(sd?.internal_cost_pln) || 0) : 0
-  const laborPln = mode === 'EKOEN' ? (parseFloat(sd?.labor_cost_pln) || 0) : 0
+  const eur = mode === 'EEP' ? eurRaw : 0
+  const orderCostEur = mode === 'EEP' ? parseSafeBillingMoney(item?.order_cost_eur ?? sd?.order_cost_eur) : 0
+  const pln = mode === 'EKOEN' ? plnRaw : 0
+  const internalPln = mode === 'EKOEN' ? intPlnRaw : 0
+  const laborPln = mode === 'EKOEN' ? parseSafeBillingMoney(item?.labor_cost_pln ?? sd?.labor_cost_pln) : 0
 
   const hasExplicitSettledFlag =
-    item?.billing_state === 'SETTLED' ||
-    item?.billing_state === 'CORRECTED' ||
-    sd?.billing_state === 'SETTLED' ||
-    sd?.billing_state === 'CORRECTED' ||
+    isExplicitSettled ||
     combinedStatusText.includes('POPRAWION') ||
     (combinedStatusText.includes('ROZLICZON') && !combinedStatusText.includes('NIEROZLICZON') && !isWstepne)
 
@@ -678,6 +690,13 @@ const normalizeAndSyncBillingsPool = () => {
 
   const byCode = new Map()
   store.billings.forEach(item => {
+    const rawItems = String(item?.items_str || item?.saved_data?.items_str || '').trim()
+    const hasVisits = Array.isArray(item?.saved_data?.visits_array) && item.saved_data.visits_array.length > 0
+    if (rawItems && !hasVisits) {
+      const healed = normalizeBillingItem(item, store.pricelists || {})
+      if (healed) Object.assign(item, healed)
+    }
+
     const meta = computeBillingMetaRaw(item)
     if (meta.isSettled && item.billing_state !== 'SETTLED' && item.billing_state !== 'CORRECTED') {
       item.billing_state = 'SETTLED'
@@ -718,7 +737,7 @@ const normalizeAndSyncBillingsPool = () => {
     const isAlreadySettled = (workSt.includes('rozliczone') && !workSt.includes('wstępnie') && !workSt.includes('nierozliczone')) || settSt.includes('rozlicz')
     const isPrelim = workSt.includes('wstępnie') || workSt.includes('wstepnie')
 
-    store.billings.unshift({
+    const injected = normalizeBillingItem({
       id: t.id || code,
       ticket_id: code,
       client: t.client || 'EKOEN',
@@ -739,8 +758,12 @@ const normalizeAndSyncBillingsPool = () => {
         parts_str: t.parts_str || '',
         report_url: t.report_url || ''
       }
-    })
-    addedAny = true
+    }, store.pricelists || {})
+
+    if (injected) {
+      store.billings.unshift(injected)
+      addedAny = true
+    }
   })
 
   if (addedAny) {
@@ -774,9 +797,18 @@ const checkBillingSearchEnhanced = (item, queryStr) => {
   const qUp = rawQ.toUpperCase()
   if (qUp === 'STATUS:ROZLICZONE' || qUp === 'SETTLED') return meta.isSettled
   if (qUp === 'STATUS:DO ROZLICZENIA' || qUp === 'UNSETTLED') return !meta.isSettled
-  const searchableItem = meta.allTechsStr && meta.allTechsStr !== item.technician
-    ? { ...item, technician: meta.allTechsStr }
-    : item
+
+  const visits = Array.isArray(meta.sd?.visits_array) ? meta.sd.visits_array : []
+  const canonicalScope = visits.length > 0
+    ? visits.map((v, idx) => formatVisitCanonicalLine(v, idx, meta.mode)).join(' | ')
+    : ''
+  const combinedItemsStr = [item.items_str, meta.sd?.items_str, canonicalScope].filter(Boolean).join(' | ')
+
+  const searchableItem = {
+    ...item,
+    technician: meta.allTechsStr || item.technician,
+    items_str: combinedItemsStr
+  }
   return checkBillingSearch(searchableItem, rawQ)
 }
 
@@ -787,8 +819,10 @@ const { filteredBaseList, tabCounts } = useSmartKpiFilters(store, checkBillingSe
 
 const modeScopedBaseList = computed(() => {
   return filteredBaseList.value.filter(item => {
-    if (item.billing_state === 'NEW' || item.status === 'Nowe' || item.ticket_status === 'Nowe') return false
     const meta = parseBillingMeta(item)
+    if (!meta.isSettled && !meta.isWstepne && (item.billing_state === 'NEW' || item.status === 'Nowe' || item.ticket_status === 'Nowe')) {
+      return false
+    }
     if (activeBillingMode.value === 'EEP' && meta.mode !== 'EEP') return false
     if (activeBillingMode.value === 'EKOEN' && meta.mode !== 'EKOEN') return false
     return true
@@ -796,7 +830,10 @@ const modeScopedBaseList = computed(() => {
 })
 
 const validBillingsCount = computed(() =>
-  (store.billings || []).filter(item => !(item.billing_state === 'NEW' || item.status === 'Nowe' || item.ticket_status === 'Nowe')).length
+  (store.billings || []).filter(item => {
+    const meta = parseBillingMeta(item)
+    return meta.isSettled || meta.isWstepne || !(item.billing_state === 'NEW' || item.status === 'Nowe' || item.ticket_status === 'Nowe')
+  }).length
 )
 
 const quickFilterOptions = computed(() => {
@@ -1338,7 +1375,7 @@ watch(activeAccentHex, () => {
   store.syncAccentColorOnTabs()
 })
 
-watch(() => [store.billings.length, ticketsStore.tickets.length], () => {
+watch(() => [store.billings.length, ticketsStore.tickets.length, Object.keys(store.pricelists || {}).length], () => {
   normalizeAndSyncBillingsPool()
 })
 

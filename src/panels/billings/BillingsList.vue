@@ -428,7 +428,11 @@
 
                       <!-- ZAKRES / LOGISTYKA -->
                       <div v-else-if="col.id === 'details'" class="flex flex-col gap-0.5 min-w-0">
-                        <div class="text-[11px] font-bold truncate" :class="isDark ? 'text-slate-200' : 'text-slate-700'" :title="getSummary(item).detailsPrimary">
+                        <div
+                          class="text-[11px] font-bold truncate"
+                          :class="isDark ? 'text-slate-200' : 'text-slate-700'"
+                          :title="getSummary(item).detailsTooltip || getSummary(item).detailsPrimary"
+                        >
                           {{ getSummary(item).detailsPrimary || '-' }}
                         </div>
                         <div v-if="getSummary(item).detailsSecondary" class="text-[10px] font-semibold text-slate-400 truncate" :title="getSummary(item).detailsSecondary">
@@ -583,7 +587,13 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { useBillingsStore } from '../../stores/useBillingsStore'
+import {
+  useBillingsStore,
+  toRomanVisitLabel,
+  formatVisitScopeSummary,
+  formatVisitCanonicalLine,
+  parseUniversalItemsStrToVisits
+} from '../../stores/useBillingsStore'
 import { useTechniciansStore } from '../../stores/useTechniciansStore'
 import { useMapStore } from '../../stores/useMapStore'
 import { useScheduleStore } from '../../stores/useScheduleStore'
@@ -678,9 +688,86 @@ const formatDate = (dStr) => {
   return d ? formatDateObjPl(d) : '-'
 }
 
+const beautifyHistoricalScopeText = (rawStr) => {
+  if (!rawStr) return ''
+  let s = String(rawStr)
+    .replace(/^"+|"+$/g, '')
+    .replace(/\[\s*Wizyta\s+(\d+)/gi, (_, num) => `[Wizyta ${toRomanVisitLabel(num)}`)
+    .replace(/\b(AXE|Axon\s*Easy)\s*(\d),(\d)\b/gi, 'AXE $2.$3')
+    .replace(/\bAxon\s*Easy\b/gi, 'AXE')
+    .replace(/\b(?:Axon\s*Side\s*DLBS|AX\s*Side\s*DLBS)\b/gi, 'AXS DLBS')
+    .replace(/(^|\|\s*|:\s*)DLBS\s+(?=\d)/gi, '$1AXS DLBS: ')
+    .replace(/,\s*(?=\d)/g, ', ')
+    .replace(/\|\s*\|+/g, '|')
+    .replace(/\|\s*(?=\(\d+(?:[.,]\d+)?\s*€\)\s*$)/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+
+  // Ochrona przed podwójnym dopiskiem RBH / Dojazd w dawnych ręcznych zapisach
+  s = s.replace(/\+?\s*(\d+(?:[.,]\d+)?\s*RBH)\s*\|\s*\+\s*\1/gi, '| + $1')
+  s = s.replace(/\+?\s*(Dojazd\s*\([^)]+\))\s*\|\s*\+\s*\1/gi, '| + $1')
+  return s.replace(/^[|\s]+|[|\s]+$/g, '').trim()
+}
+
+const cleanBillingNotesText = (rawNotes, visitsCount = 1) => {
+  if (!rawNotes) return ''
+  return String(rawNotes)
+    .replace(/---\s*WIZYTA\s+([IVX0-9]+)[^-]*---\s*\n?/gi, (_, lbl) =>
+      visitsCount > 1 ? `[Wizyta ${toRomanVisitLabel(lbl)}]: ` : ''
+    )
+    .replace(/\[\s*Wizyta\s+([IVX0-9]+)[^\]]*\]\s*:?\s*/gi, (_, lbl) =>
+      visitsCount > 1 ? `[Wizyta ${toRomanVisitLabel(lbl)}]: ` : ''
+    )
+    .replace(/\r?\n+/g, visitsCount > 1 ? ' • ' : ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+}
+
+const effectiveVisitsWeakCache = new WeakMap()
+
+const resolveEffectiveVisitsForItem = (item) => {
+  if (!item || typeof item !== 'object') return []
+  const plCount = Object.keys(store.pricelists || {}).length
+  const cached = effectiveVisitsWeakCache.get(item)
+  if (cached && cached.plCount === plCount) return cached.visits
+
+  const sd = parseSavedJson(item)
+  const dispId = String(item?.ticket_id || item?.id || '').toUpperCase().trim()
+  const mode = String(sd?.settlement_mode || item?.settlement_mode || '').toUpperCase() === 'EKOEN' ||
+    /^(EE_|EKO-|OES\/)/.test(dispId) ? 'EKOEN' : 'EEP'
+
+  let visits = []
+  if (Array.isArray(sd?.visits_array) && sd.visits_array.length > 0) {
+    visits = sd.visits_array.map((v, idx) => ({
+      ...v,
+      label: toRomanVisitLabel(v?.label, idx),
+      tech: v?.tech || sd?.tech || item?.technician || '',
+      date: v?.date || sd?.date || item?.closed_date || ''
+    }))
+  } else {
+    const rawItems = String(sd?.items_str || item?.items_str || '').trim()
+    if (rawItems && rawItems !== '-' && !/^do weryfikacji cennikowej$/i.test(rawItems)) {
+      visits = parseUniversalItemsStrToVisits(rawItems, {
+        mode,
+        date: sd?.date || item?.closed_date || item?.date || '',
+        tech: sd?.tech || item?.technician || '',
+        client: sd?.client || item?.client || 'EKOEN',
+        totalEur: parseFloat(sd?.total_eur ?? item?.total_eur) || 0,
+        totalPln: parseFloat(sd?.total_pln ?? item?.total_pln) || 0,
+        offerNumber: sd?.offer_number || item?.offer_number || '',
+        notes: sd?.notes || item?.notes || '',
+        pricelists: store.pricelists || {}
+      })
+    }
+  }
+
+  effectiveVisitsWeakCache.set(item, { plCount, visits })
+  return visits
+}
+
 const getEffectiveDateText = (item) => {
   const sd = parseSavedJson(item)
-  const visits = Array.isArray(sd?.visits_array) ? sd.visits_array : []
+  const visits = resolveEffectiveVisitsForItem(item)
   let latestVisitDate = null
   visits.forEach(v => {
     const vd = extractLatestDateObj(v?.date)
@@ -698,7 +785,7 @@ const getEffectiveDateText = (item) => {
 
 const getTechDisplayMeta = (item) => {
   const sd = parseSavedJson(item)
-  const visits = Array.isArray(sd?.visits_array) ? sd.visits_array : []
+  const visits = resolveEffectiveVisitsForItem(item)
 
   if (visits.length > 0) {
     let bestTech = ''
@@ -747,11 +834,16 @@ const getTechDisplayMeta = (item) => {
 const computeSummaryOnce = (item) => {
   const sd = parseSavedJson(item)
   const dispId = String(item?.ticket_id || item?.id || '').toUpperCase().trim()
-  const rawMode = String(sd?.settlement_mode || item?.settlement_mode || '').toUpperCase()
-  const mode = rawMode === 'EKOEN' || (!rawMode && /^(EE_|EKO-|OES\/)/.test(dispId)) ? 'EKOEN' : 'EEP'
+  const rawMode = String(item?.settlement_mode || sd?.settlement_mode || '').toUpperCase()
+  const mode = rawMode === 'EKOEN' || (!rawMode && /^(EE_|EKO[-_]|OES[/_]|SERWIS[/_])/.test(dispId)) ? 'EKOEN' : 'EEP'
   const reportUrl = sd?.report_url || item?.report_url || item?.raport_url || ''
+  const visits = resolveEffectiveVisitsForItem(item)
+  const visitsCount = visits.length
   const revisit = String(sd?.status_revisit || '').toUpperCase() === 'TAK' ||
-    (Array.isArray(sd?.visits_array) && sd.visits_array.some(v => Boolean(v.status_revisit)))
+    visits.some(v => Boolean(v.status_revisit))
+
+  const explicitState = String(item?.billing_state || sd?.billing_state || '').toUpperCase()
+  const isExplicitSettled = explicitState === 'SETTLED' || explicitState === 'CORRECTED'
 
   const combined = [
     item?.billing_state,
@@ -763,11 +855,11 @@ const computeSummaryOnce = (item) => {
     item?.status
   ].filter(Boolean).join(' | ').toUpperCase()
 
-  const isPrelim =
-    item?.billing_state === 'PRE_SETTLED' ||
-    sd?.billing_state === 'PRE_SETTLED' ||
+  const isPrelim = !isExplicitSettled && (
+    explicitState === 'PRE_SETTLED' ||
     combined.includes('WSTĘPN') ||
     combined.includes('WSTEPN')
+  )
 
   const hasSavedMoney = (parseFloat(sd?.total_eur) > 0 || parseFloat(sd?.total_pln) > 0 || parseFloat(sd?.internal_cost_pln) > 0) && !isPrelim
   const isSettled = !isPrelim && Boolean(
@@ -780,17 +872,48 @@ const computeSummaryOnce = (item) => {
     hasSavedMoney
   )
 
+  const cleanedNotes = cleanBillingNotesText(sd?.notes || item?.notes || '', Math.max(1, visitsCount))
+
   if (mode === 'EKOEN') {
     const pln = parseFloat(sd?.total_pln ?? item?.total_pln) || 0
-    const intPln = parseFloat(sd?.internal_cost_pln) || 0
-    const fvIssued = String(sd?.invoice_issued || '').toUpperCase() === 'TAK'
+    const intPln = parseFloat(sd?.internal_cost_pln ?? item?.internal_cost_pln) || 0
+    const fvIssued = String(sd?.invoice_issued || item?.invoice_issued || '').toUpperCase() === 'TAK'
     const amountText = pln > 0 ? `${pln.toFixed(2)} PLN` : (intPln > 0 ? `Wew: ${intPln.toFixed(2)} zł` : '0.00 PLN')
     const fvBadge = pln > 0 ? (fvIssued ? 'FV: TAK' : 'FV: NIE') : ''
 
+    const v0 = visits[0] || {}
+    const offerNum = String(sd?.offer_number || item?.offer_number || v0.offer_number || '').trim()
+    const validOffer = offerNum && offerNum !== '-' ? offerNum : ''
+    const route = String(sd?.route || item?.route || v0.route || '').trim()
+    const km = parseFloat(sd?.km ?? item?.km ?? v0.km) || 0
+    const hasLodging = String(sd?.lodging || item?.lodging || v0.lodging || '').toUpperCase() === 'TAK'
+
     const logParts = []
-    if (sd?.route) logParts.push(sd.route)
-    if (parseFloat(sd?.km) > 0) logParts.push(`${sd.km} km`)
-    if (String(sd?.lodging || '').toUpperCase() === 'TAK') logParts.push('Nocleg')
+    if (route) logParts.push(route)
+    if (km > 0) logParts.push(`${km} km`)
+    if (hasLodging) logParts.push('Nocleg')
+
+    if (visitsCount > 1) {
+      const canonicalLines = visits.map((v, idx) => formatVisitCanonicalLine(v, idx, 'EKOEN'))
+      return {
+        mode,
+        isPrelim,
+        isSettled,
+        amountText,
+        fvBadge,
+        fvIssued,
+        revisit,
+        subText: validOffer || `Wizyty: ${visitsCount}`,
+        detailsPrimary: canonicalLines.join(' • '),
+        detailsTooltip: canonicalLines.join('\n'),
+        detailsSecondary: cleanedNotes || logParts.join(' • '),
+        reportUrl
+      }
+    }
+
+    const primaryLabel = validOffer
+      ? `Oferta: ${validOffer}`
+      : (intPln > 0 && pln === 0 ? 'Zlecenie wewnętrzne EKOEN' : (cleanedNotes || 'Zlecenie własne EKOEN'))
 
     return {
       mode,
@@ -800,16 +923,40 @@ const computeSummaryOnce = (item) => {
       fvBadge,
       fvIssued,
       revisit,
-      subText: sd?.offer_number || '',
-      detailsPrimary: sd?.offer_number ? `Oferta: ${sd.offer_number}` : (sd?.notes || 'Zlecenie własne EKOEN'),
-      detailsSecondary: logParts.join(' • ') || (sd?.notes || ''),
+      subText: validOffer,
+      detailsPrimary: primaryLabel,
+      detailsTooltip: visitsCount === 1 ? formatVisitCanonicalLine(v0, 0, 'EKOEN') : primaryLabel,
+      detailsSecondary: logParts.join(' • ') || (validOffer ? cleanedNotes : ''),
       reportUrl
     }
   }
 
   const eur = parseFloat(sd?.total_eur ?? item?.total_eur) || 0
-  const visitsCount = Array.isArray(sd?.visits_array) ? sd.visits_array.length : 0
-  const cleanItems = String(sd?.items_str || '').replace(/---\s*WIZYTA[^-]+---\n?/gi, '').replace(/\n+/g, ' | ').trim()
+  let detailsPrimary = 'Do weryfikacji cennikowej'
+  let detailsTooltip = ''
+
+  if (visitsCount > 1) {
+    const canonicalLines = visits.map((v, idx) =>
+      beautifyHistoricalScopeText(formatVisitCanonicalLine(v, idx, 'EEP'))
+    )
+    detailsPrimary = canonicalLines.join(' • ')
+    detailsTooltip = canonicalLines.join('\n')
+  } else if (visitsCount === 1) {
+    const v0 = visits[0]
+    const singleScope = beautifyHistoricalScopeText(formatVisitScopeSummary(v0, 'EEP').scopeText)
+    detailsPrimary = (singleScope && singleScope !== 'Rozliczenie wizyty')
+      ? singleScope
+      : ((isSettled || isPrelim) ? 'Rozliczenie dojazdu / Praca serwisanta' : 'Do weryfikacji cennikowej')
+    detailsTooltip = beautifyHistoricalScopeText(formatVisitCanonicalLine(v0, 0, 'EEP'))
+  } else {
+    const rawItems = beautifyHistoricalScopeText(
+      String(sd?.items_str || item?.items_str || '').replace(/---\s*WIZYTA[^-]+---\n?/gi, '').replace(/\n+/g, ' | ').trim()
+    )
+    if (rawItems && rawItems !== '-') {
+      detailsPrimary = rawItems
+      detailsTooltip = rawItems
+    }
+  }
 
   return {
     mode: 'EEP',
@@ -820,8 +967,9 @@ const computeSummaryOnce = (item) => {
     fvIssued: false,
     revisit,
     subText: visitsCount > 1 ? `Wizyty: ${visitsCount}` : '',
-    detailsPrimary: cleanItems || 'Do weryfikacji cennikowej',
-    detailsSecondary: String(sd?.notes || '').replace(/---\s*WIZYTA[^-]+---\n?/gi, '').replace(/\n+/g, ' ').trim(),
+    detailsPrimary,
+    detailsTooltip: detailsTooltip || detailsPrimary,
+    detailsSecondary: cleanedNotes,
     reportUrl
   }
 }
@@ -860,16 +1008,19 @@ const buildVisitsForItem = (item) => {
   const rootMode = String(sd?.settlement_mode || item?.settlement_mode || '').toUpperCase() === 'EKOEN' ||
     /^(EE_|EKO-|OES\/)/.test(dispId) ? 'EKOEN' : 'EEP'
 
-  if (Array.isArray(sd?.visits_array) && sd.visits_array.length > 0) {
-    return sd.visits_array.map((v, idx) => {
+  const effectiveVisits = resolveEffectiveVisitsForItem(item)
+
+  if (effectiveVisits.length > 0) {
+    return effectiveVisits.map((v, idx) => {
       const vMode = String(v.settlement_mode || rootMode).toUpperCase() === 'EKOEN' ? 'EKOEN' : 'EEP'
-      const label = v.label || ROMAN_LABELS[idx] || String(idx + 1)
+      const label = toRomanVisitLabel(v.label, idx)
 
       if (vMode === 'EKOEN') {
         const pln = parseFloat(v.total_pln) || 0
         const intPln = parseFloat(v.internal_cost_pln) || 0
+        const offerNum = String(v.offer_number || '').trim()
         const parts = []
-        if (v.offer_number) parts.push(`Oferta: ${v.offer_number}`)
+        if (offerNum && offerNum !== '-') parts.push(`Oferta: ${offerNum}`)
         if (v.route) parts.push(`Trasa: ${v.route}`)
         if (parseFloat(v.km) > 0) parts.push(`${v.km} km`)
         if (String(v.lodging || '').toUpperCase() === 'TAK') parts.push('Nocleg')
@@ -881,7 +1032,7 @@ const buildVisitsForItem = (item) => {
           type: v.type || '',
           tech: v.tech || item.technician || '',
           scopeText: parts.join(' • ') || 'Rozliczenie wizyty EKOEN',
-          notes: v.notes || '',
+          notes: cleanBillingNotesText(v.notes, 1),
           amountText: pln > 0 ? `${pln.toFixed(2)} PLN` : (intPln > 0 ? `Wew: ${intPln.toFixed(2)} zł` : '0.00 PLN'),
           revisit: Boolean(v.status_revisit),
           reportUrl: v.report_url || '',
@@ -889,23 +1040,8 @@ const buildVisitsForItem = (item) => {
         }
       }
 
-      let svcEur = 0
-      const svcNames = []
-      ;(v.selected_services || []).forEach(s => {
-        svcEur += (parseFloat(s.price) || 0)
-        svcNames.push(s.lp || s.name)
-      })
-      const rbhQty = parseFloat(v.rbg_qty) || 0
-      const rbhEur = rbhQty * (parseFloat(v.rbg_rate) || 0)
-      const trEur = v.travel_type === 'ryczalt'
-        ? (parseFloat(v.travel_flat) || 0)
-        : ((parseFloat(v.travel_km) || 0) * (parseFloat(v.travel_rate) || 0))
-      const totalVisitEur = svcEur + rbhEur + trEur
-
-      const scopeParts = []
-      if (svcNames.length) scopeParts.push(svcNames.join(', '))
-      if (rbhQty > 0) scopeParts.push(`${rbhQty} RBH`)
-      if (trEur > 0) scopeParts.push(`Dojazd: €${trEur.toFixed(0)}`)
+      const { scopeText, visitEur } = formatVisitScopeSummary(v, 'EEP')
+      const cleanScope = beautifyHistoricalScopeText(scopeText)
 
       return {
         key: v.id || `${item.id}_v_${idx}`,
@@ -913,9 +1049,9 @@ const buildVisitsForItem = (item) => {
         date: formatDate(v.date),
         type: v.type || '',
         tech: v.tech || item.technician || '',
-        scopeText: scopeParts.join(' + ') || 'Wizyta serwisowa EEP',
-        notes: v.notes || '',
-        amountText: `€ ${totalVisitEur.toFixed(2)}`,
+        scopeText: (cleanScope && cleanScope !== 'Rozliczenie wizyty') ? cleanScope : 'Wizyta serwisowa EEP',
+        notes: cleanBillingNotesText(v.notes, 1),
+        amountText: `€ ${visitEur.toFixed(2)}`,
         revisit: Boolean(v.status_revisit),
         reportUrl: v.report_url || '',
         isPreviewOnly: false
@@ -951,11 +1087,11 @@ const buildVisitsForItem = (item) => {
   if (diagBlocks.length >= 5) {
     const parsed = []
     for (let i = 1; i < diagBlocks.length; i += 2) {
-      const lbl = String(diagBlocks[i] || '').trim()
+      const lbl = toRomanVisitLabel(diagBlocks[i], parsed.length)
       const content = String(diagBlocks[i + 1] || '').trim()
       parsed.push({
         key: `${item.id}_diag_${i}`,
-        label: lbl || ROMAN_LABELS[parsed.length] || String(parsed.length + 1),
+        label: lbl,
         date: '-',
         type: 'Z diagnozy',
         tech: item.technician || '',
