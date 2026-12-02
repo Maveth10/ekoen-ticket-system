@@ -1,10 +1,55 @@
 import { defineStore } from 'pinia'
 import { useTheme } from '../composables/useTheme'
 import { useAuthStore } from './useAuthStore'
+import { formatAccountName } from '../composables/userFormat'
 
 let cloudSyncDebounceTimer = null
 let pendingCloudPatch = {}
 let isHydratingFromCloud = false
+
+let feedbackPollTimer = null
+let feedbackInflightPromise = null
+let feedbackVisibilityHandler = null
+const knownFeedbackMsgIds = new Set()
+const localPreviewByMsgId = new Map()
+let baselineLoadedForEmail = ''
+
+const NON_SERIALIZABLE_STATE_KEYS = [
+  'cloudSyncVersion',
+  'pendingMapJump',
+  'pendingLogisticsJump',
+  'offersActiveTab',
+  'changelogEntries',
+  'myFeedbackMessages',
+  'feedbackThreads',
+  'isFeedbackLoading',
+  'feedbackReadMap',
+  'activeFeedbackViewTarget',
+  'feedbackPopup',
+  'pendingFeedbackJump'
+]
+
+const playSubtleFeedbackChime = () => {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext
+    if (!AudioCtx) return
+    const ctx = new AudioCtx()
+    const tone = (freq, start, dur) => {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + start)
+      gain.gain.setValueAtTime(0.11, ctx.currentTime + start)
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + dur)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start(ctx.currentTime + start)
+      osc.stop(ctx.currentTime + start + dur)
+    }
+    tone(659.25, 0, 0.12)
+    tone(987.77, 0.11, 0.2)
+  } catch (_) {}
+}
 
 const LOCAL_MIRROR_KEYS = {
   bentoLayout: 'ekoen_bento_layout',
@@ -53,15 +98,84 @@ export const useSettingsStore = defineStore('settings', {
     autoLogoutMinutes: 30,
     cloudSyncVersion: 0,
     pendingMapJump: null,
-    offersActiveTab: 'ACTIVE'
+    pendingLogisticsJump: null,
+    offersActiveTab: 'ACTIVE',
+
+    // 6. RUNTIME: CHANGELOG, CZAT FEEDBACKOWY I POWIADOMIENIA LIVE
+    changelogEntries: [],
+    myFeedbackMessages: [],
+    feedbackThreads: [],
+    isFeedbackLoading: false,
+    feedbackReadMap: { initialized: false, myLastReadId: '', threadsLastReadId: {} },
+    activeFeedbackViewTarget: '', // '' | 'USER_MODAL' | 'DEV:<emailLower>'
+    feedbackPopup: null,
+    pendingFeedbackJump: null
   }),
+
+  getters: {
+    unreadByThreadMap(state) {
+      const map = {}
+      const readThreads = state.feedbackReadMap?.threadsLastReadId || {}
+      ;(state.feedbackThreads || []).forEach(th => {
+        const key = String(th.userEmail || '').toLowerCase().trim()
+        if (!key) return
+        const msgs = Array.isArray(th.messages) ? th.messages : []
+        const lastReadId = readThreads[key] || ''
+
+        let startIdx = 0
+        if (lastReadId) {
+          const foundIdx = msgs.findIndex(m => m.id === lastReadId)
+          startIdx = foundIdx > -1 ? foundIdx + 1 : (th.lastSenderRole === 'DEV' ? msgs.length : 0)
+        }
+
+        let unreadCount = 0
+        for (let i = startIdx; i < msgs.length; i++) {
+          if (msgs[i].senderRole === 'USER' && !String(msgs[i].id || '').startsWith('TEMP_')) {
+            unreadCount++
+          }
+        }
+
+        map[key] = {
+          count: unreadCount,
+          isNewThread: !lastReadId && unreadCount > 0 && !msgs.some(m => m.senderRole === 'DEV')
+        }
+      })
+      return map
+    },
+
+    myUnreadFeedbackCount(state) {
+      const msgs = Array.isArray(state.myFeedbackMessages) ? state.myFeedbackMessages : []
+      if (msgs.length === 0) return 0
+      const lastReadId = state.feedbackReadMap?.myLastReadId || ''
+
+      let startIdx = 0
+      if (lastReadId) {
+        const foundIdx = msgs.findIndex(m => m.id === lastReadId)
+        startIdx = foundIdx > -1 ? foundIdx + 1 : (msgs[msgs.length - 1]?.senderRole === 'USER' ? msgs.length : 0)
+      }
+
+      let count = 0
+      for (let i = startIdx; i < msgs.length; i++) {
+        if (msgs[i].senderRole === 'DEV' && !String(msgs[i].id || '').startsWith('TEMP_')) {
+          count++
+        }
+      }
+      return count
+    },
+
+    totalFeedbackUnread() {
+      const auth = useAuthStore()
+      if (auth.isDev) {
+        return Object.values(this.unreadByThreadMap).reduce((sum, item) => sum + (item.count || 0), 0)
+      }
+      return this.myUnreadFeedbackCount
+    }
+  },
 
   actions: {
     getSerializablePreferences() {
       const copy = { ...this.$state }
-      delete copy.cloudSyncVersion
-      delete copy.pendingMapJump
-      delete copy.offersActiveTab
+      NON_SERIALIZABLE_STATE_KEYS.forEach(k => { delete copy[k] })
       return JSON.parse(JSON.stringify(copy))
     },
 
@@ -74,8 +188,7 @@ export const useSettingsStore = defineStore('settings', {
         const saved = localStorage.getItem('EKOEN_USER_SETTINGS')
         if (saved) {
           const parsed = JSON.parse(saved)
-          delete parsed.cloudSyncVersion
-          delete parsed.pendingMapJump
+          NON_SERIALIZABLE_STATE_KEYS.forEach(k => { delete parsed[k] })
           Object.assign(this.$state, parsed)
         }
         const { syncFromSettings } = useTheme()
@@ -147,8 +260,7 @@ export const useSettingsStore = defineStore('settings', {
       try {
         if (cloudObj.userPreferences && typeof cloudObj.userPreferences === 'object') {
           const prefs = { ...cloudObj.userPreferences }
-          delete prefs.cloudSyncVersion
-          delete prefs.pendingMapJump
+          NON_SERIALIZABLE_STATE_KEYS.forEach(k => { delete prefs[k] })
           Object.assign(this.$state, prefs)
           localStorage.setItem('EKOEN_USER_SETTINGS', JSON.stringify(this.getSerializablePreferences()))
           const { syncFromSettings } = useTheme()
@@ -195,6 +307,512 @@ export const useSettingsStore = defineStore('settings', {
         lng: parseFloat(String(stationObj.gps_lng || '').replace(',', '.')),
         ts: Date.now()
       }
+    },
+
+    // =====================================================================
+    // SILNIK CHANGELOGU, CZATU 0 MS I GLOBALNYCH POWIADOMIEŃ LIVE
+    // =====================================================================
+    _fbKeys() {
+      const auth = useAuthStore()
+      const email = String(auth.user?.email || auth.user?.username || 'anon').trim().toLowerCase()
+      return {
+        email,
+        isDev: Boolean(auth.isDev),
+        cacheKey: `CACHE_FEEDBACK_HUB_${email}`,
+        readKey: `EKOEN_FEEDBACK_READ_${email}`
+      }
+    },
+
+    _persistFeedbackReadMap() {
+      const { readKey } = this._fbKeys()
+      try {
+        localStorage.setItem(readKey, JSON.stringify(this.feedbackReadMap))
+      } catch (_) {}
+    },
+
+    _persistFeedbackHubCache() {
+      const { cacheKey } = this._fbKeys()
+      try {
+        localStorage.setItem(cacheKey, JSON.stringify({
+          changelog: this.changelogEntries,
+          myMessages: this.myFeedbackMessages,
+          threads: this.feedbackThreads
+        }))
+      } catch (_) {}
+    },
+
+    _runFeedbackGas(fnName, ...args) {
+      return new Promise((resolve, reject) => {
+        if (typeof google === 'undefined' || !google.script?.run || typeof google.script.run[fnName] !== 'function') {
+          resolve({ success: true, __localSkip: true })
+          return
+        }
+        google.script.run
+          .withSuccessHandler((raw) => {
+            try {
+              resolve(typeof raw === 'string' ? JSON.parse(raw) : (raw || { success: false }))
+            } catch (e) {
+              reject(e)
+            }
+          })
+          .withFailureHandler((err) => reject(err))
+          [fnName](...args)
+      })
+    },
+
+    setActiveFeedbackView(targetStr = '') {
+      this.activeFeedbackViewTarget = targetStr
+      if (targetStr === 'USER_MODAL') {
+        this.markMyFeedbackRead()
+      } else if (targetStr.startsWith('DEV:')) {
+        this.markFeedbackThreadRead(targetStr.slice(4))
+      }
+      this._scheduleNextFeedbackPoll()
+    },
+
+    markMyFeedbackRead() {
+      const msgs = this.myFeedbackMessages || []
+      const lastReal = [...msgs].reverse().find(m => !String(m.id || '').startsWith('TEMP_'))
+      if (lastReal && this.feedbackReadMap.myLastReadId !== lastReal.id) {
+        this.feedbackReadMap = {
+          ...this.feedbackReadMap,
+          initialized: true,
+          myLastReadId: lastReal.id
+        }
+        this._persistFeedbackReadMap()
+      }
+      if (this.feedbackPopup && this.feedbackPopup.senderRole === 'DEV') {
+        this.feedbackPopup = null
+      }
+    },
+
+    markFeedbackThreadRead(threadEmail) {
+      const key = String(threadEmail || '').toLowerCase().trim()
+      if (!key) return
+      const th = (this.feedbackThreads || []).find(t => String(t.userEmail || '').toLowerCase() === key)
+      if (!th || !Array.isArray(th.messages) || th.messages.length === 0) return
+
+      const lastReal = [...th.messages].reverse().find(m => !String(m.id || '').startsWith('TEMP_'))
+      if (!lastReal) return
+
+      const prevId = this.feedbackReadMap.threadsLastReadId?.[key] || ''
+      if (prevId !== lastReal.id) {
+        this.feedbackReadMap = {
+          ...this.feedbackReadMap,
+          initialized: true,
+          threadsLastReadId: {
+            ...(this.feedbackReadMap.threadsLastReadId || {}),
+            [key]: lastReal.id
+          }
+        }
+        this._persistFeedbackReadMap()
+      }
+      if (this.feedbackPopup && String(this.feedbackPopup.threadEmail || '').toLowerCase() === key) {
+        this.feedbackPopup = null
+      }
+    },
+
+    dismissFeedbackPopup() {
+      this.feedbackPopup = null
+    },
+
+    requestOpenFeedbackFromPopup() {
+      const pop = this.feedbackPopup
+      this.feedbackPopup = null
+      const auth = useAuthStore()
+      this.pendingFeedbackJump = {
+        subTab: auth.isDev ? 'inbox' : 'user_modal',
+        threadEmail: pop?.threadEmail || '',
+        ts: Date.now()
+      }
+    },
+
+    initFeedbackSync() {
+      const { email, isDev, cacheKey, readKey } = this._fbKeys()
+      if (!email || email === 'anon') return
+
+      if (baselineLoadedForEmail !== email) {
+        knownFeedbackMsgIds.clear()
+        baselineLoadedForEmail = email
+      }
+
+      try {
+        const rawRead = localStorage.getItem(readKey)
+        if (rawRead) {
+          const parsedRead = JSON.parse(rawRead)
+          this.feedbackReadMap = {
+            initialized: Boolean(parsedRead?.initialized),
+            myLastReadId: parsedRead?.myLastReadId || '',
+            threadsLastReadId: parsedRead?.threadsLastReadId || {}
+          }
+        } else {
+          this.feedbackReadMap = { initialized: false, myLastReadId: '', threadsLastReadId: {} }
+        }
+      } catch (_) {}
+
+      try {
+        const rawCache = localStorage.getItem(cacheKey)
+        if (rawCache) {
+          const parsed = JSON.parse(rawCache)
+          if (Array.isArray(parsed?.changelog)) this.changelogEntries = parsed.changelog
+          if (Array.isArray(parsed?.myMessages)) {
+            this.myFeedbackMessages = parsed.myMessages
+            parsed.myMessages.forEach(m => { if (m?.id) knownFeedbackMsgIds.add(m.id) })
+          }
+          if (isDev && Array.isArray(parsed?.threads)) {
+            this.feedbackThreads = parsed.threads
+            parsed.threads.forEach(th => {
+              ;(th.messages || []).forEach(m => { if (m?.id) knownFeedbackMsgIds.add(m.id) })
+            })
+          }
+        }
+      } catch (_) {}
+
+      this.fetchFeedbackHub(true, !this.feedbackReadMap.initialized && knownFeedbackMsgIds.size === 0)
+      this._scheduleNextFeedbackPoll()
+
+      if (typeof document !== 'undefined' && !feedbackVisibilityHandler) {
+        feedbackVisibilityHandler = () => {
+          if (!document.hidden) {
+            this.fetchFeedbackHub(true, false)
+          }
+          this._scheduleNextFeedbackPoll()
+        }
+        document.addEventListener('visibilitychange', feedbackVisibilityHandler)
+      }
+    },
+
+    stopFeedbackSync() {
+      if (feedbackPollTimer) {
+        clearTimeout(feedbackPollTimer)
+        feedbackPollTimer = null
+      }
+      if (typeof document !== 'undefined' && feedbackVisibilityHandler) {
+        document.removeEventListener('visibilitychange', feedbackVisibilityHandler)
+        feedbackVisibilityHandler = null
+      }
+      this.activeFeedbackViewTarget = ''
+      this.feedbackPopup = null
+      baselineLoadedForEmail = ''
+      knownFeedbackMsgIds.clear()
+    },
+
+    _scheduleNextFeedbackPoll() {
+      if (feedbackPollTimer) {
+        clearTimeout(feedbackPollTimer)
+        feedbackPollTimer = null
+      }
+      const { email } = this._fbKeys()
+      if (!email || email === 'anon') return
+      if (typeof document !== 'undefined' && document.hidden) return
+
+      const intervalMs = this.activeFeedbackViewTarget ? 7000 : 16000
+      feedbackPollTimer = setTimeout(async () => {
+        await this.fetchFeedbackHub(true, false)
+        this._scheduleNextFeedbackPoll()
+      }, intervalMs)
+    },
+
+    async fetchFeedbackHub(silent = true, isFirstEverSetup = false) {
+      const { email, isDev } = this._fbKeys()
+      if (!email || email === 'anon') return
+      if (feedbackInflightPromise) return feedbackInflightPromise
+
+      if (!silent && this.changelogEntries.length === 0 && this.feedbackThreads.length === 0 && this.myFeedbackMessages.length === 0) {
+        this.isFeedbackLoading = true
+      }
+
+      const hadBaselineBeforeFetch = knownFeedbackMsgIds.size > 0
+
+      feedbackInflightPromise = (async () => {
+        try {
+          const res = await this._runFeedbackGas('getChangelogAndFeedbackData', email, isDev)
+          if (!res || res.success === false || res.__localSkip) return
+
+          const attachLocalPreviews = (msgs = []) =>
+            msgs.map(m => {
+              const locUrl = localPreviewByMsgId.get(m.id)
+              return locUrl ? { ...m, localPreviewUrl: locUrl } : m
+            })
+
+          const nextChangelog = Array.isArray(res.changelog) ? res.changelog : []
+          const nextMyServer = attachLocalPreviews(Array.isArray(res.myMessages) ? res.myMessages : [])
+          const nextThreadsServer = isDev
+            ? (Array.isArray(res.threads) ? res.threads : []).map(th => ({
+                ...th,
+                messages: attachLocalPreviews(th.messages || [])
+              }))
+            : []
+
+          // Zachowujemy wiadomości optymistyczne (TEMP_...), które są jeszcze w locie do GAS
+          const pendingMy = (this.myFeedbackMessages || []).filter(m => String(m.id || '').startsWith('TEMP_'))
+          const mergedMy = [...nextMyServer, ...pendingMy]
+
+          const pendingByThread = new Map()
+          if (isDev) {
+            ;(this.feedbackThreads || []).forEach(th => {
+              const pend = (th.messages || []).filter(m => String(m.id || '').startsWith('TEMP_'))
+              if (pend.length > 0) pendingByThread.set(th.userEmail.toLowerCase(), { userEmail: th.userEmail, pend })
+            })
+          }
+
+          const mergedThreads = nextThreadsServer.map(th => {
+            const pEntry = pendingByThread.get(th.userEmail.toLowerCase())
+            if (!pEntry) return th
+            pendingByThread.delete(th.userEmail.toLowerCase())
+            const allMsgs = [...th.messages, ...pEntry.pend]
+            const last = allMsgs[allMsgs.length - 1]
+            return {
+              ...th,
+              messages: allMsgs,
+              messageCount: allMsgs.length,
+              lastMessageAt: last?.createdAt || th.lastMessageAt,
+              lastSenderRole: last?.senderRole || th.lastSenderRole,
+              lastPreview: last?.text || (last?.imageUrl ? '[Obrazek]' : th.lastPreview)
+            }
+          })
+
+          pendingByThread.forEach(({ userEmail, pend }) => {
+            const last = pend[pend.length - 1]
+            mergedThreads.unshift({
+              userEmail,
+              messages: pend,
+              messageCount: pend.length,
+              lastMessageAt: last?.createdAt || '',
+              lastSenderRole: last?.senderRole || 'DEV',
+              lastPreview: last?.text || '[Obrazek]'
+            })
+          })
+
+          // Wykrycie nowych wiadomości przychodzących do globalnego popupa
+          let newestIncoming = null
+
+          if (!this.feedbackReadMap.initialized) {
+            const initThreadsRead = { ...(this.feedbackReadMap.threadsLastReadId || {}) }
+            mergedThreads.forEach(th => {
+              const last = th.messages?.[th.messages.length - 1]
+              if (last && th.lastSenderRole === 'DEV') {
+                initThreadsRead[th.userEmail.toLowerCase()] = last.id
+              }
+            })
+            const lastMy = mergedMy[mergedMy.length - 1]
+            this.feedbackReadMap = {
+              initialized: true,
+              myLastReadId: lastMy?.senderRole === 'USER' ? lastMy.id : (this.feedbackReadMap.myLastReadId || ''),
+              threadsLastReadId: initThreadsRead
+            }
+            this._persistFeedbackReadMap()
+          }
+
+          if (isDev) {
+            mergedThreads.forEach(th => {
+              const tKey = th.userEmail.toLowerCase()
+              ;(th.messages || []).forEach(m => {
+                if (!m?.id || String(m.id).startsWith('TEMP_')) return
+                const isNew = !knownFeedbackMsgIds.has(m.id)
+                knownFeedbackMsgIds.add(m.id)
+                if (isNew && !isFirstEverSetup && hadBaselineBeforeFetch && m.senderRole === 'USER' && tKey !== email) {
+                  newestIncoming = { ...m, threadEmail: th.userEmail }
+                }
+              })
+            })
+          } else {
+            mergedMy.forEach(m => {
+              if (!m?.id || String(m.id).startsWith('TEMP_')) return
+              const isNew = !knownFeedbackMsgIds.has(m.id)
+              knownFeedbackMsgIds.add(m.id)
+              if (isNew && !isFirstEverSetup && hadBaselineBeforeFetch && m.senderRole === 'DEV') {
+                newestIncoming = { ...m, threadEmail: email }
+              }
+            })
+          }
+
+          this.changelogEntries = nextChangelog
+          this.myFeedbackMessages = mergedMy
+          if (isDev) this.feedbackThreads = mergedThreads
+          this._persistFeedbackHubCache()
+
+          // Jeśli użytkownik właśnie patrzy na otwarty wątek -> oznacz jako przeczytane od ręki
+          const isDocVisible = typeof document === 'undefined' || !document.hidden
+          if (isDocVisible && this.activeFeedbackViewTarget === 'USER_MODAL') {
+            this.markMyFeedbackRead()
+          } else if (isDocVisible && this.activeFeedbackViewTarget.startsWith('DEV:')) {
+            this.markFeedbackThreadRead(this.activeFeedbackViewTarget.slice(4))
+          }
+
+          // Globalny popup, jeśli nowa wiadomość nie dotyczy aktualnie oglądanego na żywo okna
+          if (newestIncoming) {
+            const viewingSame =
+              isDocVisible &&
+              ((!isDev && this.activeFeedbackViewTarget === 'USER_MODAL') ||
+                (isDev && this.activeFeedbackViewTarget === `DEV:${newestIncoming.threadEmail.toLowerCase()}`))
+
+            if (!viewingSame) {
+              this.feedbackPopup = {
+                id: newestIncoming.id,
+                senderName: newestIncoming.senderRole === 'DEV'
+                  ? 'DEV / Administrator'
+                  : formatAccountName(newestIncoming.threadEmail),
+                senderRole: newestIncoming.senderRole,
+                threadEmail: newestIncoming.threadEmail,
+                text: newestIncoming.text || (newestIncoming.imageUrl ? '📷 Przesłano zrzut ekranu' : 'Nowa wiadomość'),
+                imageUrl: newestIncoming.thumbUrl || newestIncoming.imageUrl || '',
+                createdAt: newestIncoming.createdAt || ''
+              }
+              if (this.soundEnabled !== false) {
+                playSubtleFeedbackChime()
+              }
+            }
+          }
+        } catch (err) {
+          console.warn('[FeedbackSync] Błąd odświeżania w tle:', err)
+        } finally {
+          this.isFeedbackLoading = false
+          feedbackInflightPromise = null
+        }
+      })()
+
+      return feedbackInflightPromise
+    },
+
+    // Optymistyczne wysłanie wiadomości w 0 ms (bez blokowania pola wpisywania!)
+    sendChatFeedbackOptimistic({ senderRole, targetEmail, text, imageObj, onError }) {
+      const { email, isDev } = this._fbKeys()
+      const cleanTarget = String(targetEmail || email).trim()
+      const cleanText = String(text || '').trim()
+      if (!cleanTarget || (!cleanText && !imageObj)) return
+
+      const now = new Date()
+      const pad = n => String(n).padStart(2, '0')
+      const nowStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
+      const tempId = `TEMP_${Date.now()}_${Math.floor(Math.random() * 1000)}`
+
+      const optimisticMsg = {
+        id: tempId,
+        userEmail: cleanTarget,
+        senderRole,
+        text: cleanText,
+        createdAt: nowStr,
+        imageUrl: imageObj?.dataUrl || '',
+        thumbUrl: imageObj?.dataUrl || '',
+        localPreviewUrl: imageObj?.dataUrl || '',
+        imageName: imageObj?.name || '',
+        isPending: true
+      }
+
+      // 1. Natychmiastowe dopisanie do UI w 0 ms
+      if (senderRole === 'USER' || cleanTarget.toLowerCase() === email) {
+        this.myFeedbackMessages = [...this.myFeedbackMessages, optimisticMsg]
+      }
+
+      if (isDev) {
+        const tIdx = this.feedbackThreads.findIndex(
+          t => t.userEmail.toLowerCase() === cleanTarget.toLowerCase()
+        )
+        if (tIdx > -1) {
+          const prev = this.feedbackThreads[tIdx]
+          const nextMsgs = [...(prev.messages || []), optimisticMsg]
+          this.feedbackThreads.splice(tIdx, 1, {
+            ...prev,
+            messages: nextMsgs,
+            messageCount: nextMsgs.length,
+            lastMessageAt: nowStr,
+            lastSenderRole: senderRole,
+            lastPreview: cleanText || '[Obrazek]'
+          })
+        } else {
+          this.feedbackThreads.unshift({
+            userEmail: cleanTarget,
+            messages: [optimisticMsg],
+            messageCount: 1,
+            lastMessageAt: nowStr,
+            lastSenderRole: senderRole,
+            lastPreview: cleanText || '[Obrazek]'
+          })
+        }
+      }
+
+      // 2. Asynchroniczny zapis na serwerze w tle
+      const payload = {
+        targetUserEmail: cleanTarget,
+        userEmail: cleanTarget,
+        authorEmail: email,
+        actorLabel: formatAccountName(email),
+        senderRole,
+        text: cleanText,
+        imageBase64: imageObj?.dataUrl || '',
+        imageMimeType: imageObj?.mimeType || '',
+        imageName: imageObj?.name || ''
+      }
+
+      this._runFeedbackGas('sendFeedbackMessage', payload)
+        .then((res) => {
+          if (!res || res.success === false) {
+            throw new Error(res?.error || 'Nie udało się zapisać wiadomości.')
+          }
+          const saved = res.message || { ...optimisticMsg, id: 'FB_' + Date.now(), isPending: false }
+          knownFeedbackMsgIds.add(saved.id)
+          if (imageObj?.dataUrl) {
+            localPreviewByMsgId.set(saved.id, imageObj.dataUrl)
+          }
+
+          const finalMsg = {
+            ...saved,
+            localPreviewUrl: imageObj?.dataUrl || '',
+            isPending: false
+          }
+
+          this.myFeedbackMessages = this.myFeedbackMessages.map(m => m.id === tempId ? finalMsg : m)
+          if (isDev) {
+            const idx = this.feedbackThreads.findIndex(t => t.userEmail.toLowerCase() === cleanTarget.toLowerCase())
+            if (idx > -1) {
+              const th = this.feedbackThreads[idx]
+              const replaced = (th.messages || []).map(m => m.id === tempId ? finalMsg : m)
+              this.feedbackThreads.splice(idx, 1, { ...th, messages: replaced })
+            }
+          }
+
+          if (senderRole === 'USER') {
+            this.markMyFeedbackRead()
+          } else {
+            this.markFeedbackThreadRead(cleanTarget)
+          }
+          this._persistFeedbackHubCache()
+        })
+        .catch((err) => {
+          this.myFeedbackMessages = this.myFeedbackMessages.filter(m => m.id !== tempId)
+          if (isDev) {
+            const idx = this.feedbackThreads.findIndex(t => t.userEmail.toLowerCase() === cleanTarget.toLowerCase())
+            if (idx > -1) {
+              const th = this.feedbackThreads[idx]
+              const filtered = (th.messages || []).filter(m => m.id !== tempId)
+              this.feedbackThreads.splice(idx, 1, { ...th, messages: filtered, messageCount: filtered.length })
+            }
+          }
+          if (typeof onError === 'function') onError(err)
+        })
+    },
+
+    async publishChangelogEntry(formPayload) {
+      const { email } = this._fbKeys()
+      const payload = {
+        version: String(formPayload.version || '').trim() || new Date().toISOString().slice(0, 10),
+        category: formPayload.category || 'NOWOŚĆ',
+        title: String(formPayload.title || '').trim(),
+        description: String(formPayload.description || '').trim(),
+        author: formatAccountName(email)
+      }
+      const res = await this._runFeedbackGas('addChangelogEntry', payload)
+      if (res && res.success !== false) {
+        const created = res.entry || {
+          id: 'CHG_' + Date.now(),
+          ...payload,
+          created_at: new Date().toISOString().slice(0, 16).replace('T', ' ')
+        }
+        this.changelogEntries = [created, ...this.changelogEntries]
+        this._persistFeedbackHubCache()
+      }
+      return res
     }
   }
 })

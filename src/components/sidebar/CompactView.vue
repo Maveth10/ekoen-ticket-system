@@ -573,6 +573,7 @@ const liveBadgesMap = computed(() => {
 
   if ((clientsStore.clients || []).length > 0) out.clients = `${clientsStore.clients.length} firm`
   if ((techniciansStore.technicians || []).length > 0) out.technicians = `${techniciansStore.technicians.length} os.`
+  if (settingsStore.totalFeedbackUnread > 0) out.settings = `Nowe: ${settingsStore.totalFeedbackUnread}`
 
   return out
 })

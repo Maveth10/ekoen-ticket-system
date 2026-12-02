@@ -50,7 +50,10 @@
           <span>{{ tab.name }}</span>
           <span
             v-if="tab.badge"
-            class="ml-auto px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)]"
+            class="ml-auto px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase border"
+            :class="tab.alertBadge
+              ? 'bg-rose-500 text-white border-rose-500 animate-pulse shadow-2xs'
+              : 'bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)]'"
           >
             {{ tab.badge }}
           </span>
@@ -1444,7 +1447,7 @@
         <!-- ================================================================ -->
         <div v-else-if="activeTab === 'changelog'" class="p-5 sm:p-8 animate-fadeIn space-y-5">
 
-          <!-- Nagłówek zakładki -->
+          <!-- Nagłówek zakładki (auto-sync w tle — bez ręcznego odświeżania) -->
           <div class="flex items-start justify-between gap-4 flex-wrap">
             <div>
               <h2 class="text-base sm:text-lg font-black flex items-center gap-2.5" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
@@ -1457,16 +1460,6 @@
             </div>
 
             <div class="flex items-center gap-2 flex-wrap shrink-0">
-              <button
-                type="button"
-                :disabled="isFeedbackLoading"
-                @click="fetchChangelogAndFeedback(false)"
-                class="h-9 px-3.5 rounded-xl border text-xs font-extrabold hover:border-[var(--acc)] hover:text-[var(--acc)] transition-colors cursor-pointer disabled:opacity-50"
-                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
-              >
-                ↻ Odśwież
-              </button>
-
               <!-- Dla zwykłego użytkownika: przycisk otwierający jego okno czatu z DEV -->
               <button
                 v-if="!authStore.isDev"
@@ -1476,7 +1469,13 @@
               >
                 <span>💬 Napisz pomysł / Czat z DEV</span>
                 <span
-                  v-if="myFeedbackMessages.length > 0"
+                  v-if="store.myUnreadFeedbackCount > 0"
+                  class="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-mono font-black animate-pulse"
+                >
+                  Nowe: {{ store.myUnreadFeedbackCount }}
+                </span>
+                <span
+                  v-else-if="myFeedbackMessages.length > 0"
                   class="px-1.5 py-0.2 rounded-md bg-black/20 text-[10px] font-mono"
                 >
                   {{ myFeedbackMessages.length }}
@@ -1491,7 +1490,7 @@
               >
                 <button
                   type="button"
-                  @click="changelogSubTab = 'list'"
+                  @click="switchDevChangelogSubTab('list')"
                   class="px-3 h-full rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
                   :class="changelogSubTab === 'list' ? 'bg-[var(--acc)] text-white shadow-2xs' : 'text-slate-400 hover:text-slate-200'"
                 >
@@ -1499,17 +1498,17 @@
                 </button>
                 <button
                   type="button"
-                  @click="changelogSubTab = 'inbox'; scrollDevChatToBottom()"
+                  @click="switchDevChangelogSubTab('inbox')"
                   class="px-3 h-full rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5"
                   :class="changelogSubTab === 'inbox' ? 'bg-[var(--acc)] text-white shadow-2xs' : 'text-slate-400 hover:text-slate-200'"
                 >
                   <span>Prośby i Czat ({{ sortedFeedbackThreads.length }})</span>
                   <span
-                    v-if="awaitingDevReplyCount > 0"
-                    class="px-1.5 py-0.2 rounded-full text-[9px] font-mono font-black"
-                    :class="changelogSubTab === 'inbox' ? 'bg-white text-slate-900' : 'bg-amber-500 text-white'"
+                    v-if="store.totalFeedbackUnread > 0"
+                    class="px-1.5 py-0.2 rounded-full text-[9px] font-mono font-black animate-pulse"
+                    :class="changelogSubTab === 'inbox' ? 'bg-rose-500 text-white' : 'bg-rose-500 text-white'"
                   >
-                    {{ awaitingDevReplyCount }}
+                    {{ store.totalFeedbackUnread }}
                   </span>
                 </button>
               </div>
@@ -1610,28 +1609,31 @@
             <div
               v-if="!authStore.isDev && myFeedbackMessages.length > 0"
               @click="openUserFeedbackModal"
-              class="p-4 rounded-2xl border border-[var(--acc-border)] bg-[var(--acc-soft)] flex items-center justify-between gap-3 cursor-pointer hover:brightness-98 transition-all"
+              class="p-4 rounded-2xl border flex items-center justify-between gap-3 cursor-pointer hover:brightness-98 transition-all"
+              :class="store.myUnreadFeedbackCount > 0
+                ? 'border-rose-500/60 bg-rose-500/10'
+                : 'border-[var(--acc-border)] bg-[var(--acc-soft)]'"
             >
               <div class="min-w-0">
-                <div class="text-[10px] font-black uppercase tracking-widest text-[var(--acc)] flex items-center gap-2">
+                <div class="text-[10px] font-black uppercase tracking-widest flex items-center gap-2" :class="store.myUnreadFeedbackCount > 0 ? 'text-rose-500' : 'text-[var(--acc)]'">
                   <span>Twój wątek feedbacku</span>
                   <span
-                    v-if="myFeedbackMessages[myFeedbackMessages.length - 1]?.senderRole === 'DEV'"
-                    class="px-2 py-0.2 rounded-full bg-[var(--acc)] text-white text-[9px]"
+                    v-if="store.myUnreadFeedbackCount > 0"
+                    class="px-2 py-0.2 rounded-full bg-rose-500 text-white text-[9px] animate-pulse"
                   >
-                    Nowa odpowiedź DEV!
+                    Nowa wiadomość ({{ store.myUnreadFeedbackCount }})!
                   </span>
                 </div>
                 <div class="text-xs font-bold truncate mt-0.5" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
                   {{ myFeedbackMessages[myFeedbackMessages.length - 1]?.text || '📷 Wysłano zrzut ekranu' }}
                 </div>
               </div>
-              <span class="text-xs font-black text-[var(--acc)] shrink-0">Otwórz czat →</span>
+              <span class="text-xs font-black shrink-0" :class="store.myUnreadFeedbackCount > 0 ? 'text-rose-500' : 'text-[var(--acc)]'">Otwórz czat →</span>
             </div>
 
             <!-- Lista wpisów Changelogu -->
             <div v-if="isFeedbackLoading && changelogEntries.length === 0" class="py-16 text-center text-xs font-bold text-slate-400 animate-pulse">
-              Pobieranie historii zmian z sys_changelog...
+              Ładowanie listy aktualizacji...
             </div>
 
             <div
@@ -1691,19 +1693,22 @@
             v-else-if="authStore.isDev && changelogSubTab === 'inbox'"
             class="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[540px] lg:h-[64vh]"
           >
-            <!-- LEWA KOLUMNA: LISTA WĄTKÓW UŻYTKOWNIKÓW (KOLUMNY Z sys_feedback) -->
+            <!-- LEWA KOLUMNA: LISTA WĄTKÓW PRACOWNIKÓW -->
             <div
               class="lg:col-span-4 rounded-2xl border flex flex-col overflow-hidden"
               :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200'"
             >
               <div class="p-3 border-b flex items-center justify-between gap-2" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
                 <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                  Wątki pracowników ({{ sortedFeedbackThreads.length }})
+                  Rozmowy ({{ sortedFeedbackThreads.length }})
+                </span>
+                <span v-if="store.totalFeedbackUnread > 0" class="text-[10px] font-black text-rose-500">
+                  Nieprzeczytane: {{ store.totalFeedbackUnread }}
                 </span>
               </div>
 
               <div v-if="isFeedbackLoading && sortedFeedbackThreads.length === 0" class="p-8 text-center text-xs font-bold text-slate-400 animate-pulse">
-                Ładowanie wątków...
+                Ładowanie rozmów...
               </div>
 
               <div v-else-if="sortedFeedbackThreads.length === 0" class="p-8 text-center text-xs font-bold text-slate-400">
@@ -1719,17 +1724,33 @@
                   class="w-full p-3.5 text-left transition-colors cursor-pointer flex flex-col gap-1"
                   :class="selectedDevThreadEmail.toLowerCase() === th.userEmail.toLowerCase()
                     ? 'bg-[var(--acc-soft)] border-l-4 border-l-[var(--acc)]'
-                    : (isDark ? 'hover:bg-slate-900' : 'hover:bg-white')"
+                    : (getThreadUnreadInfo(th.userEmail).count > 0
+                      ? (isDark ? 'bg-rose-500/10 hover:bg-rose-500/15 border-l-4 border-l-rose-500' : 'bg-rose-50/70 hover:bg-rose-50 border-l-4 border-l-rose-500')
+                      : (isDark ? 'hover:bg-slate-900' : 'hover:bg-white'))"
                 >
                   <div class="flex items-center justify-between gap-2">
                     <span class="text-xs font-black truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
                       {{ formatAccountName(th.userEmail) }}
                     </span>
+
+                    <!-- Plakietka nowego czatu / nowych wiadomości w wątku -->
                     <span
-                      v-if="th.lastSenderRole === 'USER'"
-                      class="px-1.5 py-0.2 rounded bg-amber-500 text-white text-[8.5px] font-black uppercase shrink-0"
+                      v-if="getThreadUnreadInfo(th.userEmail).isNewThread"
+                      class="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[8.5px] font-black uppercase shrink-0 animate-pulse"
                     >
-                      Czeka na odp.
+                      NOWY CZAT ({{ getThreadUnreadInfo(th.userEmail).count }})
+                    </span>
+                    <span
+                      v-else-if="getThreadUnreadInfo(th.userEmail).count > 0"
+                      class="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[8.5px] font-black uppercase shrink-0 animate-pulse"
+                    >
+                      Nowe: {{ getThreadUnreadInfo(th.userEmail).count }}
+                    </span>
+                    <span
+                      v-else-if="th.lastSenderRole === 'USER'"
+                      class="px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-500 border border-amber-500/35 text-[8.5px] font-black uppercase shrink-0"
+                    >
+                      Oczekuje
                     </span>
                     <span
                       v-else
@@ -1738,8 +1759,14 @@
                       Odpisano
                     </span>
                   </div>
+
                   <div class="text-[10px] font-mono text-slate-400 truncate">{{ th.userEmail }}</div>
-                  <div class="text-[11px] font-semibold truncate mt-0.5" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                  <div
+                    class="text-[11px] truncate mt-0.5"
+                    :class="getThreadUnreadInfo(th.userEmail).count > 0
+                      ? (isDark ? 'font-extrabold text-white' : 'font-extrabold text-slate-900')
+                      : (isDark ? 'font-semibold text-slate-300' : 'font-semibold text-slate-600')"
+                  >
                     <span v-if="th.lastSenderRole === 'DEV'" class="text-[var(--acc)] font-black">Ty: </span>
                     {{ th.lastPreview || 'Brak treści' }}
                   </div>
@@ -1760,11 +1787,11 @@
                 v-if="!activeDevThread"
                 class="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400 text-xs font-bold"
               >
-                Wybierz wątek z listy po lewej, aby przeczytać wiadomości i odpowiedzieć użytkownikowi.
+                Wybierz rozmowę z listy po lewej, aby odczytać wiadomości i odpowiedzieć.
               </div>
 
               <template v-else>
-                <!-- Górna belka aktywnego wątku -->
+                <!-- Górna belka aktywnego wątku (bez wzmianki o tabeli) -->
                 <div
                   class="px-4 py-3 border-b flex items-center justify-between gap-2 shrink-0"
                   :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'"
@@ -1774,7 +1801,7 @@
                       {{ formatAccountName(activeDevThread.userEmail) }}
                     </div>
                     <div class="text-[10px] font-mono text-slate-400 truncate">
-                      Kolumna w sys_feedback: {{ activeDevThread.userEmail }}
+                      {{ activeDevThread.userEmail }}
                     </div>
                   </div>
                   <span class="px-2.5 py-1 rounded-lg border text-[10px] font-mono font-black" :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'">
@@ -1793,18 +1820,22 @@
                     <div class="text-[9.5px] font-bold text-slate-400 mb-1 px-1 flex items-center gap-1.5">
                       <span>{{ msg.senderRole === 'DEV' ? 'Ty (DEV)' : formatAccountName(activeDevThread.userEmail) }}</span>
                       <span v-if="msg.createdAt" class="font-mono opacity-75">• {{ msg.createdAt }}</span>
+                      <span v-if="msg.isPending" class="text-[9px] italic opacity-75">• wysyłanie...</span>
                     </div>
 
                     <div
-                      class="rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-2xs space-y-2 border"
-                      :class="msg.senderRole === 'DEV'
-                        ? 'bg-[var(--acc)] text-white border-[var(--acc)] rounded-tr-sm'
-                        : (isDark ? 'bg-slate-900 text-slate-100 border-slate-700 rounded-tl-sm' : 'bg-slate-100 text-slate-800 border-slate-200 rounded-tl-sm')"
+                      class="rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-2xs space-y-2 border transition-opacity"
+                      :class="[
+                        msg.senderRole === 'DEV'
+                          ? 'bg-[var(--acc)] text-white border-[var(--acc)] rounded-tr-sm'
+                          : (isDark ? 'bg-slate-900 text-slate-100 border-slate-700 rounded-tl-sm' : 'bg-slate-100 text-slate-800 border-slate-200 rounded-tl-sm'),
+                        msg.isPending ? 'opacity-80' : ''
+                      ]"
                     >
                       <div v-if="msg.text" class="whitespace-pre-wrap break-words font-medium">{{ msg.text }}</div>
                       <img
-                        v-if="msg.thumbUrl || msg.imageUrl"
-                        :src="msg.thumbUrl || msg.imageUrl"
+                        v-if="msg.localPreviewUrl || msg.thumbUrl || msg.imageUrl"
+                        :src="msg.localPreviewUrl || msg.thumbUrl || msg.imageUrl"
                         :alt="msg.imageName || 'Załączony zrzut ekranu'"
                         @click="openFeedbackLightbox(msg)"
                         class="max-h-56 max-w-full rounded-xl border border-black/15 cursor-zoom-in hover:brightness-95 transition-all object-contain bg-black/10"
@@ -1813,14 +1844,13 @@
                   </div>
                 </div>
 
-                <!-- Pole odpowiedzi DEV (obsługuje Ctrl+V, Drag&Drop oraz przycisk 📷) -->
+                <!-- Pole odpowiedzi DEV (0 ms wysyłka, Ctrl+V, Drag&Drop oraz przycisk 📷) -->
                 <div
                   @dragover.prevent
                   @drop.prevent="handleFeedbackDrop"
                   class="p-3 border-t space-y-2 shrink-0"
                   :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'"
                 >
-                  <!-- Podgląd wklejonego obrazka przed wysłaniem -->
                   <div
                     v-if="pendingFeedbackImage"
                     class="flex items-center gap-3 p-2 rounded-xl border animate-fadeIn"
@@ -1868,11 +1898,11 @@
 
                     <button
                       type="button"
-                      :disabled="isSendingFeedback || (!feedbackDraftText.trim() && !pendingFeedbackImage)"
+                      :disabled="!feedbackDraftText.trim() && !pendingFeedbackImage"
                       @click="submitFeedbackMessage('DEV', activeDevThread.userEmail)"
                       class="h-10 px-4 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider cursor-pointer disabled:opacity-45 shrink-0 transition-all"
                     >
-                      {{ isSendingFeedback ? '...' : 'Wyślij' }}
+                      Wyślij
                     </button>
                   </div>
                 </div>
@@ -1967,18 +1997,22 @@
               <div class="text-[9.5px] font-bold text-slate-400 mb-1 px-1 flex items-center gap-1.5">
                 <span>{{ msg.senderRole === 'DEV' ? 'DEV / Administrator' : 'Ty' }}</span>
                 <span v-if="msg.createdAt" class="font-mono opacity-75">• {{ msg.createdAt }}</span>
+                <span v-if="msg.isPending" class="text-[9px] italic opacity-75">• wysyłanie...</span>
               </div>
 
               <div
-                class="rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-2xs space-y-2 border"
-                :class="msg.senderRole === 'USER'
-                  ? 'bg-[var(--acc)] text-white border-[var(--acc)] rounded-tr-sm'
-                  : (isDark ? 'bg-slate-900 text-slate-100 border-slate-700 rounded-tl-sm' : 'bg-white text-slate-800 border-slate-200 rounded-tl-sm')"
+                class="rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-2xs space-y-2 border transition-opacity"
+                :class="[
+                  msg.senderRole === 'USER'
+                    ? 'bg-[var(--acc)] text-white border-[var(--acc)] rounded-tr-sm'
+                    : (isDark ? 'bg-slate-900 text-slate-100 border-slate-700 rounded-tl-sm' : 'bg-white text-slate-800 border-slate-200 rounded-tl-sm'),
+                  msg.isPending ? 'opacity-80' : ''
+                ]"
               >
                 <div v-if="msg.text" class="whitespace-pre-wrap break-words font-medium">{{ msg.text }}</div>
                 <img
-                  v-if="msg.thumbUrl || msg.imageUrl"
-                  :src="msg.thumbUrl || msg.imageUrl"
+                  v-if="msg.localPreviewUrl || msg.thumbUrl || msg.imageUrl"
+                  :src="msg.localPreviewUrl || msg.thumbUrl || msg.imageUrl"
                   :alt="msg.imageName || 'Załączony zrzut ekranu'"
                   @click="openFeedbackLightbox(msg)"
                   class="max-h-56 max-w-full rounded-xl border border-black/15 cursor-zoom-in hover:brightness-95 transition-all object-contain bg-black/10"
@@ -2039,11 +2073,11 @@
 
               <button
                 type="button"
-                :disabled="isSendingFeedback || (!feedbackDraftText.trim() && !pendingFeedbackImage)"
+                :disabled="!feedbackDraftText.trim() && !pendingFeedbackImage"
                 @click="submitFeedbackMessage('USER', currentUserEmail)"
                 class="h-10 px-4 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider cursor-pointer disabled:opacity-45 shrink-0 transition-all"
               >
-                {{ isSendingFeedback ? '...' : 'Wyślij' }}
+                Wyślij
               </button>
             </div>
           </div>
@@ -2538,6 +2572,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('resize', updateViewportCheck)
+  store.setActiveFeedbackView('')
 })
 
 // =========================================================================
@@ -2786,17 +2821,16 @@ const confirmPurgeTrashSelection = (idsArray, customMessage = '') => {
 }
 
 // =========================================================================
-// LOGIKA CHANGELOGU ORAZ CZATU FEEDBACKOWEGO Z OBRAZKAMI (Ctrl+V)
+// LOGIKA CHANGELOGU, CZATU 0 MS ORAZ KASKADY POWIADOMIEŃ
 // =========================================================================
 const currentUserEmail = computed(() =>
   String(authStore.user?.email || authStore.user?.username || 'uzytkownik@ekoen.pl').trim()
 )
 
-const changelogEntries = ref([])
-const myFeedbackMessages = ref([])
-const feedbackThreads = ref([])
-const isFeedbackLoading = ref(false)
-const isSendingFeedback = ref(false)
+const changelogEntries = computed(() => store.changelogEntries || [])
+const myFeedbackMessages = computed(() => store.myFeedbackMessages || [])
+const feedbackThreads = computed(() => store.feedbackThreads || [])
+const isFeedbackLoading = computed(() => store.isFeedbackLoading)
 const isSavingChangelog = ref(false)
 
 const changelogSubTab = ref('list') // 'list' | 'inbox' (dla DEV)
@@ -2816,26 +2850,30 @@ const feedbackLightbox = ref({ show: false, src: '', origUrl: '', name: '' })
 const openFeedbackLightbox = (msg) => {
   feedbackLightbox.value = {
     show: true,
-    src: msg.thumbUrl || msg.imageUrl,
-    origUrl: msg.imageUrl || msg.thumbUrl,
+    src: msg.localPreviewUrl || msg.thumbUrl || msg.imageUrl,
+    origUrl: msg.imageUrl || msg.thumbUrl || msg.localPreviewUrl,
     name: msg.imageName || 'Zrzut ekranu'
   }
 }
 
-const sortedFeedbackThreads = computed(() =>
-  [...feedbackThreads.value].sort((a, b) =>
-    String(b.lastMessageAt || '').localeCompare(String(a.lastMessageAt || ''))
-  )
-)
+const getThreadUnreadInfo = (email) => {
+  const key = String(email || '').toLowerCase().trim()
+  return store.unreadByThreadMap?.[key] || { count: 0, isNewThread: false }
+}
 
-const awaitingDevReplyCount = computed(() =>
-  feedbackThreads.value.filter(t => t.lastSenderRole === 'USER').length
+const sortedFeedbackThreads = computed(() =>
+  [...feedbackThreads.value].sort((a, b) => {
+    const uA = getThreadUnreadInfo(a.userEmail).count > 0 ? 1 : 0
+    const uB = getThreadUnreadInfo(b.userEmail).count > 0 ? 1 : 0
+    if (uA !== uB) return uB - uA
+    return String(b.lastMessageAt || '').localeCompare(String(a.lastMessageAt || ''))
+  })
 )
 
 const activeDevThread = computed(() => {
   const needle = selectedDevThreadEmail.value.toLowerCase().trim()
-  if (!needle) return sortedFeedbackThreads.value[0] || null
-  return sortedFeedbackThreads.value.find(t => t.userEmail.toLowerCase() === needle) || sortedFeedbackThreads.value[0] || null
+  if (!needle) return null
+  return sortedFeedbackThreads.value.find(t => t.userEmail.toLowerCase() === needle) || null
 })
 
 const getChangelogCategoryClass = (cat) => {
@@ -2866,40 +2904,61 @@ const scrollDevChatToBottom = () => {
   })
 }
 
-const fetchChangelogAndFeedback = async (silent = false) => {
-  if (!silent) isFeedbackLoading.value = true
-  try {
-    const res = await runTrashGasCall('getChangelogAndFeedbackData', currentUserEmail.value)
-    if (res && res.success !== false && !res.__localSkip) {
-      changelogEntries.value = Array.isArray(res.changelog) ? res.changelog : []
-      myFeedbackMessages.value = Array.isArray(res.myMessages) ? res.myMessages : []
-      feedbackThreads.value = Array.isArray(res.threads) ? res.threads : []
-
-      if (authStore.isDev && !selectedDevThreadEmail.value && sortedFeedbackThreads.value.length > 0) {
-        selectedDevThreadEmail.value = sortedFeedbackThreads.value[0].userEmail
-      }
-      if (showUserFeedbackModal.value) scrollUserChatToBottom()
-      if (changelogSubTab.value === 'inbox') scrollDevChatToBottom()
-    }
-  } catch (err) {
-    if (!silent) showToast(`Błąd pobierania danych Changelogu: ${err?.message || err}`, 3200)
-  } finally {
-    isFeedbackLoading.value = false
+const syncActiveFeedbackPointer = () => {
+  if (showUserFeedbackModal.value) {
+    store.setActiveFeedbackView('USER_MODAL')
+  } else if (
+    authStore.isDev &&
+    activeTab.value === 'changelog' &&
+    changelogSubTab.value === 'inbox' &&
+    activeDevThread.value?.userEmail
+  ) {
+    store.setActiveFeedbackView(`DEV:${activeDevThread.value.userEmail.toLowerCase()}`)
+  } else {
+    store.setActiveFeedbackView('')
   }
 }
 
 const openUserFeedbackModal = () => {
   showUserFeedbackModal.value = true
-  fetchChangelogAndFeedback(myFeedbackMessages.value.length > 0)
+  store.fetchFeedbackHub(true, false)
+  syncActiveFeedbackPointer()
   scrollUserChatToBottom()
+}
+
+const switchDevChangelogSubTab = (sub) => {
+  changelogSubTab.value = sub
+  if (sub === 'inbox') {
+    // Gdy wszystko przeczytane i nic nie wybrano -> pokaż pierwszy wątek; gdy są nowe -> pozwól kliknąć na liście z plakietką NOWY CZAT / Nowe: X
+    if (!selectedDevThreadEmail.value && store.totalFeedbackUnread === 0 && sortedFeedbackThreads.value.length > 0) {
+      selectedDevThreadEmail.value = sortedFeedbackThreads.value[0].userEmail
+    }
+    scrollDevChatToBottom()
+  }
+  syncActiveFeedbackPointer()
 }
 
 const selectDevFeedbackThread = (email) => {
   selectedDevThreadEmail.value = email
+  syncActiveFeedbackPointer()
   scrollDevChatToBottom()
 }
 
-// Kompresja wklejonego lub wybranego obrazka (max 1600px) przed wysłaniem do GAS
+watch(showUserFeedbackModal, () => {
+  syncActiveFeedbackPointer()
+})
+
+watch(() => myFeedbackMessages.value.length, () => {
+  if (showUserFeedbackModal.value) scrollUserChatToBottom()
+})
+
+watch(() => activeDevThread.value?.messages?.length, () => {
+  if (activeTab.value === 'changelog' && changelogSubTab.value === 'inbox') {
+    scrollDevChatToBottom()
+  }
+})
+
+// Szybka kompresja wklejonego zrzutu (max 1280px) dla natychmiastowego transferu
 const compressImageBlobToDataUrl = (file) =>
   new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -2909,7 +2968,7 @@ const compressImageBlobToDataUrl = (file) =>
       const img = new Image()
       img.onload = () => {
         try {
-          const maxDim = 1600
+          const maxDim = 1280
           let w = img.width
           let h = img.height
           if (w > maxDim || h > maxDim) {
@@ -2922,8 +2981,8 @@ const compressImageBlobToDataUrl = (file) =>
           canvas.height = h
           const ctx = canvas.getContext('2d')
           ctx.drawImage(img, 0, 0, w, h)
-          const outMime = file.type === 'image/png' && file.size < 350000 ? 'image/png' : 'image/jpeg'
-          const outUrl = canvas.toDataURL(outMime, 0.84)
+          const outMime = file.type === 'image/png' && file.size < 250000 ? 'image/png' : 'image/jpeg'
+          const outUrl = canvas.toDataURL(outMime, 0.80)
           resolve({
             dataUrl: outUrl,
             mimeType: outMime,
@@ -2997,21 +3056,8 @@ const submitChangelogEntry = async () => {
   if (!newChangelogForm.value.title.trim() || isSavingChangelog.value) return
   isSavingChangelog.value = true
   try {
-    const payload = {
-      version: newChangelogForm.value.version.trim() || new Date().toISOString().slice(0, 10),
-      category: newChangelogForm.value.category || 'NOWOŚĆ',
-      title: newChangelogForm.value.title.trim(),
-      description: newChangelogForm.value.description.trim(),
-      author: formatAccountName(currentUserEmail.value)
-    }
-    const res = await runTrashGasCall('addChangelogEntry', payload)
+    const res = await store.publishChangelogEntry(newChangelogForm.value)
     if (res && res.success !== false) {
-      const created = res.entry || {
-        id: 'CHG_' + Date.now(),
-        ...payload,
-        created_at: new Date().toISOString().slice(0, 16).replace('T', ' ')
-      }
-      changelogEntries.value = [created, ...changelogEntries.value]
       newChangelogForm.value = { version: '', category: 'NOWOŚĆ', title: '', description: '' }
       showNewChangelogForm.value = false
       showToast('Dodano nowy wpis do Changelogu!')
@@ -3025,98 +3071,71 @@ const submitChangelogEntry = async () => {
   }
 }
 
-const submitFeedbackMessage = async (senderRole, targetEmail) => {
+// Wysyłka w 0 ms — pole czyści się od ręki, dymek wpada natychmiast, a zapis do GAS leci w tle
+const submitFeedbackMessage = (senderRole, targetEmail) => {
   const cleanText = feedbackDraftText.value.trim()
   const imgObj = pendingFeedbackImage.value
-  if ((!cleanText && !imgObj) || !targetEmail || isSendingFeedback.value) return
+  if ((!cleanText && !imgObj) || !targetEmail) return
 
-  isSendingFeedback.value = true
-  try {
-    const payload = {
-      targetUserEmail: targetEmail,
-      userEmail: targetEmail,
-      authorEmail: currentUserEmail.value,
-      actorLabel: formatAccountName(currentUserEmail.value),
-      senderRole,
-      text: cleanText,
-      imageBase64: imgObj?.dataUrl || '',
-      imageMimeType: imgObj?.mimeType || '',
-      imageName: imgObj?.name || ''
+  feedbackDraftText.value = ''
+  pendingFeedbackImage.value = null
+
+  store.sendChatFeedbackOptimistic({
+    senderRole,
+    targetEmail,
+    text: cleanText,
+    imageObj: imgObj,
+    onError: (err) => {
+      showToast(`Nie udało się wysłać wiadomości: ${err?.message || err}`, 3400)
     }
+  })
 
-    const res = await runTrashGasCall('sendFeedbackMessage', payload)
-    if (res && res.success !== false) {
-      const savedMsg = res.message || {
-        id: 'FB_LOC_' + Date.now(),
-        userEmail: targetEmail,
-        senderRole,
-        text: cleanText,
-        createdAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
-        imageUrl: imgObj?.dataUrl || '',
-        thumbUrl: imgObj?.dataUrl || '',
-        imageName: imgObj?.name || ''
-      }
-
-      if (senderRole === 'USER') {
-        myFeedbackMessages.value = [...myFeedbackMessages.value, savedMsg]
-        scrollUserChatToBottom()
-      }
-
-      const tIdx = feedbackThreads.value.findIndex(
-        t => t.userEmail.toLowerCase() === targetEmail.toLowerCase()
-      )
-      if (tIdx > -1) {
-        const prev = feedbackThreads.value[tIdx]
-        const nextMsgs = [...prev.messages, savedMsg]
-        feedbackThreads.value.splice(tIdx, 1, {
-          ...prev,
-          messages: nextMsgs,
-          messageCount: nextMsgs.length,
-          lastMessageAt: savedMsg.createdAt,
-          lastSenderRole: senderRole,
-          lastPreview: savedMsg.text || (savedMsg.imageUrl ? '[Obrazek]' : '')
-        })
-      } else {
-        feedbackThreads.value.unshift({
-          userEmail: targetEmail,
-          messages: [savedMsg],
-          messageCount: 1,
-          lastMessageAt: savedMsg.createdAt,
-          lastSenderRole: senderRole,
-          lastPreview: savedMsg.text || (savedMsg.imageUrl ? '[Obrazek]' : '')
-        })
-      }
-
-      feedbackDraftText.value = ''
-      pendingFeedbackImage.value = null
-      if (senderRole === 'DEV') scrollDevChatToBottom()
-      showToast(senderRole === 'DEV' ? 'Wysłano odpowiedź do użytkownika!' : 'Wysłano wiadomość do DEV!')
-    } else {
-      showToast(res?.error || 'Nie udało się wysłać wiadomości.', 3200)
-    }
-  } catch (err) {
-    showToast(`Błąd wysyłania wiadomości: ${err?.message || err}`, 3200)
-  } finally {
-    isSendingFeedback.value = false
-  }
+  if (senderRole === 'DEV') scrollDevChatToBottom()
+  else scrollUserChatToBottom()
 }
 
 const activeTab = ref('appearance')
+
+const consumePendingFeedbackJump = () => {
+  const jmp = store.pendingFeedbackJump
+  if (!jmp) return
+  store.pendingFeedbackJump = null
+
+  activeTab.value = 'changelog'
+  if (authStore.isDev) {
+    changelogSubTab.value = 'inbox'
+    if (jmp.threadEmail) {
+      selectedDevThreadEmail.value = jmp.threadEmail
+    }
+    syncActiveFeedbackPointer()
+    scrollDevChatToBottom()
+  } else {
+    openUserFeedbackModal()
+  }
+}
+
+watch(() => store.pendingFeedbackJump, (jmp) => {
+  if (jmp) consumePendingFeedbackJump()
+})
 
 watch(activeTab, (tabId) => {
   if (tabId === 'trash' && authStore.isDev) {
     fetchTrashItems(false)
   } else if (tabId === 'changelog') {
-    fetchChangelogAndFeedback(false)
+    store.fetchFeedbackHub(true, false)
   }
+  syncActiveFeedbackPointer()
 })
 
 if (authStore.isDev) {
   fetchTrashItems(true)
 }
-fetchChangelogAndFeedback(true)
+store.initFeedbackSync()
+consumePendingFeedbackJump()
 
 const tabs = computed(() => {
+  const unreadTotal = store.totalFeedbackUnread
+
   const base = [
     {
       id: 'appearance',
@@ -3147,9 +3166,8 @@ const tabs = computed(() => {
     {
       id: 'changelog',
       name: 'Changelog i Feedback',
-      badge: authStore.isDev
-        ? (awaitingDevReplyCount.value > 0 ? String(awaitingDevReplyCount.value) : '')
-        : (myFeedbackMessages.value[myFeedbackMessages.value.length - 1]?.senderRole === 'DEV' ? 'Odp.' : ''),
+      badge: unreadTotal > 0 ? String(unreadTotal) : '',
+      alertBadge: unreadTotal > 0,
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>'
     }
   ]

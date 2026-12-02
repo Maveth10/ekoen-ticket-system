@@ -232,10 +232,22 @@
     <div class="mt-auto pb-4 pt-3 border-t flex flex-col gap-1 shrink-0 w-full" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
       <button @click="switchMainModule('settings')" :class="getBtnClass(currentView === 'settings')">
         <div :class="getIndicatorClass(currentView === 'settings')"></div>
-        <div class="w-8 flex justify-center shrink-0">
+        <div class="w-8 flex justify-center shrink-0 relative">
           <svg class="w-5 h-5 transition-all duration-300 group-hover:scale-110" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          <span
+            v-if="settingsStore.totalFeedbackUnread > 0"
+            class="absolute -top-1.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-500 text-white text-[8.5px] font-black font-mono flex items-center justify-center shadow-sm group-hover:opacity-0 transition-opacity animate-pulse"
+          >
+            {{ settingsStore.totalFeedbackUnread > 99 ? '99' : settingsStore.totalFeedbackUnread }}
+          </span>
         </div>
-        <span class="ml-3 text-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-75">Ustawienia</span>
+        <span class="ml-3 text-sm flex-1 text-left opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-75">Ustawienia</span>
+        <span
+          v-if="settingsStore.totalFeedbackUnread > 0"
+          class="mr-3 px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black font-mono shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-75"
+        >
+          {{ settingsStore.totalFeedbackUnread }}
+        </span>
       </button>
 
       <button
