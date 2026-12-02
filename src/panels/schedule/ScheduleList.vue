@@ -702,41 +702,6 @@
                     </span>
                   </div>
                   <button
-                    v-if="!abs.extendedProps.isAbsenceMasked"
-                    @click.stop="$emit('confirm-delete-event', abs.id)"
-                    class="text-slate-400 hover:text-red-500 p-1 rounded transition-colors ml-1 border border-transparent hover:border-red-400/40 cursor-pointer"
-                  >
-                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div
-              v-for="hour in cal.calendarHours"
-              :key="'bg' + hour"
-              class="h-[120px] border-b w-full relative pointer-events-none z-0"
-              :class="isDark ? 'border-slate-800/75' : 'border-slate-100/80'"
-            >
-              <div class="absolute inset-x-0 top-[60px] border-t border-dashed" :class="isDark ? 'border-slate-800/60' : 'border-slate-100'"></div>
-            </div>
-
-            <div
-              v-if="dragHoverSlot.active && dragHoverSlot.dateStr === day.YYYY_MM_DD"
-              class="absolute left-1 right-1 rounded-lg border-2 border-dashed border-[var(--acc)] bg-[var(--acc-soft)] z-[200] pointer-events-none transition-all duration-75 flex items-center justify-center shadow-inner"
-              :style="`top: ${dragHoverSlot.top}px; height: ${dragHoverSlot.height}px;`"
-            >
-              <span
-                class="text-[var(--acc)] font-black text-[10px] uppercase tracking-widest px-3 py-1 rounded shadow-sm"
-                :class="isDark ? 'bg-slate-900/95' : 'bg-white/95'"
-              >
-                {{ dragHoverSlot.text }}
-              </span>
-            </div>
-
-            <div
-              v-for="ev in cal.eventsByDate.value[day.YYYY_MM_DD] || []"
-              :key="ev.id"<button
                     v-if="!abs.extendedProps.isAbsenceMasked && isOwnScheduleEvent(abs)"
                     @click.stop="$emit('confirm-delete-event', abs.id)"
                     class="text-slate-400 hover:text-red-500 p-1 rounded transition-colors ml-1 border border-transparent hover:border-red-400/40 cursor-pointer"
