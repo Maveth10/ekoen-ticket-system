@@ -869,12 +869,8 @@ export const useAnalyticsStore = defineStore('analytics', () => {
 
   const persistHubCache = () => {
     try {
-      const trimmed = {}
-      Object.keys(rawDatasets.value).forEach(k => {
-        trimmed[k] = (rawDatasets.value[k] || []).slice(0, 900)
-      })
       localStorage.setItem(HUB_CACHE_KEY, JSON.stringify({
-        datasets: trimmed,
+        datasets: rawDatasets.value,
         generatedAt: generatedAt.value,
         nbpRate: nbpRate.value
       }))

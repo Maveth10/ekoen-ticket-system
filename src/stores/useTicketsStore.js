@@ -363,16 +363,27 @@ export const useTicketsStore = defineStore('tickets', {
         return true
       }
       try {
+        if (!this.stations.length || !this.techList.length || !this.partsCatalog.length) {
+          const sharedRaw = localStorage.getItem('CACHE_TICKETS_SHARED_REFS')
+          if (sharedRaw) {
+            const shared = JSON.parse(sharedRaw)
+            if (shared?.techList?.length && !this.techList.length) this.techList = shared.techList
+            if (shared?.stations?.length && !this.stations.length) this.stations = shared.stations
+            if (shared?.partsCatalog?.length && !this.partsCatalog.length) this.partsCatalog = shared.partsCatalog
+          }
+        }
+
         const raw = localStorage.getItem(`CACHE_TICKETS_${mod}`)
         if (raw) {
           const parsed = JSON.parse(raw)
-          if (Array.isArray(parsed.tickets) && parsed.tickets.length > 0) {
-            const normalized = this.normalizeAndHealTickets(parsed.tickets, mod, false)
+          const rawTickets = Array.isArray(parsed) ? parsed : parsed?.tickets
+          if (Array.isArray(rawTickets) && rawTickets.length > 0) {
+            const normalized = this.normalizeAndHealTickets(rawTickets, mod, false)
             this.tickets = normalized
             this.moduleMemory[mod] = normalized
-            if (parsed.techList?.length && !this.techList.length) this.techList = parsed.techList
-            if (parsed.stations?.length && !this.stations.length) this.stations = parsed.stations
-            if (parsed.partsCatalog?.length && !this.partsCatalog.length) this.partsCatalog = parsed.partsCatalog
+            if (parsed?.techList?.length && !this.techList.length) this.techList = parsed.techList
+            if (parsed?.stations?.length && !this.stations.length) this.stations = parsed.stations
+            if (parsed?.partsCatalog?.length && !this.partsCatalog.length) this.partsCatalog = parsed.partsCatalog
             this.setupTechTabs()
             return true
           }
@@ -385,11 +396,15 @@ export const useTicketsStore = defineStore('tickets', {
       this.moduleMemory[mod] = ticketsArr
       try {
         localStorage.setItem(`CACHE_TICKETS_${mod}`, JSON.stringify({
-          tickets: ticketsArr.slice(0, 600),
-          techList: this.techList,
-          stations: this.stations.slice(0, 800),
-          partsCatalog: this.partsCatalog
+          tickets: ticketsArr
         }))
+        if (this.techList?.length || this.stations?.length || this.partsCatalog?.length) {
+          localStorage.setItem('CACHE_TICKETS_SHARED_REFS', JSON.stringify({
+            techList: this.techList,
+            stations: this.stations,
+            partsCatalog: this.partsCatalog
+          }))
+        }
       } catch (_) {}
     },
 

@@ -1166,9 +1166,14 @@
               class="p-6 rounded-2xl border space-y-4"
               :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200'"
             >
-              <div class="flex items-center justify-between">
-                <h3 class="font-black uppercase tracking-widest text-[11px] text-[var(--acc)]">Pamięć podręczna i Chmura UI</h3>
-                <span class="font-mono text-xs font-black" :class="isDark ? 'text-slate-200' : 'text-slate-700'">{{ cacheSizeKb }} KB</span>
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <h3 class="font-black uppercase tracking-widest text-[11px] text-[var(--acc)] shrink-0">Pamięć podręczna i Chmura UI</h3>
+                <span
+                  class="font-mono text-[11px] font-black px-2.5 py-0.5 rounded-lg border whitespace-nowrap"
+                  :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
+                >
+                  {{ cacheSizeKb }}
+                </span>
               </div>
 
               <p class="text-xs text-slate-400 leading-relaxed">
@@ -2516,6 +2521,12 @@ const handlePasswordChange = () => {
   }
 }
 
+const formatStorageUnit = (kbVal) => {
+  const n = Number(kbVal) || 0
+  if (n >= 1024) return `${(n / 1024).toFixed(1)} MB`
+  return `${n >= 100 ? Math.round(n) : n.toFixed(1)} KB`
+}
+
 const measureLocalCacheSize = async () => {
   try {
     let lsBytes = 0
@@ -2525,11 +2536,13 @@ const measureLocalCacheSize = async () => {
         lsBytes += (k.length + (localStorage.getItem(k) || '').length) * 2
       }
     }
-    const lsKb = (lsBytes / 1024).toFixed(1)
+    const lsKb = lsBytes / 1024
     const idbKb = await idbEstimateSizeKb()
-    cacheSizeKb.value = idbKb > 0 ? `${lsKb} KB (LS) + ${idbKb.toFixed(0)} KB (IDB)` : lsKb
+    cacheSizeKb.value = idbKb > 0
+      ? `LS: ${formatStorageUnit(lsKb)} • IDB: ${formatStorageUnit(idbKb)}`
+      : `${formatStorageUnit(lsKb)}`
   } catch (_) {
-    cacheSizeKb.value = '0.0'
+    cacheSizeKb.value = '0.0 KB'
   }
 }
 

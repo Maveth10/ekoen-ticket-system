@@ -1,4 +1,4 @@
-import '../composables/storageShield'
+import { idbClearAllCache } from '../composables/storageShield'
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 
@@ -148,6 +148,7 @@ export const useAuthStore = defineStore('auth', () => {
   const logout = () => {
     user.value = null
     localStorage.removeItem('ekoen_user_session')
+    idbClearAllCache()
   }
 
   return {

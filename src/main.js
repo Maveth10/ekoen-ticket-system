@@ -1,6 +1,5 @@
-import { installStorageShield } from './composables/storageShield'
+import { installStorageShield, preloadCachesFromIdb } from './composables/storageShield'
 installStorageShield()
-import './composables/storageShield'
 import './gasMock.js'
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
@@ -56,8 +55,12 @@ if (typeof window !== 'undefined' && !isInsideGasIframe && hasRealGasUrl) {
   window.google.script.run = createGasRunner()
 }
 
-const app = createApp(App)
-const pinia = createPinia()
+const bootstrapApp = async () => {
+  await preloadCachesFromIdb(450)
+  const app = createApp(App)
+  const pinia = createPinia()
+  app.use(pinia)
+  app.mount('#app-root')
+}
 
-app.use(pinia)
-app.mount('#app-root')
+bootstrapApp()
