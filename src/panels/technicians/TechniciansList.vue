@@ -37,7 +37,8 @@
 
           <div class="relative shrink-0">
             <div
-              class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center text-white font-black text-base sm:text-lg shadow-sm"
+              class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center text-white font-black text-base sm:text-lg shadow-sm transition-all"
+              :class="!isTechActive(tech) ? 'opacity-55 grayscale-[45%]' : ''"
               :style="{ backgroundColor: getTechColor(tech) }"
             >
               {{ getInitials(tech.name) }}
@@ -46,17 +47,40 @@
               class="absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2"
               :class="[
                 isDark ? 'border-slate-900' : 'border-white',
-                getTechStats(tech).isAbsentToday ? 'bg-red-500' : 'bg-emerald-500'
+                !isTechActive(tech)
+                  ? 'bg-slate-400'
+                  : (getTechStats(tech).isAbsentToday ? 'bg-red-500' : 'bg-emerald-500')
               ]"
-              :title="getTechStats(tech).isAbsentToday ? 'Dzisiaj nieobecny / Urlop' : 'Dostępny'"
+              :title="!isTechActive(tech) ? 'Archiwalny / Nieaktywny' : (getTechStats(tech).isAbsentToday ? 'Dzisiaj nieobecny / Urlop' : 'Dostępny')"
             ></span>
           </div>
 
           <div class="flex flex-col min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
-              <h3 class="text-sm sm:text-[15px] font-black tracking-tight uppercase truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+              <h3
+                class="text-sm sm:text-[15px] font-black tracking-tight uppercase truncate"
+                :class="!isTechActive(tech)
+                  ? 'text-slate-400'
+                  : (isDark ? 'text-slate-100' : 'text-slate-800')"
+              >
                 {{ tech.name }}
               </h3>
+              <span
+                v-if="!isTechActive(tech)"
+                class="px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider border shrink-0"
+                :class="isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-50 text-amber-800 border-amber-300'"
+              >
+                Archiwalny
+              </span>
+              <button
+                v-if="canManage && !isTechActive(tech)"
+                type="button"
+                @click.stop="$emit('toggle-active', tech)"
+                class="px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider border cursor-pointer transition-colors shrink-0 bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)] hover:brightness-95"
+                title="Przywróć pracownika na aktywne listy systemowe"
+              >
+                ↺ Przywróć
+              </button>
               <kbd
                 v-if="tech.shortcut_key"
                 class="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border flex items-center gap-1 shrink-0"
@@ -72,7 +96,7 @@
                 📍 {{ tech.base_city }}
               </span>
               <span
-                v-if="getTechStats(tech).isAbsentToday"
+                v-if="isTechActive(tech) && getTechStats(tech).isAbsentToday"
                 class="px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider border shrink-0"
                 :class="isDark ? 'bg-red-500/20 text-red-300 border-red-500/40' : 'bg-red-50 text-red-600 border-red-200'"
               >
@@ -330,6 +354,19 @@
               >
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
                 <span>Edytuj</span>
+              </button>
+
+              <button
+                v-if="canManage"
+                type="button"
+                @click="$emit('toggle-active', tech)"
+                class="border px-3.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                :class="isTechActive(tech)
+                  ? (isDark ? 'bg-slate-900 border-slate-700 text-amber-300 hover:border-amber-500/60 hover:bg-amber-500/10' : 'bg-white border-slate-200 text-amber-700 hover:border-amber-300 hover:bg-amber-50')
+                  : 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)] hover:brightness-95'"
+                :title="isTechActive(tech) ? 'Ukryj na listach bieżących z zachowaniem historii' : 'Przywróć do aktywnych serwisantów'"
+              >
+                <span>{{ isTechActive(tech) ? 'Dezaktywuj' : '↺ Przywróć' }}</span>
               </button>
 
               <button
@@ -799,6 +836,7 @@
 
 <script setup>
 import { ref, computed } from 'vue'
+import { isTechActive } from '../../stores/useTechniciansStore'
 import { useTicketsStore } from '../../stores/useTicketsStore'
 import { useScheduleStore } from '../../stores/useScheduleStore'
 import { useStorageStore } from '../../stores/useStorageStore'
@@ -828,6 +866,7 @@ const emit = defineEmits([
   'toggle',
   'toggle-select',
   'edit-tech',
+  'toggle-active',
   'delete-tech',
   'open-analytics',
   'copy',
@@ -856,6 +895,7 @@ const getTechCssVars = (tech) => {
 const getCardContainerClass = (tech, idx) => {
   const isExpanded = props.expandedIds.includes(tech.id)
   const isSelected = props.selectedIds.includes(tech.id)
+  const inactiveDim = !isTechActive(tech) && !isExpanded ? ' opacity-75' : ''
 
   if (isExpanded) {
     return isDark.value
@@ -863,16 +903,16 @@ const getCardContainerClass = (tech, idx) => {
       : 'bg-white border-[var(--tech-col)] ring-1 ring-[var(--tech-border)] shadow-md'
   }
   if (isSelected) {
-    return 'bg-[var(--tech-soft)] border-[var(--tech-border)] shadow-sm'
+    return 'bg-[var(--tech-soft)] border-[var(--tech-border)] shadow-sm' + inactiveDim
   }
   if (isDark.value) {
-    return idx % 2 === 0
+    return (idx % 2 === 0
       ? 'bg-slate-900 border-slate-800 hover:border-slate-700 shadow-sm'
-      : 'bg-slate-800 border-slate-700 hover:border-slate-500 shadow-sm'
+      : 'bg-slate-800 border-slate-700 hover:border-slate-500 shadow-sm') + inactiveDim
   }
-  return idx % 2 === 0
+  return (idx % 2 === 0
     ? 'bg-white border-slate-200 hover:border-slate-300 shadow-sm'
-    : 'bg-slate-200/75 border-slate-300/90 hover:border-slate-400 shadow-sm'
+    : 'bg-slate-200/75 border-slate-300/90 hover:border-slate-400 shadow-sm') + inactiveDim
 }
 
 const getZebraRowClass = (rIdx) => {

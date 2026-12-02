@@ -60,19 +60,56 @@
             :class="isDark ? 'border-slate-800' : 'border-slate-100'"
           >
             <span class="text-[11px] font-black uppercase tracking-widest text-slate-400">1. Dane osobowe, pojazd i strefa</span>
-            <div class="flex items-center gap-2">
-              <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Kolor w grafiku / na mapie:</label>
-              <input v-model="form.zone_color" type="color" class="w-7 h-7 rounded-lg border border-slate-500/30 cursor-pointer p-0.5 bg-transparent" />
-              <button
-                type="button"
-                @click="form.zone_color = activeAccentHex"
-                class="text-[9.5px] font-extrabold uppercase px-2 py-1 rounded-lg border cursor-pointer hover:border-[var(--acc)] text-[var(--acc)]"
-                :class="isDark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'"
-                title="Przywróć kolor domyślny"
+            <div class="flex items-center gap-3 flex-wrap">
+              <!-- Przełącznik statusu aktywności w systemie -->
+              <div
+                class="flex p-0.5 rounded-xl border"
+                :class="isDark ? 'bg-[#0b1120] border-slate-700' : 'bg-slate-100 border-slate-200'"
               >
-                Domyślny
-              </button>
+                <button
+                  type="button"
+                  @click="form.is_active = 'TAK'"
+                  class="px-2.5 py-1 rounded-lg text-[9.5px] font-black uppercase tracking-wider cursor-pointer transition-all"
+                  :class="form.is_active !== 'NIE'
+                    ? 'bg-[var(--acc)] text-white shadow-2xs'
+                    : 'text-slate-400 hover:text-slate-600'"
+                >
+                  Aktywny
+                </button>
+                <button
+                  type="button"
+                  @click="form.is_active = 'NIE'"
+                  class="px-2.5 py-1 rounded-lg text-[9.5px] font-black uppercase tracking-wider cursor-pointer transition-all"
+                  :class="form.is_active === 'NIE'
+                    ? 'bg-amber-500 text-white shadow-2xs'
+                    : 'text-slate-400 hover:text-slate-600'"
+                >
+                  Archiwalny
+                </button>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Kolor:</label>
+                <input v-model="form.zone_color" type="color" class="w-7 h-7 rounded-lg border border-slate-500/30 cursor-pointer p-0.5 bg-transparent" />
+                <button
+                  type="button"
+                  @click="form.zone_color = activeAccentHex"
+                  class="text-[9.5px] font-extrabold uppercase px-2 py-1 rounded-lg border cursor-pointer hover:border-[var(--acc)] text-[var(--acc)]"
+                  :class="isDark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'"
+                  title="Przywróć kolor domyślny"
+                >
+                  Domyślny
+                </button>
+              </div>
             </div>
+          </div>
+
+          <div
+            v-if="form.is_active === 'NIE'"
+            class="px-3.5 py-2.5 rounded-xl border text-[11px] font-bold flex items-center gap-2"
+            :class="isDark ? 'bg-amber-500/15 border-amber-500/35 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-800'"
+          >
+            <span>Pracownik oznaczony jako archiwalny — jest ukryty w Harmonogramie i bieżących listach wyboru, ale jego rozliczenia, naprawy i statystyki pozostają w historii.</span>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
@@ -345,6 +382,7 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
+import { isTechActive } from '../stores/useTechniciansStore'
 import { useModalIntelligence } from '../composables/useModalIntelligence'
 import {
   CERT_PRESETS,
@@ -386,7 +424,8 @@ const defaultForm = () => ({
   contract_expiry: '',
   zone_color: activeAccentHex.value,
   shortcut_key: '',
-  notes: ''
+  notes: '',
+  is_active: 'TAK'
 })
 
 const form = ref(defaultForm())
@@ -410,7 +449,8 @@ watch(() => props.show, (visible) => {
       contract_expiry: toIsoDateInput(t.contract_expiry),
       zone_color: t.zone_color || t.color || activeAccentHex.value,
       shortcut_key: t.shortcut_key || '',
-      notes: t.notes || ''
+      notes: t.notes || '',
+      is_active: isTechActive(t) ? 'TAK' : 'NIE'
     }
     certifications.value = getTechCertifications(t).map(c => ({ ...c }))
     meters.value = getTechMeters(t).map(m => ({ ...m }))
@@ -489,7 +529,11 @@ const handleSubmit = () => {
     notes: String(form.value.notes || '').trim()
   }
 
-  const fullPayload = buildEnrichedTechPayload(base, certifications.value, meters.value)
+  const activeFlag = form.value.is_active === 'NIE' ? 'NIE' : 'TAK'
+  const fullPayload = {
+    ...buildEnrichedTechPayload(base, certifications.value, meters.value),
+    is_active: activeFlag
+  }
   emit('save', fullPayload)
 }
 </script>

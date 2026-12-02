@@ -232,6 +232,12 @@
                       :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-700'"
                     >
                       <option value="">-- Wybierz Serwisanta --</option>
+                      <option
+                        v-if="activeVisit.tech && !availableTechs.includes(activeVisit.tech)"
+                        :value="activeVisit.tech"
+                      >
+                        {{ activeVisit.tech }} (archiwalny)
+                      </option>
                       <option v-for="t in availableTechs" :key="t" :value="t">{{ t }}</option>
                     </select>
                   </div>
@@ -883,10 +889,19 @@ const customServicePrice = ref(0)
 const confirmModalState = ref({ show: false, type: '', targetId: null })
 
 const availableTechs = computed(() => {
+  const inactiveNames = new Set(
+    (techniciansStore.technicians || [])
+      .filter(t => String(t?.is_active ?? 'TAK').toUpperCase() === 'NIE')
+      .map(t => String(t?.name || '').trim().toLowerCase())
+      .filter(Boolean)
+  )
   const set = new Set()
   const add = (t) => {
+    if (t && typeof t === 'object' && String(t.is_active ?? 'TAK').toUpperCase() === 'NIE') return
     const nm = typeof t === 'string' ? t.trim() : String(t?.name || '').trim()
-    if (nm && !/^[0-9a-f-]{24,}$/i.test(nm)) set.add(nm)
+    if (!nm || /^[0-9a-f-]{24,}$/i.test(nm)) return
+    if (inactiveNames.has(nm.toLowerCase())) return
+    set.add(nm)
   }
   ;(store.techList || []).forEach(add)
   ;(techniciansStore.technicians || []).forEach(add)

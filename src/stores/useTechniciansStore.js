@@ -6,7 +6,14 @@ import { useMapStore } from './useMapStore'
 import { useScheduleStore } from './useScheduleStore'
 import { useStorageStore } from './useStorageStore'
 import { useTicketsStore } from './useTicketsStore'
+import { useBillingsStore } from './useBillingsStore'
 import { enqueueSyncTask, isChannelBusy } from '../composables/useModalIntelligence'
+
+export const isTechActive = (tech) => {
+  if (!tech) return false
+  const val = String(tech.is_active ?? 'TAK').trim().toUpperCase()
+  return val !== 'NIE' && val !== 'FALSE' && val !== '0' && val !== 'INACTIVE'
+}
 
 const ICON_USERS = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTE2IDIxdi0yYTQgNCAwIDAgMC00LTRINmE0IDQgMCAwIDAtNCA0djIiLz48Y2lyY2xlIGN4PSI5IiBjeT0iNyIgcj0iNCIvPjxwYXRoIGQ9Ik0yMiAyMXYtMmE0IDQgMCAwIDAtMy0zLjg3Ii8+PHBhdGggZD0iTTE2IDMuMTNhNCA0IDAgMCAxIDAgNy43NSIvPjwvc3ZnPg=="
 const ICON_ALERT = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0ibTIxLjczIDE4LTgtMTRhMiAyIDAgMCAwLTMuNDggMGwtOCAxNEEyIDIgMCAwIDAgNCAyMWgxNmEyIDIgMCAwIDAgMS43My0zWiIvPjxsaW5lIHgxPSIxMiIgeTE9IjkiIHgyPSIxMiIgeTI9IjEzIi8+PGxpbmUgeDE9IjEyIiB5MT0iMTciIHgyPSIxMi4wMSIgeTI9IjE3Ii8+PC9zdmc+"
@@ -104,6 +111,7 @@ const mergeTechsWithExtData = (baseList = [], cloudExtItems = null, persistBatch
 
     return {
       ...t,
+      is_active: isTechActive(t) ? 'TAK' : 'NIE',
       base_city: resolveField('base_city'),
       sep_e_number: resolveField('sep_e_number'),
       sep_d_number: resolveField('sep_d_number'),
@@ -217,22 +225,34 @@ export const useTechniciansStore = defineStore('technicians', () => {
 
   const syncTechsToOtherStores = (nextTechs) => {
     try {
+      const activeOnly = (nextTechs || []).filter(isTechActive)
       const mapStore = useMapStore()
       const scheduleStore = useScheduleStore()
       const storageStore = useStorageStore()
       const ticketsStore = useTicketsStore()
+      const billingsStore = useBillingsStore()
 
       if (Array.isArray(mapStore.techs) && mapStore.techs.length > 0) {
-        mapStore.techs = nextTechs.map(t => {
+        mapStore.techs = activeOnly.map(t => {
           const existing = mapStore.techs.find(mt => String(mt.id) === String(t.id))
           return existing ? { ...existing, ...t, zone_geometry: t.zone_geometry || existing.zone_geometry } : t
         })
       }
-      if (Array.isArray(scheduleStore.techList)) scheduleStore.techList = [...nextTechs]
-      if (Array.isArray(storageStore.techs)) storageStore.techs = [...nextTechs]
+      if (Array.isArray(scheduleStore.techList)) scheduleStore.techList = [...activeOnly]
+      if (Array.isArray(storageStore.techs)) storageStore.techs = [...activeOnly]
       if (Array.isArray(ticketsStore.techList)) {
-        ticketsStore.techList = [...nextTechs]
+        ticketsStore.techList = [...activeOnly]
         ticketsStore.setupTechTabs?.()
+      }
+      if (billingsStore) {
+        const nextMap = { ...(billingsStore.techMap || {}) }
+        ;(nextTechs || []).forEach(t => {
+          if (t?.name) nextMap[t.name] = t.zone_color || t.color || nextMap[t.name] || '#0ea5e9'
+        })
+        billingsStore.techMap = nextMap
+        billingsStore.techList = activeOnly.map(t => t?.name).filter(Boolean)
+        billingsStore.setupTechTabs?.()
+        billingsStore.persistQuickCache?.()
       }
     } catch (_) {}
   }
@@ -314,9 +334,15 @@ export const useTechniciansStore = defineStore('technicians', () => {
     const stableId = isEdit ? String(payload.id) : generateCleanId()
     const resolvedColor = payload.zone_color || payload.color || fallbackAccent
 
+    const existingHit = technicians.value.find(t => String(t.id) === stableId)
+    const resolvedActive = payload.is_active !== undefined
+      ? (isTechActive(payload) ? 'TAK' : 'NIE')
+      : (existingHit ? (isTechActive(existingHit) ? 'TAK' : 'NIE') : 'TAK')
+
     const techRecord = {
       ...payload,
       id: stableId,
+      is_active: resolvedActive,
       zone_color: resolvedColor,
       color: resolvedColor
     }
@@ -425,6 +451,37 @@ export const useTechniciansStore = defineStore('technicians', () => {
     })
   }
 
+  const setTechniciansActive = (idsInput, makeActive = false, onSuccess = null) => {
+    const idsArr = (Array.isArray(idsInput) ? idsInput : [idsInput]).map(String).filter(Boolean)
+    if (idsArr.length === 0) return
+
+    const idSet = new Set(idsArr)
+    const nextFlag = makeActive ? 'TAK' : 'NIE'
+    const backup = [...technicians.value]
+    writeVersion++
+
+    technicians.value = technicians.value.map(t =>
+      idSet.has(String(t.id)) ? { ...t, is_active: nextFlag } : t
+    )
+    persistQuickCache()
+    syncTechsToOtherStores(technicians.value)
+    if (onSuccess) onSuccess(nextFlag)
+
+    if (!isGasAvailable()) return
+
+    activeWrites++
+    enqueueSyncTask('technicians', () => runGasCall('setTechniciansActiveStatus', idsArr, Boolean(makeActive)), {
+      onRollback: () => {
+        writeVersion++
+        technicians.value = backup
+        persistQuickCache()
+        syncTechsToOtherStores(backup)
+      }
+    }).finally(() => {
+      activeWrites = Math.max(0, activeWrites - 1)
+    })
+  }
+
   return {
     technicians,
     stations,
@@ -437,6 +494,7 @@ export const useTechniciansStore = defineStore('technicians', () => {
     saveTabsConfiguration,
     fetchTechniciansData,
     saveTechnician,
+    setTechniciansActive,
     deleteTechnician,
     massDeleteTechnicians
   }

@@ -12,11 +12,12 @@
     <UniversalKpi
       title="Zarządzanie Kadrami"
       subtitle="Lista pracowników, uprawnienia, pojazdy i przypisane strefy."
-      :views="[]"
-      activeView=""
+      :views="statusViews"
+      :activeView="statusFilterMode"
       :activeTabs="store.activeTabs"
       :tabs="store.kpiTabs"
       :tabCounts="tabCounts"
+      @switch-view="switchStatusFilterMode"
       @select-tab="setActiveTab"
       @edit-tab="editTab"
       @delete-tab="confirmDeleteTab"
@@ -62,8 +63,20 @@
         >
           <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
           <span class="hidden sm:inline">WIDOCZNYCH:</span>
-          <span class="text-[var(--acc)] font-black text-sm sm:ml-1">{{ filteredTechs.length }} / {{ store.technicians.length }}</span>
+          <span class="text-[var(--acc)] font-black text-sm sm:ml-1">{{ filteredTechs.length }} / {{ statusScopedPool.length }}</span>
         </div>
+
+        <button
+          v-if="canManage && selectedIds.length > 0"
+          type="button"
+          @click="massToggleActive"
+          class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2 cursor-pointer whitespace-nowrap"
+          :class="areAllSelectedInactive
+            ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)] hover:brightness-95'
+            : (isDark ? 'bg-amber-500/15 border-amber-500/35 text-amber-300 hover:bg-amber-500/25' : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100')"
+        >
+          <span>{{ areAllSelectedInactive ? `Przywróć (${selectedIds.length})` : `Dezaktywuj (${selectedIds.length})` }}</span>
+        </button>
 
         <button
           v-if="canManage && selectedIds.length > 0"
@@ -109,6 +122,7 @@
         @toggle="toggleExpanded"
         @toggle-select="toggleSelectOne"
         @edit-tech="openAddTechModal"
+        @toggle-active="handleToggleSingleActive"
         @delete-tech="confirmDeleteTech"
         @open-analytics="openStationAnalytics"
         @copy="showCopyToast"
@@ -174,7 +188,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useTechniciansStore, TECH_UI_STORAGE_KEY } from '../../stores/useTechniciansStore'
+import { useTechniciansStore, TECH_UI_STORAGE_KEY, isTechActive } from '../../stores/useTechniciansStore'
 import { useStationsStore } from '../../stores/useStationsStore'
 import { useMapStore } from '../../stores/useMapStore'
 import { useTicketsStore } from '../../stores/useTicketsStore'
@@ -270,7 +284,27 @@ const evaluateTechTab = (t, tab) => {
   return true
 }
 
-store.getBaseList = () => store.technicians
+const statusFilterMode = ref('ACTIVE') // 'ACTIVE' | 'INACTIVE' | 'ALL'
+
+const statusViews = computed(() => {
+  const all = store.technicians || []
+  const actCount = all.filter(isTechActive).length
+  const inactCount = all.length - actCount
+  return [
+    { label: `Aktywni (${actCount})`, value: 'ACTIVE' },
+    { label: `Archiwalni (${inactCount})`, value: 'INACTIVE' },
+    { label: `Wszyscy (${all.length})`, value: 'ALL' }
+  ]
+})
+
+const statusScopedPool = computed(() => {
+  const all = store.technicians || []
+  if (statusFilterMode.value === 'ACTIVE') return all.filter(isTechActive)
+  if (statusFilterMode.value === 'INACTIVE') return all.filter(t => !isTechActive(t))
+  return all
+})
+
+store.getBaseList = () => statusScopedPool.value
 store.duplicateIds = []
 const { evaluateQueries } = useSmartKpiFilters(store, checkTechSearch)
 
@@ -346,7 +380,7 @@ const tabCounts = computed(() => {
   const counts = {}
   if (!store.kpiTabs) return counts
 
-  let searchFilteredBase = store.technicians || []
+  let searchFilteredBase = statusScopedPool.value
   const validSearch = store.searchQueriesMain.filter(q => q.text.trim() !== '')
   if (validSearch.length > 0) {
     searchFilteredBase = searchFilteredBase.filter(t => evaluateQueries(t, store.searchQueriesMain))
@@ -359,7 +393,7 @@ const tabCounts = computed(() => {
 })
 
 const filteredTechs = computed(() => {
-  let base = [...(store.technicians || [])]
+  let base = [...statusScopedPool.value]
   const activeTabsIds = store.activeTabs || ['ALL']
 
   if (!activeTabsIds.includes('ALL')) {
@@ -460,6 +494,67 @@ const confirmDeleteTech = (tech) => {
   }
 }
 
+const areAllSelectedInactive = computed(() => {
+  if (selectedIds.value.length === 0) return false
+  const idSet = new Set(selectedIds.value.map(String))
+  const picked = (store.technicians || []).filter(t => idSet.has(String(t.id)))
+  return picked.length > 0 && picked.every(t => !isTechActive(t))
+})
+
+const switchStatusFilterMode = (mode) => {
+  statusFilterMode.value = mode || 'ACTIVE'
+  selectedIds.value = []
+  currentPage.value = 1
+  persistTechUiConfig()
+}
+
+const handleToggleSingleActive = (tech) => {
+  if (!tech?.id) return
+  const currentlyActive = isTechActive(tech)
+  if (currentlyActive) {
+    confirmModal.value = {
+      show: true,
+      message: `Dezaktywować pracownika „${tech.name}”? Zniknie z bieżących list wyboru i grafiku, ale cała historia rozliczeń, napraw i statystyk pozostanie zachowana.`,
+      onConfirm: () => {
+        store.setTechniciansActive([tech.id], false, () => {
+          selectedIds.value = selectedIds.value.filter(id => id !== tech.id)
+          toast.value = { show: true, msg: `Przeniesiono do archiwalnych: ${tech.name}` }
+          setTimeout(() => { toast.value.show = false }, 2600)
+        })
+      }
+    }
+  } else {
+    store.setTechniciansActive([tech.id], true, () => {
+      selectedIds.value = selectedIds.value.filter(id => id !== tech.id)
+      toast.value = { show: true, msg: `Przywrócono aktywność: ${tech.name}` }
+      setTimeout(() => { toast.value.show = false }, 2600)
+    })
+  }
+}
+
+const massToggleActive = () => {
+  if (selectedIds.value.length === 0) return
+  const restoreMode = areAllSelectedInactive.value
+  const count = selectedIds.value.length
+
+  confirmModal.value = {
+    show: true,
+    message: restoreMode
+      ? `Przywrócić aktywność zaznaczonym pracownikom (${count})?`
+      : `Dezaktywować zaznaczonych pracowników (${count})? Ich historia rozliczeń i napraw zostanie w pełni zachowana.`,
+    onConfirm: () => {
+      store.setTechniciansActive([...selectedIds.value], restoreMode, () => {
+        selectedIds.value = []
+        toast.value = {
+          show: true,
+          msg: restoreMode ? 'Przywrócono aktywność pracowników!' : 'Pracownicy przeniesieni do archiwalnych!'
+        }
+        setTimeout(() => { toast.value.show = false }, 2600)
+      })
+    }
+  }
+}
+
 const massDelete = () => {
   confirmModal.value = {
     show: true,
@@ -489,6 +584,7 @@ const loadTechUiConfig = () => {
   try {
     const saved = JSON.parse(localStorage.getItem(TECH_UI_STORAGE_KEY)) || {}
     if (saved.sort_mode) sortMode.value = saved.sort_mode
+    if (saved.status_filter_mode) statusFilterMode.value = saved.status_filter_mode
     if (Array.isArray(saved.active_tabs) && saved.active_tabs.length > 0) {
       store.activeTabs = saved.active_tabs
     }
@@ -499,7 +595,10 @@ const loadTechUiConfig = () => {
 }
 
 const persistTechUiConfig = () => {
-  store.saveTabsConfiguration({ sort_mode: sortMode.value })
+  store.saveTabsConfiguration({
+    sort_mode: sortMode.value,
+    status_filter_mode: statusFilterMode.value
+  })
 }
 
 const setActiveTab = (filterId) => {

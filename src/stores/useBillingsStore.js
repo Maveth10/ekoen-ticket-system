@@ -1066,7 +1066,10 @@ export const useBillingsStore = defineStore('billings', {
             if (res.pricelists) this.pricelists = res.pricelists
 
             if (Array.isArray(res.techs) && res.techs.length > 0) {
-              this.techList = res.techs.map(t => (typeof t === 'string' ? t : t?.name)).filter(Boolean)
+              this.techList = res.techs
+                .filter(t => typeof t === 'string' || String(t?.is_active ?? 'TAK').toUpperCase() !== 'NIE')
+                .map(t => (typeof t === 'string' ? t : t?.name))
+                .filter(Boolean)
               const nextMap = {}
               res.techs.forEach(t => {
                 if (t && typeof t === 'object' && t.name) {
