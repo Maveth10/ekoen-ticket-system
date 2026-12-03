@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <div
-      v-if="show && authStore.isDev"
+      v-if="show && (authStore.isDev || String(authStore.user?.role || '').toUpperCase() === 'DEV')"
       :style="accentCssVars"
       @mousedown.self="emit('close')"
       class="fixed inset-0 z-[2147483200] bg-slate-950/75 backdrop-blur-sm flex items-start justify-center p-2 sm:p-5 md:pt-8 font-sans animate-fadeIn"
@@ -1080,7 +1080,7 @@ watch(filteredEntities, (list) => {
 })
 
 watch(() => props.show, (visible) => {
-  if (visible && authStore.isDev) {
+  if (visible) {
     ensureSpotlightDataReady()
     historyStack.value = []
     if (!selectedEntity.value && filteredEntities.value.length > 0) {
@@ -1088,7 +1088,7 @@ watch(() => props.show, (visible) => {
     }
     focusSearchInput()
   }
-})
+}, { immediate: true })
 
 const selectEntity = (item, pushHistory = false) => {
   if (!item) return
@@ -1308,7 +1308,7 @@ const activeDossier = computed(() => {
   }
 
   // 3. ZGŁOSZENIE SERWISOWE (AXON / EKOEN)
-  if (ent.type === 'TICKET') {
+  if (ent.type === 'TICKET' && ent.raw) {
     const tk = ent.raw
     const codeLow = tk.code.toLowerCase()
     const evs = allEvents.filter(e => e.ticketId.toLowerCase() === codeLow)
@@ -1349,7 +1349,7 @@ const activeDossier = computed(() => {
   }
 
   // 4. OFERTA HANDLOWA CPQ
-  if (ent.type === 'OFFER') {
+  if (ent.type === 'OFFER' && ent.raw) {
     const off = ent.raw
     const tTokens = String(off.ticket_ids || '').split(/[,;\s]+/).map(s => s.replace(/^#/, '').trim().toLowerCase()).filter(Boolean)
     const tks = unifiedTickets.value.filter(t => tTokens.includes(t.code.toLowerCase()) || tTokens.includes(String(t.id).toLowerCase()))
@@ -1378,7 +1378,7 @@ const activeDossier = computed(() => {
   }
 
   // 5. CZĘŚĆ MAGAZYNOWA SKU
-  if (ent.type === 'PART') {
+  if (ent.type === 'PART' && ent.raw) {
     const pt = ent.raw
     const skuLow = ent.title.toLowerCase()
     const zg = parseInt(pt.zg_stock, 10) || 0
@@ -1416,7 +1416,7 @@ const activeDossier = computed(() => {
   }
 
   // 6. SERWISANT / TECHNIK
-  if (ent.type === 'TECH') {
+  if (ent.type === 'TECH' && ent.raw) {
     const tc = ent.raw
     const nmLow = ent.title.toLowerCase()
     const sts = unifiedStations.value.filter(s => s.tech.toLowerCase().includes(nmLow))

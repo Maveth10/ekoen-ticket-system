@@ -1,5 +1,6 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { useAuthStore } from '../stores/useAuthStore'
+import { useSettingsStore } from '../stores/useSettingsStore'
 import { useTechniciansStore } from '../stores/useTechniciansStore'
 import { useTicketsStore } from '../stores/useTicketsStore'
 import { useScheduleStore } from '../stores/useScheduleStore'
@@ -31,6 +32,7 @@ const isTechActive = (t) => {
 
 export function useTechShortcuts({ currentActiveView, isAuthenticated }) {
   const authStore = useAuthStore()
+  const settingsStore = useSettingsStore()
   const techniciansStore = useTechniciansStore()
   const ticketsStore = useTicketsStore()
   const scheduleStore = useScheduleStore()
@@ -85,27 +87,47 @@ export function useTechShortcuts({ currentActiveView, isAuthenticated }) {
     return Array.from(byName.values())
   })
 
-  // Mapowanie slotów Alt+1 .. Alt+9 (najpierw jawny shortcut_key, potem alfabetycznie)
+  // Mapowanie slotów Alt+1 .. Alt+9: 1) Ustawienia użytkownika -> 2) shortcut_key z Kadr -> 3) Alfabetycznie
   const techSlots = computed(() => {
     const list = rawActiveTechs.value
+    const userMap = settingsStore.techShortcutMap || {}
     const slots = new Array(9).fill(null)
+    const disabledSlots = new Set()
     const assignedNames = new Set()
 
+    // 1. Osobiste przypisania z Ustawień
+    for (let i = 1; i <= 9; i++) {
+      const customVal = String(userMap[String(i)] || '').trim()
+      if (!customVal || customVal === 'AUTO') continue
+      if (customVal === 'NONE') {
+        disabledSlots.add(i - 1)
+        continue
+      }
+      const found = list.find(t => t.name.toLowerCase() === customVal.toLowerCase())
+      if (found) {
+        slots[i - 1] = { ...found, slot: i, isExplicit: true }
+        assignedNames.add(found.name.toLowerCase())
+      }
+    }
+
+    // 2. Domyślne pole shortcut_key z tabeli sys_technicians
     list.forEach((t) => {
+      if (assignedNames.has(t.name.toLowerCase())) return
       const digit = parseExplicitSlotDigit(t.shortcut_key)
-      if (digit && digit >= 1 && digit <= 9 && !slots[digit - 1]) {
+      if (digit && digit >= 1 && digit <= 9 && !slots[digit - 1] && !disabledSlots.has(digit - 1)) {
         slots[digit - 1] = { ...t, slot: digit, isExplicit: true }
         assignedNames.add(t.name.toLowerCase())
       }
     })
 
+    // 3. Automatyczne uzupełnienie wolnych slotów alfabetycznie
     const remaining = list
       .filter(t => !assignedNames.has(t.name.toLowerCase()))
       .sort((a, b) => a.name.localeCompare(b.name, 'pl'))
 
     let remIdx = 0
     for (let i = 0; i < 9 && remIdx < remaining.length; i++) {
-      if (!slots[i]) {
+      if (!slots[i] && !disabledSlots.has(i)) {
         slots[i] = { ...remaining[remIdx++], slot: i + 1, isExplicit: false }
       }
     }

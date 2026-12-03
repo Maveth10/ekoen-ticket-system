@@ -1178,6 +1178,64 @@
                 <input type="checkbox" v-model="logisticsPrefs.include_return" @change="saveLogisticsDefaults" class="w-4 h-4 rounded accent-[var(--acc)]" />
               </label>
             </div>
+
+            <!-- Karta 3: Bindowanie skrótów klawiszowych Alt+1 .. Alt+9 -->
+            <div
+              class="lg:col-span-2 p-5 rounded-2xl border space-y-4"
+              :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200'"
+            >
+              <div class="flex items-center justify-between gap-3 flex-wrap">
+                <div>
+                  <div class="text-[10.5px] font-black uppercase tracking-widest text-[var(--acc)]">
+                    Skróty klawiszowe szybkiego filtra technika (Alt+1 – Alt+9)
+                  </div>
+                  <p class="text-xs text-slate-400 font-medium mt-0.5">
+                    Przypisz wybranych serwisantów pod lewy <strong>Alt + cyfra</strong>. Wciśnięcie <strong>Alt+0</strong> (lub ponowne użycie skrótu) resetuje filtr.
+                  </p>
+                </div>
+
+                <button
+                  v-if="Object.keys(store.techShortcutMap || {}).length > 0"
+                  type="button"
+                  @click="resetTechShortcutsToAuto"
+                  class="h-8 px-3 rounded-xl border text-[11px] font-extrabold hover:border-[var(--acc)] hover:text-[var(--acc)] transition-colors cursor-pointer"
+                  :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+                >
+                  ↺ Przywróć automatyczne
+                </button>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div
+                  v-for="slotNum in [1, 2, 3, 4, 5, 6, 7, 8, 9]"
+                  :key="slotNum"
+                  class="p-2.5 rounded-xl border flex items-center gap-2.5"
+                  :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+                >
+                  <span
+                    class="px-2 py-1 rounded-lg font-mono text-[10.5px] font-black border shrink-0"
+                    :class="(store.techShortcutMap?.[String(slotNum)] && store.techShortcutMap?.[String(slotNum)] !== 'AUTO' && store.techShortcutMap?.[String(slotNum)] !== 'NONE')
+                      ? 'bg-[var(--acc)] text-white border-[var(--acc)]'
+                      : (isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600')"
+                  >
+                    Alt+{{ slotNum }}
+                  </span>
+
+                  <select
+                    :value="store.techShortcutMap?.[String(slotNum)] || 'AUTO'"
+                    @change="onTechShortcutSlotChange(slotNum, $event.target.value)"
+                    class="flex-1 min-w-0 h-9 px-2.5 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+                    :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                  >
+                    <option value="AUTO">Automatycznie (wg Kadr / A–Z)</option>
+                    <option value="NONE">— Pusty slot (Wyłączony) —</option>
+                    <option v-for="tName in availableActiveTechNames" :key="tName" :value="tName">
+                      {{ tName }}
+                    </option>
+                  </select>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -2831,6 +2889,49 @@ const saveScheduleWeekendPref = () => {
   } catch (_) {}
 }
 
+const availableActiveTechNames = computed(() => {
+  const names = new Set()
+  const addPool = (arr) => {
+    ;(arr || []).forEach((raw) => {
+      const obj = typeof raw === 'string' ? { name: raw } : raw
+      if (!obj?.name) return
+      const activeFlag = String(obj.is_active ?? 'TAK').trim().toUpperCase()
+      if (activeFlag === 'NIE' || activeFlag === 'FALSE' || activeFlag === '0') return
+      const clean = formatAccountName(obj.name)
+      if (clean && !/^[0-9a-f-]{24,}$/i.test(clean)) names.add(clean)
+    })
+  }
+  addPool(techniciansStore.technicians)
+  addPool(scheduleStore.techList)
+  addPool(ticketsStore.techList)
+  addPool(storageStore.techs)
+  return Array.from(names).sort((a, b) => a.localeCompare(b, 'pl'))
+})
+
+const onTechShortcutSlotChange = (slotNum, val) => {
+  const nextMap = { ...(store.techShortcutMap || {}) }
+  if (!val || val === 'AUTO') {
+    delete nextMap[String(slotNum)]
+  } else {
+    // Jeśli ten sam technik był wcześniej przypisany ręcznie pod inny slot, zwalniamy tamten slot
+    if (val !== 'NONE') {
+      Object.keys(nextMap).forEach((k) => {
+        if (k !== String(slotNum) && nextMap[k] === val) delete nextMap[k]
+      })
+    }
+    nextMap[String(slotNum)] = val
+  }
+  store.techShortcutMap = nextMap
+  saveWithToast(val && val !== 'AUTO' && val !== 'NONE'
+    ? `Przypisano Alt+${slotNum} → ${val}`
+    : `Zaktualizowano slot Alt+${slotNum}`)
+}
+
+const resetTechShortcutsToAuto = () => {
+  store.techShortcutMap = {}
+  saveWithToast('Przywrócono automatyczne skróty Alt+1..9')
+}
+
 const activeSoundPresetMeta = computed(() =>
   NOTIFICATION_SOUND_PRESETS.find(p => p.id === (store.soundPreset || 'ekoen_chime')) || NOTIFICATION_SOUND_PRESETS[0]
 )
@@ -3569,6 +3670,8 @@ watch(activeTab, (tabId) => {
     fetchTrashItems(false)
   } else if (tabId === 'changelog') {
     store.fetchFeedbackHub(true, false)
+  } else if (tabId === 'navigation' && (!techniciansStore.technicians || techniciansStore.technicians.length === 0)) {
+    techniciansStore.fetchTechniciansData?.(true)
   }
   syncActiveFeedbackPointer()
 })

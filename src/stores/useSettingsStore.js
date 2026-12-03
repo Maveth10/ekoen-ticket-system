@@ -174,6 +174,7 @@ export const useSettingsStore = defineStore('settings', {
     // 3. NAWIGACJA
     defaultPage: 'dashboard',
     sidebarOrder: ['dashboard', 'tickets', 'schedule', 'warehouse', 'billings', 'crm', 'settings'],
+    techShortcutMap: {}, // Osobiste bindowanie slotów { "1": "Imię Nazwisko", ... }
     
     // 4. POWIADOMIENIA I DŹWIĘKI
     soundEnabled: true,

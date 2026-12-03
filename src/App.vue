@@ -349,9 +349,31 @@
         </div>
       </Teleport>
 
-      <!-- GLOBALNY RENTGEN DEV SPOTLIGHT 360° (Ctrl+Space — TYLKO ROLA DEV) -->
+      <!-- SZYBKI WYZWALACZ DEV SPOTLIGHT 360° (1-KLIK W ROGU EKRANU — TYLKO DEV) -->
+      <Teleport to="body">
+        <button
+          v-if="(authStore.isDev || userRole === 'DEV') && !showDevSpotlight && !settingsStore.feedbackPopup"
+          type="button"
+          :style="accentCssVars"
+          @click="showDevSpotlight = true"
+          class="fixed bottom-4 right-4 z-[2050] h-9 px-3.5 rounded-full border shadow-lg backdrop-blur-xl flex items-center gap-2 text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-all hover:scale-[1.03] hover:border-[var(--acc)]"
+          :class="isDark ? 'bg-slate-900/90 border-slate-700 text-slate-200' : 'bg-white/95 border-slate-200 text-slate-700'"
+          title="Otwórz Globalny Rentgen DEV 360° (dwukrotny Shift lub Ctrl+/)"
+        >
+          <span class="w-2 h-2 rounded-full bg-[var(--acc)]"></span>
+          <span>DEV 360°</span>
+          <span
+            class="px-1.5 py-0.5 rounded-md font-mono text-[9px] border"
+            :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'"
+          >
+            Shift×2
+          </span>
+        </button>
+      </Teleport>
+
+      <!-- GLOBALNY RENTGEN DEV SPOTLIGHT 360° (TYLKO ROLA DEV) -->
       <DevSpotlightModal
-        v-if="authStore.isDev"
+        v-if="authStore.isDev || userRole === 'DEV'"
         :show="showDevSpotlight"
         @close="showDevSpotlight = false"
         @navigate="handleSpotlightNavigate"
@@ -727,13 +749,28 @@ const {
   handleGlobalAltKeydown
 } = useTechShortcuts({ currentActiveView, isAuthenticated })
 
+let lastShiftTapTs = 0
+let nonShiftPressedWhileHolding = false
+
+const isDevSessionActive = () => Boolean(authStore.isDev || userRole.value === 'DEV')
+
 const handleDevSpotlightKeydown = (e) => {
-  if (!isAuthenticated.value || !authStore.isDev) return
+  if (!isAuthenticated.value || !isDevSessionActive()) return
 
-  const isCtrlSpace = (e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'Space' || e.key === ' ')
-  const isCtrlK = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && String(e.key || '').toLowerCase() === 'k'
+  if (e.key === 'Shift') {
+    if (!e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      nonShiftPressedWhileHolding = false
+    }
+    return
+  }
+  nonShiftPressedWhileHolding = true
 
-  if (isCtrlSpace || isCtrlK) {
+  const hasCmdOrCtrl = e.ctrlKey || e.metaKey
+  const isCtrlSpace = hasCmdOrCtrl && !e.altKey && (e.code === 'Space' || e.key === ' ')
+  const isCtrlSlash = hasCmdOrCtrl && !e.altKey && (e.code === 'Slash' || e.key === '/')
+  const isCtrlK = hasCmdOrCtrl && !e.altKey && !e.shiftKey && (e.code === 'KeyK' || String(e.key || '').toLowerCase() === 'k')
+
+  if (isCtrlSpace || isCtrlSlash || isCtrlK) {
     e.preventDefault()
     e.stopPropagation()
     showDevSpotlight.value = !showDevSpotlight.value
@@ -744,6 +781,24 @@ const handleDevSpotlightKeydown = (e) => {
     e.preventDefault()
     e.stopPropagation()
     showDevSpotlight.value = false
+  }
+}
+
+const handleDevSpotlightKeyup = (e) => {
+  if (!isAuthenticated.value || !isDevSessionActive()) return
+  if (e.key !== 'Shift' || e.ctrlKey || e.altKey || e.metaKey) return
+
+  if (nonShiftPressedWhileHolding) {
+    lastShiftTapTs = 0
+    return
+  }
+
+  const now = Date.now()
+  if (now - lastShiftTapTs > 45 && now - lastShiftTapTs < 360) {
+    lastShiftTapTs = 0
+    showDevSpotlight.value = !showDevSpotlight.value
+  } else {
+    lastShiftTapTs = now
   }
 }
 
@@ -780,6 +835,7 @@ onMounted(() => {
   window.addEventListener('ekoen:auth-expired', handleLogout)
   window.addEventListener('popstate', handleBrowserPopState)
   window.addEventListener('keydown', handleDevSpotlightKeydown, true)
+  window.addEventListener('keyup', handleDevSpotlightKeyup, true)
   window.addEventListener('keydown', handleGlobalAltKeydown, true)
 
   if (authStore.user) {
