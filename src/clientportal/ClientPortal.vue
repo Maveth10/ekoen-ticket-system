@@ -897,6 +897,18 @@ const DEMO_FALLBACK_TICKETS = [
 const getCacheKey = () => `CACHE_CLIENT_PORTAL_${String(props.userEmail || 'guest').toLowerCase()}`
 const getContactProfileKey = () => `EKOEN_CLIENT_CONTACT_${String(props.userEmail || 'guest').toLowerCase()}`
 
+const recentOptimisticTickets = new Map()
+
+const persistPortalCache = () => {
+  try {
+    localStorage.setItem(getCacheKey(), JSON.stringify({
+      clientName: clientCompanyName.value,
+      stations: clientStations.value,
+      tickets: historyList.value
+    }))
+  } catch (_) {}
+}
+
 const fetchPortalData = async (silent = false) => {
   if (!silent) isLoadingPortal.value = true
   try {
@@ -908,7 +920,22 @@ const fetchPortalData = async (silent = false) => {
           form.value.company_name = clientCompanyName.value
         }
         clientStations.value = Array.isArray(res.stations) ? res.stations : []
-        historyList.value = Array.isArray(res.tickets) ? res.tickets : []
+
+        const serverTickets = Array.isArray(res.tickets) ? res.tickets : []
+        const serverIds = new Set(serverTickets.map(t => String(t.id || '').toUpperCase()))
+        const now = Date.now()
+        const pendingRecent = []
+
+        recentOptimisticTickets.forEach((entry, codeUp) => {
+          if (serverIds.has(codeUp) || now - entry.ts > 120000) {
+            recentOptimisticTickets.delete(codeUp)
+          } else {
+            pendingRecent.push(entry.ticket)
+          }
+        })
+
+        historyList.value = [...pendingRecent, ...serverTickets]
+
         if (!form.value.qp && clientStations.value.length === 1) {
           form.value.qp = clientStations.value[0].qp
           onQpInput()
@@ -917,18 +944,16 @@ const fetchPortalData = async (silent = false) => {
           const refreshed = historyList.value.find(t => t.id === selectedTicket.value.id)
           if (refreshed) selectedTicket.value = refreshed
         }
-        try {
-          localStorage.setItem(getCacheKey(), JSON.stringify({
-            clientName: clientCompanyName.value,
-            stations: clientStations.value,
-            tickets: historyList.value
-          }))
-        } catch (_) {}
+        persistPortalCache()
+      } else if (res && !silent && res.error) {
+        console.warn('[ClientPortal] Błąd pobierania:', res.error)
+        showPortalToast(res.error)
       }
     } else if (historyList.value.length === 0) {
       historyList.value = DEMO_FALLBACK_TICKETS
     }
-  } catch (_) {
+  } catch (err) {
+    console.warn('[ClientPortal] Wyjątek pobierania danych:', err)
     if (historyList.value.length === 0 && !isGasEnv()) {
       historyList.value = DEMO_FALLBACK_TICKETS
     }
@@ -1169,7 +1194,12 @@ const submitTicket = async () => {
       }
 
       if (res.ticket) {
-        historyList.value = [res.ticket, ...historyList.value]
+        recentOptimisticTickets.set(String(res.ticket.id || '').toUpperCase(), {
+          ts: Date.now(),
+          ticket: res.ticket
+        })
+        historyList.value = [res.ticket, ...historyList.value.filter(t => t.id !== res.ticket.id)]
+        persistPortalCache()
         selectedTicket.value = res.ticket
         activeModal.value = 'TICKET_DETAILS'
       } else {
