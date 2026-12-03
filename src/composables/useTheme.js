@@ -10,6 +10,7 @@ const autoScheduleType = ref('system') // 'system' | 'time'
 const nightStart = ref('19:00')
 const nightEnd = ref('06:30')
 const rawPrimaryColor = ref(DEFAULT_BRAND_HEX)
+const rawAccentIntensity = ref(100) // 40 - 180 (%)
 const rawColorEffect = ref('none') // 'none' | 'pulse' | 'breathe' | 'rgb'
 const liveAnimatedHex = ref(DEFAULT_BRAND_HEX)
 
@@ -175,9 +176,17 @@ const setCssColorVars = (hex, dark) => {
   const hoverHex = shadeHex(hex, -14)
   const deepHex = shadeHex(hex, -28)
   const { r, g, b } = hexToRgbObj(hex)
-  const softRgba = dark ? `rgba(${r}, ${g}, ${b}, 0.18)` : `rgba(${r}, ${g}, ${b}, 0.11)`
-  const borderRgba = dark ? `rgba(${r}, ${g}, ${b}, 0.48)` : `rgba(${r}, ${g}, ${b}, 0.36)`
-  const glowRgba = `rgba(${r}, ${g}, ${b}, 0.42)`
+
+  const mult = isCurrentSessionDev()
+    ? Math.max(0.4, Math.min(1.8, (Number(rawAccentIntensity.value) || 100) / 100))
+    : 1
+  const softAlpha = Math.min(0.42, Math.max(0.04, (dark ? 0.18 : 0.11) * mult)).toFixed(3)
+  const borderAlpha = Math.min(0.88, Math.max(0.14, (dark ? 0.48 : 0.36) * mult)).toFixed(3)
+  const glowAlpha = Math.min(0.85, Math.max(0.12, 0.42 * mult)).toFixed(3)
+
+  const softRgba = `rgba(${r}, ${g}, ${b}, ${softAlpha})`
+  const borderRgba = `rgba(${r}, ${g}, ${b}, ${borderAlpha})`
+  const glowRgba = `rgba(${r}, ${g}, ${b}, ${glowAlpha})`
 
   // Globalne zmienne akcentu współdzielone przez wszystkie widoki, tabele i modale
   root.style.setProperty('--ekoen-primary', hex)
@@ -412,6 +421,7 @@ const loadInitialFromStorage = () => {
         rawPrimaryColor.value = p.mainColor.toLowerCase()
         liveAnimatedHex.value = rawPrimaryColor.value
       }
+      if (p.accentIntensity !== undefined) rawAccentIntensity.value = Number(p.accentIntensity) || 100
       if (p.colorEffect) rawColorEffect.value = p.colorEffect
     }
   } catch (_) {}
@@ -436,7 +446,7 @@ const initThemeEngine = () => {
     timePrefersDark.value = checkTimeIsNight()
   }, 30000)
 
-  watch([themeMode, autoScheduleType, nightStart, nightEnd, rawPrimaryColor, rawColorEffect, isDark], () => {
+  watch([themeMode, autoScheduleType, nightStart, nightEnd, rawPrimaryColor, rawAccentIntensity, rawColorEffect, isDark], () => {
     timePrefersDark.value = checkTimeIsNight()
     applyThemeToDocument()
   }, { immediate: true })
@@ -455,9 +465,13 @@ export function useTheme() {
       if (stateObj.mainColor && /^#[0-9A-Fa-f]{6}$/.test(stateObj.mainColor)) {
         rawPrimaryColor.value = stateObj.mainColor.toLowerCase()
       }
+      if (stateObj.accentIntensity !== undefined) {
+        rawAccentIntensity.value = Number(stateObj.accentIntensity) || 100
+      }
       if (stateObj.colorEffect) rawColorEffect.value = stateObj.colorEffect
     } else {
       rawPrimaryColor.value = DEFAULT_BRAND_HEX
+      rawAccentIntensity.value = 100
       rawColorEffect.value = 'none'
     }
     applyThemeToDocument()
@@ -476,6 +490,10 @@ export function useTheme() {
     timePrefersDark,
     setThemeMode: (m) => { themeMode.value = m },
     setAutoScheduleType: (t) => { autoScheduleType.value = t },
+    setAccentIntensity: (val) => {
+      rawAccentIntensity.value = Math.max(40, Math.min(180, Number(val) || 100))
+      applyThemeToDocument()
+    },
     setPrimaryColor: (hex) => {
       if (/^#[0-9A-Fa-f]{6}$/.test(String(hex || '').trim())) {
         rawPrimaryColor.value = String(hex).trim().toLowerCase()

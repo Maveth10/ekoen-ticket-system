@@ -164,6 +164,7 @@ export const useSettingsStore = defineStore('settings', {
     nightStart: '19:00',
     nightEnd: '06:30',
     mainColor: '#58b347',
+    accentIntensity: 100, // 40% - 180% (siła poświaty, obramowań i miękkich teł w UI)
     colorEffect: 'none', // 'none', 'pulse', 'breathe', 'rgb'
     
     // 2. WIDOKI MODUŁÓW (Wybór między wersją A i B)
