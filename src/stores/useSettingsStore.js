@@ -13,6 +13,7 @@ let feedbackInflightPromise = null
 let feedbackFocusHandler = null
 let activeFeedbackSends = 0
 let lastServerPulseVer = ''
+let lastFeedbackPollTs = 0
 let hasBaselineForEmail = false
 const knownFeedbackMsgIds = new Set()
 const localPreviewByMsgId = new Map()
@@ -487,12 +488,17 @@ export const useSettingsStore = defineStore('settings', {
     },
 
     setActiveFeedbackView(targetStr = '') {
+      const prev = this.activeFeedbackViewTarget
       this.activeFeedbackViewTarget = targetStr
       if (targetStr === 'USER_MODAL') {
         this.markMyFeedbackRead()
       } else if (targetStr.startsWith('DEV:')) {
         this.markFeedbackThreadRead(targetStr.slice(4))
       }
+      if (targetStr && targetStr !== prev && activeFeedbackSends === 0) {
+        this.fetchFeedbackHub(true, false, false)
+      }
+      this._scheduleNextFeedbackBeat()
     },
 
     markMyFeedbackRead() {
@@ -605,7 +611,7 @@ export const useSettingsStore = defineStore('settings', {
 
     stopFeedbackSync() {
       if (feedbackPollTimer) {
-        clearInterval(feedbackPollTimer)
+        clearTimeout(feedbackPollTimer)
         feedbackPollTimer = null
       }
       if (typeof window !== 'undefined' && feedbackFocusHandler) {
@@ -617,28 +623,50 @@ export const useSettingsStore = defineStore('settings', {
       this.feedbackPopup = null
       baselineLoadedForEmail = ''
       lastServerPulseVer = ''
+      lastFeedbackPollTs = 0
       hasBaselineForEmail = false
       knownFeedbackMsgIds.clear()
     },
 
+    _scheduleNextFeedbackBeat() {
+      if (feedbackPollTimer) {
+        clearTimeout(feedbackPollTimer)
+        feedbackPollTimer = null
+      }
+      const { email } = this._fbKeys()
+      if (!email || email === 'anon') return
+
+      const isChatOpen = Boolean(this.activeFeedbackViewTarget)
+      const delayMs = isChatOpen ? 7000 : 35000
+
+      feedbackPollTimer = setTimeout(async () => {
+        feedbackPollTimer = null
+        const cur = this._fbKeys()
+        if (!cur.email || cur.email === 'anon') return
+
+        const isHidden = typeof document !== 'undefined' && document.hidden
+        if (!isHidden && activeFeedbackSends === 0) {
+          lastFeedbackPollTs = Date.now()
+          await this.fetchFeedbackHub(true, false, false)
+        }
+        this._scheduleNextFeedbackBeat()
+      }, delayMs)
+    },
+
     _ensureFeedbackHeartbeat() {
       if (!feedbackPollTimer) {
-        feedbackPollTimer = setInterval(() => {
-          const { email } = this._fbKeys()
-          if (!email || email === 'anon' || activeFeedbackSends > 0) return
-          this.fetchFeedbackHub(true, false, false)
-        }, 4500)
+        this._scheduleNextFeedbackBeat()
       }
 
       if (typeof window !== 'undefined' && !feedbackFocusHandler) {
         feedbackFocusHandler = () => {
           if (typeof document !== 'undefined' && document.hidden) return
-          if (activeFeedbackSends === 0) {
+          const now = Date.now()
+          if (activeFeedbackSends === 0 && now - lastFeedbackPollTs >= 6000) {
+            lastFeedbackPollTs = now
             this.fetchFeedbackHub(true, false, false)
-            setTimeout(() => {
-              if (activeFeedbackSends === 0) this.fetchFeedbackHub(true, false, false)
-            }, 1600)
           }
+          this._scheduleNextFeedbackBeat()
         }
         window.addEventListener('focus', feedbackFocusHandler)
         document.addEventListener('visibilitychange', feedbackFocusHandler)
