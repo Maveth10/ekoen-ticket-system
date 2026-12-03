@@ -256,8 +256,12 @@ export function useModalIntelligence() {
   const canEditTechRecord = (target) =>
     Boolean(canManage.value || (isTechnician.value && isMyTechRecord(target)))
 
-  // Kolor główny i efekty wizualne spięte 1:1 ze wzorcem z Bento
-  const activeAccentHex = computed(() => resolveUserAccentHex(settingsStore, themeObj, authStore))
+  // Kolor główny i efekty wizualne (pełna obsługa dowolnego koloru Full RGB oraz żywej fali RGB)
+  const activeAccentHex = computed(() => {
+    if (!isDev.value) return '#58b347'
+    const live = themeObj.liveAccentHex?.value || settingsStore.mainColor || '#58b347'
+    return /^#[0-9A-Fa-f]{6}$/.test(live) ? live : '#58b347'
+  })
 
   const effectWrapperClass = computed(() => {
     if (!isDev.value) return ''

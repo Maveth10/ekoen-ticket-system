@@ -3,18 +3,7 @@ import { getActivePinia } from 'pinia'
 import { useAuthStore } from '../stores/useAuthStore'
 
 const SETTINGS_STORAGE_KEY = 'EKOEN_USER_SETTINGS'
-const DEFAULT_BRAND_HEX = '#58b347'
-
-export const THEME_COLOR_PRESETS = [
-  { id: 'ekoen', name: 'Ekoen Zielony', hex: '#58b347' },
-  { id: 'emerald', name: 'Szmaragdowy', hex: '#059669' },
-  { id: 'ocean', name: 'Oceaniczny', hex: '#0284c7' },
-  { id: 'royal', name: 'Królewski Błękit', hex: '#2563eb' },
-  { id: 'indigo', name: 'Indygo', hex: '#4f46e5' },
-  { id: 'violet', name: 'Fioletowy', hex: '#7c3aed' },
-  { id: 'amber', name: 'Bursztynowy', hex: '#d97706' },
-  { id: 'rose', name: 'Rubinowy', hex: '#e11d48' }
-]
+export const DEFAULT_BRAND_HEX = '#58b347'
 
 const themeMode = ref('auto') // 'light' | 'dark' | 'auto'
 const autoScheduleType = ref('system') // 'system' | 'time'
@@ -22,12 +11,94 @@ const nightStart = ref('19:00')
 const nightEnd = ref('06:30')
 const rawPrimaryColor = ref(DEFAULT_BRAND_HEX)
 const rawColorEffect = ref('none') // 'none' | 'pulse' | 'breathe' | 'rgb'
+const liveAnimatedHex = ref(DEFAULT_BRAND_HEX)
 
 const systemPrefersDark = ref(false)
 const timePrefersDark = ref(false)
 let initialized = false
 let rgbTimer = null
 let rgbHue = 110
+
+export const hexToRgbObj = (hex) => {
+  const clean = String(hex || DEFAULT_BRAND_HEX).replace('#', '').trim()
+  const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean
+  const num = parseInt(full, 16)
+  if (isNaN(num) || full.length !== 6) return { r: 88, g: 179, b: 71 }
+  return {
+    r: (num >> 16) & 255,
+    g: (num >> 8) & 255,
+    b: num & 255
+  }
+}
+
+export const rgbToHexStr = (r, g, b) => {
+  const clamp = (v) => Math.max(0, Math.min(255, Math.round(Number(v) || 0)))
+  return `#${clamp(r).toString(16).padStart(2, '0')}${clamp(g).toString(16).padStart(2, '0')}${clamp(b).toString(16).padStart(2, '0')}`
+}
+
+export const rgbToHsvObj = (r, g, b, fallbackHue = 110) => {
+  const rN = Math.max(0, Math.min(255, Number(r) || 0)) / 255
+  const gN = Math.max(0, Math.min(255, Number(g) || 0)) / 255
+  const bN = Math.max(0, Math.min(255, Number(b) || 0)) / 255
+  const max = Math.max(rN, gN, bN)
+  const min = Math.min(rN, gN, bN)
+  const d = max - min
+
+  let h = fallbackHue
+  if (d > 0.00001) {
+    if (max === rN) h = 60 * (((gN - bN) / d) % 6)
+    else if (max === gN) h = 60 * ((bN - rN) / d + 2)
+    else h = 60 * ((rN - gN) / d + 4)
+    if (h < 0) h += 360
+  }
+
+  const s = max === 0 ? 0 : (d / max) * 100
+  const v = max * 100
+  return {
+    h: Math.round(h * 10) / 10,
+    s: Math.round(s * 10) / 10,
+    v: Math.round(v * 10) / 10
+  }
+}
+
+export const hsvToRgbObj = (h, s, v) => {
+  const sN = Math.max(0, Math.min(100, Number(s) || 0)) / 100
+  const vN = Math.max(0, Math.min(100, Number(v) || 0)) / 100
+  const c = vN * sN
+  const hh = (((Number(h) || 0) % 360) + 360) % 360 / 60
+  const x = c * (1 - Math.abs((hh % 2) - 1))
+
+  let r1 = 0, g1 = 0, b1 = 0
+  if (hh >= 0 && hh < 1) [r1, g1, b1] = [c, x, 0]
+  else if (hh < 2) [r1, g1, b1] = [x, c, 0]
+  else if (hh < 3) [r1, g1, b1] = [0, c, x]
+  else if (hh < 4) [r1, g1, b1] = [0, x, c]
+  else if (hh < 5) [r1, g1, b1] = [x, 0, c]
+  else [r1, g1, b1] = [c, 0, x]
+
+  const m = vN - c
+  return {
+    r: Math.round((r1 + m) * 255),
+    g: Math.round((g1 + m) * 255),
+    b: Math.round((b1 + m) * 255)
+  }
+}
+
+const hslToHex = (h, s, l) => {
+  const sNorm = s / 100
+  const lNorm = l / 100
+  const k = n => (n + h / 30) % 12
+  const a = sNorm * Math.min(lNorm, 1 - lNorm)
+  const f = n => lNorm - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))
+  const toHex = x => Math.round(255 * f(x)).toString(16).padStart(2, '0')
+  return `#${toHex(0)}${toHex(8)}${toHex(4)}`
+}
+
+const shadeHex = (hex, percent) => {
+  const { r, g, b } = hexToRgbObj(hex)
+  const adjust = (c) => Math.max(0, Math.min(255, Math.round(c + (percent < 0 ? c : (255 - c)) * (percent / 100))))
+  return rgbToHexStr(adjust(r), adjust(g), adjust(b))
+}
 
 const isCurrentSessionDev = () => {
   try {
@@ -44,22 +115,33 @@ const isCurrentSessionDev = () => {
   return false
 }
 
-// Publiczny primaryColor oraz colorEffect automatycznie zwracają domyślny zielony dla każdego poniżej DEV
 const primaryColor = computed({
-  get: () => (isCurrentSessionDev() ? (rawPrimaryColor.value || DEFAULT_BRAND_HEX) : DEFAULT_BRAND_HEX),
+  get: () => {
+    if (!isCurrentSessionDev()) return DEFAULT_BRAND_HEX
+    if (rawColorEffect.value === 'rgb') return liveAnimatedHex.value || rawPrimaryColor.value || DEFAULT_BRAND_HEX
+    return rawPrimaryColor.value || DEFAULT_BRAND_HEX
+  },
   set: (val) => {
-    if (isCurrentSessionDev() && val && /^#[0-9A-Fa-f]{6}$/.test(val)) {
-      rawPrimaryColor.value = val
-    } else {
+    if (isCurrentSessionDev() && val && /^#[0-9A-Fa-f]{6}$/.test(String(val).trim())) {
+      const norm = String(val).trim().toLowerCase()
+      rawPrimaryColor.value = norm
+      if (rawColorEffect.value !== 'rgb') liveAnimatedHex.value = norm
+    } else if (!isCurrentSessionDev()) {
       rawPrimaryColor.value = DEFAULT_BRAND_HEX
+      liveAnimatedHex.value = DEFAULT_BRAND_HEX
     }
   }
 })
+
+const liveAccentHex = computed(() => primaryColor.value)
 
 const colorEffect = computed({
   get: () => (isCurrentSessionDev() ? (rawColorEffect.value || 'none') : 'none'),
   set: (val) => {
     rawColorEffect.value = isCurrentSessionDev() ? (val || 'none') : 'none'
+    if (rawColorEffect.value !== 'rgb') {
+      liveAnimatedHex.value = isCurrentSessionDev() ? (rawPrimaryColor.value || DEFAULT_BRAND_HEX) : DEFAULT_BRAND_HEX
+    }
   }
 })
 
@@ -77,40 +159,8 @@ const checkTimeIsNight = () => {
   const curMin = now.getHours() * 60 + now.getMinutes()
   const startMin = parseTimeToMinutes(nightStart.value, 19 * 60)
   const endMin = parseTimeToMinutes(nightEnd.value, 6 * 60 + 30)
-
-  if (startMin > endMin) {
-    return curMin >= startMin || curMin < endMin
-  }
+  if (startMin > endMin) return curMin >= startMin || curMin < endMin
   return curMin >= startMin && curMin < endMin
-}
-
-const hexToRgb = (hex) => {
-  const clean = String(hex || DEFAULT_BRAND_HEX).replace('#', '').trim()
-  const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean
-  const num = parseInt(full, 16)
-  if (isNaN(num)) return { r: 88, g: 179, b: 71 }
-  return {
-    r: (num >> 16) & 255,
-    g: (num >> 8) & 255,
-    b: num & 255
-  }
-}
-
-const hslToHex = (h, s, l) => {
-  const sNorm = s / 100
-  const lNorm = l / 100
-  const k = n => (n + h / 30) % 12
-  const a = sNorm * Math.min(lNorm, 1 - lNorm)
-  const f = n => lNorm - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))
-  const toHex = x => Math.round(255 * f(x)).toString(16).padStart(2, '0')
-  return `#${toHex(0)}${toHex(8)}${toHex(4)}`
-}
-
-const shadeHex = (hex, percent) => {
-  const { r, g, b } = hexToRgb(hex)
-  const adjust = (c) => Math.max(0, Math.min(255, Math.round(c + (c * percent) / 100)))
-  const toHex = (c) => c.toString(16).padStart(2, '0')
-  return `#${toHex(adjust(r))}${toHex(adjust(g))}${toHex(adjust(b))}`
 }
 
 const isDark = computed(() => {
@@ -123,13 +173,30 @@ const setCssColorVars = (hex, dark) => {
   if (typeof document === 'undefined') return
   const root = document.documentElement
   const hoverHex = shadeHex(hex, -14)
-  const { r, g, b } = hexToRgb(hex)
+  const deepHex = shadeHex(hex, -28)
+  const { r, g, b } = hexToRgbObj(hex)
+  const softRgba = dark ? `rgba(${r}, ${g}, ${b}, 0.18)` : `rgba(${r}, ${g}, ${b}, 0.11)`
+  const borderRgba = dark ? `rgba(${r}, ${g}, ${b}, 0.48)` : `rgba(${r}, ${g}, ${b}, 0.36)`
+  const glowRgba = `rgba(${r}, ${g}, ${b}, 0.42)`
 
+  // Globalne zmienne akcentu współdzielone przez wszystkie widoki, tabele i modale
   root.style.setProperty('--ekoen-primary', hex)
   root.style.setProperty('--ekoen-primary-hover', hoverHex)
+  root.style.setProperty('--ekoen-primary-deep', deepHex)
   root.style.setProperty('--ekoen-primary-rgb', `${r}, ${g}, ${b}`)
-  root.style.setProperty('--ekoen-primary-soft', dark ? `rgba(${r}, ${g}, ${b}, 0.18)` : `rgba(${r}, ${g}, ${b}, 0.10)`)
-  root.style.setProperty('--ekoen-primary-border', `rgba(${r}, ${g}, ${b}, 0.34)`)
+  root.style.setProperty('--ekoen-primary-soft', softRgba)
+  root.style.setProperty('--ekoen-primary-border', borderRgba)
+
+  root.style.setProperty('--acc', hex)
+  root.style.setProperty('--acc-hover', hoverHex)
+  root.style.setProperty('--acc-soft', softRgba)
+  root.style.setProperty('--acc-border', borderRgba)
+  root.style.setProperty('--acc-glow', glowRgba)
+
+  root.style.setProperty('--sch-accent', hex)
+  root.style.setProperty('--diag-accent', hex)
+  root.style.setProperty('--som-accent', hex)
+  root.style.setProperty('--rgm-accent', hex)
 }
 
 const manageRgbLoop = () => {
@@ -139,10 +206,11 @@ const manageRgbLoop = () => {
   }
   if (colorEffect.value === 'rgb' && typeof window !== 'undefined') {
     rgbTimer = setInterval(() => {
-      rgbHue = (rgbHue + 4) % 360
-      const dynamicHex = hslToHex(rgbHue, 72, 46)
+      rgbHue = (rgbHue + 3) % 360
+      const dynamicHex = hslToHex(rgbHue, 76, 47)
+      liveAnimatedHex.value = dynamicHex
       setCssColorVars(dynamicHex, isDark.value)
-    }, 90)
+    }, 85)
   }
 }
 
@@ -150,7 +218,7 @@ const applyThemeToDocument = () => {
   if (typeof document === 'undefined') return
   const root = document.documentElement
   const dark = isDark.value
-  const activeHex = primaryColor.value
+  const baseHex = isCurrentSessionDev() ? (rawPrimaryColor.value || DEFAULT_BRAND_HEX) : DEFAULT_BRAND_HEX
   const effect = colorEffect.value
 
   root.classList.toggle('dark', dark)
@@ -158,7 +226,10 @@ const applyThemeToDocument = () => {
   root.setAttribute('data-accent-effect', effect)
 
   if (effect !== 'rgb') {
-    setCssColorVars(activeHex, dark)
+    liveAnimatedHex.value = baseHex
+    setCssColorVars(baseHex, dark)
+  } else {
+    setCssColorVars(liveAnimatedHex.value || baseHex, dark)
   }
   manageRgbLoop()
 
@@ -170,29 +241,46 @@ const applyThemeToDocument = () => {
   }
 
   styleEl.textContent = `
-    /* === MOSTEK KOLORU WIODĄCEGO (AKCENTU) === */
+    /* === KOMPLETNY MOSTEK KOLORU WIODĄCEGO (AKCENTU FULL RGB) === */
     .bg-\\[\\#58b347\\] { background-color: var(--ekoen-primary) !important; }
+    .bg-\\[\\#499b3a\\] { background-color: var(--ekoen-primary-hover) !important; }
     .hover\\:bg-\\[\\#58b347\\]:hover { background-color: var(--ekoen-primary) !important; }
     .hover\\:bg-\\[\\#499b3a\\]:hover { background-color: var(--ekoen-primary-hover) !important; }
-    .text-\\[\\#58b347\\], .text-\\[\\#388e3c\\] { color: var(--ekoen-primary) !important; }
+
+    .text-\\[\\#58b347\\], .text-\\[\\#388e3c\\], .text-\\[\\#15803d\\] { color: var(--ekoen-primary) !important; }
     .text-\\[\\#499b3a\\] { color: var(--ekoen-primary-hover) !important; }
-    .hover\\:text-\\[\\#58b347\\]:hover, .hover\\:text-\\[\\#499b3a\\]:hover { color: var(--ekoen-primary) !important; }
-    .group:hover .group-hover\\:text-\\[\\#58b347\\] { color: var(--ekoen-primary) !important; }
+    .text-\\[\\#2c6623\\] { color: ${dark ? 'var(--ekoen-primary)' : 'var(--ekoen-primary-deep)'} !important; }
+    .hover\\:text-\\[\\#58b347\\]:hover, .hover\\:text-\\[\\#499b3a\\]:hover, .hover\\:text-\\[\\#2c6623\\]:hover { color: var(--ekoen-primary) !important; }
+    .group:hover .group-hover\\:text-\\[\\#58b347\\],
+    .group:hover .group-hover\\:text-\\[\\#2c6623\\] { color: var(--ekoen-primary) !important; }
     .group:hover .group-hover\\:bg-\\[\\#58b347\\] { background-color: var(--ekoen-primary) !important; }
+
     .border-\\[\\#58b347\\], .border-\\[\\#499b3a\\] { border-color: var(--ekoen-primary) !important; }
     .ring-\\[\\#58b347\\] { --tw-ring-color: var(--ekoen-primary) !important; }
     .hover\\:border-\\[\\#58b347\\]:hover { border-color: var(--ekoen-primary) !important; }
     .focus\\:border-\\[\\#58b347\\]:focus { border-color: var(--ekoen-primary) !important; }
     .focus-within\\:border-\\[\\#58b347\\]:focus-within { border-color: var(--ekoen-primary) !important; }
-    .bg-\\[\\#58b347\\]\\/10, .bg-\\[\\#58b347\\]\\/5, .bg-\\[\\#eaf5e9\\], .bg-\\[\\#f0f7f1\\], .bg-\\[\\#f2fcf2\\], .bg-\\[\\#dceddb\\] {
+
+    .bg-\\[\\#58b347\\]\\/10, .bg-\\[\\#58b347\\]\\/15, .bg-\\[\\#58b347\\]\\/5,
+    .bg-\\[\\#eaf5e9\\], .bg-\\[\\#eaf5e9\\]\\/80, .bg-\\[\\#eaf5e9\\]\\/70,
+    .bg-\\[\\#f0f7f1\\], .bg-\\[\\#f0f7f1\\]\\/70, .bg-\\[\\#f2fcf2\\], .bg-\\[\\#dceddb\\] {
       background-color: var(--ekoen-primary-soft) !important;
     }
-    .hover\\:bg-\\[\\#58b347\\]\\/10:hover, .hover\\:bg-\\[\\#f0f7f1\\]:hover, .hover\\:bg-\\[\\#eaf5e9\\]:hover {
+    .hover\\:bg-\\[\\#58b347\\]\\/10:hover,
+    .hover\\:bg-\\[\\#f0f7f1\\]:hover, .hover\\:bg-\\[\\#f0f7f1\\]\\/70:hover,
+    .hover\\:bg-\\[\\#eaf5e9\\]:hover, .hover\\:bg-\\[\\#eaf5e9\\]\\/80:hover, .hover\\:bg-\\[\\#eaf5e9\\]\\/70:hover {
       background-color: var(--ekoen-primary-soft) !important;
     }
-    .border-\\[\\#58b347\\]\\/30, .border-\\[\\#58b347\\]\\/20, .border-\\[\\#58b347\\]\\/40, .hover\\:border-\\[\\#58b347\\]\\/50:hover, .hover\\:border-\\[\\#58b347\\]\\/60:hover {
+
+    .border-\\[\\#58b347\\]\\/20, .border-\\[\\#58b347\\]\\/30, .border-\\[\\#58b347\\]\\/35,
+    .border-\\[\\#58b347\\]\\/40, .border-\\[\\#58b347\\]\\/50,
+    .hover\\:border-\\[\\#58b347\\]\\/40:hover, .hover\\:border-\\[\\#58b347\\]\\/50:hover, .hover\\:border-\\[\\#58b347\\]\\/60:hover {
       border-color: var(--ekoen-primary-border) !important;
     }
+    .shadow-\\[\\#58b347\\]\\/20 {
+      --tw-shadow-color: rgba(var(--ekoen-primary-rgb), 0.24) !important;
+    }
+
     .accent-\\[\\#58b347\\] { accent-color: var(--ekoen-primary) !important; }
     svg [fill="#58b347"] { fill: var(--ekoen-primary) !important; }
     svg [stroke="#58b347"] { stroke: var(--ekoen-primary) !important; }
@@ -206,10 +294,12 @@ const applyThemeToDocument = () => {
       0%, 100% { filter: brightness(1); }
       50% { filter: brightness(1.14); }
     }
-    html[data-accent-effect="pulse"] .bg-\\[\\#58b347\\] {
+    html[data-accent-effect="pulse"] .bg-\\[\\#58b347\\],
+    html[data-accent-effect="pulse"] .bg-\\[var\\(--acc\\)\\] {
       animation: ekoenAccentPulse 2.4s ease-in-out infinite;
     }
-    html[data-accent-effect="breathe"] .bg-\\[\\#58b347\\] {
+    html[data-accent-effect="breathe"] .bg-\\[\\#58b347\\],
+    html[data-accent-effect="breathe"] .bg-\\[var\\(--acc\\)\\] {
       animation: ekoenAccentBreathe 3.8s ease-in-out infinite;
     }
 
@@ -240,7 +330,9 @@ const applyThemeToDocument = () => {
     html.dark .bg-slate-100,
     html.dark .bg-slate-100\\/80,
     html.dark .bg-slate-100\\/90,
+    html.dark .bg-slate-200\\/65,
     html.dark .bg-slate-200\\/70,
+    html.dark .bg-slate-200\\/75,
     html.dark .bg-slate-200\\/80 {
       background-color: #0f172a !important;
     }
@@ -266,12 +358,14 @@ const applyThemeToDocument = () => {
     html.dark .border-slate-200\\/80,
     html.dark .border-slate-200\\/90,
     html.dark .border-slate-300,
+    html.dark .border-slate-300\\/85,
     html.dark .border-white\\/50,
     html.dark .border-white\\/60 {
       border-color: #334155 !important;
     }
     html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
     html.dark .divide-slate-100\\/60 > :not([hidden]) ~ :not([hidden]),
+    html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
     html.dark .divide-slate-50 > :not([hidden]) ~ :not([hidden]) {
       border-color: #283548 !important;
     }
@@ -315,7 +409,8 @@ const loadInitialFromStorage = () => {
       if (p.nightStart) nightStart.value = p.nightStart
       if (p.nightEnd) nightEnd.value = p.nightEnd
       if (p.mainColor && /^#[0-9A-Fa-f]{6}$/.test(p.mainColor)) {
-        rawPrimaryColor.value = p.mainColor
+        rawPrimaryColor.value = p.mainColor.toLowerCase()
+        liveAnimatedHex.value = rawPrimaryColor.value
       }
       if (p.colorEffect) rawColorEffect.value = p.colorEffect
     }
@@ -341,7 +436,7 @@ const initThemeEngine = () => {
     timePrefersDark.value = checkTimeIsNight()
   }, 30000)
 
-  watch([themeMode, autoScheduleType, nightStart, nightEnd, primaryColor, colorEffect, isDark], () => {
+  watch([themeMode, autoScheduleType, nightStart, nightEnd, rawPrimaryColor, rawColorEffect, isDark], () => {
     timePrefersDark.value = checkTimeIsNight()
     applyThemeToDocument()
   }, { immediate: true })
@@ -358,7 +453,7 @@ export function useTheme() {
 
     if (isCurrentSessionDev()) {
       if (stateObj.mainColor && /^#[0-9A-Fa-f]{6}$/.test(stateObj.mainColor)) {
-        rawPrimaryColor.value = stateObj.mainColor
+        rawPrimaryColor.value = stateObj.mainColor.toLowerCase()
       }
       if (stateObj.colorEffect) rawColorEffect.value = stateObj.colorEffect
     } else {
@@ -374,14 +469,20 @@ export function useTheme() {
     nightStart,
     nightEnd,
     primaryColor,
+    liveAccentHex,
     colorEffect,
     isDark,
     systemPrefersDark,
     timePrefersDark,
-    presets: THEME_COLOR_PRESETS,
     setThemeMode: (m) => { themeMode.value = m },
     setAutoScheduleType: (t) => { autoScheduleType.value = t },
-    setPrimaryColor: (hex) => { primaryColor.value = hex },
+    setPrimaryColor: (hex) => {
+      if (/^#[0-9A-Fa-f]{6}$/.test(String(hex || '').trim())) {
+        rawPrimaryColor.value = String(hex).trim().toLowerCase()
+        if (rawColorEffect.value !== 'rgb') liveAnimatedHex.value = rawPrimaryColor.value
+        applyThemeToDocument()
+      }
+    },
     syncFromSettings
   }
 }

@@ -274,78 +274,126 @@
                 </div>
               </div>
 
-              <!-- PRAWA KARTA: PALETA KOLORÓW AKCENTU + PRÓBNIK HEX + EFEKTY (WYŁĄCZNIE DLA DEV L0) -->
+              <!-- PRAWA KARTA: STUDIO KOLORU FULL RGB SPECTRUM (DEV L0) -->
               <div
                 v-if="authStore.isDev"
                 class="lg:col-span-6 p-5 rounded-2xl border flex flex-col justify-between gap-4"
                 :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200'"
               >
-                <div class="space-y-3">
+                <div class="space-y-3.5">
                   <div class="flex items-center justify-between gap-2">
-                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400">Kolor Główny Systemu (DEV L0)</label>
+                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400">
+                      Pełne Spektrum Akcentu (Full RGB)
+                    </label>
                     <button
                       v-if="String(store.mainColor || '').toLowerCase() !== '#58b347'"
                       type="button"
-                      @click="selectPresetColor('#58b347')"
-                      class="text-[10px] font-black uppercase tracking-wider text-slate-400 hover:text-[var(--acc)] cursor-pointer"
+                      @click="resetToBrandGreen"
+                      class="text-[10px] font-black uppercase tracking-wider text-slate-400 hover:text-[var(--acc)] cursor-pointer transition-colors"
                     >
-                      Przywróć zielony EKOEN
+                      ↺ Reset (#58B347)
                     </button>
                   </div>
 
-                  <div class="grid grid-cols-4 gap-2">
-                    <button
-                      v-for="preset in colorPresets"
-                      :key="preset.id"
-                      type="button"
-                      @click="selectPresetColor(preset.hex)"
-                      class="p-2 rounded-xl border flex flex-col items-center gap-1.5 transition-all cursor-pointer"
-                      :class="[
-                        isDark ? 'bg-slate-900' : 'bg-white',
-                        String(store.mainColor || '').toLowerCase() === preset.hex.toLowerCase()
-                          ? 'border-[var(--acc)] ring-2 ring-[var(--acc-border)] shadow-xs'
-                          : (isDark ? 'border-slate-800 hover:border-slate-700' : 'border-slate-200 hover:border-slate-300')
-                      ]"
-                      :title="preset.name"
-                    >
-                      <span class="w-6 h-6 rounded-full shadow-inner border border-black/10" :style="{ backgroundColor: preset.hex }"></span>
-                      <span class="text-[9.5px] font-extrabold truncate w-full text-center" :class="isDark ? 'text-slate-300' : 'text-slate-700'">
-                        {{ preset.name.split(' ')[0] }}
-                      </span>
-                    </button>
-                  </div>
-
-                  <!-- Własny próbnik koloru + żywy przycisk podglądowy -->
+                  <!-- Płótno 2D: Nasycenie (X) × Jasność (Y) -->
                   <div
-                    class="p-3 rounded-xl border flex items-center justify-between gap-3"
+                    ref="svCanvasRef"
+                    @pointerdown="onSvPointerDown"
+                    class="relative w-full h-38 rounded-2xl overflow-hidden cursor-crosshair select-none touch-none border shadow-inner"
+                    :class="isDark ? 'border-slate-700' : 'border-slate-300/80'"
+                    :style="{ backgroundColor: `hsl(${pickerHsv.h}, 100%, 50%)` }"
+                  >
+                    <div class="absolute inset-0" style="background: linear-gradient(to right, #ffffff, rgba(255,255,255,0));"></div>
+                    <div class="absolute inset-0" style="background: linear-gradient(to top, #000000, rgba(0,0,0,0));"></div>
+                    <div
+                      class="absolute w-5 h-5 rounded-full border-[2.5px] border-white shadow-[0_2px_8px_rgba(0,0,0,0.55)] ring-1 ring-black/25 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+                      :style="{
+                        left: `${pickerHsv.s}%`,
+                        top: `${100 - pickerHsv.v}%`,
+                        backgroundColor: store.mainColor
+                      }"
+                    ></div>
+                  </div>
+
+                  <!-- Tęczowy suwak barwy (Hue 0° - 360°) -->
+                  <div
+                    ref="hueTrackRef"
+                    @pointerdown="onHuePointerDown"
+                    class="relative w-full h-4 rounded-full cursor-pointer select-none touch-none shadow-inner border border-black/10"
+                    style="background: linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);"
+                  >
+                    <div
+                      class="absolute top-1/2 w-5 h-5 rounded-full border-[2.5px] border-white shadow-[0_2px_6px_rgba(0,0,0,0.45)] -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+                      :style="{
+                        left: `${(pickerHsv.h / 360) * 100}%`,
+                        backgroundColor: `hsl(${pickerHsv.h}, 100%, 50%)`
+                      }"
+                    ></div>
+                  </div>
+
+                  <!-- Precyzyjny pasek wartości #HEX oraz kanałów R / G / B -->
+                  <div
+                    class="p-2.5 rounded-2xl border grid grid-cols-12 gap-2 items-center"
                     :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
                   >
-                    <div class="flex items-center gap-3">
-                      <input
-                        type="color"
-                        v-model="store.mainColor"
-                        @input="save"
-                        class="w-10 h-10 rounded-lg cursor-pointer border-0 bg-transparent p-0 shrink-0"
-                      />
-                      <div>
-                        <div class="text-[10px] font-black uppercase text-slate-400">Dowolny kolor HEX</div>
+                    <div class="col-span-5 flex items-center gap-2.5 pl-1">
+                      <span
+                        class="w-7 h-7 rounded-xl border border-black/15 shrink-0 shadow-xs"
+                        :style="{
+                          backgroundColor: activeAccentHex,
+                          boxShadow: `0 4px 12px ${hexWithAlpha(activeAccentHex, 0.38)}`
+                        }"
+                      ></span>
+                      <div class="min-w-0">
+                        <span class="block text-[8.5px] font-black uppercase tracking-widest text-slate-400">HEX</span>
                         <input
                           type="text"
-                          v-model="store.mainColor"
-                          @change="onManualHexChange"
+                          :value="String(store.mainColor || '#58b347').toUpperCase()"
+                          @change="onManualHexInput($event.target.value)"
                           maxlength="7"
-                          class="w-24 font-mono text-xs font-black uppercase bg-transparent focus:outline-none"
+                          class="w-full font-mono text-xs font-black uppercase bg-transparent focus:outline-none"
                           :class="isDark ? 'text-slate-100' : 'text-slate-800'"
                         />
                       </div>
                     </div>
 
-                    <span
-                      class="px-3 py-1.5 rounded-xl bg-[var(--acc)] text-white text-[10px] font-black uppercase tracking-wider shadow-sm transition-colors"
-                      :style="{ boxShadow: `0 6px 16px ${hexWithAlpha(activeAccentHex, 0.35)}` }"
+                    <div
+                      v-for="ch in [
+                        { key: 'r', label: 'R' },
+                        { key: 'g', label: 'G' },
+                        { key: 'b', label: 'B' }
+                      ]"
+                      :key="ch.key"
+                      class="col-span-2"
                     >
-                      Podgląd przycisku
-                    </span>
+                      <div
+                        class="px-1.5 py-1 rounded-xl border text-center"
+                        :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-200/80'"
+                      >
+                        <span class="block text-[8px] font-black uppercase text-slate-400 leading-none mb-0.5">{{ ch.label }}</span>
+                        <input
+                          type="number"
+                          min="0"
+                          max="255"
+                          :value="pickerRgb[ch.key]"
+                          @change="onManualRgbChannel(ch.key, $event.target.value)"
+                          class="w-full text-center font-mono text-[11px] font-black bg-transparent focus:outline-none appearance-none"
+                          :class="isDark ? 'text-slate-100' : 'text-slate-800'"
+                        />
+                      </div>
+                    </div>
+
+                    <div class="col-span-1 flex justify-end pr-0.5">
+                      <button
+                        type="button"
+                        @click="copyAccentHex"
+                        class="w-7 h-7 rounded-lg border flex items-center justify-center text-slate-400 hover:text-[var(--acc)] hover:border-[var(--acc)] transition-colors cursor-pointer"
+                        :class="isDark ? 'border-slate-800 bg-[#0b1120]' : 'border-slate-200 bg-slate-50'"
+                        title="Kopiuj kod HEX"
+                      >
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -354,13 +402,13 @@
                   <select
                     v-model="store.colorEffect"
                     @change="save"
-                    class="w-full h-10 px-3 rounded-xl border font-bold text-xs outline-none focus:border-[var(--acc)] cursor-pointer"
-                    :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-100' : 'border-slate-300 bg-white text-slate-700'"
+                    class="w-full h-10 px-3.5 rounded-xl border font-bold text-xs outline-none focus:border-[var(--acc)] cursor-pointer"
+                    :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-100' : 'border-slate-200 bg-white text-slate-700'"
                   >
-                    <option value="none">Brak (Statyczny kolor firmowy)</option>
+                    <option value="none">Statyczny wybrany kolor</option>
                     <option value="pulse">Subtelne pulsowanie poświaty</option>
                     <option value="breathe">Łagodne oddychanie (Smooth)</option>
-                    <option value="rgb">Płynna zmiana barw (RGB)</option>
+                    <option value="rgb">Płynna fala pełnego spektrum RGB</option>
                   </select>
                 </div>
               </div>
@@ -2197,7 +2245,7 @@ import { useStorageStore } from '../../stores/useStorageStore'
 import { useTechniciansStore } from '../../stores/useTechniciansStore'
 import { useAnalyticsStore } from '../../stores/useAnalyticsStore'
 import { useScheduleLayout } from '../../composables/useCalendar'
-import { useTheme } from '../../composables/useTheme'
+import { useTheme, hexToRgbObj, rgbToHexStr, rgbToHsvObj, hsvToRgbObj } from '../../composables/useTheme'
 import { useModalIntelligence } from '../../composables/useModalIntelligence'
 import { formatAccountName } from '../../composables/userFormat'
 import { idbClearAllCache, idbEstimateSizeKb } from '../../composables/storageShield'
@@ -2212,7 +2260,7 @@ const emit = defineEmits(['toggle-ui'])
 const authStore = useAuthStore()
 const store = useSettingsStore()
 const { scheduleLayoutMode, setScheduleLayoutMode } = useScheduleLayout()
-const { systemPrefersDark, presets: colorPresets } = useTheme()
+const { systemPrefersDark, setPrimaryColor } = useTheme()
 
 const {
   isDark,
@@ -2376,23 +2424,120 @@ const handleClickModernCard = () => {
   switchGlobalUi('modern')
 }
 
-const selectPresetColor = (hex) => {
+// --- STUDIO KOLORU FULL RGB SPECTRUM (PŁÓTNO 2D HSV + HUE + RGB/HEX) ---
+const svCanvasRef = ref(null)
+const hueTrackRef = ref(null)
+const initRgb = hexToRgbObj(store.mainColor || '#58b347')
+const pickerHsv = ref(rgbToHsvObj(initRgb.r, initRgb.g, initRgb.b, 110))
+let isDraggingColorUi = false
+
+const pickerRgb = computed(() => hexToRgbObj(store.mainColor || '#58b347'))
+
+watch(() => store.mainColor, (nextHex) => {
+  if (isDraggingColorUi || !nextHex || !/^#[0-9A-Fa-f]{6}$/.test(nextHex)) return
+  const { r, g, b } = hexToRgbObj(nextHex)
+  pickerHsv.value = rgbToHsvObj(r, g, b, pickerHsv.value.h)
+})
+
+const applyLivePickerHsv = (commitToCloud = false) => {
   if (!authStore.isDev) return
+  const { r, g, b } = hsvToRgbObj(pickerHsv.value.h, pickerHsv.value.s, pickerHsv.value.v)
+  const hex = rgbToHexStr(r, g, b)
   store.mainColor = hex
-  store.saveSettings()
-  showToast(`Ustawiono kolor akcentu: ${hex}`)
+  setPrimaryColor(hex)
+  if (commitToCloud) {
+    store.saveSettings()
+  }
 }
 
-const onManualHexChange = () => {
-  if (!authStore.isDev) return
-  let val = String(store.mainColor || '').trim()
-  if (val && !val.startsWith('#')) val = '#' + val
-  if (/^#[0-9A-Fa-f]{6}$/.test(val)) {
-    store.mainColor = val.toLowerCase()
-  } else {
-    store.mainColor = '#58b347'
+const bindPointerDrag = (el, updateFromEvent) => {
+  if (!el || !authStore.isDev) return
+  isDraggingColorUi = true
+  const onMove = (ev) => updateFromEvent(ev, false)
+  const onUp = (ev) => {
+    updateFromEvent(ev, true)
+    isDraggingColorUi = false
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', onUp)
   }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', onUp)
+}
+
+const onSvPointerDown = (e) => {
+  const el = svCanvasRef.value
+  if (!el) return
+  const update = (ev, commit) => {
+    const rect = el.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    const xPct = Math.max(0, Math.min(100, ((ev.clientX - rect.left) / rect.width) * 100))
+    const yPct = Math.max(0, Math.min(100, ((ev.clientY - rect.top) / rect.height) * 100))
+    pickerHsv.value.s = Math.round(xPct * 10) / 10
+    pickerHsv.value.v = Math.round((100 - yPct) * 10) / 10
+    applyLivePickerHsv(commit)
+  }
+  update(e, false)
+  bindPointerDrag(el, update)
+}
+
+const onHuePointerDown = (e) => {
+  const el = hueTrackRef.value
+  if (!el) return
+  const update = (ev, commit) => {
+    const rect = el.getBoundingClientRect()
+    if (!rect.width) return
+    const xRatio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width))
+    pickerHsv.value.h = Math.round(xRatio * 360 * 10) / 10
+    applyLivePickerHsv(commit)
+  }
+  update(e, false)
+  bindPointerDrag(el, update)
+}
+
+const onManualHexInput = (rawVal) => {
+  if (!authStore.isDev) return
+  let clean = String(rawVal || '').trim()
+  if (clean && !clean.startsWith('#')) clean = `#${clean}`
+  if (/^#[0-9A-Fa-f]{3}$/.test(clean)) {
+    clean = `#${clean[1]}${clean[1]}${clean[2]}${clean[2]}${clean[3]}${clean[3]}`
+  }
+  if (/^#[0-9A-Fa-f]{6}$/.test(clean)) {
+    const lower = clean.toLowerCase()
+    store.mainColor = lower
+    const { r, g, b } = hexToRgbObj(lower)
+    pickerHsv.value = rgbToHsvObj(r, g, b, pickerHsv.value.h)
+    setPrimaryColor(lower)
+    store.saveSettings()
+    showToast(`Ustawiono kolor akcentu: ${lower.toUpperCase()}`)
+  }
+}
+
+const onManualRgbChannel = (channelKey, rawVal) => {
+  if (!authStore.isDev) return
+  const cur = { ...pickerRgb.value }
+  cur[channelKey] = Math.max(0, Math.min(255, parseInt(rawVal, 10) || 0))
+  const hex = rgbToHexStr(cur.r, cur.g, cur.b)
+  store.mainColor = hex
+  pickerHsv.value = rgbToHsvObj(cur.r, cur.g, cur.b, pickerHsv.value.h)
+  setPrimaryColor(hex)
   store.saveSettings()
+}
+
+const resetToBrandGreen = () => {
+  if (!authStore.isDev) return
+  store.mainColor = '#58b347'
+  const { r, g, b } = hexToRgbObj('#58b347')
+  pickerHsv.value = rgbToHsvObj(r, g, b, 110)
+  setPrimaryColor('#58b347')
+  store.saveSettings()
+  showToast('Przywrócono zielony akcent EKOEN (#58B347)')
+}
+
+const copyAccentHex = () => {
+  const hex = String(store.mainColor || '#58b347').toUpperCase()
+  navigator.clipboard?.writeText(hex).then(() => {
+    showToast(`Skopiowano kolor: ${hex}`)
+  })
 }
 
 const switchGlobalUi = (mode) => {

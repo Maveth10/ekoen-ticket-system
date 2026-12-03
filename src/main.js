@@ -1,5 +1,7 @@
 import { installStorageShield, preloadCachesFromIdb } from './composables/storageShield'
+import { installCustomSelectEnhancer } from './composables/selectEnhancer'
 installStorageShield()
+installCustomSelectEnhancer()
 import './gasMock.js'
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
