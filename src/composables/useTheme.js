@@ -332,17 +332,25 @@ const applyThemeToDocument = () => {
     html.dark .bg-slate-50\\/60,
     html.dark .bg-slate-50\\/70,
     html.dark .bg-slate-50\\/80,
+    html.dark .bg-slate-50\\/90,
+    html.dark .bg-slate-50\\/95,
     html.dark .bg-\\[\\#fafbfc\\],
     html.dark .bg-\\[\\#f8fafc\\] {
       background-color: #151f32 !important;
     }
     html.dark .bg-slate-100,
+    html.dark .bg-slate-100\\/60,
+    html.dark .bg-slate-100\\/70,
     html.dark .bg-slate-100\\/80,
     html.dark .bg-slate-100\\/90,
+    html.dark .bg-slate-200,
+    html.dark .bg-slate-200\\/55,
+    html.dark .bg-slate-200\\/60,
     html.dark .bg-slate-200\\/65,
     html.dark .bg-slate-200\\/70,
     html.dark .bg-slate-200\\/75,
-    html.dark .bg-slate-200\\/80 {
+    html.dark .bg-slate-200\\/80,
+    html.dark .bg-slate-200\\/90 {
       background-color: #0f172a !important;
     }
     html.dark .from-slate-50,
@@ -353,6 +361,9 @@ const applyThemeToDocument = () => {
     html.dark .hover\\:bg-slate-50:hover,
     html.dark .hover\\:bg-slate-50\\/80:hover,
     html.dark .hover\\:bg-slate-100:hover,
+    html.dark .hover\\:bg-slate-100\\/80:hover,
+    html.dark .hover\\:bg-slate-200:hover,
+    html.dark .hover\\:bg-slate-200\\/60:hover,
     html.dark .hover\\:bg-white:hover {
       background-color: #273549 !important;
     }
@@ -364,13 +375,123 @@ const applyThemeToDocument = () => {
     html.dark .border-slate-200\\/50,
     html.dark .border-slate-200\\/60,
     html.dark .border-slate-200\\/70,
+    html.dark .border-slate-200\\/75,
     html.dark .border-slate-200\\/80,
+    html.dark .border-slate-200\\/85,
     html.dark .border-slate-200\\/90,
     html.dark .border-slate-300,
+    html.dark .border-slate-300\\/80,
     html.dark .border-slate-300\\/85,
+    html.dark .border-slate-300\\/90,
     html.dark .border-white\\/50,
     html.dark .border-white\\/60 {
       border-color: #334155 !important;
+    }
+
+    /* === CIEMNE SZKŁO DLA PASTELOWYCH STATUSÓW, PLAKIETEK I BANERÓW === */
+    html.dark .bg-emerald-50, html.dark .bg-emerald-50\\/30, html.dark .bg-emerald-50\\/40, html.dark .bg-emerald-50\\/70, html.dark .bg-emerald-100,
+    html.dark .bg-green-50, html.dark .bg-green-100 {
+      background-color: rgba(16, 185, 129, 0.15) !important;
+    }
+    html.dark .hover\\:bg-emerald-50:hover, html.dark .hover\\:bg-emerald-100:hover, html.dark .hover\\:bg-emerald-200\\/70:hover,
+    html.dark .hover\\:bg-green-100:hover {
+      background-color: rgba(16, 185, 129, 0.24) !important;
+    }
+    html.dark .border-emerald-200, html.dark .border-emerald-200\\/90, html.dark .border-emerald-300,
+    html.dark .border-green-200, html.dark .border-green-300 {
+      border-color: rgba(52, 211, 153, 0.38) !important;
+    }
+    html.dark .text-emerald-700, html.dark .text-emerald-800, html.dark .text-emerald-900,
+    html.dark .text-green-700, html.dark .text-green-800 {
+      color: #6ee7b7 !important;
+    }
+
+    html.dark .bg-amber-50, html.dark .bg-amber-50\\/40, html.dark .bg-amber-50\\/60, html.dark .bg-amber-50\\/70, html.dark .bg-amber-100 {
+      background-color: rgba(245, 158, 11, 0.15) !important;
+    }
+    html.dark .hover\\:bg-amber-50:hover, html.dark .hover\\:bg-amber-100:hover, html.dark .hover\\:bg-amber-200:hover {
+      background-color: rgba(245, 158, 11, 0.25) !important;
+    }
+    html.dark .border-amber-200, html.dark .border-amber-300 {
+      border-color: rgba(251, 191, 36, 0.38) !important;
+    }
+    html.dark .text-amber-600, html.dark .text-amber-700, html.dark .text-amber-800, html.dark .text-amber-900 {
+      color: #fcd34d !important;
+    }
+
+    html.dark .bg-orange-50, html.dark .bg-orange-50\\/90, html.dark .bg-orange-100 {
+      background-color: rgba(249, 115, 22, 0.15) !important;
+    }
+    html.dark .hover\\:bg-orange-100:hover {
+      background-color: rgba(249, 115, 22, 0.25) !important;
+    }
+    html.dark .border-orange-100, html.dark .border-orange-200, html.dark .border-orange-300 {
+      border-color: rgba(251, 146, 60, 0.38) !important;
+    }
+    html.dark .text-orange-600, html.dark .text-orange-700, html.dark .text-orange-800, html.dark .text-orange-900 {
+      color: #fdba74 !important;
+    }
+
+    html.dark .bg-red-50, html.dark .bg-red-50\\/40, html.dark .bg-red-50\\/70, html.dark .bg-red-100,
+    html.dark .bg-rose-50, html.dark .bg-rose-100 {
+      background-color: rgba(239, 68, 68, 0.15) !important;
+    }
+    html.dark .hover\\:bg-red-50:hover, html.dark .hover\\:bg-red-50\\/40:hover, html.dark .hover\\:bg-red-100:hover,
+    html.dark .hover\\:bg-rose-50:hover, html.dark .hover\\:bg-rose-100:hover {
+      background-color: rgba(239, 68, 68, 0.25) !important;
+    }
+    html.dark .border-red-100, html.dark .border-red-200, html.dark .border-red-300,
+    html.dark .border-rose-200, html.dark .border-rose-300 {
+      border-color: rgba(248, 113, 113, 0.38) !important;
+    }
+    html.dark .text-red-600, html.dark .text-red-700, html.dark .text-red-800,
+    html.dark .text-rose-600, html.dark .text-rose-700 {
+      color: #fca5a5 !important;
+    }
+
+    html.dark .bg-sky-50, html.dark .bg-sky-50\\/60, html.dark .bg-sky-50\\/70, html.dark .bg-sky-100,
+    html.dark .bg-blue-50, html.dark .bg-cyan-50, html.dark .bg-indigo-50 {
+      background-color: rgba(14, 165, 233, 0.15) !important;
+    }
+    html.dark .hover\\:bg-sky-50:hover, html.dark .hover\\:bg-sky-50\\/70:hover, html.dark .hover\\:bg-sky-100:hover,
+    html.dark .hover\\:bg-blue-50:hover, html.dark .hover\\:bg-cyan-100:hover, html.dark .hover\\:bg-indigo-50:hover {
+      background-color: rgba(14, 165, 233, 0.25) !important;
+    }
+    html.dark .border-sky-200, html.dark .border-sky-300,
+    html.dark .border-blue-100, html.dark .border-blue-200, html.dark .border-blue-300,
+    html.dark .border-cyan-200, html.dark .border-cyan-300, html.dark .border-indigo-300 {
+      border-color: rgba(56, 189, 248, 0.38) !important;
+    }
+    html.dark .text-sky-600, html.dark .text-sky-700, html.dark .text-sky-800, html.dark .text-sky-900,
+    html.dark .text-blue-600, html.dark .text-blue-700, html.dark .text-blue-800,
+    html.dark .text-cyan-700, html.dark .text-cyan-800, html.dark .text-indigo-700 {
+      color: #7dd3fc !important;
+    }
+
+    html.dark .bg-purple-50, html.dark .bg-purple-100, html.dark .bg-violet-50, html.dark .bg-violet-100 {
+      background-color: rgba(168, 85, 247, 0.16) !important;
+    }
+    html.dark .hover\\:bg-purple-50:hover, html.dark .hover\\:bg-violet-100:hover {
+      background-color: rgba(168, 85, 247, 0.25) !important;
+    }
+    html.dark .border-purple-200, html.dark .border-purple-300, html.dark .border-violet-200, html.dark .border-violet-300 {
+      border-color: rgba(192, 132, 252, 0.38) !important;
+    }
+    html.dark .text-purple-600, html.dark .text-purple-700, html.dark .text-violet-700 {
+      color: #d8b4fe !important;
+    }
+
+    html.dark .bg-pink-50, html.dark .bg-pink-100 {
+      background-color: rgba(236, 72, 153, 0.15) !important;
+    }
+    html.dark .hover\\:bg-pink-100:hover {
+      background-color: rgba(236, 72, 153, 0.25) !important;
+    }
+    html.dark .border-pink-200, html.dark .border-pink-300 {
+      border-color: rgba(244, 114, 182, 0.38) !important;
+    }
+    html.dark .text-pink-600, html.dark .text-pink-700 {
+      color: #f9a8d4 !important;
     }
     html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
     html.dark .divide-slate-100\\/60 > :not([hidden]) ~ :not([hidden]),

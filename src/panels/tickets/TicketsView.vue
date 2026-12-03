@@ -1,5 +1,13 @@
 <template>
-  <div class="flex flex-col h-full bg-[#f4f6f8] relative z-10 overflow-hidden" @click="closeAllDropdowns">
+  <div
+    :style="accentCssVars"
+    class="flex flex-col h-full relative z-10 overflow-hidden transition-colors duration-300"
+    :class="[
+      isDark ? 'bg-[#0b1120] text-slate-100' : 'bg-[#f4f6f8] text-slate-800',
+      effectWrapperClass
+    ]"
+    @click="closeAllDropdowns"
+  >
 
     <!-- ========================================================================= -->
     <!-- WIDOK STANDARDOWY (Wersja v1)                                             -->
@@ -310,19 +318,25 @@
 
         <!-- 3A. TABELA V2 — WARIANT ZLECENIA EKOEN & KLIENCI -->
         <div v-if="store.activeModule === 'ekoen'" class="px-4 sm:px-6 lg:px-8 pb-14">
-          <div class="bg-white border border-slate-200 rounded-2xl shadow-sm max-lg:overflow-x-auto ticket-custom-scrollbar">
+          <div
+            class="border rounded-2xl shadow-sm max-lg:overflow-x-auto ticket-custom-scrollbar"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          >
             <table class="w-full max-lg:min-w-[1180px] text-left border-collapse table-fixed text-xs">
-              <thead class="bg-slate-900 text-white text-[10px] font-black uppercase tracking-wider sticky top-0 z-[90] shadow-md">
+              <thead
+                class="text-white text-[10px] font-black uppercase tracking-wider sticky top-0 z-[90] shadow-md border-b"
+                :class="isDark ? 'bg-[#070b14] border-slate-800' : 'bg-slate-900 border-slate-800'"
+              >
                 <tr>
-                  <th class="py-3 px-3.5 w-[155px] xl:w-[170px] border-r border-slate-800 rounded-tl-2xl bg-slate-900">Zgłoszenie & Stacja</th>
-                  <th class="py-3 px-3.5 w-[175px] xl:w-[195px] border-r border-slate-800 bg-slate-900">Klient & Termin w grafiku</th>
-                  <th class="py-3 px-3.5 w-[170px] xl:w-[185px] border-r border-slate-800 bg-slate-900">Status, EEP & Rozliczenie</th>
-                  <th class="py-3 px-3.5 w-[175px] xl:w-[195px] border-r border-slate-800 bg-slate-900">Akcje & Oferta</th>
-                  <th class="py-3 px-3.5 border-r border-slate-800 bg-slate-900">Opis usterki i Rozwiązanie</th>
-                  <th class="py-3 px-3.5 w-[195px] xl:w-[215px] rounded-tr-2xl bg-slate-900">Teczka, Raporty i Notatki</th>
+                  <th class="py-3 px-3.5 w-[155px] xl:w-[170px] border-r border-slate-800 rounded-tl-2xl" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-900'">Zgłoszenie & Stacja</th>
+                  <th class="py-3 px-3.5 w-[175px] xl:w-[195px] border-r border-slate-800" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-900'">Klient & Termin w grafiku</th>
+                  <th class="py-3 px-3.5 w-[170px] xl:w-[185px] border-r border-slate-800" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-900'">Status, EEP & Rozliczenie</th>
+                  <th class="py-3 px-3.5 w-[175px] xl:w-[195px] border-r border-slate-800" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-900'">Akcje & Oferta</th>
+                  <th class="py-3 px-3.5 border-r border-slate-800" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-900'">Opis usterki i Rozwiązanie</th>
+                  <th class="py-3 px-3.5 w-[195px] xl:w-[215px] rounded-tr-2xl" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-900'">Teczka, Raporty i Notatki</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-slate-200">
+              <tbody class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
                 <tr v-if="v23PaginatedTickets.length === 0">
                   <td colspan="6" class="p-10 text-center text-slate-400 font-bold">Brak zleceń pasujących do wybranych filtrów.</td>
                 </tr>
@@ -331,7 +345,7 @@
                   v-for="(t, idx) in v23PaginatedTickets"
                   :key="'v2_eko_' + t.id"
                   class="hover:bg-[#eaf5e9]/80 transition-colors align-top"
-                  :class="idx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65'"
+                  :class="isDark ? (idx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800/85') : (idx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65')"
                 >
                   <!-- 1. ZGŁOSZENIE & STACJA -->
                   <td class="py-3.5 px-3.5 border-r border-slate-200/80">
@@ -610,21 +624,27 @@
 
         <!-- 3B. TABELA V2 — WARIANT AXONCONNECT & HISTORIA -->
         <div v-else class="px-4 sm:px-6 lg:px-8 pb-14">
-          <div class="bg-white border border-slate-200 rounded-2xl shadow-sm max-lg:overflow-x-auto ticket-custom-scrollbar">
+          <div
+            class="border rounded-2xl shadow-sm max-lg:overflow-x-auto ticket-custom-scrollbar"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          >
             <table class="w-full max-lg:min-w-[1160px] text-left border-collapse table-fixed text-xs">
-              <thead class="bg-slate-900 text-white text-[10px] font-black uppercase tracking-wider sticky top-0 z-[90] shadow-md">
+              <thead
+                class="text-white text-[10px] font-black uppercase tracking-wider sticky top-0 z-[90] shadow-md border-b"
+                :class="isDark ? 'bg-[#070b14] border-slate-800' : 'bg-slate-900 border-slate-800'"
+              >
                 <tr>
-                  <th class="py-3 px-3 w-[135px] xl:w-[150px] border-r border-slate-800 rounded-tl-2xl bg-slate-900">Stacja QP / Statusy</th>
-                  <th class="py-3 px-3 w-[165px] xl:w-[195px] border-r border-slate-800 bg-slate-900">Klient / Wizyty w grafiku</th>
-                  <th class="py-3 px-3 w-[115px] xl:w-[125px] border-r border-slate-800 bg-slate-900">Technik</th>
-                  <th class="py-3 px-3 w-[145px] xl:w-[160px] border-r border-slate-800 bg-slate-900">Części</th>
-                  <th class="py-3 px-3 w-[140px] xl:w-[155px] border-r border-slate-800 bg-slate-900">Status roboczy</th>
-                  <th class="py-3 px-3 w-[100px] xl:w-[110px] border-r border-slate-800 text-center bg-slate-900">Narzędzia</th>
-                  <th class="py-3 px-3 border-r border-slate-800 bg-slate-900">Szczegółowy opis zgłoszenia</th>
-                  <th class="py-3 px-3 w-[175px] xl:w-[195px] rounded-tr-2xl bg-slate-900">Notatka i Załączniki</th>
+                  <th class="py-3 px-3 w-[135px] xl:w-[150px] border-r border-slate-800 rounded-tl-2xl" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-900'">Stacja QP / Statusy</th>
+                  <th class="py-3 px-3 w-[165px] xl:w-[195px] border-r border-slate-800" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-900'">Klient / Wizyty w grafiku</th>
+                  <th class="py-3 px-3 w-[115px] xl:w-[125px] border-r border-slate-800" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-900'">Technik</th>
+                  <th class="py-3 px-3 w-[145px] xl:w-[160px] border-r border-slate-800" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-900'">Części</th>
+                  <th class="py-3 px-3 w-[140px] xl:w-[155px] border-r border-slate-800" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-900'">Status roboczy</th>
+                  <th class="py-3 px-3 w-[100px] xl:w-[110px] border-r border-slate-800 text-center" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-900'">Narzędzia</th>
+                  <th class="py-3 px-3 border-r border-slate-800" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-900'">Szczegółowy opis zgłoszenia</th>
+                  <th class="py-3 px-3 w-[175px] xl:w-[195px] rounded-tr-2xl" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-900'">Notatka i Załączniki</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-slate-200">
+              <tbody class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
                 <tr v-if="v23PaginatedTickets.length === 0">
                   <td colspan="8" class="p-10 text-center text-slate-400 font-bold">Brak zgłoszeń pasujących do wybranych filtrów.</td>
                 </tr>
@@ -633,7 +653,7 @@
                   v-for="(t, idx) in v23PaginatedTickets"
                   :key="'v2_ac_' + t.id"
                   class="hover:bg-[#eaf5e9]/80 transition-colors align-top"
-                  :class="idx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65'"
+                  :class="isDark ? (idx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800/85') : (idx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65')"
                 >
                   <!-- 1. STACJA QP / STATUSY -->
                   <td class="py-3.5 px-3 border-r border-slate-200/80 space-y-1.5">
@@ -1034,18 +1054,24 @@
 
         <!-- Klasyczna lista: ID Zlecenia | Numer QP | Tytuł | Technik | Status -->
         <div class="px-4 sm:px-6 lg:px-8 pb-14">
-          <div class="bg-white border border-slate-200 rounded-2xl shadow-sm max-md:overflow-x-auto">
+          <div
+            class="border rounded-2xl shadow-sm max-md:overflow-x-auto"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          >
             <table class="w-full max-md:min-w-[780px] table-fixed text-left border-collapse">
-              <thead class="bg-slate-100 border-b border-slate-200 text-[10px] font-black uppercase tracking-widest text-slate-500 sticky top-0 z-[90] shadow-sm">
+              <thead
+                class="border-b text-[10px] font-black uppercase tracking-widest sticky top-0 z-[90] shadow-sm"
+                :class="isDark ? 'bg-[#070b14] border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'"
+              >
                 <tr>
-                  <th class="py-3.5 px-5 w-[155px] rounded-tl-2xl bg-slate-100 cursor-pointer hover:text-slate-800" @click="sortBy('code')">ID Zlecenia</th>
-                  <th class="py-3.5 px-4 w-[180px] bg-slate-100 cursor-pointer hover:text-slate-800" @click="sortBy('station')">Numer QP Stacji</th>
-                  <th class="py-3.5 px-4 bg-slate-100 cursor-pointer hover:text-slate-800" @click="sortBy('description')">Tytuł Zgłoszenia</th>
-                  <th class="py-3.5 px-4 w-[190px] bg-slate-100 cursor-pointer hover:text-slate-800" @click="sortBy('tech_parts')">Technik</th>
-                  <th class="py-3.5 px-5 w-[185px] rounded-tr-2xl bg-slate-100 text-right">Status</th>
+                  <th class="py-3.5 px-5 w-[155px] rounded-tl-2xl cursor-pointer hover:text-[#58b347]" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-100'" @click="sortBy('code')">ID Zlecenia</th>
+                  <th class="py-3.5 px-4 w-[180px] cursor-pointer hover:text-[#58b347]" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-100'" @click="sortBy('station')">Numer QP Stacji</th>
+                  <th class="py-3.5 px-4 cursor-pointer hover:text-[#58b347]" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-100'" @click="sortBy('description')">Tytuł Zgłoszenia</th>
+                  <th class="py-3.5 px-4 w-[190px] cursor-pointer hover:text-[#58b347]" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-100'" @click="sortBy('tech_parts')">Technik</th>
+                  <th class="py-3.5 px-5 w-[185px] rounded-tr-2xl text-right" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-100'">Status</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-slate-200 text-xs">
+              <tbody class="divide-y text-xs" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
                 <tr v-if="v23PaginatedTickets.length === 0">
                   <td colspan="5" class="p-12 text-center text-slate-400 font-bold">Brak zgłoszeń pasujących do wybranych filtrów.</td>
                 </tr>
@@ -1055,7 +1081,7 @@
                   :key="'v3_row_' + ticket.id"
                   @click="openDetailScreen(ticket)"
                   class="hover:bg-[#eaf5e9]/80 transition-colors cursor-pointer group"
-                  :class="idx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65'"
+                  :class="isDark ? (idx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800/85') : (idx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65')"
                 >
                   <!-- 1. ID Zlecenia -->
                   <td class="py-3.5 px-5 align-middle">
@@ -1992,7 +2018,15 @@ const storageStore = useStorageStore()
 const scheduleStore = useScheduleStore()
 const settingsStore = useSettingsStore()
 const authStore = useAuthStore()
-const { canDeleteRecords, isTechnician, myTechId, myTechName } = useModalIntelligence()
+const {
+  isDark,
+  canDeleteRecords,
+  isTechnician,
+  myTechId,
+  myTechName,
+  accentCssVars,
+  effectWrapperClass
+} = useModalIntelligence()
 const { checkTicketSearch } = useSearchFilters()
 
 const ticketReportsMap = ref({})

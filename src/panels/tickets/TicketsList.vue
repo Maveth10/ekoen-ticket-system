@@ -195,10 +195,15 @@
     </div>
 
     <!-- WIDOK DESKTOPOWY TABELI (>= 1024px) -->
-    <div class="hidden lg:block bg-white border border-slate-200/80 rounded-2xl shadow-sm relative z-10 w-full pb-14 min-h-[320px]">
-      
+    <div
+      class="hidden lg:block border rounded-2xl shadow-sm relative z-10 w-full pb-14 min-h-[320px] transition-colors"
+      :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+    >
       <table class="w-full text-left border-collapse table-fixed select-none relative z-10">
-        <thead class="bg-slate-100 border-b border-slate-200 text-[10px] font-black text-slate-500 uppercase tracking-widest sticky top-0 z-[100] shadow-sm">
+        <thead
+          class="border-b text-[10px] font-black uppercase tracking-widest sticky top-0 z-[100] shadow-sm transition-colors"
+          :class="isDark ? 'bg-[#070b14] border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'"
+        >
           <tr>
             <th v-for="(col, idx) in visibleColumns" :key="col.id" 
                 :draggable="!col.locked"
@@ -206,7 +211,8 @@
                 @dragover.prevent
                 @drop="$emit('drop-col', idx)"
                 :style="col.width === 'auto' ? 'min-width: 190px;' : `width: ${col.width};`" 
-                class="py-3.5 px-3 border-r border-slate-200/70 last:border-none first:rounded-tl-2xl last:rounded-tr-2xl cursor-pointer hover:bg-slate-200/60 transition-colors"
+                class="py-3.5 px-3 border-r last:border-none first:rounded-tl-2xl last:rounded-tr-2xl cursor-pointer transition-colors"
+                :class="isDark ? 'border-slate-800 hover:bg-slate-800/80 hover:text-slate-200' : 'border-slate-200/70 hover:bg-slate-200/60'"
                 @click="col.sortable ? $emit('sort', col.id) : null">
               
               <div class="flex items-center justify-between w-full pointer-events-none">
@@ -223,7 +229,7 @@
             </th>
           </tr>
         </thead>
-        <tbody class="text-xs divide-y divide-slate-200 bg-white">
+        <tbody class="text-xs divide-y" :class="isDark ? 'divide-slate-800 bg-slate-900' : 'divide-slate-200 bg-white'">
           <tr v-if="tickets.length === 0">
             <td :colspan="visibleColumns.length" class="p-8 text-center text-slate-400 font-bold">Brak zgłoszeń pasujących do filtrów.</td>
           </tr>
@@ -235,13 +241,18 @@
             :class="[
               isDark ? 'border-slate-800' : 'border-slate-200/90',
               selectedIds.includes(t.id)
-                ? (isDark ? 'bg-emerald-950/40' : 'bg-[#f0f7f1]')
+                ? 'bg-[#f0f7f1]'
                 : (isDark
-                  ? (idx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800')
+                  ? (idx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800/85')
                   : (idx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65'))
             ]"
           >
-            <td v-for="col in visibleColumns" :key="col.id" class="py-3 px-3 border-r border-slate-200/70 last:border-r-0 align-top">
+            <td
+              v-for="col in visibleColumns"
+              :key="col.id"
+              class="py-3 px-3 border-r last:border-r-0 align-top"
+              :class="isDark ? 'border-slate-800/90' : 'border-slate-200/70'"
+            >
               
               <!-- AKCJE -->
               <div v-if="col.id === 'actions'" class="flex items-center justify-center h-[48px]">
@@ -256,7 +267,10 @@
                   <span
                     v-if="t.linked_ekoen_id && store.activeModule !== 'ekoen'"
                     @click.stop="$emit('copy', t.linked_ekoen_id)"
-                    class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-black tracking-wider uppercase bg-cyan-50 text-slate-900 border border-cyan-300 hover:bg-cyan-100 cursor-pointer transition-colors"
+                    class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-black tracking-wider uppercase border cursor-pointer transition-colors"
+                    :class="isDark
+                      ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40 hover:bg-cyan-500/25'
+                      : 'bg-cyan-50 text-cyan-900 border-cyan-300 hover:bg-cyan-100'"
                     :title="`Powiązane zgłoszenie Ekoen: ${t.linked_ekoen_id} (kliknij, aby skopiować)`"
                   >
                     {{ t.linked_ekoen_id }}
@@ -788,7 +802,7 @@
                       :href="rowReport(t, idx).folderUrl"
                       target="_blank"
                       rel="noopener noreferrer"
-                      class="mt-0.5 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[9.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors"
+                      class="mt-0.5 px-2.5 py-1.5 rounded-xl bg-[#58b347] hover:bg-[#499b3a] text-white text-[9.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors"
                     >
                       <span>Otwórz folder raportów (Drive) ↗</span>
                     </a>
