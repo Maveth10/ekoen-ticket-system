@@ -299,7 +299,7 @@
         <div
           class="bg-white w-full rounded-t-[2rem] md:rounded-3xl shadow-2xl border border-slate-200 relative z-10 flex flex-col overflow-hidden modal-content"
           :class="activeModal === 'FORM'
-            ? 'max-w-[1060px] h-[95vh] md:max-h-[92vh]'
+            ? 'max-w-[660px] h-[92vh] md:h-[86vh]'
             : (activeModal === 'TICKET_DETAILS' ? 'max-w-[760px] h-[90vh] md:h-[84vh]' : 'max-w-[600px] h-[85vh] md:h-[75vh]')"
         >
           <!-- PASEK GÓRNY MODALA -->
@@ -336,296 +336,225 @@
           </div>
 
           <!-- ========================================================== -->
-          <!-- ZAWARTOŚĆ: ROZBUDOWANY KREATOR ZLECENIA SERWISOWEGO EKOEN  -->
+          <!-- ZAWARTOŚĆ: PROSTY, 1-KOLUMNOWY FORMULARZ ZLECENIA EKOEN     -->
           <!-- ========================================================== -->
-          <div v-if="activeModal === 'FORM'" class="p-5 md:p-7 overflow-y-auto custom-scrollbar flex-1" style="background-color: #eef2f6;">
+          <form v-if="activeModal === 'FORM'" @submit.prevent="submitTicket" class="flex-1 flex flex-col min-h-0 overflow-hidden">
             <datalist id="portalClientStationsList">
               <option v-for="st in clientStations" :key="st.qp" :value="st.qp">
                 {{ [st.city, st.street, st.model].filter(Boolean).join(' • ') }}
               </option>
             </datalist>
 
-            <form @submit.prevent="submitTicket" class="space-y-5">
+            <div class="flex-1 overflow-y-auto custom-scrollbar p-5 md:p-6 space-y-5 bg-[#f8fafc]">
 
-              <!-- Pasek przełączania typu zlecenia EKOEN bezpośrednio w oknie -->
-              <div class="bg-white border border-slate-300/85 rounded-2xl p-2 shadow-2xs grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <!-- Lekki przełącznik kategorii zlecenia -->
+              <div class="bg-slate-200/70 p-1 rounded-2xl grid grid-cols-4 gap-1">
                 <button
                   v-for="cat in categories"
                   :key="cat.id"
                   type="button"
                   @click="selectFormCategory(cat.id)"
-                  class="py-2.5 px-3 rounded-xl border text-left flex items-center gap-2.5 transition-all cursor-pointer"
+                  class="py-2 px-2.5 rounded-xl flex items-center justify-center gap-2 text-xs font-extrabold transition-all cursor-pointer"
                   :class="form.category === cat.id
-                    ? 'bg-[#eaf5e9] border-[#58b347] text-[#2c6623] shadow-2xs'
-                    : 'bg-slate-50/70 border-transparent text-slate-600 hover:bg-slate-100'"
+                    ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80'
+                    : 'text-slate-600 hover:text-slate-900'"
                 >
-                  <span class="w-5 h-5 shrink-0 text-[#58b347]" v-html="cat.icon"></span>
-                  <div class="min-w-0">
-                    <div class="text-xs font-black leading-tight truncate">{{ cat.label }}</div>
-                    <div class="text-[9.5px] font-bold opacity-75 truncate">{{ cat.sub }}</div>
-                  </div>
+                  <span class="w-4 h-4 shrink-0" :class="form.category === cat.id ? 'text-[#58b347]' : 'text-slate-400'" v-html="cat.icon"></span>
+                  <span class="truncate">{{ cat.label }}</span>
                 </button>
               </div>
 
-              <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              <!-- 1. STACJA I LOKALIZACJA -->
+              <div class="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-3.5">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                  <div class="flex items-center gap-2">
+                    <span class="w-5 h-5 rounded-full bg-[#eaf5e9] text-[#2c6623] text-[10px] font-black flex items-center justify-center">1</span>
+                    <h4 class="text-[11px] font-black uppercase tracking-widest text-slate-700">Stacja i lokalizacja</h4>
+                  </div>
+                  <span v-if="matchedStationFromList" class="px-2 py-0.5 rounded-md bg-[#eaf5e9] text-[#2c6623] text-[9.5px] font-black uppercase">
+                    ✓ Rozpoznano w bazie
+                  </span>
+                </div>
 
-                <!-- LEWA KOLUMNA (SEKCJA 1: STACJA + SEKCJA 3: DOSTĘP I KONTAKT) -->
-                <div class="lg:col-span-5 space-y-5">
-
-                  <!-- 1. IDENTYFIKACJA STACJI I LOKALIZACJI -->
-                  <div class="bg-white border border-slate-300/85 rounded-2xl p-5 shadow-xs space-y-4">
-                    <div class="flex items-center justify-between border-b border-slate-200 pb-2.5">
-                      <h4 class="text-[11px] font-black uppercase tracking-widest text-slate-700">1. Stacja i lokalizacja</h4>
-                      <span v-if="matchedStationFromList" class="px-2 py-0.5 rounded-md bg-[#eaf5e9] text-[#2c6623] text-[9.5px] font-black uppercase">
-                        ✓ Rozpoznano w bazie
-                      </span>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                      <div class="sm:col-span-6">
-                        <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-600 mb-1">Numer Stacji (QP) *</label>
-                        <input
-                          type="text"
-                          list="portalClientStationsList"
-                          v-model="form.qp"
-                          @input="onQpInput"
-                          placeholder="np. QP-20536"
-                          class="portal-input font-mono font-black uppercase text-[#2c6623]"
-                          required
-                        />
-                      </div>
-
-                      <div class="sm:col-span-6">
-                        <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-600 mb-1">Złącze / Obwód</label>
-                        <select v-model="form.evse" class="portal-input">
-                          <option value="ALL">Cała stacja ładowania</option>
-                          <option value="CCS 1">Złącze 1 (CCS Combo 2)</option>
-                          <option value="CCS 2">Złącze 2 (CCS Combo 2)</option>
-                          <option value="AC / Type 2">Złącze AC / Gniazdo Type 2</option>
-                          <option value="CHAdeMO">Złącze CHAdeMO</option>
-                          <option value="Terminal płatniczy / RFID">Terminal płatniczy / Czytnik RFID</option>
-                          <option value="Modem / Komunikacja OCPP">Modem / Komunikacja OCPP</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                      <div class="sm:col-span-5">
-                        <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-600 mb-1">Miasto</label>
-                        <input type="text" v-model="form.city" placeholder="np. Wrocław" class="portal-input" />
-                      </div>
-                      <div class="sm:col-span-7">
-                        <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-600 mb-1">Ulica / Punkt (MOP / Hub)</label>
-                        <input type="text" v-model="form.street" placeholder="np. ul. Legnicka 58" class="portal-input" />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-600 mb-1">Model ładowarki (opcjonalnie)</label>
-                      <input type="text" v-model="form.station_model" placeholder="np. Ekoenergetyka Axon Easy 180" class="portal-input" />
-                    </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-500 mb-1">Numer Stacji (QP) *</label>
+                    <input
+                      type="text"
+                      list="portalClientStationsList"
+                      v-model="form.qp"
+                      @input="onQpInput"
+                      placeholder="np. QP-20536"
+                      class="portal-input font-mono font-black uppercase text-[#2c6623]"
+                      required
+                    />
                   </div>
 
-                  <!-- 3. DOSTĘP DO OBIEKTU ORAZ DANE ZGŁASZAJĄCEGO -->
-                  <div class="bg-white border border-slate-300/85 rounded-2xl p-5 shadow-xs space-y-4">
-                    <h4 class="text-[11px] font-black uppercase tracking-widest text-slate-700 border-b border-slate-200 pb-2.5">
-                      2. Kontakt i dostęp na obiekt
-                    </h4>
-
-                    <div>
-                      <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-600 mb-1">Dostępność stacji dla inżyniera</label>
-                      <select v-model="form.access_type" class="portal-input">
-                        <option value="Dostęp swobodny 24/7 (ogólnodostępna)">Dostęp swobodny 24/7 (stacja ogólnodostępna)</option>
-                        <option value="Teren zamknięty — wymagana awizacja / przepustka">Teren zamknięty — wymagana awizacja / ochrona</option>
-                        <option value="Dostęp wyłącznie w godzinach pracy obiektu">Dostęp wyłącznie w godzinach pracy obiektu</option>
-                      </select>
-                    </div>
-
-                    <div v-if="form.access_type !== 'Dostęp swobodny 24/7 (ogólnodostępna)'">
-                      <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-600 mb-1">Wskazówki wejścia / Godziny / Kontakt do ochrony</label>
-                      <input
-                        type="text"
-                        v-model="form.access_notes"
-                        placeholder="np. Brama nr 2, czynne 07:00–18:00, awizacja dzień wcześniej"
-                        class="portal-input"
-                      />
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-600 mb-1">Firma / Organizacja</label>
-                        <input type="text" v-model="form.company_name" placeholder="Nazwa firmy" class="portal-input" />
-                      </div>
-                      <div>
-                        <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-600 mb-1">Imię i Nazwisko *</label>
-                        <input type="text" v-model="form.contact_name" placeholder="Osoba kontaktowa" class="portal-input" required />
-                      </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-600 mb-1">Telefon kontaktowy *</label>
-                        <input type="tel" v-model="form.contact_phone" placeholder="+48 000 000 000" class="portal-input font-mono" required />
-                      </div>
-                      <div>
-                        <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-600 mb-1">E-mail do powiadomień *</label>
-                        <input type="email" v-model="form.contact_email" placeholder="serwis@twojafirma.pl" class="portal-input" required />
-                      </div>
-                    </div>
+                  <div>
+                    <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-500 mb-1">Złącze / Obwód</label>
+                    <select v-model="form.evse" class="portal-input">
+                      <option value="ALL">Cała stacja ładowania</option>
+                      <option value="CCS 1">Złącze 1 (CCS Combo 2)</option>
+                      <option value="CCS 2">Złącze 2 (CCS Combo 2)</option>
+                      <option value="AC / Type 2">Złącze AC / Gniazdo Type 2</option>
+                      <option value="CHAdeMO">Złącze CHAdeMO</option>
+                      <option value="Terminal płatniczy / RFID">Terminal płatniczy / Czytnik RFID</option>
+                      <option value="Modem / Komunikacja OCPP">Modem / Komunikacja OCPP</option>
+                    </select>
                   </div>
                 </div>
 
-                <!-- PRAWA KOLUMNA (SEKCJA 2: PARAMETRY TECHNICZNE + SEKCJA 4: OPIS I ZDJĘCIA) -->
-                <div class="lg:col-span-7 space-y-5">
-
-                  <!-- PARAMETRY TECHNICZNE DOPASOWANE DO KATEGORII -->
-                  <div class="bg-white border border-slate-300/85 rounded-2xl p-5 shadow-xs space-y-4">
-                    <div class="flex items-center justify-between border-b border-slate-200 pb-2.5 flex-wrap gap-2">
-                      <h4 class="text-[11px] font-black uppercase tracking-widest text-slate-700">
-                        3. {{ form.category === 'AWARIA' ? 'Priorytet SLA i diagnostyka wstępna' : 'Zakres i termin realizacji zlecenia' }}
-                      </h4>
-                      <input
-                        type="text"
-                        v-model="form.client_ref"
-                        placeholder="Twój nr ref. / PO (opcjonalnie)"
-                        class="h-8 px-3 rounded-xl border border-slate-300 bg-slate-50 text-xs font-mono font-bold text-slate-700 focus:outline-none focus:bg-white focus:border-[#58b347] w-52"
-                      />
-                    </div>
-
-                    <!-- Wariant A: AWARIA SERWISOWA -->
-                    <template v-if="form.category === 'AWARIA'">
-                      <div>
-                        <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-600 mb-1.5">Wpływ usterki na pracę stacji *</label>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                          <button
-                            v-for="urg in urgencyOptions"
-                            :key="urg.id"
-                            type="button"
-                            @click="form.urgency = urg.id"
-                            class="p-3 rounded-xl border-2 text-left transition-all cursor-pointer"
-                            :class="form.urgency === urg.id ? urg.activeClass : 'border-slate-200 bg-slate-50/60 text-slate-600 hover:border-slate-300'"
-                          >
-                            <div class="text-xs font-black">{{ urg.title }}</div>
-                            <div class="text-[10px] font-semibold opacity-80 mt-0.5 leading-snug">{{ urg.desc }}</div>
-                          </button>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-600 mb-1.5">
-                          Szybki wybór objawów (kliknij pasujące):
-                        </label>
-                        <div class="flex flex-wrap gap-1.5">
-                          <button
-                            v-for="sym in symptomChips"
-                            :key="sym"
-                            type="button"
-                            @click="toggleSymptomChip(sym)"
-                            class="px-3 py-1.5 rounded-xl border text-[11px] font-extrabold transition-all cursor-pointer"
-                            :class="form.symptom_tags.includes(sym)
-                              ? 'bg-[#58b347] text-white border-[#58b347] shadow-2xs'
-                              : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-white'"
-                          >
-                            {{ form.symptom_tags.includes(sym) ? '✓ ' : '+ ' }}{{ sym }}
-                          </button>
-                        </div>
-                      </div>
-
-                      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-600 mb-1">Kod błędu na ekranie / OCPP</label>
-                          <input type="text" v-model="form.error_code" placeholder="np. Isolation Fault / Err 402" class="portal-input font-mono" />
-                        </div>
-                        <div>
-                          <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-600 mb-1">Czy wykonano restart stacji?</label>
-                          <select v-model="form.restart_attempted" class="portal-input">
-                            <option value="Nie wykonywano restartu">Nie wykonywano restartu</option>
-                            <option value="Tak — restart nie usunął błędu">Tak — restart nie usunął błędu</option>
-                            <option value="Brak dostępu do zabezpieczeń / wyłącznika">Brak dostępu do wyłącznika</option>
-                          </select>
-                        </div>
-                      </div>
-                    </template>
-
-                    <!-- Wariant B: URUCHOMIENIE / PRZEGLĄD / OFERTA -->
-                    <template v-else>
-                      <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                        <div class="sm:col-span-7">
-                          <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-600 mb-1">Zakres zamawianych prac *</label>
-                          <select v-model="form.service_scope" class="portal-input">
-                            <option v-for="sc in scopeOptionsForCategory" :key="sc" :value="sc">{{ sc }}</option>
-                          </select>
-                        </div>
-                        <div class="sm:col-span-5">
-                          <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-600 mb-1">Preferowany termin realizacji</label>
-                          <input type="date" v-model="form.preferred_date" class="portal-input font-mono" />
-                        </div>
-                      </div>
-                    </template>
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <div class="sm:col-span-4">
+                    <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-500 mb-1">Miasto</label>
+                    <input type="text" v-model="form.city" placeholder="np. Wrocław" class="portal-input" />
                   </div>
-
-                  <!-- OPIS SZCZEGÓŁOWY I DOKUMENTACJA ZDJĘCIOWA -->
-                  <div class="bg-white border border-slate-300/85 rounded-2xl p-5 shadow-xs space-y-4">
-                    <div class="flex items-center justify-between border-b border-slate-200 pb-2.5">
-                      <h4 class="text-[11px] font-black uppercase tracking-widest text-slate-700">4. Opis zgłoszenia i zdjęcia</h4>
-                      <span class="text-[10px] font-bold text-slate-400">Wspiera wklejanie zrzutów przez Ctrl+V</span>
-                    </div>
-
-                    <div>
-                      <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-600 mb-1">Krótki temat zlecenia *</label>
-                      <input
-                        type="text"
-                        v-model="form.title"
-                        :placeholder="form.category === 'AWARIA' ? 'np. Błąd izolacji na złączu CCS 1 — brak możliwości ładowania' : 'np. Przegląd okresowy roczny + pomiary stacji'"
-                        class="portal-input"
-                        required
-                      />
-                    </div>
-
-                    <div>
-                      <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-600 mb-1">Szczegółowy opis sytuacji / wymagań *</label>
-                      <textarea
-                        v-model="form.description"
-                        rows="4"
-                        class="portal-input resize-y min-h-[104px] py-2.5"
-                        placeholder="Opisz okoliczności wystąpienia usterki, komunikaty na wyświetlaczu lub zakres oczekiwanych prac..."
-                        required
-                      ></textarea>
-                    </div>
-
-                    <div>
-                      <label class="flex justify-center w-full py-3.5 px-4 transition bg-slate-50 border-2 border-slate-300 border-dashed rounded-xl cursor-pointer hover:border-[#58b347] hover:bg-[#eaf5e9]/60 items-center gap-3">
-                        <svg class="w-5 h-5 text-[#58b347]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                        <span class="text-[11px] font-black text-slate-700 uppercase tracking-wider">
-                          Dodaj zdjęcia ze stacji lub wklej ze schowka (Ctrl+V) • {{ form.files.length }}/5
-                        </span>
-                        <input type="file" @change="handleFileUpload" class="hidden" accept="image/*" multiple />
-                      </label>
-
-                      <div v-if="form.files.length > 0" class="flex gap-2.5 mt-3 overflow-x-auto custom-scrollbar pb-1">
-                        <div v-for="(file, idx) in form.files" :key="idx" class="relative w-18 h-18 shrink-0 rounded-xl overflow-hidden border border-slate-300 shadow-xs group">
-                          <img :src="file.preview" class="w-16 h-16 object-cover" />
-                          <button type="button" @click.prevent="removeFile(idx)" class="absolute inset-0 bg-red-600/85 text-white text-xs font-black flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
-                            Usuń
-                          </button>
-                        </div>
-                      </div>
-                    </div>
+                  <div class="sm:col-span-4">
+                    <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-500 mb-1">Ulica / Punkt</label>
+                    <input type="text" v-model="form.street" placeholder="np. ul. Legnicka 58" class="portal-input" />
                   </div>
-
-                  <button
-                    type="submit"
-                    :disabled="isSubmittingTicket"
-                    class="w-full flex items-center justify-center gap-2.5 px-6 py-4 rounded-2xl bg-[#58b347] hover:bg-[#499b3a] disabled:opacity-55 text-white text-[13px] font-black uppercase tracking-widest shadow-[0_12px_28px_-6px_rgba(88,179,71,0.5)] transition-all active:scale-[0.99] cursor-pointer"
-                  >
-                    <span>{{ isSubmittingTicket ? 'REJESTROWANIE ZLECENIA W BAZIE EKOEN...' : 'ZAREJESTRUJ ZLECENIE SERWISOWE EKOEN' }}</span>
-                    <svg v-if="!isSubmittingTicket" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-                  </button>
+                  <div class="sm:col-span-4">
+                    <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-500 mb-1">Model (opcjonalnie)</label>
+                    <input type="text" v-model="form.station_model" placeholder="np. Axon Easy 180" class="portal-input" />
+                  </div>
                 </div>
-
               </div>
-            </form>
-          </div>
+
+              <!-- 2. OPIS ZLECENIA I ZAŁĄCZNIKI -->
+              <div class="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-3.5">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                  <div class="flex items-center gap-2">
+                    <span class="w-5 h-5 rounded-full bg-[#eaf5e9] text-[#2c6623] text-[10px] font-black flex items-center justify-center">2</span>
+                    <h4 class="text-[11px] font-black uppercase tracking-widest text-slate-700">Szczegóły zgłoszenia</h4>
+                  </div>
+                  <span class="text-[10px] font-semibold text-slate-400">Możesz wkleić screen przez Ctrl+V</span>
+                </div>
+
+                <div v-if="form.category !== 'AWARIA'" class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <div class="sm:col-span-7">
+                    <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-500 mb-1">Zakres prac</label>
+                    <select v-model="form.service_scope" class="portal-input">
+                      <option v-for="sc in scopeOptionsForCategory" :key="sc" :value="sc">{{ sc }}</option>
+                    </select>
+                  </div>
+                  <div class="sm:col-span-5">
+                    <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-500 mb-1">Preferowany termin</label>
+                    <input type="date" v-model="form.preferred_date" class="portal-input font-mono" />
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-500 mb-1">Krótki temat *</label>
+                  <input
+                    type="text"
+                    v-model="form.title"
+                    :placeholder="form.category === 'AWARIA' ? 'np. Brak możliwości uruchomienia ładowania na złączu CCS 1' : 'np. Przegląd okresowy stacji ładowania'"
+                    class="portal-input"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-500 mb-1">Opis sytuacji *</label>
+                  <textarea
+                    v-model="form.description"
+                    rows="3"
+                    class="portal-input resize-y min-h-[88px] py-2.5"
+                    placeholder="Opisz krótko problem, komunikat z ekranu ładowarki lub zakres prac..."
+                    required
+                  ></textarea>
+                </div>
+
+                <div>
+                  <label class="flex items-center justify-center gap-2.5 w-full py-3 px-4 transition bg-slate-50/80 border border-slate-300 border-dashed rounded-xl cursor-pointer hover:border-[#58b347] hover:bg-[#eaf5e9]/50">
+                    <svg class="w-4 h-4 text-[#58b347]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    <span class="text-[11px] font-extrabold text-slate-600">
+                      Załącz zdjęcia ze stacji ({{ form.files.length }}/5)
+                    </span>
+                    <input type="file" @change="handleFileUpload" class="hidden" accept="image/*" multiple />
+                  </label>
+
+                  <div v-if="form.files.length > 0" class="flex gap-2 mt-2.5 overflow-x-auto custom-scrollbar pb-1">
+                    <div v-for="(file, idx) in form.files" :key="idx" class="relative w-14 h-14 shrink-0 rounded-xl overflow-hidden border border-slate-200 shadow-2xs group">
+                      <img :src="file.preview" class="w-full h-full object-cover" />
+                      <button type="button" @click.prevent="removeFile(idx)" class="absolute inset-0 bg-red-600/85 text-white text-[10px] font-black flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
+                        Usuń
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 3. KONTAKT I DOSTĘP NA OBIEKT -->
+              <div class="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-3.5">
+                <div class="flex items-center gap-2 border-b border-slate-100 pb-2.5">
+                  <span class="w-5 h-5 rounded-full bg-[#eaf5e9] text-[#2c6623] text-[10px] font-black flex items-center justify-center">3</span>
+                  <h4 class="text-[11px] font-black uppercase tracking-widest text-slate-700">Kontakt i dostęp na obiekt</h4>
+                </div>
+
+                <div>
+                  <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-500 mb-1">Dostępność stacji dla inżyniera</label>
+                  <select v-model="form.access_type" class="portal-input">
+                    <option value="Dostęp swobodny 24/7 (ogólnodostępna)">Dostęp swobodny 24/7 (stacja ogólnodostępna)</option>
+                    <option value="Teren zamknięty — wymagana awizacja / przepustka">Teren zamknięty — wymagana awizacja / ochrona</option>
+                    <option value="Dostęp wyłącznie w godzinach pracy obiektu">Dostęp wyłącznie w godzinach pracy obiektu</option>
+                  </select>
+                </div>
+
+                <div v-if="form.access_type !== 'Dostęp swobodny 24/7 (ogólnodostępna)'">
+                  <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-500 mb-1">Wskazówki wejścia / godziny / ochrona</label>
+                  <input
+                    type="text"
+                    v-model="form.access_notes"
+                    placeholder="np. Brama nr 2, czynne 07:00–18:00, awizacja dzień wcześniej"
+                    class="portal-input"
+                  />
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-500 mb-1">Firma / Organizacja</label>
+                    <input type="text" v-model="form.company_name" placeholder="Nazwa firmy" class="portal-input" />
+                  </div>
+                  <div>
+                    <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-500 mb-1">Imię i Nazwisko *</label>
+                    <input type="text" v-model="form.contact_name" placeholder="Osoba kontaktowa" class="portal-input" required />
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-500 mb-1">Telefon kontaktowy *</label>
+                    <input type="tel" v-model="form.contact_phone" placeholder="+48 000 000 000" class="portal-input font-mono" required />
+                  </div>
+                  <div>
+                    <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-500 mb-1">E-mail do powiadomień *</label>
+                    <input type="email" v-model="form.contact_email" placeholder="serwis@twojafirma.pl" class="portal-input" required />
+                  </div>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Dolny pasek akcji formularza -->
+            <div class="px-6 py-4 bg-white border-t border-slate-200 flex items-center justify-end gap-3 shrink-0">
+              <button
+                type="button"
+                @click="closeModal"
+                class="px-5 py-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
+              >
+                Anuluj
+              </button>
+              <button
+                type="submit"
+                :disabled="isSubmittingTicket"
+                class="px-6 py-3 rounded-xl bg-[#58b347] hover:bg-[#499b3a] disabled:opacity-55 text-white text-xs font-black uppercase tracking-widest shadow-md shadow-[#58b347]/25 flex items-center gap-2 transition-all active:scale-[0.99] cursor-pointer"
+              >
+                <span>{{ isSubmittingTicket ? 'Wysyłanie...' : 'Wyślij zlecenie EKOEN' }}</span>
+                <svg v-if="!isSubmittingTicket" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+            </div>
+          </form>
 
           <!-- ZAWARTOŚĆ: SZYBKI CZAT Z CENTRALĄ -->
           <div v-if="activeModal === 'CHAT'" class="flex-1 flex flex-col overflow-hidden" style="background-color: #eef2f6;">
@@ -851,38 +780,6 @@ const categories = [
   }
 ]
 
-const urgencyOptions = [
-  {
-    id: 'CRITICAL',
-    title: 'Krytyczny',
-    desc: 'Stacja całkowicie nieczynna (brak ładowania)',
-    activeClass: 'border-red-500 bg-red-50 text-red-900 shadow-2xs'
-  },
-  {
-    id: 'HIGH',
-    title: 'Wysoki',
-    desc: '1 złącze nieczynne lub ograniczona moc',
-    activeClass: 'border-amber-500 bg-amber-50 text-amber-900 shadow-2xs'
-  },
-  {
-    id: 'NORMAL',
-    title: 'Standardowy',
-    desc: 'Usterka częściowa — stacja ładuje pojazdy',
-    activeClass: 'border-[#58b347] bg-[#eaf5e9] text-[#2c6623] shadow-2xs'
-  }
-]
-
-const symptomChips = [
-  'Błąd izolacji DC',
-  'Uszkodzony kabel / wtyczka',
-  'Przerywa sesję ładowania',
-  'Brak komunikacji OCPP / Offline',
-  'Błąd czytnika RFID / Terminala',
-  'Czarny lub uszkodzony ekran',
-  'Zablokowany przycisk STOP',
-  'Wyzwolone zabezpieczenie'
-]
-
 const SCOPES_BY_CATEGORY = {
   URUCHOMIENIE: [
     'Pierwsze uruchomienie fabryczne stacji (Commissioning)',
@@ -897,7 +794,7 @@ const SCOPES_BY_CATEGORY = {
   OFERTA: [
     'Wycena naprawy pogwarancyjnej / wymiany podzespołu',
     'Wycena modernizacji stacji ładowania',
-    'Zapytanie o stałą umowę serwisową SLA',
+    'Zapytanie o stałą opiekę serwisową',
     'Wycena relokacji lub rozbudowy punktu ładowania'
   ]
 }
@@ -906,20 +803,15 @@ const initialValidEmail = String(props.userEmail || '').includes('@') ? props.us
 
 const form = ref({
   category: 'AWARIA',
-  urgency: 'HIGH',
   qp: '',
   city: '',
   street: '',
   station_model: '',
   evse: 'ALL',
-  symptom_tags: [],
-  error_code: '',
-  restart_attempted: 'Nie wykonywano restartu',
   service_scope: '',
   preferred_date: '',
   access_type: 'Dostęp swobodny 24/7 (ogólnodostępna)',
   access_notes: '',
-  client_ref: '',
   company_name: '',
   contact_name: '',
   contact_phone: '',
@@ -955,16 +847,6 @@ const selectFormCategory = (catId) => {
     if (scopes.length && !scopes.includes(form.value.service_scope)) {
       form.value.service_scope = scopes[0]
     }
-  }
-}
-
-const toggleSymptomChip = (sym) => {
-  const idx = form.value.symptom_tags.indexOf(sym)
-  if (idx > -1) form.value.symptom_tags.splice(idx, 1)
-  else form.value.symptom_tags.push(sym)
-
-  if (!form.value.title.trim() && form.value.symptom_tags.length > 0) {
-    form.value.title = form.value.symptom_tags.slice(0, 2).join(' — ')
   }
 }
 
@@ -1260,20 +1142,15 @@ const submitTicket = async () => {
 
   const payload = {
     category: form.value.category,
-    urgency: form.value.urgency,
     qp: form.value.qp.trim().toUpperCase(),
     city: form.value.city.trim(),
     street: form.value.street.trim(),
     station_model: form.value.station_model.trim(),
     evse: form.value.evse,
-    symptom_tags: [...form.value.symptom_tags],
-    error_code: form.value.error_code.trim(),
-    restart_attempted: form.value.restart_attempted,
-    service_scope: form.value.service_scope,
-    preferred_date: form.value.preferred_date,
+    service_scope: form.value.category !== 'AWARIA' ? form.value.service_scope : '',
+    preferred_date: form.value.category !== 'AWARIA' ? form.value.preferred_date : '',
     access_type: form.value.access_type,
     access_notes: form.value.access_notes.trim(),
-    client_ref: form.value.client_ref.trim(),
     company_name: form.value.company_name.trim(),
     contact_name: form.value.contact_name.trim(),
     contact_phone: form.value.contact_phone.trim(),
@@ -1324,9 +1201,7 @@ const submitTicket = async () => {
     // Czyszczenie pól przedmiotowych po wysyłce (dane kontaktowe zostają na kolejne zgłoszenia)
     form.value.title = ''
     form.value.description = ''
-    form.value.symptom_tags = []
-    form.value.error_code = ''
-    form.value.client_ref = ''
+    form.value.preferred_date = ''
     form.value.files = []
   } catch (err) {
     showPortalToast(err?.message || 'Błąd komunikacji z serwerem.')
