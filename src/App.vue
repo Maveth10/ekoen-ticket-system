@@ -271,19 +271,106 @@
             </button>
           </div>
         </div>
+
+        <!-- PŁYWAJĄCA PIGUŁKA AKTYWNEGO FILTRA TECHNIKA (Alt+1..9 / Alt+0) -->
+        <div
+          v-if="activeShortcutTech && currentActiveView !== 'dashboard'"
+          :style="accentCssVars"
+          class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[2100] font-sans flex flex-col items-center"
+        >
+          <!-- Rozwijana ściągawka wszystkich zbindowanych slotów Alt+1..9 -->
+          <div
+            v-if="showSlotsPopover"
+            class="mb-2 w-72 rounded-2xl border p-2 shadow-2xl animate-fadeIn backdrop-blur-xl"
+            :class="isDark ? 'bg-slate-900/95 border-slate-700 text-slate-100' : 'bg-white/95 border-slate-200 text-slate-800'"
+          >
+            <div class="px-2.5 py-1.5 flex items-center justify-between border-b text-[9.5px] font-black uppercase tracking-widest text-slate-400" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+              <span>Szybki filtr technika</span>
+              <span class="font-mono">Alt+0 = Reset</span>
+            </div>
+            <div class="mt-1 max-h-64 overflow-y-auto divide-y" :class="isDark ? 'divide-slate-800/80' : 'divide-slate-100'">
+              <button
+                v-for="item in techSlots"
+                :key="item.slot"
+                type="button"
+                @click="selectShortcutSlot(item.slot)"
+                class="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-xs font-extrabold rounded-xl transition-colors cursor-pointer"
+                :class="item.slot === activeSlot
+                  ? 'bg-[var(--acc-soft)] text-[var(--acc)]'
+                  : (isDark ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-slate-50 text-slate-700')"
+              >
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: item.color }"></span>
+                  <span class="truncate">{{ item.name }}</span>
+                </div>
+                <span
+                  class="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-black border shrink-0"
+                  :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'"
+                >
+                  Alt+{{ item.slot }}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Główna pigułka statusu -->
+          <div
+            class="h-10 pl-3 pr-2 rounded-full border shadow-xl backdrop-blur-xl flex items-center gap-2.5 animate-fadeIn"
+            :class="isDark ? 'bg-slate-900/95 border-slate-700 text-slate-100' : 'bg-white/95 border-slate-200 text-slate-800'"
+          >
+            <button
+              type="button"
+              @click="showSlotsPopover = !showSlotsPopover"
+              class="flex items-center gap-2 cursor-pointer hover:opacity-85 transition-opacity"
+              title="Kliknij, aby zobaczyć listę wszystkich skrótów Alt+1..9"
+            >
+              <span
+                class="px-2 py-0.5 rounded-full text-[10px] font-mono font-black text-white shadow-2xs"
+                :style="{ backgroundColor: activeShortcutTech.color || activeAccentHex }"
+              >
+                Alt+{{ activeShortcutTech.slot }}
+              </span>
+              <span class="text-xs font-extrabold whitespace-nowrap">
+                {{ activeShortcutTech.name }}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              @click="clearShortcutFilter"
+              class="h-6 px-2.5 rounded-full border text-[10px] font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors hover:border-rose-500 hover:text-rose-500"
+              :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'"
+              title="Wyczyść filtr technika (Alt+0)"
+            >
+              <span>Alt+0</span>
+              <span>✕</span>
+            </button>
+          </div>
+        </div>
       </Teleport>
+
+      <!-- GLOBALNY RENTGEN DEV SPOTLIGHT 360° (Ctrl+Space — TYLKO ROLA DEV) -->
+      <DevSpotlightModal
+        v-if="authStore.isDev"
+        :show="showDevSpotlight"
+        @close="showDevSpotlight = false"
+        @navigate="handleSpotlightNavigate"
+      />
     </template>
 
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
+import { ref, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useAuthStore } from './stores/useAuthStore'
 import { useOffersStore } from './stores/useOffersStore'
 import { useTicketsStore } from './stores/useTicketsStore'
 import { useSettingsStore } from './stores/useSettingsStore'
 import { useModalIntelligence } from './composables/useModalIntelligence'
+import { useTechShortcuts } from './composables/useTechShortcuts'
+import { useDevNotesStore } from './stores/useDevNotesStore'
+import DevSpotlightModal from './modals/DevSpotlightModal.vue'
 
 import Sidebar from './components/sidebar/Sidebar.vue'
 import SystemCredits from './common/SystemCredits.vue'
@@ -391,8 +478,85 @@ const enforceDefaultGreenForNonDev = () => {
 }
 enforceDefaultGreenForNonDev()
 
-if (uiMode.value === 'classic' && settingsStore.defaultPage && settingsStore.defaultPage !== 'dashboard') {
-  currentActiveView.value = settingsStore.defaultPage === 'warehouse' ? 'storage' : settingsStore.defaultPage
+const resolveHomeView = () => {
+  if (uiMode.value === 'modern') return 'dashboard'
+  const def = settingsStore.defaultPage
+  if (!def || def === 'dashboard') return 'map'
+  if (def === 'warehouse') return 'storage'
+  if (def === 'crm') return 'clients'
+  return def
+}
+
+if (uiMode.value === 'classic') {
+  currentActiveView.value = resolveHomeView()
+}
+
+// --- STRAŻNIK HISTORII SPA (PRZYCISK WSTECZ WRACA NA BENTO / STRONĘ GŁÓWNĄ) ---
+let isHandlingPopState = false
+let historyGuardArmed = false
+
+const armSpaHistoryGuard = () => {
+  if (typeof window === 'undefined' || !window.history?.pushState) return
+  try {
+    if (!historyGuardArmed) {
+      window.history.replaceState({ ekoenSpa: 'anchor' }, '')
+      window.history.pushState({ ekoenSpa: 'home' }, '')
+      historyGuardArmed = true
+    }
+    const home = resolveHomeView()
+    if (currentActiveView.value !== home && window.history.state?.ekoenSpa !== 'panel') {
+      window.history.pushState({ ekoenSpa: 'panel', view: currentActiveView.value }, '')
+    }
+  } catch (_) {}
+}
+
+const syncHistoryForActiveView = (nextView) => {
+  if (isHandlingPopState || typeof window === 'undefined' || !window.history?.pushState) return
+  if (!historyGuardArmed) armSpaHistoryGuard()
+  try {
+    const home = resolveHomeView()
+    const curState = window.history.state?.ekoenSpa
+    if (nextView !== home) {
+      if (curState === 'panel') {
+        window.history.replaceState({ ekoenSpa: 'panel', view: nextView }, '')
+      } else {
+        window.history.pushState({ ekoenSpa: 'panel', view: nextView }, '')
+      }
+    } else if (curState === 'panel') {
+      window.history.replaceState({ ekoenSpa: 'home' }, '')
+    }
+  } catch (_) {}
+}
+
+const showDevSpotlight = ref(false)
+const devNotesStore = useDevNotesStore()
+
+const handleBrowserPopState = (ev) => {
+  if (!isAuthenticated.value) return
+  if (showDevSpotlight.value) {
+    showDevSpotlight.value = false
+    try { window.history.pushState({ ekoenSpa: 'panel' }, '') } catch (_) {}
+    return
+  }
+  const home = resolveHomeView()
+
+  if (currentActiveView.value !== home) {
+    isHandlingPopState = true
+    currentActiveView.value = home
+    isMobileMenuOpen.value = false
+    try {
+      if (!ev.state || ev.state.ekoenSpa === 'anchor') {
+        window.history.pushState({ ekoenSpa: 'home' }, '')
+      }
+    } catch (_) {}
+    nextTick(() => { isHandlingPopState = false })
+    return
+  }
+
+  // Jesteśmy już na Dashboardzie (Bento) lub Głównej (Klasyczny) — blokujemy wyrzucenie ze strony
+  try {
+    window.history.pushState({ ekoenSpa: 'home' }, '')
+  } catch (_) {}
 }
 
 const changeView = (viewName) => {
@@ -400,6 +564,12 @@ const changeView = (viewName) => {
   currentActiveView.value = viewName
   isMobileMenuOpen.value = false
 }
+
+watch(currentActiveView, (nextView) => {
+  if (isAuthenticated.value) {
+    syncHistoryForActiveView(nextView)
+  }
+})
 
 // Natychmiastowy przeskok z Harmonogramu (lub dowolnego miejsca w aplikacji) prosto do Planera Tras Logistycznych
 const handleOpenLogisticsJump = (evOrPayload) => {
@@ -497,7 +667,8 @@ const TRASH_TRACKED_DELETE_FNS = new Set([
   'deleteCalendarEvent',
   'deleteOfferCatalogItem',
   'deleteOfferRecord',
-  'deleteAnalyticsModelFromCloud'
+  'deleteAnalyticsModelFromCloud',
+  'deleteDevNoteRecord'
 ])
 
 const getActiveTrashActor = () =>
@@ -546,25 +717,83 @@ const installGasTrashActorProxy = () => {
   } catch (_) {}
 }
 
+const {
+  techSlots,
+  activeSlot,
+  activeShortcutTech,
+  showSlotsPopover,
+  selectShortcutSlot,
+  clearShortcutFilter,
+  handleGlobalAltKeydown
+} = useTechShortcuts({ currentActiveView, isAuthenticated })
+
+const handleDevSpotlightKeydown = (e) => {
+  if (!isAuthenticated.value || !authStore.isDev) return
+
+  const isCtrlSpace = (e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'Space' || e.key === ' ')
+  const isCtrlK = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && String(e.key || '').toLowerCase() === 'k'
+
+  if (isCtrlSpace || isCtrlK) {
+    e.preventDefault()
+    e.stopPropagation()
+    showDevSpotlight.value = !showDevSpotlight.value
+    return
+  }
+
+  if (e.key === 'Escape' && showDevSpotlight.value) {
+    e.preventDefault()
+    e.stopPropagation()
+    showDevSpotlight.value = false
+  }
+}
+
+const handleSpotlightNavigate = ({ view, query }) => {
+  if (!view) return
+  changeView(view)
+  const cleanQ = String(query || '').trim()
+  if (!cleanQ) return
+
+  if (view === 'tickets') {
+    ticketsStore.activeTabs = ['ALL']
+    ticketsStore.searchQueriesMain = [{ id: `sp_tk_${Date.now()}`, logic: 'AND', text: cleanQ }]
+    return
+  }
+
+  nextTick(() => {
+    setTimeout(() => {
+      const mainEl = document.getElementById('main-content-area')
+      if (!mainEl) return
+      const inputEl = Array.from(mainEl.querySelectorAll('input[type="text"], input[type="search"], input:not([type])'))
+        .find(el => !el.disabled && !el.readOnly && el.getBoundingClientRect().width > 80)
+      if (inputEl) {
+        inputEl.value = cleanQ
+        inputEl.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+    }, 60)
+  })
+}
+
 onMounted(() => {
   installGasTrashActorProxy()
   window.addEventListener('ekoen:open-logistics', handleOpenLogisticsJump)
   window.addEventListener('ekoen:switch-view', handleGlobalSwitchView)
+  window.addEventListener('ekoen:auth-expired', handleLogout)
+  window.addEventListener('popstate', handleBrowserPopState)
+  window.addEventListener('keydown', handleDevSpotlightKeydown, true)
+  window.addEventListener('keydown', handleGlobalAltKeydown, true)
 
-  const savedSession = localStorage.getItem('ekoen_user_session')
-  if (savedSession) {
-    try {
-      const userData = JSON.parse(savedSession)
-      grantAccess(userData)
-    } catch (_) {
-      localStorage.removeItem('ekoen_user_session')
-    }
+  if (authStore.user) {
+    grantAccess(authStore.user)
   }
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('ekoen:open-logistics', handleOpenLogisticsJump)
   window.removeEventListener('ekoen:switch-view', handleGlobalSwitchView)
+  window.removeEventListener('ekoen:auth-expired', handleLogout)
+  window.removeEventListener('popstate', handleBrowserPopState)
+  window.removeEventListener('keydown', handleDevSpotlightKeydown, true)
+  window.removeEventListener('keydown', handleGlobalAltKeydown, true)
 })
 
 function handleFormLogin() {
@@ -590,8 +819,10 @@ function handleFormLogin() {
     setTimeout(() => {
       isLoading.value = false
       if (formEmail.value === 'dev' && formPassword.value === 'dev') {
+        localStorage.setItem('ekoen_auth_token', 'LOCAL_OFFLINE_MOCK')
         grantAccess({ email: 'dev@ekoen.pl', role: 'Dev', panels: '*', success: true })
       } else if (formEmail.value === 'test' && formPassword.value === 'test') {
+        localStorage.setItem('ekoen_auth_token', 'LOCAL_OFFLINE_MOCK')
         grantAccess({ email: 'test@ekoen.pl', role: 'Admin', panels: '*', success: true })
       } else {
         authError.value = 'W trybie testowym użyj: dev / dev lub test / test'
@@ -615,6 +846,10 @@ function grantAccess(userData) {
   userEmail.value = resolvedEmail
   isGuest.value = false
 
+  if (userData.token) {
+    localStorage.setItem('ekoen_auth_token', String(userData.token))
+  }
+
   authStore.user = {
     username: resolvedEmail,
     email: resolvedEmail,
@@ -623,7 +858,12 @@ function grantAccess(userData) {
     settings: parsedSettings
   }
 
-  localStorage.setItem('ekoen_user_session', JSON.stringify(authStore.user))
+  localStorage.setItem('ekoen_user_session', JSON.stringify({
+    username: resolvedEmail,
+    email: resolvedEmail,
+    role: normalizedRole,
+    panels: authStore.user.panels
+  }))
   sessionStorage.setItem('user_panels', authStore.user.panels)
 
   if (parsedSettings && Object.keys(parsedSettings).length > 0) {
@@ -636,12 +876,17 @@ function grantAccess(userData) {
   }
 
   isAuthenticated.value = true
+  armSpaHistoryGuard()
 }
 
 function handleLogout() {
+  showDevSpotlight.value = false
+  devNotesStore.resetMemory()
+  clearShortcutFilter()
   settingsStore.stopFeedbackSync()
   authStore.logout()
   localStorage.removeItem('ekoen_user_session')
+  localStorage.removeItem('ekoen_auth_token')
   sessionStorage.removeItem('user_panels')
 
   userRole.value = ''
