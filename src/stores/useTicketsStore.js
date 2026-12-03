@@ -462,7 +462,7 @@ export const useTicketsStore = defineStore('tickets', {
         }
 
         this.setupTechTabs()
-        const normalized = this.normalizeAndHealTickets(parsedTickets.filter(Boolean), requestedModule, true)
+        const normalized = this.normalizeAndHealTickets(parsedTickets.filter(Boolean), requestedModule, false)
         const processed = this.processPingPongStatuses(normalized)
         const enriched = this.applySessionLinks(this.applyCachedOffers(this.applyCachedAttentions(processed)))
 
@@ -582,14 +582,26 @@ export const useTicketsStore = defineStore('tickets', {
 
       if (!isGasAvailable()) return
 
-      // 2. Zapis w kolejce FIFO w tle (z zachowaniem wygenerowanego UUID i kodu EKO-RRRR-XXX)
+      // 2. Zapis w kolejce FIFO w tle (z kluczem anty-duplikacyjnym dla Diagnozy i synchronizacją numeru z serwera)
       const payloadForGas = JSON.parse(JSON.stringify(optimisticRecord))
+      if (payloadForGas.from_diagnose && !payloadForGas.diagnose_op_id) {
+        payloadForGas.diagnose_op_id = `DIAG_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+      }
       healedTicketIdsInSession.add(payloadForGas.id)
 
       activeWriteCount++
-      enqueueSyncTask('tickets', () =>
-        runGasCall(isEkoenTicket ? 'createEkoenTicketInBase' : 'saveAxonTicketToBase', payloadForGas)
-      ).finally(() => {
+      enqueueSyncTask('tickets', async () => {
+        const res = await runGasCall(isEkoenTicket ? 'createEkoenTicketInBase' : 'saveAxonTicketToBase', payloadForGas)
+        if (isEkoenTicket && res && typeof res === 'object' && res.ticket_number) {
+          const hitIdx = this.findTicketIndexByKey(this.tickets, payloadForGas.id)
+          if (hitIdx > -1 && this.tickets[hitIdx].ticket_number !== res.ticket_number) {
+            this.tickets[hitIdx].ticket_number = res.ticket_number
+            this.tickets[hitIdx].ekoen_code = res.ticket_number
+            this.persistModuleCache(this.activeModule, this.tickets)
+          }
+        }
+        return res
+      }).finally(() => {
         activeWriteCount = Math.max(0, activeWriteCount - 1)
       })
     },

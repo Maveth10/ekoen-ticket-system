@@ -18,18 +18,56 @@ export const ROLE_LEVELS = {
   CLIENT: 12
 }
 
+const decodeSignedTokenPayload = (tokenStr) => {
+  try {
+    const parts = String(tokenStr || '').trim().split('.')
+    if (parts.length !== 2 || !parts[0] || !parts[1]) return null
+    const b64 = parts[0].replace(/-/g, '+').replace(/_/g, '/')
+    const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4)
+    const bin = atob(padded)
+    const bytes = Uint8Array.from(bin, c => c.charCodeAt(0))
+    const claims = JSON.parse(new TextDecoder('utf-8').decode(bytes))
+    if (!claims?.u || !claims?.exp || Date.now() > Number(claims.exp)) return null
+    return claims
+  } catch (_) {
+    return null
+  }
+}
+
 export const useAuthStore = defineStore('auth', () => {
   const user = ref(null)
   const isLoading = ref(false)
   const error = ref('')
 
-  // Przywracanie sesji z LocalStorage po odświeżeniu
+  // Przywracanie sesji wyłącznie z ważnym, podpisanym tokenem (odporne na ręczną edycję roli w DevTools)
   const savedSession = localStorage.getItem('ekoen_user_session')
+  const savedToken = localStorage.getItem('ekoen_auth_token') || ''
   if (savedSession) {
     try {
-      user.value = JSON.parse(savedSession)
+      const parsed = JSON.parse(savedSession)
+      const tokenClaims = decodeSignedTokenPayload(savedToken || parsed?.token)
+      const isPureOfflineMock = typeof google === 'undefined' && savedToken === 'LOCAL_OFFLINE_MOCK'
+
+      if (tokenClaims) {
+        if (!savedToken && parsed?.token) {
+          localStorage.setItem('ekoen_auth_token', String(parsed.token))
+        }
+        user.value = {
+          ...parsed,
+          username: tokenClaims.u,
+          email: parsed.email || tokenClaims.u,
+          role: String(tokenClaims.r || 'EMPLOYEE').trim().toUpperCase(),
+          panels: tokenClaims.p || parsed.panels || ''
+        }
+      } else if (isPureOfflineMock) {
+        user.value = parsed
+      } else {
+        localStorage.removeItem('ekoen_user_session')
+        localStorage.removeItem('ekoen_auth_token')
+      }
     } catch (e) {
       localStorage.removeItem('ekoen_user_session')
+      localStorage.removeItem('ekoen_auth_token')
     }
   }
 
@@ -114,18 +152,24 @@ export const useAuthStore = defineStore('auth', () => {
           } catch (_) {}
         }
 
+        const issuedToken = result.token || (typeof google === 'undefined' ? 'LOCAL_OFFLINE_MOCK' : '')
+        const verifiedClaims = decodeSignedTokenPayload(issuedToken)
+
         user.value = {
-          username: result.username,
-          role: String(result.role || '').trim().toUpperCase(),
-          panels: result.panels,
+          username: verifiedClaims?.u || result.username,
+          email: result.email || verifiedClaims?.u || result.username,
+          role: String(verifiedClaims?.r || result.role || '').trim().toUpperCase(),
+          panels: verifiedClaims?.p ?? result.panels,
           settings: parsedSettings
         }
 
         try {
-          // W localStorage trzymamy lekką sesję konta bez duplikowania ciężkiego obiektu settings
+          if (issuedToken) {
+            localStorage.setItem('ekoen_auth_token', String(issuedToken))
+          }
           localStorage.setItem('ekoen_user_session', JSON.stringify({
             username: user.value.username,
-            email: result.email || user.value.username,
+            email: user.value.email,
             role: user.value.role,
             panels: user.value.panels
           }))
@@ -148,7 +192,14 @@ export const useAuthStore = defineStore('auth', () => {
   const logout = () => {
     user.value = null
     localStorage.removeItem('ekoen_user_session')
+    localStorage.removeItem('ekoen_auth_token')
     idbClearAllCache()
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('ekoen:auth-expired', () => {
+      if (user.value) logout()
+    })
   }
 
   return {

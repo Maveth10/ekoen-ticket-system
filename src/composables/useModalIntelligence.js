@@ -44,6 +44,11 @@ const channelActiveCounts = reactive({})
 const pendingSyncCount = ref(0)
 const lastSyncError = ref('')
 let unloadGuardBound = false
+let activeSyncTaskOpId = ''
+
+export function getCurrentSyncOpId() {
+  return activeSyncTaskOpId
+}
 
 export function isChannelBusy(channel = 'default') {
   return (channelActiveCounts[channel] || 0) > 0
@@ -64,13 +69,16 @@ export function enqueueSyncTask(channel, taskFn, { onRollback, retries = 1 } = {
   bindBeforeUnloadGuard()
   const key = channel || 'default'
   const prev = channelChains.get(key) || Promise.resolve()
+  const taskOpId = `OP_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`
 
   pendingSyncCount.value++
   channelActiveCounts[key] = (channelActiveCounts[key] || 0) + 1
 
   const runWithRetry = async (attempt = 0) => {
+    activeSyncTaskOpId = taskOpId
     try {
       const res = await taskFn()
+      activeSyncTaskOpId = ''
       if (res && res.success === false) {
         throw new Error(res.error || res.message || 'Błąd zapisu w bazie')
       }

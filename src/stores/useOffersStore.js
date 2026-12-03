@@ -297,10 +297,10 @@ export const useOffersStore = defineStore('offers', () => {
   const persistProdSnapshot = () => {
     try {
       localStorage.setItem(PROD_OFFERS_CACHE_KEY, JSON.stringify({
-        offers: offers.value.slice(0, 600),
+        offers: offers.value,
         catalog: catalog.value,
-        clients: clients.value.slice(0, 500),
-        warehouseParts: warehouseParts.value.slice(0, 800),
+        clients: clients.value,
+        warehouseParts: warehouseParts.value,
         nextSeq: nextSeq.value,
         currentYear: currentYear.value,
         baseOfferNumber: baseOfferNumber.value
@@ -428,12 +428,12 @@ export const useOffersStore = defineStore('offers', () => {
     }
 
     writeVersion++
+    const tempId = `OFF_TMP_${Date.now()}_${Math.floor(Math.random() * 1000)}`
     const fullPayload = {
       ...payload,
+      client_req_id: tempId,
       requested_by: formatAccountName(payload.requested_by || auth.user?.username || auth.user?.email) || 'Serwis'
     }
-
-    const tempId = `OFF_TMP_${Date.now()}_${Math.floor(Math.random() * 1000)}`
     const nowIso = new Date().toISOString()
 
     const optimisticRec = {
