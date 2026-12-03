@@ -1211,7 +1211,7 @@ const submitTicket = async () => {
       const pad = n => String(n).padStart(2, '0')
       const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
       const createdLocal = {
-        id: `EKO-${now.getFullYear()}-${Math.floor(Math.random() * 899 + 100)}`,
+        id: `${payload.qp}-001`,
         qp: payload.qp,
         title: payload.title,
         description: payload.description,

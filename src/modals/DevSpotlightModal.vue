@@ -784,7 +784,7 @@ const unifiedTickets = computed(() => {
     if (!t) return
     const code = String(t.ekoen_code || t.ticket_code || t.ticket_number || t.code || t.id || '').replace(/^#/, '').trim()
     if (!code) return
-    const isEko = fallbackMod === 'ekoen' || /^(EKO-|EE_)/i.test(code) || String(t.module || '').toLowerCase().includes('ekoen')
+    const isEko = fallbackMod === 'ekoen' || /^(EKO-|EE_|GT-|BEZ-QP-|(?:QP|ST)-\d+-\d{3})/i.test(code) || String(t.module || '').toLowerCase().includes('ekoen')
     const key = code.toUpperCase()
     const prev = byCode.get(key) || {}
     const qp = normalizeShortQp(t.qp_id || t.station_id || t.qp || prev.qp)

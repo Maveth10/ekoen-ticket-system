@@ -43,69 +43,149 @@
           </div>
         </div>
 
-        <div class="text-center mb-8">
-          <h2 class="text-xl font-black tracking-tight" :class="isDark ? 'text-slate-100' : 'text-slate-800'">Witaj w systemie</h2>
-          <p class="text-xs text-slate-400 font-medium mt-1.5">Zaloguj się, aby uzyskać dostęp do panelu</p>
-        </div>
-
-        <form @submit.prevent="handleFormLogin" class="flex flex-col gap-5">
-          <div>
-            <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Adres E-mail / Login</label>
-            <div class="relative">
-              <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
-              </div>
-              <input
-                type="text"
-                v-model="formEmail"
-                class="w-full border rounded-xl pl-11 pr-4 py-3.5 text-sm font-bold focus:outline-none focus:border-[var(--acc)] transition-colors"
-                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
-                placeholder="nazwa@firma.pl"
-                required
-              />
-            </div>
+        <!-- KROK A: STANDARDOWE LOGOWANIE -->
+        <template v-if="!requirePasswordSetup">
+          <div class="text-center mb-8">
+            <h2 class="text-xl font-black tracking-tight" :class="isDark ? 'text-slate-100' : 'text-slate-800'">Witaj w systemie</h2>
+            <p class="text-xs text-slate-400 font-medium mt-1.5">Zaloguj się, aby uzyskać dostęp do panelu</p>
           </div>
 
-          <div>
-            <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Hasło</label>
-            <div class="relative">
-              <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+          <form @submit.prevent="handleFormLogin" class="flex flex-col gap-5">
+            <div>
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Adres E-mail / Login</label>
+              <div class="relative">
+                <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                </div>
+                <input
+                  type="text"
+                  v-model="formEmail"
+                  class="w-full border rounded-xl pl-11 pr-4 py-3.5 text-sm font-bold focus:outline-none focus:border-[var(--acc)] transition-colors"
+                  :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                  placeholder="nazwa@firma.pl"
+                  required
+                />
               </div>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-2 ml-1">
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400">Hasło</label>
+                <span class="text-[9.5px] font-semibold text-slate-400">1. logowanie? Wpisz sam login</span>
+              </div>
+              <div class="relative">
+                <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                </div>
+                <input
+                  :type="showPassword ? 'text' : 'password'"
+                  v-model="formPassword"
+                  class="w-full border rounded-xl pl-11 pr-12 py-3.5 text-sm font-bold focus:outline-none focus:border-[var(--acc)] transition-colors"
+                  :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                  placeholder="••••••••"
+                />
+                <button type="button" @click="showPassword = !showPassword" class="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-slate-600 transition-colors cursor-pointer">
+                  <svg v-if="!showPassword" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                  <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div
+              v-if="authError"
+              class="text-[11px] font-bold p-3 rounded-lg border flex items-center gap-2"
+              :class="isDark ? 'bg-red-500/15 text-red-300 border-red-500/35' : 'bg-red-50 text-red-500 border-red-100'"
+            >
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              {{ authError }}
+            </div>
+
+            <button
+              type="submit"
+              :disabled="isLoading"
+              class="mt-2 w-full flex items-center justify-center gap-2 px-6 py-4 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[13px] font-black uppercase tracking-widest shadow-lg transition-all active:scale-[0.98] disabled:opacity-70 cursor-pointer"
+              :style="{ boxShadow: `0 10px 24px ${hexWithAlpha(activeAccentHex, 0.28)}` }"
+            >
+              <span v-if="!isLoading">Zaloguj się</span>
+              <span v-else class="flex items-center gap-2">Weryfikacja...</span>
+            </button>
+          </form>
+        </template>
+
+        <!-- KROK B: WYMUSZENIE USTAWIENIA NOWEGO HASŁA (GDY PUSTE W sys_users) -->
+        <template v-else>
+          <div class="text-center mb-6">
+            <span class="inline-flex px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)] mb-3">
+              Konfiguracja konta
+            </span>
+            <h2 class="text-xl font-black tracking-tight" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+              Ustaw swoje hasło
+            </h2>
+            <p class="text-xs text-slate-400 font-medium mt-1.5">
+              Konto <strong class="font-mono text-[var(--acc)]">{{ setupUsername }}</strong> nie ma jeszcze hasła. Utwórz je poniżej, aby się zalogować.
+            </p>
+          </div>
+
+          <form @submit.prevent="handleSetupNewPassword" class="flex flex-col gap-4">
+            <div>
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5 ml-1">Nowe hasło (min. 4 znaki)</label>
               <input
                 :type="showPassword ? 'text' : 'password'"
-                v-model="formPassword"
-                class="w-full border rounded-xl pl-11 pr-12 py-3.5 text-sm font-bold focus:outline-none focus:border-[var(--acc)] transition-colors"
+                v-model="setupNewPassword"
+                minlength="4"
+                class="w-full border rounded-xl px-4 py-3.5 text-sm font-bold focus:outline-none focus:border-[var(--acc)] transition-colors"
                 :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
-                placeholder="••••••••"
+                placeholder="Wpisz nowe hasło..."
                 required
               />
-              <button type="button" @click="showPassword = !showPassword" class="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-slate-600 transition-colors cursor-pointer">
-                <svg v-if="!showPassword" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>
-              </button>
             </div>
-          </div>
 
-          <div
-            v-if="authError"
-            class="text-[11px] font-bold p-3 rounded-lg border flex items-center gap-2"
-            :class="isDark ? 'bg-red-500/15 text-red-300 border-red-500/35' : 'bg-red-50 text-red-500 border-red-100'"
-          >
-            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-            {{ authError }}
-          </div>
+            <div>
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5 ml-1">Powtórz nowe hasło</label>
+              <input
+                :type="showPassword ? 'text' : 'password'"
+                v-model="setupConfirmPassword"
+                minlength="4"
+                class="w-full border rounded-xl px-4 py-3.5 text-sm font-bold focus:outline-none focus:border-[var(--acc)] transition-colors"
+                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                placeholder="Powtórz hasło..."
+                required
+              />
+            </div>
 
-          <button
-            type="submit"
-            :disabled="isLoading"
-            class="mt-2 w-full flex items-center justify-center gap-2 px-6 py-4 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[13px] font-black uppercase tracking-widest shadow-lg transition-all active:scale-[0.98] disabled:opacity-70 cursor-pointer"
-            :style="{ boxShadow: `0 10px 24px ${hexWithAlpha(activeAccentHex, 0.28)}` }"
-          >
-            <span v-if="!isLoading">Zaloguj się</span>
-            <span v-else class="flex items-center gap-2">Weryfikacja...</span>
-          </button>
-        </form>
+            <label class="flex items-center gap-2 text-xs font-bold text-slate-400 cursor-pointer select-none ml-1">
+              <input type="checkbox" v-model="showPassword" class="rounded accent-[var(--acc)]" />
+              <span>Pokaż wpisywane hasło</span>
+            </label>
+
+            <div
+              v-if="authError"
+              class="text-[11px] font-bold p-3 rounded-lg border flex items-center gap-2"
+              :class="isDark ? 'bg-red-500/15 text-red-300 border-red-500/35' : 'bg-red-50 text-red-500 border-red-100'"
+            >
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              {{ authError }}
+            </div>
+
+            <button
+              type="submit"
+              :disabled="isLoading"
+              class="mt-1 w-full flex items-center justify-center gap-2 px-6 py-4 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[12.5px] font-black uppercase tracking-widest shadow-lg transition-all active:scale-[0.98] disabled:opacity-70 cursor-pointer"
+              :style="{ boxShadow: `0 10px 24px ${hexWithAlpha(activeAccentHex, 0.28)}` }"
+            >
+              <span v-if="!isLoading">Zapisz hasło i zaloguj się</span>
+              <span v-else>Zapisywanie hasła...</span>
+            </button>
+
+            <button
+              type="button"
+              @click="cancelPasswordSetup"
+              class="text-xs font-extrabold text-slate-400 hover:text-[var(--acc)] transition-colors cursor-pointer py-1"
+            >
+              ← Wróć do ekranu logowania
+            </button>
+          </form>
+        </template>
       </div>
 
       <SystemCredits variant="login" class="mt-6 relative z-10" />
@@ -675,6 +755,10 @@ const authError = ref('')
 const formEmail = ref('')
 const formPassword = ref('')
 const showPassword = ref(false)
+const requirePasswordSetup = ref(false)
+const setupUsername = ref('')
+const setupNewPassword = ref('')
+const setupConfirmPassword = ref('')
 
 // --- AUTOMATYCZNE DOPISYWANIE AUTORA USUNIĘCIA DLA ARCHIWUM (sys_trash) ---
 const TRASH_TRACKED_DELETE_FNS = new Set([
@@ -852,6 +936,54 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleGlobalAltKeydown, true)
 })
 
+function cancelPasswordSetup() {
+  requirePasswordSetup.value = false
+  setupUsername.value = ''
+  setupNewPassword.value = ''
+  setupConfirmPassword.value = ''
+  authError.value = ''
+}
+
+function handleSetupNewPassword() {
+  authError.value = ''
+  const p1 = String(setupNewPassword.value || '').trim()
+  const p2 = String(setupConfirmPassword.value || '').trim()
+
+  if (p1.length < 4) {
+    authError.value = 'Hasło musi mieć co najmniej 4 znaki.'
+    return
+  }
+  if (p1 !== p2) {
+    authError.value = 'Wpisane hasła nie są identyczne.'
+    return
+  }
+
+  isLoading.value = true
+  if (typeof google !== 'undefined' && google.script) {
+    google.script.run
+      .withSuccessHandler((res) => {
+        isLoading.value = false
+        if (res && res.success) {
+          cancelPasswordSetup()
+          grantAccess(res)
+        } else {
+          authError.value = res?.message || 'Nie udało się zapisać nowego hasła.'
+        }
+      })
+      .withFailureHandler(() => {
+        isLoading.value = false
+        authError.value = 'Błąd połączenia podczas zapisywania hasła.'
+      })
+      .setNewUserPassword(setupUsername.value, p1)
+  } else {
+    isLoading.value = false
+    localStorage.setItem('ekoen_auth_token', 'LOCAL_OFFLINE_MOCK')
+    const mail = setupUsername.value
+    cancelPasswordSetup()
+    grantAccess({ email: mail, role: 'EMPLOYEE', panels: '*', success: true })
+  }
+}
+
 function handleFormLogin() {
   isLoading.value = true
   authError.value = ''
@@ -860,10 +992,18 @@ function handleFormLogin() {
     google.script.run
       .withSuccessHandler((res) => {
         isLoading.value = false
-        if (res.success) {
+        if (res && res.requirePasswordSetup) {
+          requirePasswordSetup.value = true
+          setupUsername.value = res.username || formEmail.value.trim().toLowerCase()
+          setupNewPassword.value = ''
+          setupConfirmPassword.value = ''
+          formPassword.value = ''
+          return
+        }
+        if (res && res.success) {
           grantAccess(res)
         } else {
-          authError.value = res.message || 'Nieprawidłowy adres e-mail lub hasło.'
+          authError.value = res?.message || 'Nieprawidłowy adres e-mail lub hasło.'
         }
       })
       .withFailureHandler(() => {
