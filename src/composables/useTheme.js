@@ -13,6 +13,7 @@ const rawPrimaryColor = ref(DEFAULT_BRAND_HEX)
 const rawAccentIntensity = ref(100) // 40 - 180 (%)
 const rawColorEffect = ref('none') // 'none' | 'pulse' | 'breathe' | 'rgb'
 const liveAnimatedHex = ref(DEFAULT_BRAND_HEX)
+const forceLightMode = ref(false)
 
 const systemPrefersDark = ref(false)
 const timePrefersDark = ref(false)
@@ -101,7 +102,25 @@ const shadeHex = (hex, percent) => {
   return rgbToHexStr(adjust(r), adjust(g), adjust(b))
 }
 
+const isCurrentSessionClient = () => {
+  try {
+    if (getActivePinia()) {
+      const auth = useAuthStore()
+      const role = String(auth.user?.role || '').trim().toUpperCase()
+      if (role.startsWith('CLIENT')) return true
+    }
+    const rawSession = localStorage.getItem('ekoen_user_session')
+    if (rawSession) {
+      const parsed = JSON.parse(rawSession)
+      const role = String(parsed?.role || '').trim().toUpperCase()
+      if (role.startsWith('CLIENT')) return true
+    }
+  } catch (_) {}
+  return false
+}
+
 const isCurrentSessionDev = () => {
+  if (forceLightMode.value) return false
   try {
     if (getActivePinia()) {
       const auth = useAuthStore()
@@ -165,6 +184,7 @@ const checkTimeIsNight = () => {
 }
 
 const isDark = computed(() => {
+  if (forceLightMode.value || isCurrentSessionClient()) return false
   if (themeMode.value === 'dark') return true
   if (themeMode.value === 'light') return false
   return autoScheduleType.value === 'time' ? timePrefersDark.value : systemPrefersDark.value
@@ -611,6 +631,10 @@ export function useTheme() {
     timePrefersDark,
     setThemeMode: (m) => { themeMode.value = m },
     setAutoScheduleType: (t) => { autoScheduleType.value = t },
+    setForceLightMode: (flag) => {
+      forceLightMode.value = Boolean(flag)
+      applyThemeToDocument()
+    },
     setAccentIntensity: (val) => {
       rawAccentIntensity.value = Math.max(40, Math.min(180, Number(val) || 100))
       applyThemeToDocument()
