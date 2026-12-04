@@ -15,19 +15,61 @@
     <template v-if="store.activeModule === 'gt'">
       <div class="flex-1 overflow-y-auto overflow-x-hidden ticket-custom-scrollbar flex flex-col">
         <UniversalKpi
-          title="Akcje Grupowe (GT)"
-          subtitle="Masowe kampanie serwisowe, przeglądy okresowe i długoterminowe obłożenie zespołu."
+          title="Centrum Zgłoszeń"
+          subtitle="Akcje grupowe i masowe kampanie serwisowe (GT) — długoterminowe obłożenie zespołu."
           :views="ticketModuleViews"
           :activeView="store.activeModule"
-          :activeTabs="['ALL']"
-          :tabs="[]"
-          :tabCounts="{}"
+          :activeTabs="gtStore.activeTabs"
+          :tabs="gtStore.kpiTabs"
+          :tabCounts="gtTabCounts"
           @switch-view="switchModule"
+          @select-tab="setGtActiveTab"
+          @edit-tab="editTab"
+          @delete-tab="confirmDeleteTab"
+          @open-modal="openNewTabModal"
+          @reorder-tabs="handleReorderTabs"
+          @save-settings="gtStore.saveTabsConfiguration()"
         />
 
+        <UniversalSearch
+          :queries="gtStore.searchQueriesMain"
+          placeholder="Szukaj po kodzie GT-XXX, kliencie, stacji QP, modelu, mieście lub serwisancie..."
+          @add-row="gtStore.searchQueriesMain.push({ id: 'gtq_' + Date.now(), logic: 'AND', text: '' })"
+          @remove-row="(id) => gtStore.searchQueriesMain = gtStore.searchQueriesMain.filter(q => q.id !== id)"
+        >
+          <template #actions>
+            <div
+              class="border rounded-xl px-4 text-[11px] font-black tracking-wider uppercase shadow-sm flex items-center gap-2 h-[42px] mr-2"
+              :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200/80 text-slate-500'"
+            >
+              <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              WIDOCZNYCH: <span class="text-[#58b347] font-black text-sm ml-1">{{ filteredGtGroups.length }} / {{ gtStore.groups.length }}</span>
+            </div>
+
+            <button
+              v-if="canManageAttention"
+              type="button"
+              @click.stop="openCreateGtModal"
+              class="bg-[#58b347] text-white font-extrabold px-5 py-2.5 rounded-xl text-[13px] hover:bg-[#499b3a] shadow-md shadow-[#58b347]/20 transition-all flex items-center gap-2 h-[42px] cursor-pointer"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Nowa akcja GT
+            </button>
+          </template>
+        </UniversalSearch>
+
         <GroupTicketsPanel
+          ref="gtPanelRef"
+          :groups="filteredGtGroups"
+          :isLoading="gtStore.isLoading"
+          :canManageCampaigns="canManageAttention"
+          :techNames="gtAvailableTechNames"
+          :techsPool="availableTechList"
           @copy="copyValue"
           @notify="msg => { toast = { show: true, msg }; setTimeout(() => { toast.show = false }, 2600) }"
+          @open-create="openCreateGtModal"
+          @open-edit="openEditGtModal"
+          @open-bulk="openBulkGtModal"
           @open-diagnose="openDiagnoseForGtItem"
           @open-report="openReportForGtItem"
           @open-schedule="openScheduleForGtItem"
@@ -1990,13 +2032,33 @@
       @delete-version="promptDeleteInlineOfferVersion"
     />
 
+    <GroupTicketFormModal
+      :show="showGtFormModal"
+      :editGroup="editingGtGroup"
+      :stationsPool="gtStationsPool"
+      :clientsPool="gtClientsPool"
+      :techsPool="availableTechList"
+      @close="showGtFormModal = false"
+      @saved="onGtFormModalSaved"
+    />
+
+    <GroupItemsBulkModal
+      :show="showGtBulkModal"
+      :group="bulkGtContext.group"
+      :selectedItemIds="bulkGtContext.selectedIds"
+      :techNames="gtAvailableTechNames"
+      @close="showGtBulkModal = false"
+      @saved="onGtBulkSaved"
+    />
+
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useTicketsStore, parseStationTicketCode, normalizeStationBaseQp } from '../../stores/useTicketsStore'
-import { useGroupTicketsStore } from '../../stores/useGroupTicketsStore'
+import { useGroupTicketsStore, isGroupActionClosed, isMaluchDone } from '../../stores/useGroupTicketsStore'
+import { useStationsStore } from '../../stores/useStationsStore'
 import { useBillingsStore } from '../../stores/useBillingsStore'
 import { useOffersStore } from '../../stores/useOffersStore'
 import { useReportsStore } from '../../stores/useReportsStore'
@@ -2026,6 +2088,8 @@ import ScheduleFormModal from '../../modals/ScheduleFormModal.vue'
 import StorageMovementModal from '../../modals/StorageMovementModal.vue'
 import ReportGeneratorModal from '../../modals/ReportGeneratorModal.vue'
 import OfferCreatorModal from '../../modals/OfferCreatorModal.vue'
+import GroupTicketFormModal from '../../modals/GroupTicketFormModal.vue'
+import GroupItemsBulkModal from '../../modals/GroupItemsBulkModal.vue'
 
 const emit = defineEmits(['switch-view'])
 
@@ -2059,7 +2123,8 @@ const { checkTicketSearch } = useSearchFilters()
 const ticketReportsMap = ref({})
 const { getAutoTicketStatusInfo } = useTicketAutoStatus(ticketReportsMap)
 
-const ELEVATED_ROLES = ['DEV', 'ADMIN', 'SUPERADMIN', 'ZARZAD', 'MANAGER', 'KOORDYNATOR', '*']
+const stationsStore = useStationsStore()
+const ELEVATED_ROLES = ['DEV', 'ADMIN', 'SUPERADMIN', 'ZARZAD', 'MANAGER', 'DISPATCHER', 'KOORDYNATOR', 'DYSPOZYTOR', 'HOTLINE', '*']
 const canManageAttention = computed(() => {
   const role = String(authStore.user?.role || '').toUpperCase().trim()
   return ELEVATED_ROLES.includes(role)
@@ -3855,6 +3920,152 @@ const openAttachmentsForGtItem = (ctx) => {
   openAttachmentsList(mapGtMaluchToTicketObj(ctx))
 }
 
+// --- LOGIKA UNIVERSAL KPI, UNIVERSAL SEARCH ORAZ MODALI DLA AKCJI GRUPOWYCH (GT) ---
+const gtPanelRef = ref(null)
+const showGtFormModal = ref(false)
+const editingGtGroup = ref(null)
+const showGtBulkModal = ref(false)
+const bulkGtContext = ref({ group: null, selectedIds: [], clearSelection: null })
+
+const gtStationsPool = computed(() =>
+  gtStore.stations?.length ? gtStore.stations : (stationsStore.stations?.length ? stationsStore.stations : (store.stations || []))
+)
+const gtClientsPool = computed(() =>
+  gtStore.clients?.length ? gtStore.clients : (stationsStore.clients || [])
+)
+const gtAvailableTechNames = computed(() => {
+  const s = new Set()
+  ;[...(gtStore.techs || []), ...(availableTechList.value || [])].forEach((t) => {
+    const nm = formatAccountName(t?.name || t)
+    if (nm) s.add(nm)
+  })
+  return Array.from(s).sort((a, b) => a.localeCompare(b, 'pl'))
+})
+
+watch(availableTechList, (list) => {
+  if (Array.isArray(list) && list.length > 0) {
+    gtStore.setupTechTabs(list, false)
+  }
+}, { immediate: true })
+
+const checkSingleGtQuery = (grp, rawText) => {
+  const q = String(rawText || '').trim()
+  if (!q) return true
+  const up = q.toUpperCase()
+  const items = grp.items || []
+
+  if (up === 'GT_STATE:ACTIVE') return !isGroupActionClosed(grp)
+  if (up === 'GT_STATE:CLOSED') return isGroupActionClosed(grp)
+  if (up === 'GT_STATE:ATTENTION') return items.some(it => String(it.attention_status || '').toUpperCase() === 'ACTIVE')
+  if (up === 'GT_STATE:NO_PDF') return items.some(it => isMaluchDone(it) && !it.report_url)
+
+  if (up.startsWith('TECH_EXACT:')) {
+    const tLow = q.slice(11).trim().toLowerCase()
+    const inHeader = (grp.techs || []).some(nm => formatAccountName(nm).toLowerCase() === tLow)
+    const inItems = items.some(it => formatAccountName(it.technician_id || '').toLowerCase() === tLow)
+    return inHeader || inItems
+  }
+
+  const qLow = q.toLowerCase()
+  const headerHay = `${grp.gt_number} ${grp.title} ${grp.client_name} ${grp.action_type} ${grp.status} ${(grp.techs || []).join(' ')} ${grp.description}`.toLowerCase()
+  if (headerHay.includes(qLow)) return true
+  return items.some(it => `${it.item_code} ${it.station_qp} ${it.city} ${it.street} ${it.model} ${it.technician_id} ${it.notes} ${it.raw_diagnoza}`.toLowerCase().includes(qLow))
+}
+
+const evaluateGtQueries = (grp, queries = []) => {
+  const valid = (queries || []).filter(q => String(q?.text || '').trim() !== '')
+  if (valid.length === 0) return true
+  return valid.reduce((acc, q, idx) => {
+    const hit = checkSingleGtQuery(grp, q.text)
+    const logic = String(q.logic || 'AND').toUpperCase()
+    if (idx === 0) return logic === 'NOT' ? !hit : hit
+    if (logic === 'OR') return acc || hit
+    if (logic === 'NOT') return acc && !hit
+    return acc && hit
+  }, true)
+}
+
+const gtSearchFilteredBase = computed(() =>
+  (gtStore.groups || []).filter(g => evaluateGtQueries(g, gtStore.searchQueriesMain))
+)
+
+const matchesActiveGtTabSet = (grp, tabIds) => {
+  const ids = (tabIds || ['ALL']).filter(id => id !== 'ALL')
+  if (ids.length === 0) return true
+  const tabsPool = gtStore.kpiTabs || []
+  const techTabs = ids.filter(id => id.startsWith('TECH_')).map(id => tabsPool.find(t => t.id === id)).filter(Boolean)
+  const statTabs = ids.filter(id => !id.startsWith('TECH_')).map(id => tabsPool.find(t => t.id === id)).filter(Boolean)
+
+  const passTech = techTabs.length === 0 || techTabs.some(tb => evaluateGtQueries(grp, tb.customQueries))
+  const passStat = statTabs.length === 0 || statTabs.some(tb => evaluateGtQueries(grp, tb.customQueries))
+  return passTech && passStat
+}
+
+const gtTabCounts = computed(() => {
+  const counts = {}
+  const base = gtSearchFilteredBase.value
+  ;(gtStore.kpiTabs || []).forEach((tb) => {
+    if (tb.filter === 'ALL') counts[tb.id] = base.length
+    else if (tb.filter === 'GROUP') counts[tb.id] = 0
+    else counts[tb.id] = base.filter(g => evaluateGtQueries(g, tb.customQueries)).length
+  })
+  return counts
+})
+
+const filteredGtGroups = computed(() =>
+  gtSearchFilteredBase.value.filter(g => matchesActiveGtTabSet(g, gtStore.activeTabs))
+)
+
+const setGtActiveTab = (tabId) => {
+  let cur = [...(gtStore.activeTabs || ['ALL'])]
+  if (tabId === 'ALL') {
+    cur = ['ALL']
+  } else {
+    cur = cur.filter(x => x !== 'ALL')
+    if (cur.includes(tabId)) {
+      cur = cur.filter(x => x !== tabId)
+      if (!cur.length) cur = ['ALL']
+    } else {
+      cur.push(tabId)
+    }
+  }
+  gtStore.activeTabs = cur
+  gtStore.saveTabsConfiguration()
+}
+
+const openCreateGtModal = () => {
+  if (!stationsStore.stations?.length) stationsStore.fetchStationsData?.(true)
+  editingGtGroup.value = null
+  showGtFormModal.value = true
+}
+
+const openEditGtModal = (grp) => {
+  if (!stationsStore.stations?.length) stationsStore.fetchStationsData?.(true)
+  editingGtGroup.value = grp
+  showGtFormModal.value = true
+}
+
+const onGtFormModalSaved = (meta) => {
+  if (meta?.mode === 'create' && meta.id) {
+    gtPanelRef.value?.expandById?.(meta.id)
+    toast.value = { show: true, msg: `Utworzono ${meta.gtNumber} (${meta.count} stacji)!` }
+  } else {
+    toast.value = { show: true, msg: `Zapisano zmiany w akcji ${meta?.gtNumber || 'GT'}!` }
+  }
+  setTimeout(() => { toast.value.show = false }, 2800)
+}
+
+const openBulkGtModal = (ctx) => {
+  bulkGtContext.value = ctx
+  showGtBulkModal.value = true
+}
+
+const onGtBulkSaved = (count) => {
+  bulkGtContext.value.clearSelection?.()
+  toast.value = { show: true, msg: `Zaktualizowano masowo stacji: ${count}!` }
+  setTimeout(() => { toast.value.show = false }, 2600)
+}
+
 const confirmDeleteGtAction = (grp) => {
   confirmModal.value = {
     show: true,
@@ -3886,6 +4097,13 @@ const confirmDeleteTab = (id) => {
   confirmModal.value = {
     show: true, message: 'Usunąć ten filtr (zakładkę)?',
     onConfirm: () => {
+      if (store.activeModule === 'gt') {
+        gtStore.kpiTabs = gtStore.kpiTabs.filter(t => t.id !== id)
+        gtStore.activeTabs = (gtStore.activeTabs || []).filter(tid => tid !== id)
+        if (!gtStore.activeTabs.length) gtStore.activeTabs = ['ALL']
+        gtStore.saveTabsConfiguration()
+        return
+      }
       store.kpiTabs = store.kpiTabs.filter(t => t.id !== id)
       if (store.activeTabs && store.activeTabs.includes(id)) {
         store.activeTabs = store.activeTabs.filter(tabId => tabId !== id)
@@ -3898,6 +4116,19 @@ const confirmDeleteTab = (id) => {
 
 const saveTab = ({ form, queries }) => {
   const validQ = queries.filter(q => q.text.trim() !== '')
+  if (store.activeModule === 'gt') {
+    if (editingTabId.value) {
+      const tab = gtStore.kpiTabs.find(t => t.id === editingTabId.value)
+      if (tab) { tab.name = form.name; tab.color = form.color; tab.icon = form.iconPreviewBase64; tab.customQueries = JSON.parse(JSON.stringify(validQ)) }
+    } else {
+      gtStore.kpiTabs.push({ id: 'GT_TAB_' + Date.now(), name: form.name, filter: 'CUSTOM', color: form.color, icon: form.iconPreviewBase64, customQueries: JSON.parse(JSON.stringify(validQ)) })
+      gtStore.activeTabs = [gtStore.kpiTabs[gtStore.kpiTabs.length - 1].id]
+    }
+    gtStore.saveTabsConfiguration()
+    showTabModal.value = false
+    return
+  }
+
   if (editingTabId.value) {
     const tab = store.kpiTabs.find(t => t.id === editingTabId.value)
     if (tab) { tab.name = form.name; tab.color = form.color; tab.icon = form.iconPreviewBase64; tab.customQueries = JSON.parse(JSON.stringify(validQ)) }
@@ -3910,6 +4141,18 @@ const saveTab = ({ form, queries }) => {
 }
 
 const handleReorderTabs = ({ sourceId, targetId }) => {
+  if (store.activeModule === 'gt') {
+    const tabs = [...gtStore.kpiTabs]
+    const sIdx = tabs.findIndex(t => t.id === sourceId)
+    const tIdx = tabs.findIndex(t => t.id === targetId)
+    if (sIdx !== -1 && tIdx !== -1) {
+      const [moved] = tabs.splice(sIdx, 1)
+      tabs.splice(tIdx, 0, moved)
+      gtStore.kpiTabs = tabs
+      gtStore.saveTabsConfiguration()
+    }
+    return
+  }
   const tabs = [...store.kpiTabs]
   const srcIdx = tabs.findIndex(t => t.id === sourceId)
   const tgtIdx = tabs.findIndex(t => t.id === targetId)
@@ -4192,6 +4435,10 @@ let silentTicketsTimer = null
 
 onMounted(() => {
   loadTicketsUiConfig()
+  gtStore.loadTabsConfiguration(availableTechList.value)
+  if (store.activeModule === 'gt') {
+    gtStore.fetchGroupTickets(false)
+  }
   if (store.pendingTicketJump) {
     consumePendingTicketJump()
   } else {

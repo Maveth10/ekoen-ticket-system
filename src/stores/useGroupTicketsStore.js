@@ -1,10 +1,17 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { useAuthStore } from './useAuthStore'
+import { useSettingsStore } from './useSettingsStore'
 import { enqueueSyncTask } from '../composables/useModalIntelligence'
 import { formatAccountName } from '../composables/userFormat'
 
 const GT_CACHE_KEY = 'CACHE_GROUP_TICKETS_V1'
+
+const ICON_TICKETS = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iMyIgeT0iNCIgd2lkdGg9IjE4IiBoZWlnaHQ9IjE4IiByeD0iMiIgcnk9IjIiLz48bGluZSB4MT0iMTYiIHkxPSIyIiB4Mj0iMTYiIHkyPSI2Ii8+PGxpbmUgeDE9IjgiIHkxPSIyIiB4Mj0iOCIgeTE9IjYiLz48bGluZSB4MT0iMyIgeTE9IjEwIiB4Mj0iMjEiIHkyPSIxMCIvPjwvc3ZnPg=="
+const ICON_CLOCK = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiLz48cG9seWxpbmUgcG9pbnRzPSIxMiA2IDEyIDEyIDE2IDE0Ii8+PC9zdmc+"
+const ICON_PARTS = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTIxIDE2VjhhMiAyIDAgMCAwLTEtMS43M2wtNy00YTIgMiAwIDAgMC0yIDBsLTcgNEEyIDIgMCAwIDAgMyA4djhhMiAyIDAgMCAwIDEgMS43M2w3IDRhMiAyIDAgMCAwIDIgMGw3LTRBMiAyIDAgMCAwIDIxIDE2eiIvPjxwb2x5bGluZSBwb2ludHM9IjMuMjcgNi45NiAxMiAxMi4wMSAyMC43MyA2Ljk2Ii8+PGxpbmUgeDE9IjEyIiB5MT0iMjIuMDgiIHgyPSIxMiIgeTI9IjEyIi8+PC9zdmc+"
+const ICON_ALERT = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0ibTIxLjczIDE4LTgtMTRhMiAyIDAgMCAwLTMuNDggMGwtOCAxNEEyIDIgMCAwIDAgNCAyMWgxNmEyIDIgMCAwIDAgMS43My0zWiIvPjxsaW5lIHgxPSIxMiIgeTE9IjkiIHgyPSIxMiIgeTI9IjEzIi8+PGxpbmUgeDE9IjEyIiB5MT0iMTciIHgyPSIxMi4wMSIgeTI9IjE3Ii8+PC9zdmc+"
+const ICON_USER = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTE5IDIxdi0yYTQgNCAwIDAgMC00LTRIOWE0IDQgMCAwIDAtNCA0djIiLz48Y2lyY2xlIGN4PSIxMiIgY3k9IjciIHI9IjQiLz48L3N2Zz4="
 
 const isGasEnv = () => typeof google !== 'undefined' && Boolean(google.script?.run)
 
@@ -59,8 +66,105 @@ export const useGroupTicketsStore = defineStore('groupTickets', () => {
   const hasLoaded = ref(false)
   const pendingFocusGtId = ref('')
 
+  // Wspólny stan dla UniversalKpi oraz UniversalSearch
+  const activeTabs = ref(['ALL'])
+  const kpiTabs = ref([])
+  const searchQueriesMain = ref([{ id: 'gtq_m_' + Date.now(), logic: 'AND', text: '' }])
+
   let inflightPromise = null
   let activeWrites = 0
+
+  const getDefaultTabs = () => [
+    { id: 'ALL', name: 'WSZYSTKIE AKCJE', filter: 'ALL', color: '#58b347', icon: ICON_TICKETS, customQueries: [] },
+    { id: 'GROUP_TECHS', name: 'TECHNICY', filter: 'GROUP', color: '#0ea5e9', icon: '', customQueries: [] },
+    { id: 'GT_ACTIVE', name: 'W REALIZACJI', filter: 'SYSTEM', color: '#3b82f6', icon: ICON_CLOCK, customQueries: [{ id: 'gt_q1', logic: 'AND', text: 'GT_STATE:ACTIVE' }] },
+    { id: 'GT_ATTENTION', name: 'WYMAGA UWAGI', filter: 'SYSTEM', color: '#ef4444', icon: ICON_ALERT, customQueries: [{ id: 'gt_q2', logic: 'AND', text: 'GT_STATE:ATTENTION' }] },
+    { id: 'GT_NO_PDF', name: 'BRAK RAPORTU PDF', filter: 'SYSTEM', color: '#f59e0b', icon: ICON_PARTS, customQueries: [{ id: 'gt_q3', logic: 'AND', text: 'GT_STATE:NO_PDF' }] },
+    { id: 'GT_DONE', name: 'ZAKOŃCZONE', filter: 'SYSTEM', color: '#10b981', icon: ICON_TICKETS, customQueries: [{ id: 'gt_q4', logic: 'AND', text: 'GT_STATE:CLOSED' }] }
+  ]
+
+  const setupTechTabs = (extraTechPool = [], shouldPersist = false) => {
+    const mergedTechs = [...techs.value, ...(Array.isArray(extraTechPool) ? extraTechPool : [])]
+    if (mergedTechs.length === 0) return
+
+    const toSafeId = (t) =>
+      'TECH_' + formatAccountName(t?.name || t || '').toUpperCase().replace(/[^A-Z0-9]/g, '_')
+
+    if (!kpiTabs.value.some(t => t.id === 'GROUP_TECHS')) {
+      kpiTabs.value.splice(1, 0, { id: 'GROUP_TECHS', name: 'TECHNICY', filter: 'GROUP', color: '#0ea5e9', icon: '', customQueries: [] })
+    }
+
+    const seenIds = new Set()
+    mergedTechs.forEach((t) => {
+      const cleanName = formatAccountName(t?.name || t || '')
+      if (!cleanName) return
+      const safeId = toSafeId(cleanName)
+      if (safeId === 'TECH_' || seenIds.has(safeId)) return
+      seenIds.add(safeId)
+
+      const color = t?.zone_color || t?.color || '#0ea5e9'
+      const existing = kpiTabs.value.find(tb => tb.id === safeId)
+      if (!existing) {
+        kpiTabs.value.push({
+          id: safeId,
+          name: cleanName.toUpperCase(),
+          filter: 'SYSTEM',
+          color,
+          icon: ICON_USER,
+          customQueries: [{ id: 'gt_t_' + safeId, logic: 'AND', text: 'TECH_EXACT:' + cleanName }],
+          isHidden: true
+        })
+      } else {
+        existing.color = color
+        existing.icon = ICON_USER
+      }
+    })
+
+    if (shouldPersist) saveTabsConfiguration()
+  }
+
+  const loadTabsConfiguration = (extraTechPool = []) => {
+    try {
+      const localStore = JSON.parse(localStorage.getItem('EKOEN_TICKETS_UI')) || {}
+      let saved = Array.isArray(localStore.tabs_gt) ? localStore.tabs_gt : []
+      const defaults = getDefaultTabs()
+
+      if (saved.length > 0) {
+        saved = saved.map((tb) => {
+          const def = defaults.find(d => d.id === tb.id)
+          if (def && (def.filter === 'SYSTEM' || def.filter === 'ALL' || def.filter === 'GROUP')) {
+            return { ...tb, filter: def.filter, customQueries: def.customQueries }
+          }
+          return tb
+        })
+        defaults.forEach((d) => {
+          if (!saved.some(s => s.id === d.id)) saved.push(d)
+        })
+        kpiTabs.value = saved
+      } else {
+        kpiTabs.value = defaults
+      }
+
+      if (Array.isArray(localStore.active_tabs_gt) && localStore.active_tabs_gt.length > 0) {
+        activeTabs.value = localStore.active_tabs_gt
+      }
+    } catch (_) {
+      kpiTabs.value = getDefaultTabs()
+    }
+    setupTechTabs(extraTechPool, false)
+  }
+
+  const saveTabsConfiguration = () => {
+    try {
+      const localStore = JSON.parse(localStorage.getItem('EKOEN_TICKETS_UI')) || {}
+      localStore.tabs_gt = kpiTabs.value
+      localStore.active_tabs_gt = activeTabs.value
+      localStorage.setItem('EKOEN_TICKETS_UI', JSON.stringify(localStore))
+
+      const settingsStore = useSettingsStore()
+      settingsStore.syncModuleState('ticketsUi', localStore, 'EKOEN_TICKETS_UI')
+    } catch (_) {}
+  }
 
   const persistCache = () => {
     try {
@@ -83,6 +187,7 @@ export const useGroupTicketsStore = defineStore('groupTickets', () => {
       if (Array.isArray(parsed?.stations) && !stations.value.length) stations.value = parsed.stations
       if (Array.isArray(parsed?.clients) && !clients.value.length) clients.value = parsed.clients
       if (Array.isArray(parsed?.techs) && !techs.value.length) techs.value = parsed.techs
+      setupTechTabs([], false)
       return groups.value.length > 0
     } catch (_) {
       return false
@@ -90,6 +195,7 @@ export const useGroupTicketsStore = defineStore('groupTickets', () => {
   }
 
   const fetchGroupTickets = async (silent = false) => {
+    if (kpiTabs.value.length === 0) loadTabsConfiguration()
     const hadCache = hydrateCache()
     if (silent && activeWrites > 0) return
     if (inflightPromise) return inflightPromise
@@ -105,7 +211,10 @@ export const useGroupTicketsStore = defineStore('groupTickets', () => {
           }
           if (Array.isArray(res.stations) && res.stations.length) stations.value = res.stations
           if (Array.isArray(res.clients) && res.clients.length) clients.value = res.clients
-          if (Array.isArray(res.techs) && res.techs.length) techs.value = res.techs
+          if (Array.isArray(res.techs) && res.techs.length) {
+            techs.value = res.techs
+            setupTechTabs([], false)
+          }
           hasLoaded.value = true
           persistCache()
         }
@@ -129,7 +238,6 @@ export const useGroupTicketsStore = defineStore('groupTickets', () => {
     return `GT-${String(max + 1).padStart(3, '0')}`
   }
 
-  // Indeks długoterminowego obłożenia techników (wykorzystywany w Harmonogramie)
   const activeCampaigns = computed(() =>
     groups.value.filter(g => !isGroupActionClosed(g))
   )
@@ -141,7 +249,6 @@ export const useGroupTicketsStore = defineStore('groupTickets', () => {
       const remainingTotal = items.filter(it => !isMaluchDone(it)).length
       const teamSet = new Set((g.techs || []).map(nm => formatAccountName(nm).toLowerCase()).filter(Boolean))
 
-      // Uwzględniamy też techników przypisanych bezpośrednio do pod-zleceń w danej akcji
       items.forEach((it) => {
         if (it.technician_id && !isMaluchDone(it)) {
           teamSet.add(formatAccountName(it.technician_id).toLowerCase())
@@ -189,7 +296,6 @@ export const useGroupTicketsStore = defineStore('groupTickets', () => {
     return { count: list.length, campaigns: list, maxMonths, latestEnd, badgeLabel, tooltip }
   }
 
-  // 1. Tworzenie nowej Akcji Grupowej GT (0 ms UI)
   const createGroupAction = async (payload) => {
     const tempId = `GTID_${Date.now()}_${Math.floor(Math.random() * 1000)}`
     const gtNumber = computeNextLocalGtNumber()
@@ -284,7 +390,6 @@ export const useGroupTicketsStore = defineStore('groupTickets', () => {
     return { success: true, group: optimisticGroup }
   }
 
-  // 2. Aktualizacja nagłówka Grubaska (+ opcjonalne dopisanie kolejnych stacji)
   const updateGroupHeader = async (payload) => {
     const idx = groups.value.findIndex(g => g.id === payload.id)
     if (idx === -1) return { success: false, error: 'Nie znaleziono akcji GT.' }
@@ -327,7 +432,6 @@ export const useGroupTicketsStore = defineStore('groupTickets', () => {
     return { success: true }
   }
 
-  // 3. Aktualizacja pojedynczego Malucha (inline lub z DiagnoseModal / ReportGeneratorModal)
   const updateSingleMaluch = async (gtId, itemId, patchPayload) => {
     const grp = groups.value.find(g => g.id === gtId || (g.items || []).some(i => i.id === itemId))
     if (!grp) return { success: false }
@@ -377,7 +481,6 @@ export const useGroupTicketsStore = defineStore('groupTickets', () => {
     return { success: true }
   }
 
-  // 4. Masowa aktualizacja zaznaczonych (lub wszystkich) Maluchów w Grubasku (0 ms UI)
   const bulkUpdateMaluchy = async (payload) => {
     const grp = groups.value.find(g => g.id === payload.gt_id)
     if (!grp) return { success: false }
@@ -425,7 +528,6 @@ export const useGroupTicketsStore = defineStore('groupTickets', () => {
     return { success: true }
   }
 
-  // 5. Usunięcie całej Akcji Grupowej GT (z pełnym backupem w sys_trash)
   const deleteGroupAction = async (gtId) => {
     const idx = groups.value.findIndex(g => g.id === gtId)
     if (idx === -1) return { success: false }
@@ -448,7 +550,6 @@ export const useGroupTicketsStore = defineStore('groupTickets', () => {
     return { success: true }
   }
 
-  // 6. Generowanie 1-klikowego Raportu Zbiorczego (Google Sheets w Teczce GT)
   const generateSummarySheet = async (gtId) => {
     if (!isGasEnv()) {
       return { success: false, error: 'Generowanie arkusza na Dysku Google działa po wdrożeniu w GAS.' }
@@ -473,8 +574,14 @@ export const useGroupTicketsStore = defineStore('groupTickets', () => {
     isLoading,
     hasLoaded,
     pendingFocusGtId,
+    activeTabs,
+    kpiTabs,
+    searchQueriesMain,
     activeCampaigns,
     longTermOccupancyByTechName,
+    loadTabsConfiguration,
+    saveTabsConfiguration,
+    setupTechTabs,
     getTechLongTermSummary,
     fetchGroupTickets,
     createGroupAction,
