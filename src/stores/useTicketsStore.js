@@ -63,16 +63,39 @@ const extractTicketYear = (rawDate) => {
   return new Date().getFullYear()
 }
 
-const formatEkoenCode = (year, seq) =>
-  `EKO-${year || new Date().getFullYear()}-${String(Math.max(1, seq || 1)).padStart(3, '0')}`
+export const normalizeStationBaseQp = (rawQp) => {
+  const first = String(rawQp || '').split(/[,;\n]+/)[0].trim()
+  if (!first || first === '-' || first.toUpperCase() === 'BRAK') return 'BEZ-QP'
+  if (/^\d+$/.test(first)) return `QP-${first}`
+  const mQp = first.match(/(QP-\d+|ST-\d+)/i)
+  if (mQp && mQp[1]) return mQp[1].toUpperCase()
+  const cleaned = first.toUpperCase().replace(/[^A-Z0-9_-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '')
+  return cleaned ? cleaned.slice(0, 24) : 'BEZ-QP'
+}
 
-const isEkoCodeString = (val) =>
-  /^(EKO-\d{4}-\d+|EKO-|EE_\d+|EKOEN)/i.test(String(val || '').trim())
+export const parseStationTicketCode = (codeStr) => {
+  const clean = String(codeStr || '').trim().toUpperCase()
+  const m = clean.match(/^(.+)-(\d{3,})$/)
+  if (!m) return null
+  const pref = m[1]
+  if (pref === 'QP' || pref === 'ST' || pref === 'GT' || /^(EKO|AC|GT)-\d{4}$/.test(pref)) {
+    return null
+  }
+  return {
+    baseQp: pref,
+    seq: parseInt(m[2], 10) || 0
+  }
+}
 
-const upgradeLegacyEeTokens = (rawText, fallbackYear = new Date().getFullYear()) =>
-  String(rawText || '').replace(/\bEE_(\d+)\b/gi, (_, num) =>
-    formatEkoenCode(fallbackYear, parseInt(num, 10) || 1)
-  )
+const formatStationTicketCode = (rawQp, seq) =>
+  `${normalizeStationBaseQp(rawQp)}-${String(Math.max(1, seq || 1)).padStart(3, '0')}`
+
+const isEkoCodeString = (val) => {
+  const s = String(val || '').trim()
+  return Boolean(parseStationTicketCode(s)) || /^(EKO-\d{4}-\d+|EKO-|EE_\d+|EKOEN|BEZ-QP-|GT-)/i.test(s)
+}
+
+const upgradeLegacyEeTokens = (rawText) => String(rawText || '')
 
 export const useTicketsStore = defineStore('tickets', {
   state: () => ({
@@ -238,7 +261,8 @@ export const useTicketsStore = defineStore('tickets', {
       return ticketsList
     },
 
-    computeNextEkoenNumber(targetYear = new Date().getFullYear(), extraPool = []) {
+    computeNextStationTicketNumber(rawQp, extraPool = []) {
+      const targetBase = normalizeStationBaseQp(rawQp)
       let maxSeq = 0
       const pools = [
         ...(Array.isArray(this.moduleMemory.ekoen) ? this.moduleMemory.ekoen : []),
@@ -249,40 +273,36 @@ export const useTicketsStore = defineStore('tickets', {
       pools.forEach(t => {
         if (!t) return
         const raw = String(t.ekoen_code || t.ticket_number || '').trim()
-        const mEko = raw.match(/^EKO-(\d{4})-(\d+)/i)
-        if (mEko && parseInt(mEko[1], 10) === targetYear) {
-          maxSeq = Math.max(maxSeq, parseInt(mEko[2], 10) || 0)
-        } else {
-          const mEe = raw.match(/^EE_(\d+)/i)
-          if (mEe && extractTicketYear(t.created_at) === targetYear) {
-            maxSeq = Math.max(maxSeq, parseInt(mEe[1], 10) || 0)
-          }
+        const parsed = parseStationTicketCode(raw)
+        if (parsed && parsed.baseQp === targetBase) {
+          maxSeq = Math.max(maxSeq, parsed.seq)
         }
       })
 
-      return formatEkoenCode(targetYear, maxSeq + 1)
+      return formatStationTicketCode(targetBase, maxSeq + 1)
     },
 
-    normalizeAndHealTickets(list, mod = this.activeModule, persistFixesToCloud = false) {
+    computeNextEkoenNumber(rawQpOrYear = '', extraPool = []) {
+      const qpStr = typeof rawQpOrYear === 'string' ? rawQpOrYear : ''
+      return this.computeNextStationTicketNumber(qpStr, extraPool)
+    },
+
+    normalizeAndHealTickets(list, mod = this.activeModule) {
       if (!Array.isArray(list) || list.length === 0) return []
 
-      const maxSeqByYear = {}
+      const maxSeqByStation = {}
       const usedCodes = new Set()
 
-      // Krok 1: Zebranie najwyższych zajętych numerów EKO-RRRR-XXX w poszczególnych latach
       ;[...(this.moduleMemory.ekoen || []), ...list].forEach(t => {
         if (!t) return
         const code = String(t.ticket_number || t.ekoen_code || '').trim()
-        const m = code.match(/^EKO-(\d{4})-(\d+)/i)
-        if (m) {
-          const yr = parseInt(m[1], 10)
-          const seq = parseInt(m[2], 10) || 0
-          maxSeqByYear[yr] = Math.max(maxSeqByYear[yr] || 0, seq)
+        const parsed = parseStationTicketCode(code)
+        if (parsed) {
+          maxSeqByStation[parsed.baseQp] = Math.max(maxSeqByStation[parsed.baseQp] || 0, parsed.seq)
           usedCodes.add(code.toUpperCase())
         }
       })
 
-      // Krok 2: Uzupełnienie brakujących ID oraz konwersja EE_XXX -> EKO-RRRR-XXX
       return list.map((orig, idx) => {
         const t = { ...orig }
         const yr = extractTicketYear(t.created_at)
@@ -292,65 +312,33 @@ export const useTicketsStore = defineStore('tickets', {
           isEkoCodeString(t.ticket_number) ||
           (!hasValidIdentifier(t.ticket_code) && Boolean(t.station_id || t.subject))
 
-        let needsCloudSave = false
-
-        // Wygenerowanie brakującego głównego ID rekordu
         if (!hasValidIdentifier(t.id)) {
           t.id = isEkoRow
             ? generateTicketUuid()
             : (hasValidIdentifier(t.ticket_code) ? String(t.ticket_code).trim() : `AC-${yr}-${String(idx + 1).padStart(3, '0')}`)
-          needsCloudSave = true
         }
 
         if (isEkoRow) {
           const rawNum = String(t.ticket_number || t.ekoen_code || '').trim()
-          const mLegacy = rawNum.match(/^EE_(\d+)$/i)
-          const missingOrInvalidNum = !hasValidIdentifier(rawNum) || isUuidFormat(rawNum) || Boolean(mLegacy)
-
-          if (missingOrInvalidNum) {
-            let assigned = ''
-            if (mLegacy) {
-              const legSeq = parseInt(mLegacy[1], 10) || 1
-              const candidate = formatEkoenCode(yr, legSeq)
-              if (!usedCodes.has(candidate.toUpperCase())) {
-                assigned = candidate
-                maxSeqByYear[yr] = Math.max(maxSeqByYear[yr] || 0, legSeq)
-              }
+          const parsedCur = parseStationTicketCode(rawNum)
+          if (!parsedCur) {
+            const baseQp = normalizeStationBaseQp(t.qp_id || t.station_id)
+            let nextSeq = (maxSeqByStation[baseQp] || 0) + 1
+            while (usedCodes.has(formatStationTicketCode(baseQp, nextSeq).toUpperCase())) {
+              nextSeq++
             }
-            if (!assigned) {
-              let nextSeq = (maxSeqByYear[yr] || 0) + 1
-              while (usedCodes.has(formatEkoenCode(yr, nextSeq).toUpperCase())) {
-                nextSeq++
-              }
-              maxSeqByYear[yr] = nextSeq
-              assigned = formatEkoenCode(yr, nextSeq)
-            }
-
+            maxSeqByStation[baseQp] = nextSeq
+            const assigned = formatStationTicketCode(baseQp, nextSeq)
             usedCodes.add(assigned.toUpperCase())
             t.ticket_number = assigned
             t.ekoen_code = assigned
-            needsCloudSave = true
           } else {
             usedCodes.add(rawNum.toUpperCase())
-            t.ticket_number = rawNum
-            t.ekoen_code = rawNum
+            t.ticket_number = rawNum.toUpperCase()
+            t.ekoen_code = rawNum.toUpperCase()
           }
-        } else {
-          if (!hasValidIdentifier(t.ticket_code)) {
-            t.ticket_code = !isUuidFormat(t.id) ? String(t.id).trim() : `AC-${yr}-${String(idx + 1).padStart(3, '0')}`
-            needsCloudSave = true
-          }
-          if (t.linked_ekoen_id && /EE_\d+/i.test(t.linked_ekoen_id)) {
-            t.linked_ekoen_id = upgradeLegacyEeTokens(t.linked_ekoen_id, yr)
-          }
-        }
-
-        if (persistFixesToCloud && needsCloudSave && isGasAvailable() && !healedTicketIdsInSession.has(t.id)) {
-          healedTicketIdsInSession.add(t.id)
-          const plainCopy = JSON.parse(JSON.stringify(t))
-          enqueueSyncTask('tickets', () =>
-            runGasCall(isEkoRow ? 'createEkoenTicketInBase' : 'saveAxonTicketToBase', plainCopy)
-          )
+        } else if (!hasValidIdentifier(t.ticket_code)) {
+          t.ticket_code = !isUuidFormat(t.id) ? String(t.id).trim() : `AC-${yr}-${String(idx + 1).padStart(3, '0')}`
         }
 
         return t
@@ -411,6 +399,11 @@ export const useTicketsStore = defineStore('tickets', {
     async fetchTicketsData(silent = false) {
       this.loadTabsConfiguration()
       const requestedModule = this.activeModule
+    if (requestedModule === 'gt') {
+      this.hydrateModuleFromCache('ekoen')
+      this.isLoading = false
+      return
+    }
 
       // Natychmiastowe wczytanie z RAM lub Cache (0 ms bez blokowania interfejsu)
       const hydrated = this.hydrateModuleFromCache(requestedModule)
@@ -516,10 +509,8 @@ export const useTicketsStore = defineStore('tickets', {
         }
         if (isEkoenTicket) {
           const curNum = String(merged.ticket_number || merged.ekoen_code || '').trim()
-          if (!hasValidIdentifier(curNum) || /^EE_\d+$/i.test(curNum)) {
-            const fixedCode = /^EE_\d+$/i.test(curNum)
-              ? upgradeLegacyEeTokens(curNum, extractTicketYear(merged.created_at))
-              : this.computeNextEkoenNumber(extractTicketYear(merged.created_at))
+          if (!parseStationTicketCode(curNum)) {
+            const fixedCode = this.computeNextStationTicketNumber(merged.qp_id || merged.station_id)
             merged.ticket_number = fixedCode
             merged.ekoen_code = fixedCode
           }
@@ -530,13 +521,13 @@ export const useTicketsStore = defineStore('tickets', {
         const stableId = hasValidIdentifier(ticket.id) && !String(ticket.id).startsWith('TMP_TK_')
           ? String(ticket.id).trim()
           : generateTicketUuid()
-
+  
         let nextEkoNum = ''
         if (isEkoenTicket) {
           const incomingNum = String(ticket.ticket_number || ticket.ekoen_code || '').trim()
-          nextEkoNum = (!hasValidIdentifier(incomingNum) || /^EE_\d+$/i.test(incomingNum))
-            ? this.computeNextEkoenNumber(ticketYear)
-            : incomingNum
+          nextEkoNum = parseStationTicketCode(incomingNum)
+            ? incomingNum.toUpperCase()
+            : this.computeNextStationTicketNumber(ticket.qp_id || ticket.station_id)
         }
 
         optimisticRecord = {

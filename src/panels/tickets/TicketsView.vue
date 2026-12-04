@@ -10,19 +10,44 @@
   >
 
     <!-- ========================================================================= -->
+    <!-- ZAKŁADKA: AKCJE GRUPOWE / MASOWE ZLECENIA (GT-XXX)                        -->
+    <!-- ========================================================================= -->
+    <template v-if="store.activeModule === 'gt'">
+      <div class="flex-1 overflow-y-auto overflow-x-hidden ticket-custom-scrollbar flex flex-col">
+        <UniversalKpi
+          title="Akcje Grupowe (GT)"
+          subtitle="Masowe kampanie serwisowe, przeglądy okresowe i długoterminowe obłożenie zespołu."
+          :views="ticketModuleViews"
+          :activeView="store.activeModule"
+          :activeTabs="['ALL']"
+          :tabs="[]"
+          :tabCounts="{}"
+          @switch-view="switchModule"
+        />
+
+        <GroupTicketsPanel
+          @copy="copyValue"
+          @notify="msg => { toast = { show: true, msg }; setTimeout(() => { toast.show = false }, 2600) }"
+          @open-diagnose="openDiagnoseForGtItem"
+          @open-report="openReportForGtItem"
+          @open-schedule="openScheduleForGtItem"
+          @open-attachments="openAttachmentsForGtItem"
+          @open-station="qp => { selectedStationQp = qp; showAnalyticsModal = true }"
+          @request-delete-gt="confirmDeleteGtAction"
+        />
+      </div>
+    </template>
+
+    <!-- ========================================================================= -->
     <!-- WIDOK STANDARDOWY (Wersja v1)                                             -->
     <!-- ========================================================================= -->
-    <template v-if="settingsStore.ticketsViewMode === 'v1' || !settingsStore.ticketsViewMode">
+    <template v-else-if="settingsStore.ticketsViewMode === 'v1' || !settingsStore.ticketsViewMode">
       <div class="flex-1 overflow-y-auto overflow-x-hidden ticket-custom-scrollbar" @scroll="handleScroll">
 
         <UniversalKpi
           title="Centrum Zgłoszeń"
           subtitle="Dyspozytornia zadań operacyjnych i serwisowych."
-          :views="[
-            { label: 'AxonConnect', value: 'axon' },
-            { label: 'Ekoen', value: 'ekoen' },
-            { label: 'Historia', value: 'historia' }
-          ]"
+          :views="ticketModuleViews"
           :activeView="store.activeModule"
           :activeTabs="store.activeTabs"
           :tabs="store.kpiTabs"
@@ -170,11 +195,7 @@
         <UniversalKpi
           title="Centrum Zgłoszeń"
           subtitle="Dyspozytornia operacyjna — widok rozszerzony."
-          :views="[
-            { label: 'AxonConnect', value: 'axon' },
-            { label: 'Ekoen', value: 'ekoen' },
-            { label: 'Historia', value: 'historia' }
-          ]"
+          :views="ticketModuleViews"
           :activeView="store.activeModule"
           :activeTabs="store.activeTabs"
           :tabs="store.kpiTabs"
@@ -953,11 +974,7 @@
         <UniversalKpi
           title="Centrum Zgłoszeń"
           subtitle="Klasyczna lista zgłoszeń — kliknij pozycję, aby otworzyć kartę zlecenia."
-          :views="[
-            { label: 'AxonConnect', value: 'axon' },
-            { label: 'Ekoen', value: 'ekoen' },
-            { label: 'Historia', value: 'historia' }
-          ]"
+          :views="ticketModuleViews"
           :activeView="store.activeModule"
           :activeTabs="store.activeTabs"
           :tabs="store.kpiTabs"
@@ -1978,7 +1995,8 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
-import { useTicketsStore } from '../../stores/useTicketsStore'
+import { useTicketsStore, parseStationTicketCode, normalizeStationBaseQp } from '../../stores/useTicketsStore'
+import { useGroupTicketsStore } from '../../stores/useGroupTicketsStore'
 import { useBillingsStore } from '../../stores/useBillingsStore'
 import { useOffersStore } from '../../stores/useOffersStore'
 import { useReportsStore } from '../../stores/useReportsStore'
@@ -1996,6 +2014,7 @@ import UniversalKpi from '../../common/UniversalKpi.vue'
 import UniversalSearch from '../../common/UniversalSearch.vue'
 import TicketOfferAction from '../../common/TicketOfferAction.vue'
 import TicketsList from './TicketsList.vue'
+import GroupTicketsPanel from './GroupTicketsPanel.vue'
 
 import UniversalTabModal from '../../common/UniversalTabModal.vue'
 import ConfirmModal from '../../common/ConfirmModal.vue'
@@ -2011,7 +2030,15 @@ import OfferCreatorModal from '../../modals/OfferCreatorModal.vue'
 const emit = defineEmits(['switch-view'])
 
 const store = useTicketsStore()
+const gtStore = useGroupTicketsStore()
 const billingsStore = useBillingsStore()
+
+const ticketModuleViews = [
+  { label: 'AxonConnect', value: 'axon' },
+  { label: 'Ekoen', value: 'ekoen' },
+  { label: 'Akcje GT', value: 'gt' },
+  { label: 'Historia', value: 'historia' }
+]
 const offersStore = useOffersStore()
 const reportsStore = useReportsStore()
 const storageStore = useStorageStore()
@@ -2154,110 +2181,38 @@ const resolveYearFromTicket = (t) => {
   return yr >= 2020 && yr <= 2100 ? yr : new Date().getFullYear()
 }
 
-const buildNextEkoenTicketCode = (targetYear = new Date().getFullYear()) => {
-  let maxSeq = 0
-  ;(store.tickets || []).forEach(tk => {
-    const raw = String(tk?.ekoen_code || tk?.ticket_number || '').trim()
-    const mEko = raw.match(/^EKO-(\d{4})-(\d+)/i)
-    if (mEko && parseInt(mEko[1], 10) === targetYear) {
-      maxSeq = Math.max(maxSeq, parseInt(mEko[2], 10) || 0)
-    } else {
-      const mEe = raw.match(/^EE_(\d+)/i)
-      if (mEe && resolveYearFromTicket(tk) === targetYear) {
-        maxSeq = Math.max(maxSeq, parseInt(mEe[1], 10) || 0)
-      }
-    }
-  })
-  return `EKO-${targetYear}-${String(maxSeq + 1).padStart(3, '0')}`
-}
-
-const healedMissingIdSet = new Set()
-
-const ensureMissingIdsInLoadedTable = () => {
-  if (!Array.isArray(store.tickets) || store.tickets.length === 0) return
-  let anyPatched = false
-
-  store.tickets.forEach((t, idx) => {
-    if (!t || typeof t !== 'object') return
-    const isEkoRow =
-      store.activeModule === 'ekoen' ||
-      Boolean(t.ekoen_code) ||
-      /^(EKO-|EE_)/i.test(String(t.ticket_number || '')) ||
-      (!t.ticket_code && Boolean(t.station_id || t.subject))
-
-    let rowNeedsPersist = false
-
-    // 1. Brak głównego pola ID w wierszu tabeli
-    if (!String(t.id || '').trim() || t.id === '-' || t.id === 'BRAK ID') {
-      const generatedId = typeof crypto !== 'undefined' && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `TCK_${Date.now()}_${idx}`
-      t.id = generatedId
-      anyPatched = true
-      rowNeedsPersist = true
-    }
-
-    // 2. Brak numeru zgłoszenia Ekoen (lub stary format EE_XXX) -> nadaj EKO-RRRR-XXX
-    if (isEkoRow) {
-      const curCode = String(t.ticket_number || t.ekoen_code || '').trim()
-      if (!curCode || curCode === '-' || curCode === 'BRAK ID' || isRawUuidStr(curCode) || /^EE_\d+$/i.test(curCode)) {
-        const yr = resolveYearFromTicket(t)
-        const mLegacy = curCode.match(/^EE_(\d+)$/i)
-        const nextCode = mLegacy
-          ? `EKO-${yr}-${String(parseInt(mLegacy[1], 10)).padStart(3, '0')}`
-          : buildNextEkoenTicketCode(yr)
-        t.ticket_number = nextCode
-        t.ekoen_code = nextCode
-        anyPatched = true
-        rowNeedsPersist = true
-      } else if (!t.ekoen_code) {
-        t.ekoen_code = curCode
-      }
-    } else if (!String(t.ticket_code || '').trim()) {
-      // 3. Brak numeru w wierszu tabeli Axon Connect
-      const yr = resolveYearFromTicket(t)
-      t.ticket_code = !isRawUuidStr(t.id) && !String(t.id).startsWith('TCK_')
-        ? String(t.id).trim()
-        : `AC-${yr}-${String(idx + 1).padStart(3, '0')}`
-      anyPatched = true
-    }
-
-    if (rowNeedsPersist && !healedMissingIdSet.has(t.id)) {
-      healedMissingIdSet.add(t.id)
-      store.saveTicketToBase?.(JSON.parse(JSON.stringify(t)))
-    }
-  })
-
-  if (anyPatched) {
-    store.persistModuleCache?.(store.activeModule, store.tickets)
-  }
-}
-
-watch(() => store.tickets, () => {
-  ensureMissingIdsInLoadedTable()
-}, { deep: false })
+const buildNextStationCode = (rawQp) => store.computeNextStationTicketNumber(rawQp)
 
 const getTicketCodeLabel = (t, idx = 0) => {
   if (!t) return '-'
-  if (t.ekoen_code && !/^EE_\d+$/i.test(t.ekoen_code)) return t.ekoen_code
+  const ekoCode = String(t.ekoen_code || '').trim()
+  if (ekoCode && !isRawUuidStr(ekoCode)) return ekoCode
   const tNum = String(t.ticket_number || '').trim()
-  if (/^EKO-\d{4}-\d+/i.test(tNum)) return tNum
-  const isEko = store.activeModule === 'ekoen' || (store.activeModule === 'historia' && (tNum.includes('EKOEN') || !t.ticket_code))
+  if (tNum && !isRawUuidStr(tNum)) return tNum
+
+  const isEko = store.activeModule === 'ekoen' || (store.activeModule === 'historia' && !t.ticket_code)
   if (isEko) {
-    const yr = resolveYearFromTicket(t)
-    const mEe = String(t.ekoen_code || tNum).match(/^EE_(\d+)$/i)
-    if (mEe) return `EKO-${yr}-${String(parseInt(mEe[1], 10)).padStart(3, '0')}`
-    if (tNum && !isRawUuidStr(tNum)) return tNum
-    return `EKO-${yr}-${String(idx + 1).padStart(3, '0')}`
+    const baseQp = normalizeStationBaseQp(t.qp_id || t.station_id)
+    return `${baseQp}-${String(idx + 1).padStart(3, '0')}`
   }
   const cleanId = !isRawUuidStr(t.id) ? String(t.id || '').trim() : ''
-  return t.ticket_code || tNum || cleanId || `AC-${resolveYearFromTicket(t)}-${String(idx + 1).padStart(3, '0')}`
+  return t.ticket_code || cleanId || `AC-${resolveYearFromTicket(t)}-${String(idx + 1).padStart(3, '0')}`
 }
 
 const buildAxonJobUrl = (codeRaw) => {
   const num = String(codeRaw || '').replace(/^#/, '').trim()
   const up = num.toUpperCase()
-  if (!num || up.includes('EKOEN') || up.startsWith('EE_') || up.startsWith('EKO-')) return ''
+  if (
+    !num ||
+    up.includes('EKOEN') ||
+    up.startsWith('EE_') ||
+    up.startsWith('EKO-') ||
+    up.startsWith('GT-') ||
+    up.startsWith('BEZ-QP-') ||
+    Boolean(parseStationTicketCode(up))
+  ) {
+    return ''
+  }
   return `https://axon-connect.ekoenergetyka.com.pl/partner/service-jobs/${encodeURIComponent(num)}`
 }
 
@@ -2470,7 +2425,7 @@ const liveBillingsByKeyMap = computed(() => {
     const isPrelim = bState === 'PRE_SETTLED' || sdState === 'PRE_SETTLED' || combined.includes('WSTĘPN') || combined.includes('WSTEPN')
     const rawMode = String(sd?.settlement_mode || b.settlement_mode || '').toUpperCase()
     const dispRef = String(b.ticket_id || b.id || '').toUpperCase().trim()
-    const mode = rawMode === 'EKOEN' || (!rawMode && /^(EKO-|EE_|OES\/)/.test(dispRef)) ? 'EKOEN' : 'EEP'
+    const mode = rawMode === 'EKOEN' || (!rawMode && /^(EKO-|EE_|OES\/|GT-|BEZ-QP-|(?:QP|ST)-\d+-\d{3})/i.test(dispRef)) ? 'EKOEN' : 'EEP'
 
     const amountNum = mode === 'EKOEN'
       ? (parseFloat(sd?.total_pln ?? b.total_pln) || parseFloat(sd?.internal_cost_pln) || 0)
@@ -2674,6 +2629,12 @@ const openReportGeneratorForTicket = (t, idx = 0) => {
 const onStandaloneReportSaved = (res) => {
   const t = standaloneReportTicket.value
   if (!t || !res) return
+  if (t.gt_id && res.pdfUrl) {
+    gtStore.updateSingleMaluch(t.gt_id, t.id, { report_url: res.pdfUrl, ticket_status: 'Wykonano' })
+    toast.value = { show: true, msg: `Zapisano raport PDF dla ${t.item_code || t.qp_id} (dodano do Teczki ${t.gt_number})!` }
+    setTimeout(() => { toast.value.show = false }, 3000)
+    return
+  }
   if (res.pdfUrl) {
     t.report_url = res.pdfUrl
     handleReportCreated({
@@ -3452,6 +3413,13 @@ const openDiagnose = (id) => {
 }
 
 const saveDiagnose = (updatedTicket) => {
+  if (updatedTicket?.gt_id || String(updatedTicket?.id || '').startsWith('GTI_')) {
+    gtStore.updateSingleMaluch(updatedTicket.gt_id, updatedTicket.id, updatedTicket)
+    showDiagnoseModal.value = false
+    toast.value = { show: true, msg: 'Zapisano diagnozę stacji w akcji GT i zaktualizowano magazyn!' }
+    setTimeout(() => { toast.value.show = false }, 3000)
+    return
+  }
   store.saveTicketToBase(updatedTicket)
   const cleanTicket = { ...updatedTicket }
   delete cleanTicket.parts_operations
@@ -3538,7 +3506,7 @@ const ensureBillingEntryForTicket = (rawPayload) => {
   }
 
   const isEko =
-    /^(EKO-|EE_|OES\/)/i.test(cleanCode) ||
+    /^(EKO-|EE_|OES\/|GT-|BEZ-QP-|(?:QP|ST)-\d+-\d{3})/i.test(cleanCode) ||
     rowModuleHint === 'ekoen' ||
     (store.activeModule === 'ekoen' && !t?.axon_ticket_id)
 
@@ -3707,8 +3675,12 @@ const switchModule = (mod) => {
   currentDetailId.value = null
   currentPage.value = 1
   persistTicketsUiConfig()
-  store.fetchTicketsData()
-  fetchReportsIndex()
+  if (mod === 'gt') {
+    gtStore.fetchGroupTickets(true)
+  } else {
+    store.fetchTicketsData()
+    fetchReportsIndex()
+  }
 }
 
 const sortBy = (colId) => {
@@ -3819,8 +3791,8 @@ const saveNewTicket = (ticketPayload) => {
       : `eko_${Date.now()}_${Math.floor(Math.random() * 1000)}`
   }
   const curNum = String(payload.ticket_number || payload.ekoen_code || '').trim()
-  if (!curNum || /^EE_/i.test(curNum)) {
-    const generatedCode = buildNextEkoenTicketCode(new Date().getFullYear())
+  if (!parseStationTicketCode(curNum)) {
+    const generatedCode = buildNextStationCode(payload.qp_id || payload.station_id)
     payload.ticket_number = generatedCode
     payload.ekoen_code = generatedCode
   }
@@ -3828,6 +3800,71 @@ const saveNewTicket = (ticketPayload) => {
   showAddTicketModal.value = false
   toast.value = { show: true, msg: `Utworzono zgłoszenie ${payload.ticket_number}!` }
   setTimeout(() => { toast.value.show = false }, 3000)
+}
+
+const mapGtMaluchToTicketObj = ({ group, item }) => ({
+  id: item.id,
+  gt_id: group.id,
+  gt_number: group.gt_number,
+  item_code: item.item_code,
+  ticket_number: item.item_code,
+  ekoen_code: item.item_code,
+  ticket_code: item.item_code,
+  qp_id: item.station_qp,
+  station_id: item.station_qp,
+  client: item.client_name || group.client_name || 'EKOEN',
+  city: item.city || '',
+  street: item.street || '',
+  address: item.street || '',
+  product: item.model || '',
+  technician_id: item.technician_id || '',
+  ticket_status: item.ticket_status || 'Oczekuje na realizację',
+  status: 'OTWARTE',
+  title: `[${group.gt_number}] ${group.title}`,
+  subject: `[${group.gt_number}] ${group.title}`,
+  description: group.description || '',
+  raw_diagnoza: item.raw_diagnoza || '',
+  notes: item.notes || '',
+  parts_str: item.parts_str || '',
+  report_url: item.report_url || '',
+  attachments_url: item.attachments_url || ''
+})
+
+const openDiagnoseForGtItem = (ctx) => {
+  const mapped = mapGtMaluchToTicketObj(ctx)
+  const exIdx = store.tickets.findIndex(x => String(x.id) === String(mapped.id))
+  if (exIdx > -1) store.tickets.splice(exIdx, 1, mapped)
+  else store.tickets.unshift(mapped)
+  selectedTicketIdForDiagnose.value = mapped.id
+  showDiagnoseModal.value = true
+}
+
+const openReportForGtItem = (ctx) => {
+  const mapped = mapGtMaluchToTicketObj(ctx)
+  standaloneReportTicket.value = mapped
+  standaloneReportModule.value = 'ekoen'
+  standaloneReportCode.value = ctx.item.item_code
+  showStandaloneReportModal.value = true
+}
+
+const openScheduleForGtItem = (ctx) => {
+  openScheduleModalForTicket(mapGtMaluchToTicketObj(ctx))
+}
+
+const openAttachmentsForGtItem = (ctx) => {
+  openAttachmentsList(mapGtMaluchToTicketObj(ctx))
+}
+
+const confirmDeleteGtAction = (grp) => {
+  confirmModal.value = {
+    show: true,
+    message: `Usunąć całą akcję ${grp.gt_number} (${(grp.items || []).length} stacji)? Rekord wraz ze stacjami trafi do Kosza w Ustawieniach.`,
+    onConfirm: async () => {
+      await gtStore.deleteGroupAction(grp.id)
+      toast.value = { show: true, msg: `Przeniesiono akcję ${grp.gt_number} do Kosza.` }
+      setTimeout(() => { toast.value.show = false }, 2600)
+    }
+  }
 }
 
 const openNewTabModal = () => {

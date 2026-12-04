@@ -116,6 +116,14 @@
                     </div>
                     <div class="flex items-center gap-1 shrink-0">
                       <span
+                        v-if="gtStore.getTechLongTermSummary(tech.name)"
+                        :title="gtStore.getTechLongTermSummary(tech.name).tooltip"
+                        class="text-[8.5px] font-mono font-black px-1.5 py-0.5 rounded border"
+                        :class="isDark ? 'bg-violet-500/20 text-violet-300 border-violet-500/35' : 'bg-violet-50 text-violet-700 border-violet-200'"
+                      >
+                        {{ gtStore.getTechLongTermSummary(tech.name).badgeLabel }}
+                      </span>
+                      <span
                         v-if="getTechWeekWorkload(tech).hasAbsence"
                         class="text-[8.5px] font-black px-1.5 py-0.5 rounded border"
                         :class="isDark ? 'bg-red-500/20 text-red-300 border-red-500/35' : 'bg-red-50 text-red-600 border-red-200'"
@@ -157,6 +165,32 @@
           </div>
         </template>
       </UniversalSearch>
+    </div>
+
+    <!-- 2B. PASEK DŁUGOTERMINOWEGO OBŁOŻENIA AKCJAMI GRUPOWYMI (GT) -->
+    <div v-if="visibleGtCampaignsInSchedule.length > 0" class="px-3.5 sm:px-6 lg:px-8 pt-1.5 pb-0.5 shrink-0 z-20">
+      <div
+        class="rounded-2xl border px-3.5 py-2 flex items-center justify-between gap-2 flex-wrap text-xs"
+        :class="isDark ? 'bg-slate-900/90 border-violet-500/30' : 'bg-violet-50/60 border-violet-200'"
+      >
+        <div class="flex items-center gap-2 flex-wrap min-w-0">
+          <span class="px-2 py-0.5 rounded-md text-[9.5px] font-mono font-black uppercase bg-violet-600 text-white shrink-0">
+            Akcje długoterminowe GT
+          </span>
+          <button
+            v-for="camp in visibleGtCampaignsInSchedule"
+            :key="camp.id"
+            type="button"
+            @click="jumpFromScheduleToGt(camp.id)"
+            class="px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 hover:border-[var(--acc)] transition-colors cursor-pointer"
+            :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-white border-violet-200 text-slate-700'"
+          >
+            <strong class="font-mono text-[var(--acc)]">{{ camp.gt_number }}</strong>
+            <span class="truncate max-w-[180px]">{{ camp.title }}</span>
+            <span class="font-mono text-[10px] text-violet-500 font-black">• {{ camp.planned_months }} mies. (do {{ camp.end_date || '-' }})</span>
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- 3. PANEL WYNIKÓW WYSZUKIWANIA WPIĘTY W UKŁAD POD PASKIEM (ZERO ZASŁANIANIA KALENDARZA I BACKLOGU) -->
@@ -309,7 +343,8 @@
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useScheduleStore, SCHEDULE_UI_KEY, resolveAbsenceDisplayMeta } from '../../stores/useScheduleStore'
 import { useAuthStore } from '../../stores/useAuthStore'
-import { useTicketsStore } from '../../stores/useTicketsStore'
+import { useTicketsStore, parseStationTicketCode } from '../../stores/useTicketsStore'
+import { useGroupTicketsStore } from '../../stores/useGroupTicketsStore'
 import { useTechniciansStore, isTechActive } from '../../stores/useTechniciansStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useScheduleLayout } from '../../composables/useCalendar'
@@ -328,6 +363,21 @@ const emit = defineEmits(['open-logistics', 'switch-view'])
 const store = useScheduleStore()
 const authStore = useAuthStore()
 const ticketsStore = useTicketsStore()
+const gtStore = useGroupTicketsStore()
+
+const visibleGtCampaignsInSchedule = computed(() => {
+  if (store.selectedTechId === 'ALL') return gtStore.activeCampaigns.slice(0, 4)
+  const tech = (store.techList || []).find(t => t.id === store.selectedTechId)
+  if (!tech) return []
+  return gtStore.getTechLongTermSummary(tech.name)?.campaigns || []
+})
+
+const jumpFromScheduleToGt = (gtId) => {
+  gtStore.pendingFocusGtId = gtId
+  ticketsStore.activeModule = 'gt'
+  window.dispatchEvent(new CustomEvent('ekoen:switch-view', { detail: 'tickets' }))
+  emit('switch-view', 'tickets')
+}
 const techniciansStore = useTechniciansStore()
 const settingsStore = useSettingsStore()
 const { isMatrixLayout, reloadLayoutFromStorage } = useScheduleLayout()
@@ -457,7 +507,8 @@ const handleJumpToTicket = (payload) => {
   const isClosed = matchedTicket ? isTicketCompletedOrClosed(matchedTicket) : false
   const isEkoen = cleanCode
     ? (
-        /^(EKO-|EE_|EKOEN)/i.test(cleanCode) ||
+        Boolean(parseStationTicketCode(cleanCode)) ||
+        /^(EKO-|EE_|EKOEN|BEZ-QP-|GT-)/i.test(cleanCode) ||
         (Boolean(matchedTicket?.ekoen_code) && String(matchedTicket.ekoen_code).toLowerCase() === cleanCode.toLowerCase())
       )
     : payload?.sourceBrand === 'EKOEN'
@@ -1202,6 +1253,7 @@ onMounted(() => {
   window.addEventListener('ekoen:jump-schedule', consumePendingScheduleReturn)
 
   store.fetchScheduleData(false)
+  gtStore.fetchGroupTickets(true)
   const restoredFromJump = consumePendingScheduleReturn()
   if (!restoredFromJump) {
     setTimeout(focusToday, 300)

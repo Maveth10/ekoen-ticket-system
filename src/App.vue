@@ -774,7 +774,8 @@ const TRASH_TRACKED_DELETE_FNS = new Set([
   'deleteOfferCatalogItem',
   'deleteOfferRecord',
   'deleteAnalyticsModelFromCloud',
-  'deleteDevNoteRecord'
+  'deleteDevNoteRecord',
+  'deleteGroupTicketAction'
 ])
 
 const getActiveTrashActor = () =>
