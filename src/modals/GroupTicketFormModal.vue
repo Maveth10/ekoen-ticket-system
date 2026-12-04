@@ -328,7 +328,7 @@
             <span class="text-xs font-bold text-slate-400">
               {{ editGroup
                 ? `Zapiszesz parametry akcji ${editGroup.gt_number}${selectedStationsMap.size ? ` + dopiszesz ${selectedStationsMap.size} stacji` : ''}`
-                : `Zostanie utworzony Grubasek GT + ${selectedStationsMap.size} pod-zleceń w akordeonie`
+                : `Zostanie utworzona główna akcja GT oraz ${selectedStationsMap.size} zleceń podrzędnych`
               }}
             </span>
             <div class="flex items-center gap-2.5">

@@ -26,7 +26,7 @@
       </button>
     </div>
 
-    <!-- LISTA GRUBASKÓW (GT-001...) Z AKORDEONEM MALUCHÓW -->
+    <!-- LISTA AKCJI GRUPOWYCH (GT-001...) -->
     <div v-else class="space-y-4">
       <div
         v-for="grp in groups"
@@ -34,7 +34,7 @@
         class="rounded-2xl border shadow-sm overflow-hidden transition-colors"
         :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
       >
-        <!-- NAGŁÓWEK GRUBASKA -->
+        <!-- NAGŁÓWEK AKCJI GRUPOWEJ -->
         <div
           @click="toggleExpandGroup(grp.id)"
           class="p-5 cursor-pointer transition-colors hover:bg-[var(--acc-soft)]"
@@ -193,7 +193,7 @@
           </div>
         </div>
 
-        <!-- ROZWINIĘTY AKORDEON Z TABELĄ MALUCHÓW -->
+        <!-- ROZWINIĘTA LISTA STACJI W AKCJI -->
         <div v-if="expandedGroupIds.includes(grp.id)" class="p-4 space-y-3" :class="isDark ? 'bg-[#0b1120]/40' : 'bg-slate-50/60'">
 
           <div v-if="grp.description" class="p-3 rounded-xl border text-xs whitespace-pre-wrap" :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-600'">
@@ -238,7 +238,7 @@
             </div>
           </div>
 
-          <!-- Tabela Maluchów -->
+          <!-- Tabela stacji objętych akcją -->
           <div class="rounded-2xl border overflow-x-auto max-h-[540px] overflow-y-auto" :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'">
             <table class="w-full min-w-[980px] text-left border-collapse text-xs">
               <thead
