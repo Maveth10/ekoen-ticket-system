@@ -758,7 +758,7 @@ export const normalizeBillingItem = (b, pricelistsMap = {}) => {
   }
 
   const codeUp = String(b.ticket_id || b.id || '').toUpperCase().trim()
-  const isEkoCode = /^(EE_|EKO[-_]|OES[/_]|SERWIS[/_])/.test(codeUp)
+  const isEkoCode = /^(EE_|EKO[-_]|OES[/_]|SERWIS[/_]|BEZ-QP[-_]|GT[-_]|(?:QP|ST)-\d+-\d{3})/.test(codeUp)
   const eurVal = parseSafeBillingMoney(b.total_eur !== undefined && b.total_eur !== '' ? b.total_eur : sd?.total_eur)
   const plnVal = parseSafeBillingMoney(b.total_pln !== undefined && b.total_pln !== '' ? b.total_pln : sd?.total_pln)
   const intPlnVal = parseSafeBillingMoney(b.internal_cost_pln !== undefined && b.internal_cost_pln !== '' ? b.internal_cost_pln : sd?.internal_cost_pln)

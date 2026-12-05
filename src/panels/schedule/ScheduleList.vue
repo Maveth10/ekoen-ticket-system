@@ -1,7 +1,7 @@
 <template>
   <div
     :style="accentCssVars"
-    class="flex-1 flex flex-col lg:flex-row w-full relative px-3 sm:px-6 lg:px-8 py-3 sm:py-5 gap-3.5 lg:gap-6 z-20 min-h-0 lg:min-h-[980px]"
+    class="flex-1 flex flex-col lg:flex-row w-full relative px-3 sm:px-6 lg:px-8 py-3 sm:py-5 gap-3.5 lg:gap-6 z-20 lg:min-h-[980px]"
   >
 
     <!-- ========================================================= -->
@@ -11,7 +11,7 @@
       class="schedule-card w-full lg:w-[320px] xl:w-[340px] border rounded-2xl shadow-sm flex flex-col shrink-0 overflow-hidden transition-all"
       :class="[
         isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200/80',
-        isMobileBacklogOpen ? 'max-h-[440px] lg:max-h-none lg:h-full' : 'h-auto lg:h-full'
+        isMobileBacklogOpen ? 'max-h-[340px] lg:max-h-none lg:h-full' : 'h-auto lg:h-full'
       ]"
     >
       <div
@@ -188,7 +188,7 @@
     <!-- KALENDARZ / MATRYCA                                       -->
     <!-- ========================================================= -->
     <div
-      class="schedule-card flex-1 border rounded-2xl shadow-sm flex flex-col relative min-w-0 overflow-hidden h-full"
+      class="schedule-card schedule-calendar-shell w-full lg:flex-1 shrink-0 lg:shrink border rounded-2xl shadow-sm flex flex-col relative min-w-0 overflow-hidden"
       :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
     >
 
@@ -454,12 +454,12 @@
       <!-- ========================================================= -->
       <div
         v-else-if="!isMatrixLayout && store.currentView === 'month'"
-        class="flex-1 flex flex-col overflow-x-auto schedule-custom-scrollbar"
+        class="flex-1 min-h-0 flex flex-col overflow-auto schedule-custom-scrollbar"
         :class="isDark ? 'bg-slate-900' : 'bg-white'"
         @contextmenu.prevent="$emit('rotate-view')"
         @dblclick="resetToFleet"
       >
-        <div class="grid grid-cols-7 flex-1 min-w-[720px]" style="grid-auto-rows: minmax(110px, 1fr);">
+        <div class="grid grid-cols-7 flex-1 md:min-w-0 lg:min-w-[720px]" style="grid-auto-rows: minmax(110px, 1fr);">
           <div
             v-for="day in cal.activeMonthArray.value"
             :key="day.YYYY_MM_DD"
@@ -816,10 +816,10 @@
       <!-- ========================================================= -->
       <div
         v-else-if="isMatrixLayout"
-        class="flex-1 overflow-auto schedule-custom-scrollbar flex flex-col relative"
+        class="flex-1 min-h-0 overflow-auto schedule-custom-scrollbar flex flex-col relative"
         :class="isDark ? 'bg-[#0b1120]/50' : 'bg-slate-100/60'"
       >
-        <div :class="matrixShowWeekend ? 'min-w-[1120px]' : 'min-w-[880px]'" class="flex flex-col flex-1">
+        <div :class="matrixShowWeekend ? 'min-w-[980px] lg:min-w-[1120px]' : 'min-w-[740px] lg:min-w-[880px]'" class="flex flex-col flex-1">
 
           <!-- Ciemny przyklejony nagłówek Matrycy -->
           <div class="sticky top-0 z-30 flex bg-[#0f172a] text-white border-b border-slate-800 shadow-sm shrink-0">
@@ -1215,7 +1215,7 @@
       <!-- ========================================================= -->
       <div
         v-else
-        class="flex-1 overflow-auto schedule-custom-scrollbar flex relative pb-12"
+        class="flex-1 min-h-0 overflow-auto schedule-custom-scrollbar flex relative pb-12"
         :class="isDark ? 'bg-slate-900' : 'bg-white'"
         ref="dayViewScrollContainer"
         @contextmenu.prevent="$emit('rotate-view')"
@@ -1244,7 +1244,7 @@
         <div
           class="flex-1 grid relative h-max"
           :class="[
-            store.currentView === 'week' ? 'grid-cols-7 min-w-[780px]' : 'grid-cols-1',
+            store.currentView === 'week' ? 'grid-cols-7 md:min-w-0 lg:min-w-[780px]' : 'grid-cols-1',
             isDark ? 'bg-slate-900' : 'bg-white'
           ]"
         >
@@ -1566,9 +1566,13 @@ const mobileMatrixDayIso = ref(toLocalIsoDay(new Date()))
 const handleResize = () => {
   const w = window.innerWidth
   const below = w < 1024
+  if (below && !isBelowLg.value) {
+    isMobileBacklogOpen.value = false
+  } else if (!below) {
+    isMobileBacklogOpen.value = true
+  }
   isBelowLg.value = below
   isBelowMd.value = w < 768
-  if (!below) isMobileBacklogOpen.value = true
 }
 
 const toggleMobileBacklog = () => {
@@ -2653,6 +2657,21 @@ defineExpose({
 </script>
 
 <style scoped>
+.schedule-calendar-shell {
+  height: max(540px, calc(100dvh - 250px));
+}
+@media (min-width: 640px) {
+  .schedule-calendar-shell {
+    height: max(640px, calc(100dvh - 230px));
+  }
+}
+@media (min-width: 1024px) {
+  .schedule-calendar-shell {
+    height: 100%;
+    min-height: 920px;
+  }
+}
+
 .schedule-custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
 .schedule-custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .schedule-custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 10px; }

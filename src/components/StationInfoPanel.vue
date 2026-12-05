@@ -1,27 +1,42 @@
 <template>
   <div
-    class="fixed top-0 right-0 bottom-0 z-[450] w-full max-w-md backdrop-blur-2xl border-l shadow-2xl transition-all duration-300 ease-in-out flex flex-col font-sans select-none"
+    class="absolute inset-x-0 bottom-0 top-auto lg:top-0 lg:right-0 lg:bottom-0 lg:left-auto z-[450] w-full sm:max-w-lg sm:mx-auto lg:mx-0 lg:max-w-md rounded-t-3xl lg:rounded-none border-t lg:border-t-0 lg:border-l backdrop-blur-2xl shadow-[0_-16px_40px_rgba(0,0,0,0.32)] lg:shadow-2xl transition-all duration-300 ease-out flex flex-col overflow-hidden font-sans select-none"
     :class="[
-      isOpen ? 'translate-x-0' : 'translate-x-full pointer-events-none',
-      isDark ? 'bg-slate-900/95 border-slate-800 text-slate-100' : 'bg-white/95 border-slate-200 text-slate-800',
+      isOpen
+        ? 'translate-y-0 lg:translate-x-0'
+        : 'translate-y-full lg:translate-y-0 lg:translate-x-full pointer-events-none',
+      isMobileSheetExpanded ? 'max-h-[88dvh] lg:max-h-none' : 'max-h-[58dvh] lg:max-h-none',
+      isDark ? 'bg-slate-900/96 border-slate-800 text-slate-100' : 'bg-white/96 border-slate-200 text-slate-800',
       effectClass
     ]"
     :style="accentVars"
   >
+    <!-- Uchwyt mobilnego arkusza (dotknij = powiększ/zmniejsz, przeciągnij w dół = zamknij) -->
+    <div
+      class="lg:hidden pt-2.5 pb-1 flex flex-col items-center justify-center shrink-0 cursor-pointer touch-none"
+      @click="isMobileSheetExpanded = !isMobileSheetExpanded"
+      @touchstart.passive="onSheetTouchStart"
+      @touchend.passive="onSheetTouchEnd"
+    >
+      <div class="w-11 h-1.5 rounded-full transition-colors" :class="isDark ? 'bg-slate-700' : 'bg-slate-300'"></div>
+    </div>
+
     <!-- ================================================================ -->
     <!-- TRYB A: LISTA STACJI WEWNĄTRZ KLIKNIĘTEGO KLASTRA                -->
     <!-- ================================================================ -->
     <template v-if="panelMode === 'cluster'">
       <div
-        class="p-5 border-b shrink-0 space-y-3"
+        class="px-4 py-3 lg:p-5 border-b shrink-0 space-y-2.5 lg:space-y-3"
         :class="isDark ? 'border-slate-800 bg-slate-950/50' : 'border-slate-100 bg-slate-50/80'"
+        @touchstart.passive="onSheetTouchStart"
+        @touchend.passive="onSheetTouchEnd"
       >
         <div class="flex items-start justify-between gap-3">
           <div>
             <span class="text-[10px] font-black uppercase tracking-widest" :style="{ color: activeAccentHex }">
               Zawartość klastra na mapie
             </span>
-            <h3 class="text-lg font-black tracking-tight mt-0.5" :class="isDark ? 'text-white' : 'text-slate-800'">
+            <h3 class="text-base lg:text-lg font-black tracking-tight mt-0.5" :class="isDark ? 'text-white' : 'text-slate-800'">
               Stacje w grupie ({{ clusterStations.length }})
             </h3>
           </div>
@@ -38,7 +53,7 @@
         <button
           type="button"
           @click="$emit('expandCluster', clusterStations)"
-          class="sip-accent-btn w-full py-2.5 px-4 rounded-xl text-white text-[11px] font-black uppercase tracking-wider shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer hover:brightness-95"
+          class="sip-accent-btn w-full py-2 lg:py-2.5 px-4 rounded-xl text-white text-[11px] font-black uppercase tracking-wider shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer hover:brightness-95"
           :style="{ backgroundColor: activeAccentHex }"
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
@@ -49,7 +64,8 @@
           <div class="relative flex-1">
             <input
               v-model="clusterSearch"
-              type="text"
+              type="search"
+              inputmode="search"
               placeholder="Szukaj QP, miasta, ulicy..."
               class="sip-focus-input w-full h-9 pl-3 pr-7 rounded-xl border text-xs font-bold focus:outline-none transition-colors"
               :class="isDark
@@ -136,7 +152,7 @@
     <template v-else>
       <div
         v-if="clusterStations.length > 0"
-        class="px-6 py-2.5 border-b shrink-0"
+        class="px-4 lg:px-6 py-2 lg:py-2.5 border-b shrink-0"
         :class="isDark ? 'bg-slate-950/70 border-slate-800' : 'bg-slate-100/90 border-slate-200'"
       >
         <button
@@ -152,8 +168,10 @@
 
       <!-- Nagłówek Stacji -->
       <div
-        class="p-6 border-b flex justify-between items-center shrink-0"
+        class="px-4 py-3 lg:p-6 border-b flex justify-between items-center shrink-0"
         :class="isDark ? 'border-slate-800 bg-slate-950/40' : 'border-slate-100 bg-slate-50/80'"
+        @touchstart.passive="onSheetTouchStart"
+        @touchend.passive="onSheetTouchEnd"
       >
         <div class="flex items-center gap-2 min-w-0">
           <button
@@ -162,7 +180,7 @@
             class="flex items-center gap-2 cursor-pointer group min-w-0 text-left"
             title="Kliknij, aby otworzyć analitykę i historię tej stacji"
           >
-            <h3 class="sip-hover-text text-xl font-black uppercase tracking-tight font-mono truncate transition-colors" :class="isDark ? 'text-white' : 'text-slate-800'">
+            <h3 class="sip-hover-text text-lg lg:text-xl font-black uppercase tracking-tight font-mono truncate transition-colors" :class="isDark ? 'text-white' : 'text-slate-800'">
               {{ shortId }}
             </h3>
             <span
@@ -204,42 +222,42 @@
 
       <!-- Główne akcje operacyjne -->
       <div
-        class="px-6 py-4 border-b grid grid-cols-2 gap-3 shrink-0"
+        class="px-4 py-2.5 lg:px-6 lg:py-4 border-b grid grid-cols-2 gap-2.5 lg:gap-3 shrink-0"
         :class="isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-100 bg-white'"
       >
         <button
           type="button"
           @click="openNav"
-          class="sip-outline-btn flex items-center justify-center gap-2 p-3 rounded-xl border-2 transition-all group shadow-2xs cursor-pointer"
+          class="sip-outline-btn flex items-center justify-center gap-2 p-2.5 lg:p-3 rounded-xl border-2 transition-all group shadow-2xs active:scale-95 cursor-pointer"
           :style="{ borderColor: activeAccentHex, color: activeAccentHex }"
         >
-          <svg class="w-5 h-5 group-hover:-translate-y-0.5 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          <svg class="w-4.5 h-4.5 lg:w-5 lg:h-5 group-hover:-translate-y-0.5 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
           <span class="text-[11px] font-black uppercase tracking-widest">Nawiguj</span>
         </button>
 
         <button
           type="button"
           @click="$emit('openTicket', station?.id)"
-          class="sip-accent-btn flex items-center justify-center gap-2 p-3 rounded-xl text-white transition-all group cursor-pointer hover:brightness-95"
+          class="sip-accent-btn flex items-center justify-center gap-2 p-2.5 lg:p-3 rounded-xl text-white transition-all group active:scale-95 cursor-pointer hover:brightness-95"
           :style="{
             backgroundColor: activeAccentHex,
             boxShadow: `0 6px 18px -4px ${hexToRgba(activeAccentHex, 0.4)}`
           }"
         >
-          <svg class="w-5 h-5 group-hover:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          <span class="text-[11px] font-black uppercase tracking-widest whitespace-nowrap">Zgłoszenie</span>
+          <svg class="w-4.5 h-4.5 lg:w-5 lg:h-5 group-hover:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span class="text-[11px] font-black uppercase tracking-widest whitespace-nowrap">+ Zgłoszenie</span>
         </button>
       </div>
 
       <!-- Zawartość szczegółowa -->
       <div
-        class="p-6 overflow-y-auto flex-1 space-y-5 custom-scrollbar"
+        class="p-4 lg:p-6 overflow-y-auto flex-1 space-y-4 lg:space-y-5 custom-scrollbar"
         :class="isDark ? 'bg-[#0b1120]' : 'bg-[#f4f6f8]'"
       >
         <!-- Zaplanowana wizyta z Harmonogramu (jeśli istnieje) -->
         <div
           v-if="upcomingVisit"
-          class="rounded-2xl p-3.5 border flex items-center justify-between gap-3"
+          class="rounded-2xl p-3 lg:p-3.5 border flex items-center justify-between gap-3"
           :style="{
             backgroundColor: hexToRgba(activeAccentHex, isDark ? 0.14 : 0.08),
             borderColor: hexToRgba(activeAccentHex, 0.38)
@@ -247,7 +265,7 @@
         >
           <div class="flex items-center gap-3 min-w-0">
             <div
-              class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white"
+              class="w-8 h-8 lg:w-9 lg:h-9 rounded-xl flex items-center justify-center shrink-0 text-white"
               :style="{ backgroundColor: activeAccentHex }"
             >
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
@@ -266,7 +284,7 @@
         <!-- Karta Aktywnego Zgłoszenia -->
         <div
           v-if="hasActiveTicket"
-          class="border-2 rounded-2xl p-5 shadow-lg relative overflow-hidden"
+          class="border-2 rounded-2xl p-4 lg:p-5 shadow-lg relative overflow-hidden"
           :class="isDark
             ? 'bg-slate-900/95 border-amber-500/45 shadow-amber-950/20'
             : 'bg-white border-amber-300 shadow-amber-500/10'"
@@ -291,9 +309,20 @@
             </div>
 
             <div class="mt-1">
-              <h4 class="text-sm font-black font-mono tracking-wider" :class="isDark ? 'text-white' : 'text-slate-800'">
-                #{{ activeTicketCode }}
-              </h4>
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <h4 class="text-sm font-black font-mono tracking-wider" :class="isDark ? 'text-white' : 'text-slate-800'">
+                  #{{ activeTicketCode }}
+                </h4>
+                <button
+                  v-if="activeTicketCode && activeTicketCode !== 'ZLECENIE'"
+                  type="button"
+                  @click.stop="jumpToActiveTicketInPanel"
+                  class="px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider cursor-pointer active:scale-95 transition-all"
+                  :style="{ backgroundColor: hexToRgba(activeAccentHex, 0.14), borderColor: hexToRgba(activeAccentHex, 0.4), color: activeAccentHex }"
+                >
+                  Otwórz zlecenie ↗
+                </button>
+              </div>
 
               <div v-if="ticketsStore.isLoading" class="h-4 w-3/4 rounded animate-pulse mt-1.5 mb-2" :class="isDark ? 'bg-slate-800' : 'bg-slate-200'"></div>
               <div v-else class="text-[11.5px] font-bold leading-snug mt-1 mb-1.5" :class="isDark ? 'text-slate-200' : 'text-slate-800'">
@@ -450,7 +479,7 @@
 
       <!-- Stopka z akcjami (Kartoteka Dysku + Szybka Edycja) -->
       <div
-        class="p-5 border-t flex gap-2.5 shrink-0"
+        class="p-3.5 lg:p-5 border-t flex gap-2.5 shrink-0"
         :class="isDark ? 'border-slate-800 bg-slate-950/60' : 'border-slate-100 bg-white'"
       >
         <button
@@ -458,7 +487,7 @@
           type="button"
           :disabled="isOpeningDrive"
           @click="openStationDriveFolder"
-          class="sip-secondary-btn px-4 border font-extrabold py-3.5 rounded-xl text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-2xs cursor-pointer disabled:opacity-50"
+          class="sip-secondary-btn px-4 border font-extrabold py-2.5 lg:py-3.5 rounded-xl text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-2xs active:scale-95 cursor-pointer disabled:opacity-50"
           :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-600'"
           title="Otwórz folder tej stacji na Dysku Google"
         >
@@ -469,7 +498,7 @@
         <button
           type="button"
           @click="$emit('editStation', station)"
-          class="sip-secondary-btn flex-1 border font-extrabold py-3.5 rounded-xl text-xs uppercase tracking-widest transition-all flex items-center justify-center gap-2 shadow-2xs cursor-pointer"
+          class="sip-secondary-btn flex-1 border font-extrabold py-2.5 lg:py-3.5 rounded-xl text-xs uppercase tracking-widest transition-all flex items-center justify-center gap-2 shadow-2xs active:scale-95 cursor-pointer"
           :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-600'"
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
@@ -483,7 +512,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useMapStore } from '../stores/useMapStore'
-import { useTicketsStore } from '../stores/useTicketsStore'
+import { useTicketsStore, parseStationTicketCode } from '../stores/useTicketsStore'
 import { useScheduleStore } from '../stores/useScheduleStore'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useSettingsStore } from '../stores/useSettingsStore'
@@ -499,8 +528,26 @@ const settingsStore = useSettingsStore()
 const { isDark, primaryColor } = useTheme()
 
 const isOpen = ref(false)
+const isMobileSheetExpanded = ref(false)
 const panelMode = ref('station') // 'station' | 'cluster'
 const station = ref(null)
+
+let sheetTouchStartY = 0
+const onSheetTouchStart = (e) => {
+  sheetTouchStartY = e.touches?.[0]?.clientY || 0
+}
+const onSheetTouchEnd = (e) => {
+  const endY = e.changedTouches?.[0]?.clientY || 0
+  if (!sheetTouchStartY || !endY) return
+  const dy = endY - sheetTouchStartY
+  sheetTouchStartY = 0
+  if (dy > 48) {
+    if (isMobileSheetExpanded.value) isMobileSheetExpanded.value = false
+    else close()
+  } else if (dy < -36) {
+    isMobileSheetExpanded.value = true
+  }
+}
 
 const clusterStations = ref([])
 const clusterSearch = ref('')
@@ -921,6 +968,7 @@ function open(stationId, keepClusterHistory = false) {
     if (!keepClusterHistory) clusterStations.value = []
     station.value = found
     panelMode.value = 'station'
+    isMobileSheetExpanded.value = false
     isOpen.value = true
 
     if (ticketsStore.tickets.length === 0 && !ticketsStore.isLoading) {
@@ -934,6 +982,7 @@ function openCluster(itemsList = []) {
   clusterSearch.value = ''
   clusterOnlyIssues.value = false
   panelMode.value = 'cluster'
+  isMobileSheetExpanded.value = false
   isOpen.value = true
 }
 
@@ -949,6 +998,33 @@ function backToCluster() {
 
 function close() {
   isOpen.value = false
+  isMobileSheetExpanded.value = false
+}
+
+function jumpToActiveTicketInPanel() {
+  const cleanCode = String(activeTicketCode.value || '').replace(/^#/, '').trim()
+  if (!cleanCode || cleanCode === 'ZLECENIE') return
+  const isEkoen = Boolean(parseStationTicketCode(cleanCode)) || /^(EKO-|EE_|BEZ-QP-|GT-)/i.test(cleanCode)
+  if (typeof ticketsStore.requestTicketJump === 'function') {
+    ticketsStore.requestTicketJump({
+      ticketCode: cleanCode,
+      qp: shortId.value !== 'QP-0000' ? shortId.value : '',
+      targetModule: isEkoen ? 'ekoen' : 'axon',
+      fromView: 'map'
+    })
+  }
+  close()
+  window.dispatchEvent(new CustomEvent('ekoen:switch-view', { detail: 'tickets' }))
+}
+
+function handleMobileBackStep() {
+  if (!isOpen.value) return false
+  if (panelMode.value === 'station' && clusterStations.value.length > 0) {
+    backToCluster()
+    return true
+  }
+  close()
+  return true
 }
 
 function openNav() {
@@ -982,7 +1058,7 @@ onUnmounted(() => {
   clearTimeout(loadingGuardTimer)
 })
 
-defineExpose({ open, openCluster, close })
+defineExpose({ open, openCluster, close, isOpen, handleMobileBackStep })
 </script>
 
 <style scoped>

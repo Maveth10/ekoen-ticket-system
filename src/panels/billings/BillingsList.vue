@@ -126,15 +126,22 @@
                 getRowLeftBorderClass(item)
               ]"
             >
-              <div class="flex items-start justify-between gap-2">
-                <div class="flex items-start gap-2.5 min-w-0">
-                  <div
+              <div class="flex items-start justify-between gap-2.5">
+                <div class="flex items-start gap-2 min-w-0">
+                  <!-- Dotykowy obszar zaznaczania pozycji -->
+                  <button
+                    type="button"
                     @click.stop="$emit('toggle-select', item.id)"
-                    class="w-1.5 h-6 mt-0.5 rounded-full cursor-pointer transition-all shrink-0"
-                    :class="selectedIds.includes(item.id)
-                      ? 'bg-[var(--acc)] shadow-[0_0_8px_var(--acc-glow)] scale-y-110'
-                      : (isDark ? 'bg-slate-700' : 'bg-slate-300')"
-                  ></div>
+                    class="w-6 h-7 -ml-1 flex items-center justify-center shrink-0 cursor-pointer"
+                    title="Zaznacz pozycję"
+                  >
+                    <span
+                      class="w-1.5 h-5 rounded-full transition-all"
+                      :class="selectedIds.includes(item.id)
+                        ? 'bg-[var(--acc)] shadow-[0_0_8px_var(--acc-glow)] scale-y-110'
+                        : (isDark ? 'bg-slate-700' : 'bg-slate-300')"
+                    ></span>
+                  </button>
 
                   <div class="min-w-0">
                     <div class="flex items-center gap-1.5 flex-wrap">
@@ -157,37 +164,68 @@
                       >
                         {{ getStatusBadgeMeta(item).label }}
                       </span>
+                      <span
+                        v-if="getSummary(item).revisit"
+                        class="px-1.5 py-0.5 rounded border text-[8.5px] font-black uppercase"
+                        :class="isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-rose-100 text-rose-700 border-rose-200'"
+                      >
+                        Ponowna wizyta!
+                      </span>
                     </div>
+
                     <div class="text-[11px] font-extrabold truncate mt-0.5" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
                       {{ item.client || '-' }} • {{ getEffectiveDateText(item) }}
                     </div>
                   </div>
                 </div>
 
+                <!-- Prawa kolumna: Kwota + Tryb + Plakietka FV -->
                 <div class="text-right shrink-0">
-                  <div class="font-mono font-black text-xs" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                  <div class="font-mono font-black text-xs sm:text-[13px]" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
                     {{ getSummary(item).amountText }}
                   </div>
-                  <span
-                    class="inline-block px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase border mt-0.5"
-                    :class="getSummary(item).mode === 'EKOEN'
-                      ? (isDark ? 'bg-sky-500/15 text-sky-300 border-sky-500/35' : 'bg-sky-50 text-sky-700 border-sky-200')
-                      : 'bg-[var(--acc-soft)] text-[var(--acc)] border-[var(--acc-border)]'"
-                  >
-                    {{ getSummary(item).mode }}
-                  </span>
+                  <div class="flex items-center justify-end gap-1 mt-0.5 flex-wrap">
+                    <span
+                      v-if="getSummary(item).fvBadge"
+                      class="px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase border"
+                      :class="getSummary(item).fvIssued
+                        ? (isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' : 'bg-emerald-50 text-emerald-700 border-emerald-200')
+                        : (isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-300')"
+                    >
+                      {{ getSummary(item).fvBadge }}
+                    </span>
+                    <span
+                      class="px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase border"
+                      :class="getSummary(item).mode === 'EKOEN'
+                        ? (isDark ? 'bg-sky-500/15 text-sky-300 border-sky-500/35' : 'bg-sky-50 text-sky-700 border-sky-200')
+                        : 'bg-[var(--acc-soft)] text-[var(--acc)] border-[var(--acc-border)]'"
+                    >
+                      {{ getSummary(item).mode }}
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              <div v-if="getSummary(item).detailsPrimary" class="text-[11px] truncate" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
-                {{ getSummary(item).detailsPrimary }}
+              <!-- Zakres cennikowy / Oferta + Trasa / Notatki -->
+              <div
+                v-if="getSummary(item).detailsPrimary || getSummary(item).detailsSecondary"
+                class="rounded-xl px-2.5 py-2 border space-y-0.5"
+                :class="isDark ? 'bg-[#0b1120]/55 border-slate-800/90' : 'bg-slate-50/90 border-slate-200/70'"
+              >
+                <div v-if="getSummary(item).detailsPrimary" class="text-[11px] font-bold leading-snug line-clamp-2" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                  {{ getSummary(item).detailsPrimary }}
+                </div>
+                <div v-if="getSummary(item).detailsSecondary" class="text-[10.5px] font-medium text-slate-400 leading-snug line-clamp-2">
+                  {{ getSummary(item).detailsSecondary }}
+                </div>
               </div>
 
-              <div class="flex items-center justify-between gap-2 pt-1.5 border-t" :class="isDark ? 'border-slate-800' : 'border-slate-200/70'">
-                <div class="flex items-center gap-1.5 min-w-0">
+              <!-- Dolny pasek akcji pod kciuk -->
+              <div class="flex items-center justify-between gap-2 pt-1">
+                <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
                   <span
                     v-if="getTechDisplayMeta(item).lastTech"
-                    class="px-2 py-0.5 rounded-md text-[9.5px] font-black uppercase border truncate max-w-[165px]"
+                    class="px-2 py-0.5 rounded-md text-[9.5px] font-black uppercase border truncate max-w-[155px]"
                     :class="isDark ? 'text-slate-100' : 'text-slate-800'"
                     :style="getTechPillStyle(getTechDisplayMeta(item).lastTech)"
                     :title="getTechDisplayMeta(item).tooltip"
@@ -199,23 +237,23 @@
                     v-if="getItemVisits(item).length > 1"
                     type="button"
                     @click.stop="toggleRowVisits(item.id)"
-                    class="px-2 py-0.5 rounded-md border text-[9px] font-black uppercase cursor-pointer"
+                    class="h-7 px-2.5 rounded-lg border text-[9.5px] font-black uppercase flex items-center gap-1 cursor-pointer active:scale-95 transition-all"
                     :class="expandedRowIds.has(item.id)
                       ? 'bg-[var(--acc)] text-white border-[var(--acc)]'
                       : (isDark ? 'bg-violet-500/15 text-violet-300 border-violet-500/35' : 'bg-violet-50 text-violet-700 border-violet-200')"
                   >
-                    Wizyty ({{ getItemVisits(item).length }})
+                    <span>Wizyty ({{ getItemVisits(item).length }})</span>
                   </button>
                 </div>
 
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div class="flex items-center gap-1.5 shrink-0 ml-auto">
                   <a
                     v-if="getSummary(item).reportUrl"
                     :href="getSummary(item).reportUrl"
                     target="_blank"
                     rel="noopener noreferrer"
                     @click.stop
-                    class="px-2 py-1 rounded-lg border text-[9.5px] font-black uppercase"
+                    class="h-8 px-2.5 rounded-xl border text-[9.5px] font-black uppercase flex items-center justify-center"
                     :class="isDark ? 'bg-rose-500/15 border-rose-500/35 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-700'"
                   >
                     PDF
@@ -223,7 +261,7 @@
                   <button
                     type="button"
                     @click.stop="$emit('open-settlement', item.id)"
-                    class="border font-extrabold px-3 py-1 rounded-xl text-[10px] uppercase tracking-wider cursor-pointer"
+                    class="h-8 border font-extrabold px-3.5 rounded-xl text-[10px] uppercase tracking-wider cursor-pointer active:scale-95 transition-all"
                     :class="getActionBtnClass(item)"
                   >
                     {{ getActionBtnText(item) }}
@@ -239,16 +277,32 @@
                 <div
                   v-for="(v, vIdx) in getItemVisits(item)"
                   :key="'mv_' + v.key"
-                  class="p-2.5 rounded-xl border text-[11px] flex items-center justify-between gap-2"
+                  class="p-2.5 rounded-xl border text-[11px] space-y-1"
                   :class="isDark
                     ? (vIdx % 2 === 0 ? 'bg-slate-900 border-slate-800' : 'bg-slate-800 border-slate-700')
                     : (vIdx % 2 === 0 ? 'bg-white border-slate-200' : 'bg-slate-100 border-slate-200')"
                 >
-                  <div class="min-w-0">
-                    <div class="font-black text-[10px] text-violet-500 uppercase">Wizyta {{ v.label }} • {{ v.date }}</div>
-                    <div class="truncate font-semibold" :class="isDark ? 'text-slate-300' : 'text-slate-700'">{{ v.scopeText }}</div>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-black text-[10px] text-violet-500 uppercase truncate">
+                      Wizyta {{ v.label }} • {{ v.date }}{{ v.tech ? ` • ${v.tech}` : '' }}
+                    </span>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <span class="font-mono font-black">{{ v.amountText }}</span>
+                      <a
+                        v-if="v.reportUrl"
+                        :href="v.reportUrl"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        @click.stop
+                        class="px-1.5 py-0.5 rounded border text-[8.5px] font-black uppercase"
+                        :class="isDark ? 'bg-rose-500/15 border-rose-500/35 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-700'"
+                      >PDF</a>
+                    </div>
                   </div>
-                  <span class="font-mono font-black shrink-0">{{ v.amountText }}</span>
+                  <div class="font-semibold leading-snug line-clamp-2" :class="isDark ? 'text-slate-300' : 'text-slate-700'">
+                    {{ v.scopeText }}
+                  </div>
+                  <div v-if="v.notes" class="text-[10px] text-slate-400 line-clamp-1">{{ v.notes }}</div>
                 </div>
               </div>
             </div>
@@ -734,7 +788,7 @@ const resolveEffectiveVisitsForItem = (item) => {
   const sd = parseSavedJson(item)
   const dispId = String(item?.ticket_id || item?.id || '').toUpperCase().trim()
   const mode = String(sd?.settlement_mode || item?.settlement_mode || '').toUpperCase() === 'EKOEN' ||
-    /^(EE_|EKO-|OES\/)/.test(dispId) ? 'EKOEN' : 'EEP'
+    /^(EE_|EKO[-_]|OES[/_]|SERWIS[/_]|BEZ-QP[-_]|GT[-_]|(?:QP|ST)-\d+-\d{3})/.test(dispId) ? 'EKOEN' : 'EEP'
 
   let visits = []
   if (Array.isArray(sd?.visits_array) && sd.visits_array.length > 0) {
@@ -835,7 +889,7 @@ const computeSummaryOnce = (item) => {
   const sd = parseSavedJson(item)
   const dispId = String(item?.ticket_id || item?.id || '').toUpperCase().trim()
   const rawMode = String(item?.settlement_mode || sd?.settlement_mode || '').toUpperCase()
-  const mode = rawMode === 'EKOEN' || (!rawMode && /^(EE_|EKO[-_]|OES[/_]|SERWIS[/_])/.test(dispId)) ? 'EKOEN' : 'EEP'
+  const mode = rawMode === 'EKOEN' || (!rawMode && /^(EE_|EKO[-_]|OES[/_]|SERWIS[/_]|BEZ-QP[-_]|GT[-_]|(?:QP|ST)-\d+-\d{3})/.test(dispId)) ? 'EKOEN' : 'EEP'
   const reportUrl = sd?.report_url || item?.report_url || item?.raport_url || ''
   const visits = resolveEffectiveVisitsForItem(item)
   const visitsCount = visits.length
@@ -1006,7 +1060,7 @@ const buildVisitsForItem = (item) => {
   const sd = parseSavedJson(item)
   const dispId = String(item?.ticket_id || item?.id || '').toUpperCase().trim()
   const rootMode = String(sd?.settlement_mode || item?.settlement_mode || '').toUpperCase() === 'EKOEN' ||
-    /^(EE_|EKO-|OES\/)/.test(dispId) ? 'EKOEN' : 'EEP'
+    /^(EE_|EKO[-_]|OES[/_]|SERWIS[/_]|BEZ-QP[-_]|GT[-_]|(?:QP|ST)-\d+-\d{3})/.test(dispId) ? 'EKOEN' : 'EEP'
 
   const effectiveVisits = resolveEffectiveVisitsForItem(item)
 

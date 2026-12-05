@@ -53,51 +53,232 @@
     <div
       id="map-top-controls-bar"
       v-if="!(store.isLoading && store.stations.length === 0 && mapMode === 'territory')"
-      class="absolute top-4 sm:top-6 left-3 sm:left-6 z-[60] flex flex-row items-center gap-1.5 xl:gap-2 flex-wrap transition-all duration-300 ease-out"
+      class="absolute top-2.5 sm:top-6 left-3 sm:left-6 z-[60] flex flex-row items-center gap-1.5 xl:gap-2 flex-wrap transition-all duration-300 ease-out"
       :class="mapMode === 'logistics'
-        ? 'max-w-[calc(100%-1.5rem)] lg:max-w-[calc(100%-452px)] xl:max-w-[calc(100%-476px)]'
+        ? 'w-[calc(100%-1.5rem)] sm:w-auto max-w-[calc(100%-1.5rem)] lg:max-w-[calc(100%-452px)] xl:max-w-[calc(100%-476px)]'
         : 'max-w-[calc(100%-1.5rem)] sm:max-w-[calc(100%-3rem)]'"
     >
 
       <!-- =============================================================== -->
-      <!-- STAN 1: TRYB TERYTORIÓW                                         -->
+      <!-- STAN 1: TRYB TERYTORIÓW (KOMPAKTOWY NA MOBILE + PEŁNY NA PC)     -->
       <!-- =============================================================== -->
       <template v-if="mapMode === 'territory'">
-        <button
-          v-if="canManage"
-          @click="openAddStation"
-          class="map-ui-card shrink-0 box-border backdrop-blur-xl border shadow-lg px-3.5 sm:px-4 rounded-xl font-bold hover:border-[var(--acc)] hover:text-[var(--acc)] transition-all flex items-center gap-2 text-[12.5px] sm:text-[13px] h-[40px] sm:h-[42px] whitespace-nowrap cursor-pointer"
-          :class="isDark ? 'bg-slate-900/92 border-slate-700 text-slate-200' : 'bg-white/92 border-slate-200/90 text-slate-700 hover:bg-white'"
-        >
-          <svg class="w-4 h-4 text-[var(--acc)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-          <span>Dodaj stację</span>
-        </button>
 
-        <button
-          v-if="canManage"
-          @click="openSectorEditorFromUI"
-          class="map-ui-card shrink-0 box-border backdrop-blur-xl border shadow-lg px-3.5 sm:px-4 rounded-xl font-bold transition-all flex items-center gap-2 text-[12.5px] sm:text-[13px] h-[40px] sm:h-[42px] whitespace-nowrap cursor-pointer"
-          :class="isSectorEditorOpen
-            ? 'border-sky-500 text-sky-500 bg-sky-500/15'
-            : (isDark ? 'bg-slate-900/92 border-slate-700 text-slate-200 hover:border-sky-500 hover:text-sky-400' : 'bg-white/92 border-slate-200/90 text-slate-700 hover:bg-white hover:text-sky-600')"
-        >
-          <svg class="w-4 h-4" :class="isSectorEditorOpen ? 'text-sky-500' : 'text-slate-400'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>
-          <span>Edytor Terytoriów</span>
-        </button>
+        <!-- A. MOBILNY I TABLETOWY PASEK MAPY (< 1024px) -->
+        <div class="lg:hidden w-[calc(100vw-1.5rem)] sm:w-[calc(100vw-3rem)] space-y-2" @click.stop>
+          <!-- Wiersz 1: Szukajka Fly-To + Filtry + Przejście do Tras -->
+          <div class="flex items-center gap-1.5 w-full relative">
+            <div
+              class="map-ui-card relative flex-1 min-w-0 flex items-center h-10 backdrop-blur-xl border shadow-lg rounded-xl px-3 focus-within:border-[var(--acc)] transition-all"
+              :class="isDark ? 'bg-slate-900/94 border-slate-700' : 'bg-white/95 border-slate-200'"
+            >
+              <svg class="w-4 h-4 text-slate-400 shrink-0 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input
+                v-model="mapSearchQuery"
+                @focus="isSearchDropdownOpen = true; activeMenu = null"
+                @input="onMapSearchInput"
+                @keydown.enter.prevent="onMapSearchEnter"
+                @keydown.esc="isSearchDropdownOpen = false"
+                type="search"
+                inputmode="search"
+                placeholder="Szukaj QP, miasta, ulicy..."
+                class="w-full bg-transparent text-xs font-bold placeholder:text-slate-400 focus:outline-none"
+                :class="isDark ? 'text-slate-100' : 'text-slate-800'"
+              />
+              <button
+                v-if="mapSearchQuery"
+                type="button"
+                @click="clearMapSearch"
+                class="ml-1 text-slate-400 hover:text-red-500 text-xs font-black cursor-pointer"
+              >✕</button>
+            </div>
 
-        <button
-          @click="toggleSectors"
-          class="map-ui-card shrink-0 box-border backdrop-blur-xl border shadow-lg px-3.5 sm:px-4 rounded-xl font-bold transition-all flex items-center gap-2 text-[12.5px] sm:text-[13px] h-[40px] sm:h-[42px] whitespace-nowrap cursor-pointer"
-          :class="isDark ? 'bg-slate-900/92 border-slate-700 text-slate-200 hover:bg-slate-800' : 'bg-white/92 border-slate-200/90 text-slate-700 hover:bg-white'"
-        >
-          <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 17 22 12"/></svg>
-          <span>{{ showSectors ? 'Ukryj strefy' : 'Pokaż strefy' }}</span>
-        </button>
+            <button
+              type="button"
+              @click="toggleMenu('filter'); isSearchDropdownOpen = false"
+              class="map-ui-card h-10 px-3 rounded-xl border backdrop-blur-xl shadow-lg flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider shrink-0 active:scale-95 transition-all cursor-pointer"
+              :class="filterStatus !== '' || filterTech !== ''
+                ? 'border-[var(--acc)] text-[var(--acc)] bg-[var(--acc-soft)]'
+                : (isDark ? 'bg-slate-900/94 border-slate-700 text-slate-200' : 'bg-white/95 border-slate-200 text-slate-700')"
+            >
+              <svg class="w-3.5 h-3.5 shrink-0" :class="filterStatus !== '' || filterTech !== '' ? 'text-[var(--acc)]' : 'text-slate-400'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+              <span class="font-mono text-[10.5px]">{{ visibleStationsCount }}</span>
+            </button>
 
-        <!-- FILTRY MAPY + WIDOCZNOŚĆ ETYKIET QP -->
-        <div class="relative flex items-center shrink-0 box-border h-[40px] sm:h-[42px]" @click.stop>
+            <button
+              type="button"
+              @click="mapMode = 'logistics'"
+              class="map-ui-card h-10 px-3 rounded-xl bg-[var(--acc)] text-white text-[11px] font-black uppercase tracking-wider shadow-lg flex items-center gap-1.5 shrink-0 active:scale-95 transition-all cursor-pointer"
+            >
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+              <span>Trasy</span>
+            </button>
+
+            <!-- Mobilna lista podpowiedzi Fly-To -->
+            <div
+              v-if="isSearchDropdownOpen && searchSuggestions.length > 0"
+              class="absolute top-[46px] left-0 right-0 sm:right-auto sm:w-[370px] max-h-72 overflow-y-auto custom-scrollbar backdrop-blur-2xl border rounded-2xl shadow-2xl z-[120] divide-y animate-fadeIn"
+              :class="isDark ? 'bg-slate-900/98 border-slate-700 divide-slate-800' : 'bg-white/98 border-slate-200 divide-slate-200'"
+            >
+              <div
+                class="px-3.5 py-2 text-[9.5px] font-black uppercase tracking-widest text-slate-400 flex justify-between"
+                :class="isDark ? 'bg-[#0b1120]' : 'bg-slate-50'"
+              >
+                <span>{{ mapSearchQuery ? 'Wyniki wyszukiwania' : 'Aktywne zgłoszenia' }}</span>
+                <span>Dotknij = Leć</span>
+              </div>
+              <div
+                v-for="(item, sIdx) in searchSuggestions"
+                :key="'msug_' + item.id"
+                @click="flyToStation(item)"
+                class="px-3.5 py-2.5 hover:bg-[var(--acc-soft)] cursor-pointer transition-colors flex items-start justify-between gap-2"
+                :class="isDark ? (sIdx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800') : (sIdx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65')"
+              >
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-xs font-black font-mono text-[var(--acc)]">{{ item.shortQp }}</span>
+                    <span
+                      v-if="item.hasOpenTicket"
+                      class="px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase text-white"
+                      :style="{ backgroundColor: item.pinColor }"
+                    >
+                      {{ item.ticketCode ? `#${item.ticketCode}` : item.stateBadgeLabel }}
+                    </span>
+                    <span
+                      v-if="item.isScheduled"
+                      class="px-1.5 py-0.2 rounded border text-[8.5px] font-black uppercase"
+                      :class="isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35' : 'bg-emerald-100 text-emerald-800 border-emerald-300'"
+                    >
+                      Grafik {{ item.visitDateShort }}
+                    </span>
+                  </div>
+                  <div class="text-[11px] font-semibold truncate mt-0.5" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                    {{ item.city }}{{ item.address && item.address !== 'Brak adresu' ? `, ${item.address}` : '' }}
+                  </div>
+                </div>
+                <svg class="w-4 h-4 text-slate-400 shrink-0 mt-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+              </div>
+            </div>
+          </div>
+
+          <!-- Wiersz 2: Pigułki pod kciuk (Mój GPS, Awarie, Grafik, Strefy, + Stacja, Terytoria) -->
+          <div class="flex items-center gap-1.5 overflow-x-auto map-no-scrollbar pb-0.5">
+            <button
+              type="button"
+              :disabled="isLocatingUser"
+              @click="locateMeOnTerritoryMap"
+              class="map-ui-card h-8 px-3 rounded-xl border backdrop-blur-xl shadow-md text-[10.5px] font-black uppercase tracking-wider flex items-center gap-1.5 shrink-0 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+              :class="isDark ? 'bg-slate-900/92 border-slate-700 text-sky-300' : 'bg-white/94 border-slate-200 text-sky-700'"
+            >
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/></svg>
+              <span>{{ isLocatingUser ? 'GPS...' : 'Mój GPS' }}</span>
+            </button>
+
+            <button
+              type="button"
+              @click="setFilterStatus(filterStatus === 'HAS_TICKET' ? '' : 'HAS_TICKET')"
+              class="map-ui-card h-8 px-3 rounded-xl border backdrop-blur-xl shadow-md text-[10.5px] font-black uppercase tracking-wider flex items-center gap-1.5 shrink-0 active:scale-95 transition-all cursor-pointer"
+              :class="filterStatus === 'HAS_TICKET'
+                ? 'bg-red-600 text-white border-red-600'
+                : (isDark ? 'bg-slate-900/92 border-slate-700 text-slate-200' : 'bg-white/94 border-slate-200 text-slate-700')"
+            >
+              <span class="w-2 h-2 rounded-full shrink-0" :class="filterStatus === 'HAS_TICKET' ? 'bg-white' : 'bg-red-500'"></span>
+              <span>Awarie ({{ mapLegendCounts.ticketsTotal }})</span>
+            </button>
+
+            <button
+              type="button"
+              @click="setFilterStatus(filterStatus === 'SCHED_PLANNED' ? '' : 'SCHED_PLANNED')"
+              class="map-ui-card h-8 px-3 rounded-xl border backdrop-blur-xl shadow-md text-[10.5px] font-black uppercase tracking-wider flex items-center gap-1.5 shrink-0 active:scale-95 transition-all cursor-pointer"
+              :class="filterStatus === 'SCHED_PLANNED'
+                ? 'bg-emerald-600 text-white border-emerald-600'
+                : (isDark ? 'bg-slate-900/92 border-slate-700 text-slate-200' : 'bg-white/94 border-slate-200 text-slate-700')"
+            >
+              <span>W grafiku ({{ mapLegendCounts.scheduled }})</span>
+            </button>
+
+            <button
+              type="button"
+              @click="toggleSectors"
+              class="map-ui-card h-8 px-3 rounded-xl border backdrop-blur-xl shadow-md text-[10.5px] font-black uppercase tracking-wider shrink-0 active:scale-95 transition-all cursor-pointer"
+              :class="showSectors
+                ? 'border-[var(--acc)] text-[var(--acc)] bg-[var(--acc-soft)]'
+                : (isDark ? 'bg-slate-900/92 border-slate-700 text-slate-300' : 'bg-white/94 border-slate-200 text-slate-600')"
+            >
+              {{ showSectors ? 'Strefy: Wł' : 'Strefy: Wył' }}
+            </button>
+
+            <button
+              v-if="canManage"
+              type="button"
+              @click="openAddStation"
+              class="map-ui-card h-8 px-3 rounded-xl border backdrop-blur-xl shadow-md text-[10.5px] font-black uppercase tracking-wider shrink-0 active:scale-95 transition-all cursor-pointer"
+              :class="isDark ? 'bg-slate-900/92 border-slate-700 text-slate-200' : 'bg-white/94 border-slate-200 text-slate-700'"
+            >
+              + Stacja
+            </button>
+
+            <button
+              v-if="canManage"
+              type="button"
+              @click="openSectorEditorFromUI"
+              class="map-ui-card h-8 px-3 rounded-xl border backdrop-blur-xl shadow-md text-[10.5px] font-black uppercase tracking-wider shrink-0 active:scale-95 transition-all cursor-pointer"
+              :class="isSectorEditorOpen
+                ? 'border-sky-500 text-sky-500 bg-sky-500/15'
+                : (isDark ? 'bg-slate-900/92 border-slate-700 text-slate-200' : 'bg-white/94 border-slate-200 text-slate-700')"
+            >
+              Terytoria
+            </button>
+          </div>
+        </div>
+
+        <!-- B. DESKTOPOWY PASEK MAPY (>= 1024px — BEZ ZMIAN UKŁADU) -->
+        <div class="hidden lg:contents">
           <button
-            @click="toggleMenu('filter')"
+            v-if="canManage"
+            @click="openAddStation"
+            class="map-ui-card shrink-0 box-border backdrop-blur-xl border shadow-lg px-3.5 sm:px-4 rounded-xl font-bold hover:border-[var(--acc)] hover:text-[var(--acc)] transition-all flex items-center gap-2 text-[12.5px] sm:text-[13px] h-[40px] sm:h-[42px] whitespace-nowrap cursor-pointer"
+            :class="isDark ? 'bg-slate-900/92 border-slate-700 text-slate-200' : 'bg-white/92 border-slate-200/90 text-slate-700 hover:bg-white'"
+          >
+            <svg class="w-4 h-4 text-[var(--acc)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            <span>Dodaj stację</span>
+          </button>
+
+          <button
+            v-if="canManage"
+            @click="openSectorEditorFromUI"
+            class="map-ui-card shrink-0 box-border backdrop-blur-xl border shadow-lg px-3.5 sm:px-4 rounded-xl font-bold transition-all flex items-center gap-2 text-[12.5px] sm:text-[13px] h-[40px] sm:h-[42px] whitespace-nowrap cursor-pointer"
+            :class="isSectorEditorOpen
+              ? 'border-sky-500 text-sky-500 bg-sky-500/15'
+              : (isDark ? 'bg-slate-900/92 border-slate-700 text-slate-200 hover:border-sky-500 hover:text-sky-400' : 'bg-white/92 border-slate-200/90 text-slate-700 hover:bg-white hover:text-sky-600')"
+          >
+            <svg class="w-4 h-4" :class="isSectorEditorOpen ? 'text-sky-500' : 'text-slate-400'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>
+            <span>Edytor Terytoriów</span>
+          </button>
+
+          <button
+            @click="toggleSectors"
+            class="map-ui-card shrink-0 box-border backdrop-blur-xl border shadow-lg px-3.5 sm:px-4 rounded-xl font-bold transition-all flex items-center gap-2 text-[12.5px] sm:text-[13px] h-[40px] sm:h-[42px] whitespace-nowrap cursor-pointer"
+            :class="isDark ? 'bg-slate-900/92 border-slate-700 text-slate-200 hover:bg-slate-800' : 'bg-white/92 border-slate-200/90 text-slate-700 hover:bg-white'"
+          >
+            <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 17 22 12"/></svg>
+            <span>{{ showSectors ? 'Ukryj strefy' : 'Pokaż strefy' }}</span>
+          </button>
+
+          <button
+            type="button"
+            :disabled="isLocatingUser"
+            @click="locateMeOnTerritoryMap"
+            class="map-ui-card shrink-0 box-border backdrop-blur-xl border shadow-lg px-3 rounded-xl font-bold transition-all flex items-center gap-1.5 text-[12.5px] h-[42px] whitespace-nowrap cursor-pointer hover:border-sky-500 hover:text-sky-500 disabled:opacity-50"
+            :class="isDark ? 'bg-slate-900/92 border-slate-700 text-slate-200' : 'bg-white/92 border-slate-200/90 text-slate-700 hover:bg-white'"
+            title="Wycentruj mapę na mojej lokalizacji GPS"
+          >
+            <svg class="w-4 h-4 text-sky-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/></svg>
+            <span>Mój GPS</span>
+          </button>
+
+          <button
+            @click.stop="toggleMenu('filter')"
             class="map-ui-card backdrop-blur-xl border shadow-lg px-3.5 sm:px-4 rounded-xl font-bold transition-all flex items-center gap-2 text-[12.5px] sm:text-[13px] h-[40px] sm:h-[42px] whitespace-nowrap cursor-pointer shrink-0 box-border"
             :class="filterStatus !== '' || filterTech !== ''
               ? 'border-[var(--acc)] text-[var(--acc)] bg-[var(--acc-soft)]'
@@ -113,228 +294,242 @@
             </span>
           </button>
 
-          <div
-            v-if="activeMenu === 'filter'"
-            class="absolute top-[48px] left-0 w-[calc(100vw-1.5rem)] sm:w-[410px] backdrop-blur-2xl rounded-2xl shadow-2xl border p-5 z-[120] flex flex-col gap-4 animate-fadeIn whitespace-normal"
-            :class="isDark ? 'bg-slate-900/98 border-slate-700 text-slate-100' : 'bg-white/98 border-slate-200 text-slate-800'"
-          >
-            <div class="border-b pb-3 flex justify-between items-center" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
-              <div>
-                <h3 class="font-black text-sm tracking-tight">Filtrowanie stacji i zgłoszeń</h3>
-                <p class="text-[11px] font-semibold text-slate-400 mt-0.5">Widoczne na mapie: {{ visibleStationsCount }} z {{ enrichedStationsIndex.length }}</p>
+          <!-- WYSZUKIWARKA STACJI DESKTOP -->
+          <div class="relative flex items-center shrink-0 h-[42px]" @click.stop>
+            <div
+              class="relative flex items-center h-[42px] backdrop-blur-xl border shadow-lg rounded-xl px-3 w-56 focus-within:border-[var(--acc)] transition-all"
+              :class="isDark ? 'bg-slate-900/92 border-slate-700' : 'bg-white/92 border-slate-200/90 focus-within:bg-white'"
+            >
+              <svg class="w-4 h-4 text-slate-400 shrink-0 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input
+                v-model="mapSearchQuery"
+                @focus="isSearchDropdownOpen = true; activeMenu = null"
+                @input="onMapSearchInput"
+                @keydown.enter.prevent="onMapSearchEnter"
+                @keydown.esc="isSearchDropdownOpen = false"
+                type="text"
+                placeholder="Szukaj QP, miasta..."
+                class="w-full bg-transparent text-[12.5px] font-bold placeholder:text-slate-400 focus:outline-none"
+                :class="isDark ? 'text-slate-100' : 'text-slate-800'"
+              />
+              <button
+                v-if="mapSearchQuery"
+                type="button"
+                @click="clearMapSearch"
+                class="ml-1 text-slate-400 hover:text-red-500 text-xs font-black cursor-pointer"
+                title="Wyczyść wyszukiwanie"
+              >✕</button>
+            </div>
+
+            <div
+              v-if="isSearchDropdownOpen && searchSuggestions.length > 0"
+              class="absolute top-[48px] left-0 w-[370px] max-h-80 overflow-y-auto custom-scrollbar backdrop-blur-2xl border rounded-2xl shadow-2xl z-[110] divide-y animate-fadeIn whitespace-normal"
+              :class="isDark ? 'bg-slate-900/98 border-slate-700 divide-slate-800' : 'bg-white/98 border-slate-200 divide-slate-200'"
+            >
+              <div
+                class="px-3.5 py-2 text-[9.5px] font-black uppercase tracking-widest text-slate-400 flex justify-between"
+                :class="isDark ? 'bg-[#0b1120]' : 'bg-slate-50'"
+              >
+                <span>{{ mapSearchQuery ? 'Wyniki wyszukiwania' : 'Aktywne zgłoszenia na mapie' }}</span>
+                <span>Kliknij = Leć do stacji</span>
               </div>
+              <div
+                v-for="(item, sIdx) in searchSuggestions"
+                :key="item.id"
+                @click="flyToStation(item)"
+                class="px-3.5 py-2.5 hover:bg-[var(--acc-soft)] cursor-pointer transition-colors flex items-start justify-between gap-2"
+                :class="isDark ? (sIdx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800') : (sIdx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65')"
+              >
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-xs font-black font-mono text-[var(--acc)]">{{ item.shortQp }}</span>
+                    <span
+                      v-if="item.hasOpenTicket"
+                      class="px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase text-white"
+                      :style="{ backgroundColor: item.pinColor }"
+                    >
+                      {{ item.ticketCode ? `#${item.ticketCode}` : item.stateBadgeLabel }}
+                    </span>
+                    <span
+                      v-if="item.isScheduled"
+                      class="px-1.5 py-0.2 rounded border text-[8.5px] font-black uppercase"
+                      :class="isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35' : 'bg-emerald-100 text-emerald-800 border-emerald-300'"
+                    >
+                      Grafik {{ item.visitDateShort }}
+                    </span>
+                  </div>
+                  <div class="text-[11px] font-semibold truncate mt-0.5" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                    {{ item.city }}{{ item.address && item.address !== 'Brak adresu' ? `, ${item.address}` : '' }}
+                  </div>
+                </div>
+                <svg class="w-4 h-4 text-slate-400 shrink-0 mt-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+              </div>
+            </div>
+          </div>
+
+          <button
+            @click="mapMode = 'logistics'"
+            class="map-ui-card shrink-0 box-border bg-[var(--acc)] hover:brightness-95 border border-[var(--acc)] shadow-lg px-4 rounded-xl text-white font-extrabold transition-all flex items-center gap-2 text-[13px] h-[42px] whitespace-nowrap cursor-pointer"
+            :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.30)}` }"
+          >
+            <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+            <span>Trasy logistyczne</span>
+          </button>
+        </div>
+
+        <!-- C. WSPÓLNY PANEL FILTRÓW MAPY (BOTTOM SHEET NA MOBILE / POPOVER NA PC) -->
+        <div
+          v-if="activeMenu === 'filter'"
+          class="sm:hidden fixed inset-0 bg-slate-950/55 backdrop-blur-xs z-[460]"
+          @click.stop="activeMenu = null"
+        ></div>
+        <div
+          v-if="activeMenu === 'filter'"
+          @click.stop
+          class="fixed sm:absolute inset-x-0 bottom-0 sm:inset-auto sm:top-[52px] sm:left-0 lg:left-[340px] w-full sm:w-[410px] max-h-[82dvh] overflow-y-auto custom-scrollbar backdrop-blur-2xl rounded-t-3xl sm:rounded-2xl shadow-2xl border p-4 sm:p-5 z-[470] sm:z-[120] flex flex-col gap-4 animate-fadeIn whitespace-normal"
+          :class="isDark ? 'bg-slate-900/98 border-slate-700 text-slate-100' : 'bg-white/98 border-slate-200 text-slate-800'"
+          style="padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));"
+        >
+          <div class="border-b pb-3 flex justify-between items-center gap-2" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+            <div>
+              <h3 class="font-black text-sm tracking-tight">Filtrowanie stacji i zgłoszeń</h3>
+              <p class="text-[11px] font-semibold text-slate-400 mt-0.5">Widoczne na mapie: {{ visibleStationsCount }} z {{ enrichedStationsIndex.length }}</p>
+            </div>
+            <div class="flex items-center gap-1.5">
               <button
                 v-if="filterStatus !== '' || filterTech !== ''"
+                type="button"
                 @click="setFilterStatus(''); setFilterTech('')"
                 class="px-2.5 py-1 rounded-lg text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors border"
                 :class="isDark ? 'bg-rose-500/20 border-rose-500/35 text-rose-300 hover:bg-rose-500/30' : 'bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-600'"
               >
                 Wyczyść
               </button>
+              <button
+                type="button"
+                @click="activeMenu = null"
+                class="sm:hidden w-8 h-8 rounded-xl border flex items-center justify-center text-slate-400 font-black cursor-pointer"
+                :class="isDark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'"
+              >✕</button>
             </div>
+          </div>
 
-            <!-- 1. Siatka statusów -->
-            <div>
-              <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-400 mb-2">Status operacyjny i Harmonogram</label>
-              <div class="grid grid-cols-2 gap-1.5">
-                <button
-                  v-for="opt in statusFilterOptions"
-                  :key="opt.val"
-                  type="button"
-                  @click="setFilterStatus(opt.val)"
-                  class="px-3 py-2 rounded-xl border text-left transition-all flex items-center justify-between gap-2 cursor-pointer"
-                  :class="filterStatus === opt.val
-                    ? 'border-[var(--acc)] bg-[var(--acc-soft)] shadow-2xs'
-                    : (isDark ? 'border-slate-800 bg-[#0b1120]/70 hover:border-slate-700 text-slate-200' : 'border-slate-200/80 bg-slate-50/70 hover:bg-white hover:border-slate-300 text-slate-700')"
-                >
-                  <div class="flex items-center gap-2 min-w-0">
-                    <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: opt.dot }"></span>
-                    <span class="text-[11.5px] font-extrabold truncate">{{ opt.label }}</span>
-                  </div>
-                  <span
-                    class="text-[10px] font-mono font-black px-1.5 py-0.5 rounded border shrink-0"
-                    :class="isDark ? 'bg-slate-900 text-slate-300 border-slate-700' : 'bg-white/90 text-slate-600 border-slate-200/70'"
-                  >
-                    {{ opt.count }}
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            <!-- 2. Wybór technika -->
-            <div>
-              <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-400 mb-1.5">Przypisany Technik</label>
-              <select
-                :value="filterTech"
-                @change="setFilterTech($event.target.value)"
-                class="w-full h-10 px-3.5 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)] cursor-pointer"
-                :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-slate-50 focus:bg-white text-slate-800'"
+          <div>
+            <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-400 mb-2">Status operacyjny i Harmonogram</label>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button
+                v-for="opt in statusFilterOptions"
+                :key="opt.val"
+                type="button"
+                @click="setFilterStatus(opt.val)"
+                class="px-3 py-2 rounded-xl border text-left transition-all flex items-center justify-between gap-2 cursor-pointer"
+                :class="filterStatus === opt.val
+                  ? 'border-[var(--acc)] bg-[var(--acc-soft)] shadow-2xs'
+                  : (isDark ? 'border-slate-800 bg-[#0b1120]/70 hover:border-slate-700 text-slate-200' : 'border-slate-200/80 bg-slate-50/70 hover:bg-white hover:border-slate-300 text-slate-700')"
               >
-                <option value="">Wszyscy technicy (Cała Polska)</option>
-                <option v-for="t in uniqueTechNames" :key="t" :value="t.toLowerCase()">{{ t }}</option>
-              </select>
-            </div>
-
-            <!-- 3. Przełącznik widoczności etykiet QP -->
-            <div class="pt-3 border-t" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
-              <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-400 mb-2">Widoczność napisów QP na mapie</label>
-              <div
-                class="grid grid-cols-2 gap-1.5 p-1.5 rounded-xl border"
-                :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-100 border-slate-200'"
-              >
-                <button
-                  v-for="lm in [
-                    { id: 'AUTO', label: 'Auto (Region)' },
-                    { id: 'TICKETS', label: 'Tylko zgłoszenia' },
-                    { id: 'ALL', label: 'Zawsze widoczne' },
-                    { id: 'NONE', label: 'Ukryte' }
-                  ]"
-                  :key="lm.id"
-                  type="button"
-                  @click="setLabelMode(lm.id)"
-                  class="py-2 px-2.5 rounded-lg text-[11px] font-black transition-all cursor-pointer"
-                  :class="labelVisibilityMode === lm.id
-                    ? 'bg-[var(--acc)] text-white shadow-xs'
-                    : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800')"
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: opt.dot }"></span>
+                  <span class="text-[11.5px] font-extrabold truncate">{{ opt.label }}</span>
+                </div>
+                <span
+                  class="text-[10px] font-mono font-black px-1.5 py-0.5 rounded border shrink-0"
+                  :class="isDark ? 'bg-slate-900 text-slate-300 border-slate-700' : 'bg-white/90 text-slate-600 border-slate-200/70'"
                 >
-                  {{ lm.label }}
-                </button>
-              </div>
+                  {{ opt.count }}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-400 mb-1.5">Przypisany Technik</label>
+            <select
+              :value="filterTech"
+              @change="setFilterTech($event.target.value)"
+              class="w-full h-10 px-3.5 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+              :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-slate-50 focus:bg-white text-slate-800'"
+            >
+              <option value="">Wszyscy technicy (Cała Polska)</option>
+              <option v-for="t in uniqueTechNames" :key="t" :value="t.toLowerCase()">{{ t }}</option>
+            </select>
+          </div>
+
+          <div class="pt-3 border-t" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+            <label class="block text-[10.5px] font-black uppercase tracking-wider text-slate-400 mb-2">Widoczność napisów QP na mapie</label>
+            <div
+              class="grid grid-cols-2 gap-1.5 p-1.5 rounded-xl border"
+              :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-100 border-slate-200'"
+            >
+              <button
+                v-for="lm in [
+                  { id: 'AUTO', label: 'Auto (Region)' },
+                  { id: 'TICKETS', label: 'Tylko zgłoszenia' },
+                  { id: 'ALL', label: 'Zawsze widoczne' },
+                  { id: 'NONE', label: 'Ukryte' }
+                ]"
+                :key="lm.id"
+                type="button"
+                @click="setLabelMode(lm.id)"
+                class="py-2 px-2.5 rounded-lg text-[11px] font-black transition-all cursor-pointer"
+                :class="labelVisibilityMode === lm.id
+                  ? 'bg-[var(--acc)] text-white shadow-xs'
+                  : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800')"
+              >
+                {{ lm.label }}
+              </button>
             </div>
           </div>
         </div>
-
-        <!-- WYSZUKIWARKA STACJI QP / MIASTA / ZGŁOSZEŃ Z NALOTEM FLY-TO -->
-        <div class="relative flex items-center shrink-0 h-[40px] sm:h-[42px]" @click.stop>
-          <div
-            class="relative flex items-center h-[40px] sm:h-[42px] backdrop-blur-xl border shadow-lg rounded-xl px-3 w-48 sm:w-56 focus-within:border-[var(--acc)] transition-all"
-            :class="isDark ? 'bg-slate-900/92 border-slate-700' : 'bg-white/92 border-slate-200/90 focus-within:bg-white'"
-          >
-            <svg class="w-4 h-4 text-slate-400 shrink-0 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input
-              v-model="mapSearchQuery"
-              @focus="isSearchDropdownOpen = true; activeMenu = null"
-              @input="onMapSearchInput"
-              @keydown.enter.prevent="onMapSearchEnter"
-              @keydown.esc="isSearchDropdownOpen = false"
-              type="text"
-              placeholder="Szukaj QP, miasta..."
-              class="w-full bg-transparent text-[12.5px] font-bold placeholder:text-slate-400 focus:outline-none"
-              :class="isDark ? 'text-slate-100' : 'text-slate-800'"
-            />
-            <button
-              v-if="mapSearchQuery"
-              type="button"
-              @click="clearMapSearch"
-              class="ml-1 text-slate-400 hover:text-red-500 text-xs font-black cursor-pointer"
-              title="Wyczyść wyszukiwanie"
-            >✕</button>
-          </div>
-
-          <!-- Lista podpowiedzi Fly-To ze wzmocnioną zebrą -->
-          <div
-            v-if="isSearchDropdownOpen && searchSuggestions.length > 0"
-            class="absolute top-[48px] left-0 w-[330px] sm:w-[370px] max-h-80 overflow-y-auto custom-scrollbar backdrop-blur-2xl border rounded-2xl shadow-2xl z-[110] divide-y animate-fadeIn whitespace-normal"
-            :class="isDark ? 'bg-slate-900/98 border-slate-700 divide-slate-800' : 'bg-white/98 border-slate-200 divide-slate-200'"
-          >
-            <div
-              class="px-3.5 py-2 text-[9.5px] font-black uppercase tracking-widest text-slate-400 flex justify-between"
-              :class="isDark ? 'bg-[#0b1120]' : 'bg-slate-50'"
-            >
-              <span>{{ mapSearchQuery ? 'Wyniki wyszukiwania' : 'Aktywne zgłoszenia na mapie' }}</span>
-              <span>Kliknij = Leć do stacji</span>
-            </div>
-            <div
-              v-for="(item, sIdx) in searchSuggestions"
-              :key="item.id"
-              @click="flyToStation(item)"
-              class="px-3.5 py-2.5 hover:bg-[var(--acc-soft)] cursor-pointer transition-colors flex items-start justify-between gap-2"
-              :class="isDark ? (sIdx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800') : (sIdx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65')"
-            >
-              <div class="min-w-0">
-                <div class="flex items-center gap-1.5 flex-wrap">
-                  <span class="text-xs font-black font-mono text-[var(--acc)]">{{ item.shortQp }}</span>
-                  <span
-                    v-if="item.hasOpenTicket"
-                    class="px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase text-white"
-                    :style="{ backgroundColor: item.pinColor }"
-                  >
-                    {{ item.ticketCode ? `#${item.ticketCode}` : item.stateBadgeLabel }}
-                  </span>
-                  <span
-                    v-if="item.isScheduled"
-                    class="px-1.5 py-0.2 rounded border text-[8.5px] font-black uppercase"
-                    :class="isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35' : 'bg-emerald-100 text-emerald-800 border-emerald-300'"
-                  >
-                    Grafik {{ item.visitDateShort }}
-                  </span>
-                </div>
-                <div class="text-[11px] font-semibold truncate mt-0.5" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
-                  {{ item.city }}{{ item.address && item.address !== 'Brak adresu' ? `, ${item.address}` : '' }}
-                </div>
-              </div>
-              <svg class="w-4 h-4 text-slate-400 shrink-0 mt-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
-            </div>
-          </div>
-        </div>
-
-        <!-- Przycisk przejścia do tras logistycznych -->
-        <button
-          @click="mapMode = 'logistics'"
-          class="map-ui-card shrink-0 box-border bg-[var(--acc)] hover:brightness-95 border border-[var(--acc)] shadow-lg px-4 rounded-xl text-white font-extrabold transition-all flex items-center gap-2 text-[12.5px] sm:text-[13px] h-[40px] sm:h-[42px] whitespace-nowrap cursor-pointer"
-          :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.30)}` }"
-        >
-          <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
-          <span>Trasy logistyczne</span>
-        </button>
       </template>
 
       <!-- =============================================================== -->
-      <!-- STAN 2: TRYB TRAS LOGISTYCZNYCH (SYSTEM TYGODNIOWY + KALENDARZ) -->
+      <!-- STAN 2: TRYB TRAS LOGISTYCZNYCH (KOMPAKTOWY NA MOBILE + PC)     -->
       <!-- =============================================================== -->
       <template v-else-if="mapMode === 'logistics'">
         <button
           @click="mapMode = 'territory'"
-          class="map-ui-card shrink-0 box-border backdrop-blur-xl border shadow-lg px-3.5 rounded-xl font-extrabold hover:border-[var(--acc)] hover:text-[var(--acc)] transition-all flex items-center gap-1.5 text-[12.5px] h-[40px] sm:h-[42px] whitespace-nowrap z-[100] relative cursor-pointer"
+          class="map-ui-card shrink-0 box-border backdrop-blur-xl border shadow-lg px-2.5 sm:px-3.5 rounded-xl font-extrabold hover:border-[var(--acc)] hover:text-[var(--acc)] transition-all flex items-center gap-1 sm:gap-1.5 text-[11.5px] sm:text-[12.5px] h-9 sm:h-[42px] whitespace-nowrap z-[100] relative cursor-pointer"
           :class="isDark ? 'bg-slate-900/95 border-slate-700 text-slate-200' : 'bg-white/95 border-slate-200/90 text-slate-700'"
         >
-          <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
-          <span>Mapa Terytoriów</span>
+          <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+          <span class="sm:hidden">Mapa</span>
+          <span class="hidden sm:inline">Mapa Terytoriów</span>
         </button>
 
         <!-- Szybki powrót do Harmonogramu -->
         <button
           @click="$emit('switch-view', 'schedule')"
-          class="map-ui-card shrink-0 box-border backdrop-blur-xl border shadow-lg px-3.5 rounded-xl font-extrabold hover:border-[var(--acc)] hover:text-[var(--acc)] transition-all flex items-center gap-1.5 text-[12.5px] h-[40px] sm:h-[42px] whitespace-nowrap z-[100] relative cursor-pointer"
+          class="map-ui-card shrink-0 box-border backdrop-blur-xl border shadow-lg px-2.5 sm:px-3.5 rounded-xl font-extrabold hover:border-[var(--acc)] hover:text-[var(--acc)] transition-all flex items-center gap-1 sm:gap-1.5 text-[11.5px] sm:text-[12.5px] h-9 sm:h-[42px] whitespace-nowrap z-[100] relative cursor-pointer"
           :class="isDark ? 'bg-slate-900/95 border-slate-700 text-slate-200' : 'bg-white/95 border-slate-200/90 text-slate-700'"
           title="Wróć jednym kliknięciem do Harmonogramu Serwisowego"
         >
-          <svg class="w-4 h-4 text-[var(--acc)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-          <span>Harmonogram</span>
+          <svg class="w-4 h-4 text-[var(--acc)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span class="sm:hidden">Grafik</span>
+          <span class="hidden sm:inline">Harmonogram</span>
         </button>
 
-        <!-- Główny pasek parametrów trasy -->
+        <!-- Główny pasek parametrów trasy (2 zwarte wiersze na telefonie / 1 linia na PC) -->
         <div
-          class="map-ui-card backdrop-blur-xl border shadow-lg rounded-xl flex flex-wrap items-center px-2 py-1.5 min-h-[42px] gap-2 z-[100] relative"
+          class="map-ui-card w-full sm:w-auto backdrop-blur-xl border shadow-lg rounded-xl grid grid-cols-12 sm:flex sm:flex-wrap items-center p-1.5 sm:px-2 sm:py-1.5 sm:min-h-[42px] gap-1.5 sm:gap-2 z-[100] relative"
           :class="isDark ? 'bg-slate-900/95 border-slate-700' : 'bg-white/95 border-slate-200/90'"
         >
           <!-- Wybór technika -->
           <select
             id="route-tech-select"
             v-model="routeTech"
-            class="h-[30px] text-xs font-extrabold border rounded-lg px-2 outline-none hover:border-[var(--acc)] focus:border-[var(--acc)] w-36 xl:w-44 cursor-pointer"
+            class="col-span-5 sm:w-36 xl:w-44 h-8 sm:h-[30px] text-[11px] sm:text-xs font-extrabold border rounded-lg px-2 outline-none hover:border-[var(--acc)] focus:border-[var(--acc)] cursor-pointer truncate"
             :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-700 focus:bg-white'"
           >
-            <option value="">-- Wybierz technika --</option>
+            <option value="">-- Technik --</option>
             <option v-for="tech in availableRouteTechs" :key="tech.id" :value="tech.id">{{ tech.name }}</option>
           </select>
 
-          <!-- Tygodniowy Selektor Okresu + Kalendarz Zakresu + Archiwum -->
-          <div class="relative flex items-center h-[30px]" @click.stop>
+          <!-- Tygodniowy Selektor Okresu -->
+          <div class="col-span-7 sm:w-auto flex items-center h-8 sm:h-[30px] min-w-0" @click.stop>
             <button
               type="button"
               @click="shiftRouteWeek(-1)"
-              class="h-[30px] w-7 rounded-l-lg border border-r-0 hover:text-[var(--acc)] flex items-center justify-center text-xs font-black cursor-pointer transition-colors"
+              class="h-full w-7 shrink-0 rounded-l-lg border border-r-0 hover:text-[var(--acc)] flex items-center justify-center text-xs font-black cursor-pointer transition-colors"
               :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-300' : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-500'"
               title="Poprzedni tydzień"
             >◀</button>
@@ -342,220 +537,32 @@
             <button
               type="button"
               @click="isRoutePeriodOpen = !isRoutePeriodOpen"
-              class="h-[30px] px-3 border text-xs font-extrabold flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+              class="h-full flex-1 sm:flex-initial min-w-0 px-2 sm:px-3 border text-[11px] sm:text-xs font-extrabold flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer transition-colors whitespace-nowrap overflow-hidden"
               :class="isRoutePeriodOpen
                 ? 'border-[var(--acc)] text-[var(--acc)] bg-[var(--acc-soft)]'
                 : (isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100 hover:bg-slate-800' : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-800')"
             >
-              <svg class="w-3.5 h-3.5 text-[var(--acc)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-              <span>{{ activeRouteRange.shortLabel }}</span>
+              <svg class="hidden sm:block w-3.5 h-3.5 text-[var(--acc)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              <span class="sm:hidden truncate">{{ activeRouteRange.mobileLabel }}</span>
+              <span class="hidden sm:inline">{{ activeRouteRange.shortLabel }}</span>
               <span
-                class="px-1.5 py-0.2 rounded border text-[10px] font-mono font-black"
+                class="px-1.5 py-0.2 rounded border text-[9.5px] sm:text-[10px] font-mono font-black shrink-0"
                 :class="[
                   isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200',
                   activeRangeVisitCount > 0 ? 'text-[var(--acc)]' : 'text-slate-400'
                 ]"
               >
-                {{ activeRangeVisitCount }} wiz.
+                {{ activeRangeVisitCount }}<span class="hidden sm:inline"> wiz.</span>
               </span>
             </button>
 
             <button
               type="button"
               @click="shiftRouteWeek(1)"
-              class="h-[30px] w-7 rounded-r-lg border border-l-0 hover:text-[var(--acc)] flex items-center justify-center text-xs font-black cursor-pointer transition-colors"
+              class="h-full w-7 shrink-0 rounded-r-lg border border-l-0 hover:text-[var(--acc)] flex items-center justify-center text-xs font-black cursor-pointer transition-colors"
               :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-300' : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-500'"
               title="Następny tydzień"
             >▶</button>
-
-            <!-- ROZWIJANE OKNO TYGODNI, ARCHIWUM ORAZ KALENDARZA ZAKRESÓW -->
-            <div
-              v-if="isRoutePeriodOpen"
-              @click.stop
-              class="absolute top-[38px] left-0 w-[calc(100vw-2rem)] sm:w-[400px] rounded-2xl shadow-2xl border p-4 z-[150] space-y-3.5 animate-fadeIn whitespace-normal"
-              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
-            >
-              <!-- 1. Szybkie opcje domyślne -->
-              <div>
-                <div class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Domyślne okresy planowania</div>
-                <div class="grid grid-cols-2 gap-1.5">
-                  <button
-                    v-for="preset in routeWeekPresets"
-                    :key="preset.mode"
-                    type="button"
-                    @click="selectRoutePreset(preset.mode)"
-                    class="p-2 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-1.5"
-                    :class="routePeriodMode === preset.mode
-                      ? 'border-[var(--acc)] bg-[var(--acc-soft)] shadow-2xs'
-                      : (isDark ? 'border-slate-800 bg-[#0b1120]/70 hover:border-slate-700 text-slate-200' : 'border-slate-200/80 bg-slate-50/70 hover:bg-white text-slate-700')"
-                  >
-                    <div class="min-w-0">
-                      <div class="text-[11px] font-black truncate">{{ preset.title }}</div>
-                      <div class="text-[9.5px] font-mono font-bold text-slate-400 truncate">{{ preset.sub }}</div>
-                    </div>
-                    <span
-                      class="px-1.5 py-0.5 rounded-md border text-[10px] font-mono font-black shrink-0"
-                      :class="[
-                        isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200/80',
-                        preset.count > 0 ? 'text-[var(--acc)]' : 'text-slate-400'
-                      ]"
-                    >
-                      {{ preset.count }}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              <!-- 2. Przełącznik: Archiwum Tygodni vs Kalendarz -->
-              <div
-                class="flex p-1 rounded-xl border"
-                :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-100 border-slate-200'"
-              >
-                <button
-                  type="button"
-                  @click="periodPopoverTab = 'WEEKS'"
-                  class="flex-1 py-1.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
-                  :class="periodPopoverTab === 'WEEKS'
-                    ? 'bg-[var(--acc)] text-white shadow-2xs'
-                    : 'text-slate-400 hover:text-slate-200'"
-                >
-                  Tygodnie i Archiwum ({{ indexedScheduleWeeks.totalCount }})
-                </button>
-                <button
-                  type="button"
-                  @click="periodPopoverTab = 'CALENDAR'"
-                  class="flex-1 py-1.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
-                  :class="periodPopoverTab === 'CALENDAR'
-                    ? 'bg-[var(--acc)] text-white shadow-2xs'
-                    : 'text-slate-400 hover:text-slate-200'"
-                >
-                  Kalendarz (Od – Do)
-                </button>
-              </div>
-
-              <!-- ZAKŁADKA A: ZAPLANOWANE ORAZ ARCHIWALNE TYGODNIE -->
-              <div v-if="periodPopoverTab === 'WEEKS'" class="max-h-60 overflow-y-auto custom-scrollbar pr-1 space-y-3">
-                <div v-if="indexedScheduleWeeks.upcoming.length > 0">
-                  <div class="text-[9.5px] font-black uppercase tracking-widest text-[var(--acc)] mb-1.5 px-1">Zaplanowane nadchodzące tygodnie</div>
-                  <div class="space-y-1">
-                    <button
-                      v-for="(wk, uIdx) in indexedScheduleWeeks.upcoming"
-                      :key="wk.key"
-                      type="button"
-                      @click="selectSpecificIsoWeek(wk)"
-                      class="w-full px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer hover:border-[var(--acc)]"
-                      :class="activeRouteRange.weekKey === wk.key
-                        ? 'border-[var(--acc)] bg-[var(--acc-soft)]'
-                        : (isDark ? (uIdx % 2 === 0 ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-800 border-slate-700') : (uIdx % 2 === 0 ? 'bg-white border-slate-200' : 'bg-slate-200/65 border-slate-300/80'))"
-                    >
-                      <div class="flex items-center gap-2 min-w-0">
-                        <span class="font-mono font-black text-xs">{{ wk.weekTitle }}</span>
-                        <span class="text-[10.5px] font-semibold text-slate-400">({{ wk.shortRange }})</span>
-                      </div>
-                      <div class="flex items-center gap-1.5 shrink-0">
-                        <span v-if="wk.savedKm" class="text-[9.5px] font-mono font-bold text-slate-400 px-1.5 py-0.5 rounded border border-slate-500/25">{{ wk.savedKm }}</span>
-                        <span class="px-2 py-0.5 rounded-md bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)] text-[10px] font-mono font-black">{{ wk.visitCount }} wiz.</span>
-                      </div>
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <div class="text-[9.5px] font-black uppercase tracking-widest text-slate-400 mb-1.5 px-1">Archiwum tygodni</div>
-                  <div v-if="indexedScheduleWeeks.archive.length === 0" class="py-6 text-center text-xs font-bold text-slate-400 rounded-xl border border-dashed border-slate-500/30">
-                    Brak zapisanych tygodni archiwalnych dla wybranego filtra.
-                  </div>
-                  <div v-else class="space-y-1">
-                    <button
-                      v-for="(wk, aIdx) in indexedScheduleWeeks.archive"
-                      :key="wk.key"
-                      type="button"
-                      @click="selectSpecificIsoWeek(wk)"
-                      class="w-full px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer hover:border-[var(--acc)]"
-                      :class="activeRouteRange.weekKey === wk.key
-                        ? 'border-[var(--acc)] bg-[var(--acc-soft)]'
-                        : (isDark ? (aIdx % 2 === 0 ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-800 border-slate-700') : (aIdx % 2 === 0 ? 'bg-white border-slate-200' : 'bg-slate-200/65 border-slate-300/80'))"
-                    >
-                      <div class="flex items-center gap-2 min-w-0">
-                        <span class="font-mono font-black text-xs">{{ wk.weekTitle }}</span>
-                        <span class="text-[10.5px] font-semibold text-slate-400">({{ wk.shortRange }})</span>
-                      </div>
-                      <div class="flex items-center gap-1.5 shrink-0">
-                        <span v-if="wk.savedKm" class="text-[9.5px] font-mono font-bold text-[var(--acc)] bg-[var(--acc-soft)] px-1.5 py-0.5 rounded border border-[var(--acc-border)]">{{ wk.savedKm }}</span>
-                        <span class="px-2 py-0.5 rounded-md border text-[10px] font-mono font-black" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'">{{ wk.visitCount }} wiz.</span>
-                      </div>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <!-- ZAKŁADKA B: WIZUALNY KALENDARZ WYBORU ZAKRESU -->
-              <div v-else class="space-y-3">
-                <div class="flex items-center justify-between px-1">
-                  <button type="button" @click="shiftCalendarMonth(-1)" class="w-7 h-7 rounded-lg border text-xs font-black cursor-pointer hover:border-[var(--acc)]" :class="isDark ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'">◀</button>
-                  <span class="text-xs font-black uppercase tracking-wider">{{ calendarMonthTitle }}</span>
-                  <button type="button" @click="shiftCalendarMonth(1)" class="w-7 h-7 rounded-lg border text-xs font-black cursor-pointer hover:border-[var(--acc)]" :class="isDark ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'">▶</button>
-                </div>
-
-                <div class="grid grid-cols-8 gap-1 text-center text-[9.5px] font-black uppercase text-slate-400">
-                  <span>Tydz</span>
-                  <span>Pn</span><span>Wt</span><span>Śr</span><span>Cz</span><span>Pt</span><span>So</span><span>Nd</span>
-                </div>
-
-                <div class="space-y-1">
-                  <div v-for="row in calendarGridRows" :key="row.weekInfo.key" class="grid grid-cols-8 gap-1 items-center">
-                    <button
-                      type="button"
-                      @click="selectSpecificIsoWeek(row.weekInfo)"
-                      class="h-7 rounded-md text-[9.5px] font-mono font-black hover:bg-[var(--acc)] hover:text-white transition-colors cursor-pointer"
-                      :class="isDark ? 'bg-[#0b1120] text-slate-400' : 'bg-slate-100 text-slate-500'"
-                      :title="`Wybierz cały ${row.weekInfo.weekTitle} (${row.weekInfo.shortRange})`"
-                    >
-                      W{{ row.weekInfo.weekPadded }}
-                    </button>
-
-                    <button
-                      v-for="cell in row.days"
-                      :key="cell.iso"
-                      type="button"
-                      @click="onCalendarDayClick(cell.iso)"
-                      class="h-7 rounded-lg text-[11px] font-bold relative flex flex-col items-center justify-center transition-all cursor-pointer"
-                      :class="[
-                        cell.isEdge ? 'bg-[var(--acc)] text-white font-black shadow-2xs' :
-                        cell.isInRange ? 'bg-[var(--acc-soft)] text-[var(--acc)] font-black' :
-                        (cell.isCurrentMonth ? (isDark ? 'text-slate-200 hover:bg-slate-800' : 'text-slate-700 hover:bg-slate-100') : 'text-slate-400 opacity-45'),
-                        cell.isToday && !cell.isEdge ? 'ring-1 ring-[var(--acc)]' : ''
-                      ]"
-                    >
-                      <span>{{ cell.dayNum }}</span>
-                      <span
-                        v-if="cell.hasVisits"
-                        class="w-1 h-1 rounded-full absolute bottom-0.5"
-                        :class="cell.isEdge ? 'bg-white' : 'bg-[var(--acc)]'"
-                      ></span>
-                    </button>
-                  </div>
-                </div>
-
-                <div class="pt-2 border-t flex items-end gap-2" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
-                  <div class="flex-1">
-                    <span class="block text-[9px] font-black uppercase text-slate-400 mb-0.5">Zakres od:</span>
-                    <input type="date" v-model="customDateFrom" class="w-full h-8 px-2 rounded-lg border text-[11px] font-bold" :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-slate-50 text-slate-700'" />
-                  </div>
-                  <div class="flex-1">
-                    <span class="block text-[9px] font-black uppercase text-slate-400 mb-0.5">Zakres do:</span>
-                    <input type="date" v-model="customDateTo" class="w-full h-8 px-2 rounded-lg border text-[11px] font-bold" :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-slate-50 text-slate-700'" />
-                  </div>
-                  <button
-                    type="button"
-                    @click="applyCustomCalendarRange"
-                    class="h-8 px-3 rounded-lg bg-[var(--acc)] hover:brightness-95 text-white text-[10px] font-black uppercase tracking-wider cursor-pointer shrink-0"
-                  >
-                    Zastosuj
-                  </button>
-                </div>
-              </div>
-            </div>
           </div>
 
           <div class="w-px h-5 hidden sm:block" :class="isDark ? 'bg-slate-700' : 'bg-slate-200'"></div>
@@ -564,13 +571,23 @@
           <select
             id="route-start-select"
             v-model="routeStartType"
-            class="h-[30px] text-xs font-extrabold text-[var(--acc)] bg-[var(--acc-soft)] border border-[var(--acc-border)] rounded-lg px-2 outline-none w-36 xl:w-44 cursor-pointer"
+            class="col-span-7 sm:w-36 xl:w-44 h-8 sm:h-[30px] text-[11px] sm:text-xs font-extrabold text-[var(--acc)] bg-[var(--acc-soft)] border border-[var(--acc-border)] rounded-lg px-2 outline-none cursor-pointer truncate"
           >
             <option value="ZG">Baza: Zielona Góra</option>
             <option value="WAW">Baza: Warszawa</option>
-            <option value="GPS">Start: Moja pozycja GPS</option>
+            <option value="GPS">Start: Mój GPS</option>
             <option value="CUSTOM">Start: Własny adres...</option>
           </select>
+
+          <button
+            id="route-calc-btn"
+            type="button"
+            @click="triggerRouteCalculation"
+            class="col-span-5 sm:w-auto sm:order-last h-8 sm:h-[30px] bg-[var(--acc)] hover:brightness-95 text-white font-black text-[10.5px] sm:text-[11px] uppercase tracking-wider px-3 sm:px-4 rounded-lg transition-all shadow-xs whitespace-nowrap active:scale-95 cursor-pointer"
+          >
+            <span class="sm:hidden">Wyznacz</span>
+            <span class="hidden sm:inline">Wyznacz Trasę</span>
+          </button>
 
           <input
             id="route-custom-address"
@@ -579,18 +596,214 @@
             @keydown.enter.prevent="triggerRouteCalculation"
             type="text"
             placeholder="Np. Poznań, Główna 1"
-            class="h-[30px] text-xs font-bold border border-[var(--acc-border)] rounded-lg px-3 outline-none focus:border-[var(--acc)] w-44 sm:w-48 transition-all"
+            class="col-span-12 sm:w-48 h-8 sm:h-[30px] text-xs font-bold border border-[var(--acc-border)] rounded-lg px-3 outline-none focus:border-[var(--acc)] transition-all"
             :class="isDark ? 'bg-[#0b1120] text-slate-100' : 'bg-white text-slate-700'"
           />
+        </div>
 
-          <button
-            id="route-calc-btn"
-            type="button"
-            @click="triggerRouteCalculation"
-            class="h-[30px] bg-[var(--acc)] hover:brightness-95 text-white font-black text-[11px] uppercase tracking-wider px-4 rounded-lg transition-all shadow-xs whitespace-nowrap cursor-pointer"
+        <!-- OKNO TYGODNI, ARCHIWUM ORAZ KALENDARZA ZAKRESÓW (BOTTOM SHEET NA MOBILE / POPOVER NA PC) -->
+        <div
+          v-if="isRoutePeriodOpen"
+          class="sm:hidden fixed inset-0 bg-slate-950/55 backdrop-blur-xs z-[460]"
+          @click.stop="isRoutePeriodOpen = false"
+        ></div>
+        <div
+          v-if="isRoutePeriodOpen"
+          @click.stop
+          class="fixed sm:absolute inset-x-0 bottom-0 sm:inset-auto sm:top-[48px] sm:left-[260px] w-full sm:w-[405px] max-h-[84dvh] overflow-y-auto custom-scrollbar rounded-t-3xl sm:rounded-2xl shadow-2xl border p-4 z-[470] sm:z-[150] space-y-3.5 animate-fadeIn whitespace-normal"
+          :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+          style="padding-bottom: max(1.1rem, env(safe-area-inset-bottom, 0px));"
+        >
+          <div class="sm:hidden flex items-center justify-between border-b pb-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+            <span class="text-xs font-black uppercase tracking-wider">Wybór okresu trasy</span>
+            <button
+              type="button"
+              @click="isRoutePeriodOpen = false"
+              class="w-8 h-8 rounded-xl border flex items-center justify-center text-slate-400 font-black cursor-pointer"
+              :class="isDark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'"
+            >✕</button>
+          </div>
+
+          <!-- 1. Szybkie opcje domyślne -->
+          <div>
+            <div class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Domyślne okresy planowania</div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button
+                v-for="preset in routeWeekPresets"
+                :key="preset.mode"
+                type="button"
+                @click="selectRoutePreset(preset.mode)"
+                class="p-2 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-1.5"
+                :class="routePeriodMode === preset.mode
+                  ? 'border-[var(--acc)] bg-[var(--acc-soft)] shadow-2xs'
+                  : (isDark ? 'border-slate-800 bg-[#0b1120]/70 hover:border-slate-700 text-slate-200' : 'border-slate-200/80 bg-slate-50/70 hover:bg-white text-slate-700')"
+              >
+                <div class="min-w-0">
+                  <div class="text-[11px] font-black truncate">{{ preset.title }}</div>
+                  <div class="text-[9.5px] font-mono font-bold text-slate-400 truncate">{{ preset.sub }}</div>
+                </div>
+                <span
+                  class="px-1.5 py-0.5 rounded-md border text-[10px] font-mono font-black shrink-0"
+                  :class="[
+                    isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200/80',
+                    preset.count > 0 ? 'text-[var(--acc)]' : 'text-slate-400'
+                  ]"
+                >
+                  {{ preset.count }}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 2. Przełącznik: Archiwum Tygodni vs Kalendarz -->
+          <div
+            class="flex p-1 rounded-xl border"
+            :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-100 border-slate-200'"
           >
-            Wyznacz Trasę
-          </button>
+            <button
+              type="button"
+              @click="periodPopoverTab = 'WEEKS'"
+              class="flex-1 py-1.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
+              :class="periodPopoverTab === 'WEEKS'
+                ? 'bg-[var(--acc)] text-white shadow-2xs'
+                : 'text-slate-400 hover:text-slate-200'"
+            >
+              Tygodnie ({{ indexedScheduleWeeks.totalCount }})
+            </button>
+            <button
+              type="button"
+              @click="periodPopoverTab = 'CALENDAR'"
+              class="flex-1 py-1.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
+              :class="periodPopoverTab === 'CALENDAR'
+                ? 'bg-[var(--acc)] text-white shadow-2xs'
+                : 'text-slate-400 hover:text-slate-200'"
+            >
+              Kalendarz (Od – Do)
+            </button>
+          </div>
+
+          <!-- ZAKŁADKA A: ZAPLANOWANE ORAZ ARCHIWALNE TYGODNIE -->
+          <div v-if="periodPopoverTab === 'WEEKS'" class="max-h-60 overflow-y-auto custom-scrollbar pr-1 space-y-3">
+            <div v-if="indexedScheduleWeeks.upcoming.length > 0">
+              <div class="text-[9.5px] font-black uppercase tracking-widest text-[var(--acc)] mb-1.5 px-1">Zaplanowane nadchodzące tygodnie</div>
+              <div class="space-y-1">
+                <button
+                  v-for="(wk, uIdx) in indexedScheduleWeeks.upcoming"
+                  :key="wk.key"
+                  type="button"
+                  @click="selectSpecificIsoWeek(wk)"
+                  class="w-full px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer hover:border-[var(--acc)]"
+                  :class="activeRouteRange.weekKey === wk.key
+                    ? 'border-[var(--acc)] bg-[var(--acc-soft)]'
+                    : (isDark ? (uIdx % 2 === 0 ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-800 border-slate-700') : (uIdx % 2 === 0 ? 'bg-white border-slate-200' : 'bg-slate-200/65 border-slate-300/80'))"
+                >
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="font-mono font-black text-xs">{{ wk.weekTitle }}</span>
+                    <span class="text-[10.5px] font-semibold text-slate-400">({{ wk.shortRange }})</span>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <span v-if="wk.savedKm" class="text-[9.5px] font-mono font-bold text-slate-400 px-1.5 py-0.5 rounded border border-slate-500/25">{{ wk.savedKm }}</span>
+                    <span class="px-2 py-0.5 rounded-md bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)] text-[10px] font-mono font-black">{{ wk.visitCount }} wiz.</span>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <div class="text-[9.5px] font-black uppercase tracking-widest text-slate-400 mb-1.5 px-1">Archiwum tygodni</div>
+              <div v-if="indexedScheduleWeeks.archive.length === 0" class="py-6 text-center text-xs font-bold text-slate-400 rounded-xl border border-dashed border-slate-500/30">
+                Brak zapisanych tygodni archiwalnych dla wybranego filtra.
+              </div>
+              <div v-else class="space-y-1">
+                <button
+                  v-for="(wk, aIdx) in indexedScheduleWeeks.archive"
+                  :key="wk.key"
+                  type="button"
+                  @click="selectSpecificIsoWeek(wk)"
+                  class="w-full px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer hover:border-[var(--acc)]"
+                  :class="activeRouteRange.weekKey === wk.key
+                    ? 'border-[var(--acc)] bg-[var(--acc-soft)]'
+                    : (isDark ? (aIdx % 2 === 0 ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-800 border-slate-700') : (aIdx % 2 === 0 ? 'bg-white border-slate-200' : 'bg-slate-200/65 border-slate-300/80'))"
+                >
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="font-mono font-black text-xs">{{ wk.weekTitle }}</span>
+                    <span class="text-[10.5px] font-semibold text-slate-400">({{ wk.shortRange }})</span>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <span v-if="wk.savedKm" class="text-[9.5px] font-mono font-bold text-[var(--acc)] bg-[var(--acc-soft)] px-1.5 py-0.5 rounded border border-[var(--acc-border)]">{{ wk.savedKm }}</span>
+                    <span class="px-2 py-0.5 rounded-md border text-[10px] font-mono font-black" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'">{{ wk.visitCount }} wiz.</span>
+                  </div>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- ZAKŁADKA B: WIZUALNY KALENDARZ WYBORU ZAKRESU -->
+          <div v-else class="space-y-3">
+            <div class="flex items-center justify-between px-1">
+              <button type="button" @click="shiftCalendarMonth(-1)" class="w-8 h-8 sm:w-7 sm:h-7 rounded-lg border text-xs font-black cursor-pointer hover:border-[var(--acc)]" :class="isDark ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'">◀</button>
+              <span class="text-xs font-black uppercase tracking-wider">{{ calendarMonthTitle }}</span>
+              <button type="button" @click="shiftCalendarMonth(1)" class="w-8 h-8 sm:w-7 sm:h-7 rounded-lg border text-xs font-black cursor-pointer hover:border-[var(--acc)]" :class="isDark ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'">▶</button>
+            </div>
+
+            <div class="grid grid-cols-8 gap-1 text-center text-[9.5px] font-black uppercase text-slate-400">
+              <span>Tydz</span>
+              <span>Pn</span><span>Wt</span><span>Śr</span><span>Cz</span><span>Pt</span><span>So</span><span>Nd</span>
+            </div>
+
+            <div class="space-y-1">
+              <div v-for="row in calendarGridRows" :key="row.weekInfo.key" class="grid grid-cols-8 gap-1 items-center">
+                <button
+                  type="button"
+                  @click="selectSpecificIsoWeek(row.weekInfo)"
+                  class="h-8 sm:h-7 rounded-md text-[9.5px] font-mono font-black hover:bg-[var(--acc)] hover:text-white transition-colors cursor-pointer"
+                  :class="isDark ? 'bg-[#0b1120] text-slate-400' : 'bg-slate-100 text-slate-500'"
+                  :title="`Wybierz cały ${row.weekInfo.weekTitle} (${row.weekInfo.shortRange})`"
+                >
+                  W{{ row.weekInfo.weekPadded }}
+                </button>
+
+                <button
+                  v-for="cell in row.days"
+                  :key="cell.iso"
+                  type="button"
+                  @click="onCalendarDayClick(cell.iso)"
+                  class="h-8 sm:h-7 rounded-lg text-[11px] font-bold relative flex flex-col items-center justify-center transition-all cursor-pointer"
+                  :class="[
+                    cell.isEdge ? 'bg-[var(--acc)] text-white font-black shadow-2xs' :
+                    cell.isInRange ? 'bg-[var(--acc-soft)] text-[var(--acc)] font-black' :
+                    (cell.isCurrentMonth ? (isDark ? 'text-slate-200 hover:bg-slate-800' : 'text-slate-700 hover:bg-slate-100') : 'text-slate-400 opacity-45'),
+                    cell.isToday && !cell.isEdge ? 'ring-1 ring-[var(--acc)]' : ''
+                  ]"
+                >
+                  <span>{{ cell.dayNum }}</span>
+                  <span
+                    v-if="cell.hasVisits"
+                    class="w-1 h-1 rounded-full absolute bottom-0.5"
+                    :class="cell.isEdge ? 'bg-white' : 'bg-[var(--acc)]'"
+                  ></span>
+                </button>
+              </div>
+            </div>
+
+            <div class="pt-2 border-t flex items-end gap-2" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+              <div class="flex-1">
+                <span class="block text-[9px] font-black uppercase text-slate-400 mb-0.5">Zakres od:</span>
+                <input type="date" v-model="customDateFrom" class="w-full h-9 sm:h-8 px-2 rounded-lg border text-[11px] font-bold" :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-slate-50 text-slate-700'" />
+              </div>
+              <div class="flex-1">
+                <span class="block text-[9px] font-black uppercase text-slate-400 mb-0.5">Zakres do:</span>
+                <input type="date" v-model="customDateTo" class="w-full h-9 sm:h-8 px-2 rounded-lg border text-[11px] font-bold" :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-slate-50 text-slate-700'" />
+              </div>
+              <button
+                type="button"
+                @click="applyCustomCalendarRange"
+                class="h-9 sm:h-8 px-3 rounded-lg bg-[var(--acc)] hover:brightness-95 text-white text-[10px] font-black uppercase tracking-wider cursor-pointer shrink-0"
+              >
+                Zastosuj
+              </button>
+            </div>
+          </div>
         </div>
       </template>
 
@@ -789,10 +1002,10 @@
       @save="saveNewTicket"
     />
 
-    <!-- POWIADOMIENIE TOAST -->
+    <!-- POWIADOMIENIE TOAST (na mobile uniesione nad Dolny Dok) -->
     <div
       v-show="toast.show"
-      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
+      class="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[38000] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
       :style="{
         backgroundColor: activeAccentHex,
         boxShadow: `0 10px 30px ${hexWithAlpha(activeAccentHex, 0.45)}`
@@ -850,7 +1063,8 @@ const showToast = (msg, duration = 2600) => {
   setTimeout(() => { toast.value.show = false }, duration)
 }
 
-const isLegendExpanded = ref(true)
+const isLegendExpanded = ref(typeof window !== 'undefined' ? window.innerWidth >= 1024 : true)
+const isLocatingUser = ref(false)
 const mapContainer = ref(null)
 const map = shallowRef(null)
 const draw = shallowRef(null)
@@ -1152,12 +1366,14 @@ const latestActiveWeekSuggestion = computed(() => {
 const activeRouteRange = computed(() => {
   const presetHit = routeWeekPresets.value.find(p => p.mode === routePeriodMode.value)
   if (presetHit) {
+    const shortWk = presetHit.weekKey ? `W${presetHit.weekKey.split('W')[1]} • ${formatDayMonth(presetHit.from)}–${formatDayMonth(presetHit.to)}` : `7d (${presetHit.sub})`
     return {
       from: presetHit.from,
       to: presetHit.to,
       weekKey: presetHit.weekKey,
       label: `${presetHit.title} — ${presetHit.sub}`,
-      shortLabel: presetHit.mode === 'UPCOMING_7D' ? `7 dni (${presetHit.sub})` : presetHit.sub
+      shortLabel: presetHit.mode === 'UPCOMING_7D' ? `7 dni (${presetHit.sub})` : presetHit.sub,
+      mobileLabel: shortWk
     }
   }
 
@@ -1169,7 +1385,8 @@ const activeRouteRange = computed(() => {
       to: t,
       weekKey: `CUSTOM_${f}_${t}`,
       label: `Wybrany zakres: ${formatDayMonth(f)} – ${formatDayMonth(t)}.${f.slice(0, 4)}`,
-      shortLabel: `Zakres: ${formatDayMonth(f)}–${formatDayMonth(t)}`
+      shortLabel: `Zakres: ${formatDayMonth(f)}–${formatDayMonth(t)}`,
+      mobileLabel: `${formatDayMonth(f)}–${formatDayMonth(t)}`
     }
   }
 
@@ -1179,7 +1396,8 @@ const activeRouteRange = computed(() => {
     to: wk.endIso,
     weekKey: wk.key,
     label: `${wk.weekTitle} (${wk.shortRange})`,
-    shortLabel: `${wk.weekTitle} (${wk.shortRange})`
+    shortLabel: `${wk.weekTitle} (${wk.shortRange})`,
+    mobileLabel: `W${wk.weekPadded} • ${wk.shortRange}`
   }
 })
 
@@ -1516,6 +1734,13 @@ const getShortQpMap = (raw) => {
 
 const isTicketClosedMap = (t) => {
   if (!t || t.t_is_closed === true) return true
+  if (
+    (t.is_reopened === 'TAK' || t.is_reopened === true) &&
+    !String(t.ticket_status || '').toLowerCase().includes('wykonano') &&
+    !String(t.ticket_status || '').toLowerCase().includes('rozliczone')
+  ) {
+    return false
+  }
   const dates = [t.closed_at, t.completed_at, t.cancelled_at]
   if (dates.some(d => d && String(d).trim() !== '' && String(d).trim() !== '-')) return true
 
@@ -1790,6 +2015,52 @@ function clearMapSearch() {
   applyFilters()
 }
 
+const getResponsiveMapPadding = (withPanelOpen = true) => {
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 1024
+  if (isMobile) {
+    const h = mapContainer.value?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 700)
+    return {
+      top: 96,
+      left: 26,
+      right: 26,
+      bottom: withPanelOpen ? Math.min(Math.round(h * 0.54), 400) : 44
+    }
+  }
+  return {
+    top: 70,
+    bottom: 70,
+    left: 70,
+    right: withPanelOpen ? 450 : 70
+  }
+}
+
+function locateMeOnTerritoryMap() {
+  if (typeof navigator === 'undefined' || !navigator.geolocation || !map.value) {
+    showToast('Brak dostępu do modułu GPS w przeglądarce.', 2600)
+    return
+  }
+  isLocatingUser.value = true
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      isLocatingUser.value = false
+      const { latitude, longitude } = pos.coords
+      map.value?.flyTo({
+        center: [longitude, latitude],
+        zoom: Math.max(map.value.getZoom() || 6, 12.5),
+        padding: getResponsiveMapPadding(false),
+        speed: 1.5,
+        essential: true
+      })
+      showToast('Wycentrowano na Twojej pozycji GPS', 2000)
+    },
+    () => {
+      isLocatingUser.value = false
+      showToast('Nie udało się odczytać pozycji GPS.', 2600)
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+  )
+}
+
 function flyToStation(item) {
   if (!item || !map.value) return
   isSearchDropdownOpen.value = false
@@ -1801,6 +2072,7 @@ function flyToStation(item) {
   map.value.flyTo({
     center: [item.lng, item.lat],
     zoom: Math.max(map.value.getZoom(), 14.5),
+    padding: getResponsiveMapPadding(true),
     speed: 1.5,
     essential: true
   })
@@ -1812,6 +2084,7 @@ function handleFocusStationFromPanel(item) {
   map.value.flyTo({
     center: [item.lng, item.lat],
     zoom: Math.max(map.value.getZoom(), 14.5),
+    padding: getResponsiveMapPadding(true),
     speed: 1.5,
     essential: true
   })
@@ -1825,7 +2098,7 @@ function handleExpandClusterFromPanel(itemsList = []) {
   }
   const bounds = new maplibregl.LngLatBounds()
   itemsList.forEach(it => bounds.extend([it.lng, it.lat]))
-  map.value.fitBounds(bounds, { padding: { top: 80, bottom: 80, left: 80, right: 460 }, maxZoom: 15.5, duration: 700 })
+  map.value.fitBounds(bounds, { padding: getResponsiveMapPadding(true), maxZoom: 15.5, duration: 700 })
 }
 
 function onMapSearchEnter() {
@@ -2212,7 +2485,7 @@ function initMap(preserveCamera = null) {
       map.value.easeTo({
         center: coords,
         zoom: Math.min(Math.max(expZoom + 0.35, (map.value.getZoom() || 6) + 1.5), 15),
-        padding: { top: 40, bottom: 40, left: 40, right: itemsInCluster.length > 0 ? 420 : 40 },
+        padding: getResponsiveMapPadding(itemsInCluster.length > 0),
         duration: 650
       })
     }
@@ -2225,18 +2498,39 @@ function initMap(preserveCamera = null) {
       map.value.on('mouseleave', layerId, () => { map.value.getCanvas().style.cursor = '' })
     })
 
+    const focusClickedStationFeature = (feat) => {
+      if (!feat) return
+      openStationInfoPanel(feat.properties.id)
+      if (typeof window !== 'undefined' && window.innerWidth < 1024 && Array.isArray(feat.geometry?.coordinates)) {
+        map.value?.easeTo({
+          center: feat.geometry.coordinates,
+          padding: getResponsiveMapPadding(true),
+          duration: 420
+        })
+      }
+    }
+
     map.value.on('click', 'unclustered-point', (e) => {
       if (e.originalEvent) e.originalEvent.stopPropagation()
-      openStationInfoPanel(e.features[0].properties.id)
+      focusClickedStationFeature(e.features?.[0])
     })
     map.value.on('click', 'unclustered-point-label', (e) => {
       if (e.originalEvent) e.originalEvent.stopPropagation()
-      openStationInfoPanel(e.features[0].properties.id)
+      focusClickedStationFeature(e.features?.[0])
     })
 
     map.value.on('contextmenu', (e) => {
       if (e.originalEvent) e.originalEvent.preventDefault()
-      contextMenu.value = { show: true, x: e.originalEvent.clientX, y: e.originalEvent.clientY, lat: e.lngLat.lat, lng: e.lngLat.lng }
+      const rect = mapContainer.value?.getBoundingClientRect() || { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
+      const rawX = (e.originalEvent?.clientX ?? e.point.x) - rect.left
+      const rawY = (e.originalEvent?.clientY ?? e.point.y) - rect.top
+      contextMenu.value = {
+        show: true,
+        x: Math.max(8, Math.min(rawX, rect.width - 268)),
+        y: Math.max(8, Math.min(rawY, rect.height - 255)),
+        lat: e.lngLat.lat,
+        lng: e.lngLat.lng
+      }
     })
     map.value.on('click', () => {
       contextMenu.value.show = false
@@ -2430,8 +2724,36 @@ watch(mapMode, (nextMode) => {
   }
 })
 
+const handleMapMobileBack = (e) => {
+  if (e.defaultPrevented) return
+  if (showAnalyticsModal.value) { e.preventDefault(); showAnalyticsModal.value = false; return }
+  if (showAddTicketModal.value) { e.preventDefault(); showAddTicketModal.value = false; return }
+  if (contextMenu.value.show) { e.preventDefault(); contextMenu.value.show = false; return }
+  if (activeMenu.value || isSearchDropdownOpen.value || isRoutePeriodOpen.value) {
+    e.preventDefault()
+    activeMenu.value = null
+    isSearchDropdownOpen.value = false
+    isRoutePeriodOpen.value = false
+    return
+  }
+  if (isSectorEditorOpen.value) { e.preventDefault(); closeSectorEditor(); return }
+  if (mapMode.value === 'territory' && stationInfoPanelRef.value?.handleMobileBackStep?.()) {
+    e.preventDefault()
+    return
+  }
+  if (mapMode.value === 'logistics') {
+    if (logisticsRouteRef.value?.handleMobileBackStep?.()) {
+      e.preventDefault()
+      return
+    }
+    e.preventDefault()
+    mapMode.value = 'territory'
+  }
+}
+
 onMounted(() => {
   window.addEventListener('ekoen:open-logistics', onWindowOpenLogistics)
+  window.addEventListener('ekoen:mobile-back', handleMapMobileBack)
 
   try {
     const savedTechs = JSON.parse(localStorage.getItem('ekoen_hidden_techs') || '[]')
@@ -2465,6 +2787,7 @@ watch(() => settingsStore.pendingMapJump, (val) => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('ekoen:open-logistics', onWindowOpenLogistics)
+  window.removeEventListener('ekoen:mobile-back', handleMapMobileBack)
   if (map.value) map.value.remove()
   if (autoRefreshInterval) clearInterval(autoRefreshInterval)
 })
@@ -2490,6 +2813,8 @@ watch(isDark, () => {
 <style scoped>
 @keyframes spin-stable { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .animate-spin-stable { animation: spin-stable 2s linear infinite; transform-origin: 100px 100px; }
+.map-no-scrollbar::-webkit-scrollbar { display: none; }
+.map-no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
 .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 10px; }

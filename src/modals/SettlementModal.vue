@@ -3,15 +3,15 @@
     <div
       v-if="show"
       @click.self="$emit('close')"
-      class="fixed inset-0 z-[2500] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-3 md:p-4 animate-fadeIn pt-16 md:pt-20 font-sans"
+      class="fixed inset-0 z-[36400] flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-sm p-0 sm:p-4 animate-fadeIn sm:pt-20 font-sans"
       :style="accentVars"
     >
       <div class="relative w-full max-w-[1360px]">
 
         <!-- ============================================================== -->
-        <!-- ZAKŁADKI WIZYT (WIZYTA I, II, III...)                          -->
+        <!-- ZAKŁADKI WIZYT DESKTOP (>= 640px: WIZYTA I, II, III...)        -->
         <!-- ============================================================== -->
-        <div class="absolute bottom-[calc(100%-1px)] left-6 md:left-8 flex items-end gap-1.5 overflow-x-auto overflow-y-hidden z-[30] pointer-events-auto max-w-[calc(100%-3rem)] ticket-custom-scrollbar">
+        <div class="hidden sm:flex absolute bottom-[calc(100%-1px)] left-6 md:left-8 items-end gap-1.5 overflow-x-auto overflow-y-hidden z-[30] pointer-events-auto max-w-[calc(100%-3rem)] ticket-custom-scrollbar">
           <div
             v-for="(v, idx) in visits"
             :key="v.id"
@@ -53,61 +53,59 @@
         </div>
 
         <!-- ============================================================== -->
-        <!-- GŁÓWNY KONTENER MODALA                                         -->
+        <!-- GŁÓWNY KONTENER MODALA (BOTTOM SHEET NA MOBILE)                 -->
         <!-- ============================================================== -->
         <div
-          class="rounded-[24px] w-full overflow-hidden flex flex-col max-h-[86vh] relative z-20 shadow-[0_20px_60px_rgba(0,0,0,0.25)] border transition-colors"
+          class="rounded-t-3xl sm:rounded-[24px] w-full overflow-hidden flex flex-col h-[94dvh] sm:h-auto max-h-[94dvh] sm:max-h-[86vh] relative z-20 shadow-[0_20px_60px_rgba(0,0,0,0.25)] border transition-colors"
           :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
         >
           <!-- Nagłówek -->
           <div
-            class="px-6 md:px-8 py-4 border-b flex justify-between items-center gap-4 flex-wrap shrink-0 relative z-30"
+            class="px-4 sm:px-6 md:px-8 py-3.5 sm:py-4 border-b flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2.5 sm:gap-4 shrink-0 relative z-30"
             :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
           >
-            <div class="flex items-center gap-3.5 min-w-0">
-              <div
-                class="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
-                :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
-              >
-                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-              </div>
-              <div class="min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <h3 class="text-sm md:text-base font-black tracking-tight uppercase" :class="isDark ? 'text-white' : 'text-slate-800'">
-                    Rozliczenie Zlecenia
-                  </h3>
-                  <span
-                    class="px-2.5 py-0.5 rounded-lg text-[11px] font-mono font-black border"
-                    :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 text-slate-700'"
-                  >
-                    #{{ currentTicketDisplayId }}
-                  </span>
-                  <span
-                    v-if="stationMeta.qp"
-                    class="px-2 py-0.5 rounded-lg text-[11px] font-mono font-black border"
-                    :style="{ backgroundColor: `${activeAccentHex}15`, borderColor: `${activeAccentHex}38`, color: activeAccentHex }"
-                  >
-                    {{ stationMeta.qp }}
-                  </span>
+            <div class="flex items-start justify-between gap-3 w-full sm:w-auto min-w-0">
+              <div class="flex items-center gap-3 min-w-0">
+                <div
+                  class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center border shrink-0"
+                  :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
+                >
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
                 </div>
-                <p class="text-[11px] font-semibold text-slate-400 mt-0.5 truncate">
-                  {{ [stationMeta.model, stationMeta.client, stationMeta.country].filter(Boolean).join(' • ') }}
-                </p>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                    <h3 class="text-xs sm:text-base font-black tracking-tight uppercase" :class="isDark ? 'text-white' : 'text-slate-800'">
+                      Rozliczenie
+                    </h3>
+                    <span
+                      class="px-2 py-0.5 rounded-lg text-[10.5px] sm:text-[11px] font-mono font-black border"
+                      :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 text-slate-700'"
+                    >
+                      #{{ currentTicketDisplayId }}
+                    </span>
+                    <span
+                      v-if="stationMeta.qp"
+                      class="px-2 py-0.5 rounded-lg text-[10.5px] sm:text-[11px] font-mono font-black border"
+                      :style="{ backgroundColor: `${activeAccentHex}15`, borderColor: `${activeAccentHex}38`, color: activeAccentHex }"
+                    >
+                      {{ stationMeta.qp }}
+                    </span>
+                  </div>
+                  <p class="text-[10.5px] sm:text-[11px] font-semibold text-slate-400 mt-0.5 truncate">
+                    {{ [stationMeta.model, stationMeta.client, stationMeta.country].filter(Boolean).join(' • ') }}
+                  </p>
+                </div>
               </div>
+
+              <button
+                type="button"
+                @click="$emit('close')"
+                class="sm:hidden w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-rose-400' : 'bg-slate-50 border-slate-200 text-slate-400'"
+              >✕</button>
             </div>
 
-            <div class="flex items-center gap-2.5 flex-wrap ml-auto">
-              <a
-                v-if="activeReportUrl"
-                :href="activeReportUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 border border-rose-500/30 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-colors"
-                title="Otwórz wygenerowany raport PDF"
-              >
-                <span>Raport PDF ↗</span>
-              </a>
-
+            <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto sm:ml-auto justify-between sm:justify-end">
               <!-- Przełącznik trybu rozliczenia: EEP (EUR) vs EKOEN (PLN) -->
               <div
                 class="flex p-1 rounded-xl border"
@@ -116,7 +114,7 @@
                 <button
                   type="button"
                   @click="settlementMode = 'EEP'"
-                  class="px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                  class="px-2.5 sm:px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
                   :style="settlementMode === 'EEP' ? { backgroundColor: activeAccentHex, color: '#ffffff' } : {}"
                   :class="settlementMode === 'EEP' ? 'shadow-xs' : 'text-slate-400 hover:text-slate-600'"
                 >
@@ -125,40 +123,127 @@
                 <button
                   type="button"
                   @click="settlementMode = 'EKOEN'"
-                  class="px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                  class="px-2.5 sm:px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
                   :class="settlementMode === 'EKOEN' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-400 hover:text-slate-600'"
                 >
                   EKOEN (PLN)
                 </button>
               </div>
 
+              <div class="flex items-center gap-1.5">
+                <a
+                  v-if="activeReportUrl"
+                  :href="activeReportUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 border border-rose-500/30 px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-colors"
+                  title="Otwórz wygenerowany raport PDF"
+                >
+                  <span>PDF ↗</span>
+                </a>
+
+                <div
+                  class="px-2.5 py-1.5 rounded-xl border text-[9.5px] sm:text-[10px] font-mono font-black uppercase tracking-wider flex items-center gap-1"
+                  :style="{ backgroundColor: `${activeAccentHex}12`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
+                >
+                  <span class="hidden sm:inline">1 EUR =</span>
+                  <span>{{ (Number(nbpRate) || 4.30).toFixed(4) }} zł</span>
+                </div>
+
+                <button
+                  type="button"
+                  @click="$emit('close')"
+                  class="hidden sm:flex w-9 h-9 rounded-xl border items-center justify-center transition-colors cursor-pointer"
+                  :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-rose-400' : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-rose-500 hover:bg-slate-100'"
+                >✕</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- MOBILNY PASEK WIZYT (<640px) ORAZ PRZEŁĄCZNIK 2 SEKCJI (<1024px) -->
+          <div
+            class="lg:hidden px-3.5 py-2.5 border-b shrink-0 space-y-2"
+            :class="isDark ? 'bg-slate-900/95 border-slate-800' : 'bg-slate-50 border-slate-200'"
+          >
+            <!-- Pigułki Wizyt na telefonie (< 640px) -->
+            <div class="sm:hidden flex items-center gap-1.5 overflow-x-auto stl-no-scrollbar pb-0.5">
               <div
-                class="px-3 py-1.5 rounded-xl border text-[10px] font-mono font-black uppercase tracking-wider flex items-center gap-1.5"
-                :style="{ backgroundColor: `${activeAccentHex}12`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
+                v-for="(v, idx) in visits"
+                :key="'msv_' + v.id"
+                @click="switchVisit(v.id)"
+                class="h-8 px-3 rounded-xl border text-[10.5px] font-black uppercase tracking-wider flex items-center gap-1.5 shrink-0 cursor-pointer transition-all"
+                :class="v.id === activeVisitId
+                  ? 'text-white shadow-xs'
+                  : (isDark ? 'bg-[#0b1120] border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-600')"
+                :style="v.id === activeVisitId ? { backgroundColor: activeAccentHex, borderColor: activeAccentHex } : {}"
               >
-                <span>1 EUR = {{ (Number(nbpRate) || 4.30).toFixed(4) }} PLN</span>
+                <span>Wizyta {{ v.label }}</span>
+                <button
+                  v-if="v.id === activeVisitId && idx > 0"
+                  type="button"
+                  @click.stop="promptDeleteVisit(v.id)"
+                  class="ml-0.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] flex items-center justify-center"
+                >✕</button>
               </div>
 
               <button
                 type="button"
-                @click="$emit('close')"
-                class="w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer"
-                :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-rose-400' : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-rose-500 hover:bg-slate-100'"
-              >✕</button>
+                @click="addVisit"
+                class="h-8 px-3 rounded-xl border border-dashed text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer"
+                :style="{ borderColor: activeAccentHex, color: activeAccentHex }"
+              >
+                + Wizyta
+              </button>
+            </div>
+
+            <!-- Przełącznik 2 sekcji pod kciuk (< 1024px) -->
+            <div
+              class="grid grid-cols-2 p-1 rounded-xl border gap-1"
+              :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-200/70 border-slate-200'"
+            >
+              <button
+                type="button"
+                @click="mobileSettleTab = 'PARAMS'"
+                class="py-1.5 px-2.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer truncate"
+                :class="mobileSettleTab === 'PARAMS'
+                  ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                  : 'text-slate-400'"
+              >
+                1. Parametry wizyty
+              </button>
+              <button
+                type="button"
+                @click="mobileSettleTab = 'CALC'"
+                class="py-1.5 px-2.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5 truncate"
+                :class="mobileSettleTab === 'CALC'
+                  ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                  : 'text-slate-400'"
+              >
+                <span class="truncate">2. Kalkulator</span>
+                <span
+                  class="px-1.5 py-0.2 rounded-full text-[9.5px] font-mono text-white shrink-0"
+                  :style="{ backgroundColor: settlementMode === 'EKOEN' ? '#0284c7' : activeAccentHex }"
+                >
+                  {{ settlementMode === 'EKOEN' ? `${(Number(activeVisit.total_pln) || 0).toFixed(0)} zł` : `€${(Number(currentVisitTotalEur) || 0).toFixed(0)}` }}
+                </span>
+              </button>
             </div>
           </div>
 
           <!-- Ciało Modala -->
           <div
-            class="flex-1 overflow-y-auto ticket-custom-scrollbar p-5 md:p-6"
+            class="flex-1 overflow-y-auto ticket-custom-scrollbar p-3.5 sm:p-5 md:p-6"
             :class="isDark ? 'bg-[#0b1120]' : 'bg-[#f4f6f8]'"
           >
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
 
               <!-- ======================================================== -->
               <!-- LEWA KOLUMNA: Parametry Wizyty i Komentarz               -->
               <!-- ======================================================== -->
-              <div class="lg:col-span-4 flex flex-col gap-4">
+              <div
+                class="lg:col-span-4 flex-col gap-4"
+                :class="mobileSettleTab !== 'PARAMS' ? 'hidden lg:flex' : 'flex'"
+              >
                 <div
                   class="border rounded-2xl p-5 shadow-2xs space-y-4"
                   :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
@@ -299,7 +384,10 @@
               <!-- ======================================================== -->
               <!-- PRAWA KOLUMNA: Kalkulator EEP (EUR) lub EKOEN (PLN)      -->
               <!-- ======================================================== -->
-              <div class="lg:col-span-8 flex flex-col gap-4">
+              <div
+                class="lg:col-span-8 flex-col gap-4"
+                :class="mobileSettleTab !== 'CALC' ? 'hidden lg:flex' : 'flex'"
+              >
                 <template v-if="settlementMode === 'EEP'">
                   <div
                     class="border rounded-2xl shadow-2xs flex flex-col overflow-hidden"
@@ -450,7 +538,7 @@
                               {{ item.displayName }}
                             </span>
 
-                            <!-- Krotność wykonania pozycji (np. x2 na dwóch złączach) -->
+                            <!-- Krotność wykonania pozycji (dotykowy rozmiar na mobile) -->
                             <div
                               v-if="isServiceSelected(item.id) && plName !== 'Dodatkowe'"
                               @click.prevent.stop
@@ -460,10 +548,10 @@
                               <button
                                 type="button"
                                 @click.prevent.stop="changeServiceQty(item, -1)"
-                                class="w-5 h-5 flex items-center justify-center text-[11px] font-black hover:bg-black/10 cursor-pointer"
+                                class="w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center text-xs sm:text-[11px] font-black hover:bg-black/10 active:scale-95 cursor-pointer"
                               >−</button>
                               <span
-                                class="px-1.5 text-[10px] font-mono font-black"
+                                class="px-1.5 text-[10.5px] sm:text-[10px] font-mono font-black"
                                 :style="getSelectedServiceQty(item.id) > 1 ? { color: activeAccentHex } : {}"
                               >
                                 x{{ getSelectedServiceQty(item.id) }}
@@ -471,7 +559,7 @@
                               <button
                                 type="button"
                                 @click.prevent.stop="changeServiceQty(item, 1)"
-                                class="w-5 h-5 flex items-center justify-center text-[11px] font-black hover:bg-black/10 cursor-pointer"
+                                class="w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center text-xs sm:text-[11px] font-black hover:bg-black/10 active:scale-95 cursor-pointer"
                               >+</button>
                             </div>
 
@@ -715,60 +803,65 @@
           </div>
 
           <!-- ============================================================ -->
-          <!-- STOPKA PODSUMOWUJĄCA                                         -->
+          <!-- STOPKA PODSUMOWUJĄCA (KOMPAKTOWA NA MOBILE + SAFE-AREA)      -->
           <!-- ============================================================ -->
           <div
-            class="px-6 md:px-8 py-4 border-t shrink-0 flex items-center justify-between flex-wrap gap-4"
+            class="px-3.5 sm:px-6 md:px-8 py-3 sm:py-4 border-t shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4"
             :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+            style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));"
           >
-            <div v-if="settlementMode === 'EEP'" class="flex items-center gap-6 flex-wrap">
-              <div class="flex flex-col border-r pr-6" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
+            <div v-if="settlementMode === 'EEP'" class="flex items-center justify-between sm:justify-start gap-4 sm:gap-6">
+              <div class="hidden sm:flex flex-col border-r pr-6" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
                 <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Wizyta {{ activeVisit.label }}</span>
                 <span class="text-lg font-black font-mono" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
                   € {{ (Number(currentVisitTotalEur) || 0).toFixed(2) }}
                 </span>
               </div>
 
-              <div class="flex flex-col">
-                <span class="text-[10px] font-black uppercase tracking-widest" :style="{ color: activeAccentHex }">ŁĄCZNIE EEP (Wszystkie wizyty)</span>
-                <div class="flex items-baseline gap-2.5">
-                  <span class="text-2xl md:text-3xl font-black font-mono tracking-tight" :style="{ color: activeAccentHex }">
+              <div class="flex sm:flex-col items-baseline sm:items-start justify-between w-full sm:w-auto gap-2">
+                <span class="text-[9.5px] sm:text-[10px] font-black uppercase tracking-widest" :style="{ color: activeAccentHex }">
+                  Łącznie EEP:
+                </span>
+                <div class="flex items-baseline gap-2">
+                  <span class="text-lg sm:text-2xl md:text-3xl font-black font-mono tracking-tight" :style="{ color: activeAccentHex }">
                     € {{ (Number(globalTotalEur) || 0).toFixed(2) }}
                   </span>
-                  <span class="text-xs font-mono font-bold text-slate-400">
-                    (~ {{ ((Number(globalTotalEur) || 0) * (Number(nbpRate) || 4.3)).toFixed(2) }} PLN)
+                  <span class="text-[10.5px] sm:text-xs font-mono font-bold text-slate-400">
+                    (~ {{ ((Number(globalTotalEur) || 0) * (Number(nbpRate) || 4.3)).toFixed(0) }} zł)
                   </span>
                 </div>
               </div>
             </div>
 
-            <div v-else class="flex items-center gap-6 flex-wrap">
-              <div class="flex flex-col border-r pr-6" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
+            <div v-else class="flex items-center justify-between sm:justify-start gap-4 sm:gap-6">
+              <div class="hidden sm:flex flex-col border-r pr-6" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
                 <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Wizyta {{ activeVisit.label }} (FV)</span>
                 <span class="text-lg font-black font-mono" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
                   {{ (Number(activeVisit.total_pln) || 0).toFixed(2) }} PLN
                 </span>
               </div>
 
-              <div class="flex flex-col">
-                <span class="text-[10px] font-black text-sky-500 uppercase tracking-widest">ŁĄCZNIE EKOEN DO FV</span>
-                <div class="flex items-baseline gap-2.5">
-                  <span class="text-2xl md:text-3xl font-black font-mono text-sky-500 tracking-tight">
+              <div class="flex sm:flex-col items-baseline sm:items-start justify-between w-full sm:w-auto gap-2">
+                <span class="text-[9.5px] sm:text-[10px] font-black text-sky-500 uppercase tracking-widest">
+                  Łącznie EKOEN:
+                </span>
+                <div class="flex items-baseline gap-2">
+                  <span class="text-lg sm:text-2xl md:text-3xl font-black font-mono text-sky-500 tracking-tight">
                     {{ (Number(globalTotalPln) || 0).toFixed(2) }} PLN
                   </span>
-                  <span v-if="globalInternalPln > 0" class="text-xs font-extrabold text-slate-400">
-                    (+ wew. bez FV: {{ globalInternalPln.toFixed(2) }} PLN)
+                  <span v-if="globalInternalPln > 0" class="text-[10.5px] sm:text-xs font-extrabold text-slate-400">
+                    (+ wew: {{ globalInternalPln.toFixed(0) }} zł)
                   </span>
                 </div>
               </div>
             </div>
 
-            <div class="flex items-center gap-2.5 flex-wrap ml-auto">
+            <div class="flex items-center gap-1.5 sm:gap-2.5 w-full sm:w-auto sm:ml-auto justify-end">
               <button
                 v-if="canDelete"
                 type="button"
                 @click="confirmModalState = { show: true, type: 'delete_settlement' }"
-                class="bg-rose-500/10 text-rose-500 border border-rose-500/30 font-extrabold py-2.5 px-4 rounded-xl text-xs uppercase tracking-wider hover:bg-rose-500 hover:text-white transition-colors cursor-pointer"
+                class="bg-rose-500/10 text-rose-500 border border-rose-500/30 font-extrabold py-2.5 px-3 sm:px-4 rounded-xl text-[11px] sm:text-xs uppercase tracking-wider hover:bg-rose-500 hover:text-white transition-colors cursor-pointer shrink-0"
               >
                 Usuń
               </button>
@@ -776,7 +869,7 @@
               <button
                 type="button"
                 @click="$emit('close')"
-                class="border font-extrabold py-2.5 px-5 rounded-xl text-xs uppercase tracking-wider transition-colors cursor-pointer"
+                class="border font-extrabold py-2.5 px-3.5 sm:px-5 rounded-xl text-[11px] sm:text-xs uppercase tracking-wider transition-colors cursor-pointer shrink-0"
                 :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'"
               >
                 Anuluj
@@ -787,7 +880,7 @@
                 type="button"
                 :disabled="isSaving"
                 @click="saveSettlement(true)"
-                class="border font-black py-2.5 px-4 rounded-xl text-xs uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50"
+                class="border font-black py-2.5 px-3 sm:px-4 rounded-xl text-[11px] sm:text-xs uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50 shrink-0"
                 :class="isDark ? 'bg-amber-500/15 border-amber-500/35 text-amber-300 hover:bg-amber-500 hover:text-white' : 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-500 hover:text-white'"
                 title="Zapisz kalkulację jako Wstępnie rozliczone (do późniejszej weryfikacji)"
               >
@@ -798,11 +891,11 @@
                 type="button"
                 @click="saveSettlement(false)"
                 :disabled="isSaving"
-                class="text-white font-black py-2.5 px-7 rounded-xl text-xs uppercase tracking-widest transition-all shadow-md flex items-center gap-2 disabled:opacity-50 cursor-pointer hover:brightness-95"
+                class="flex-1 sm:flex-initial text-white font-black py-2.5 px-4 sm:px-7 rounded-xl text-[11px] sm:text-xs uppercase tracking-wider sm:tracking-widest transition-all shadow-md flex items-center justify-center gap-1.5 sm:gap-2 disabled:opacity-50 cursor-pointer hover:brightness-95"
                 :style="{ backgroundColor: activeAccentHex }"
               >
-                <span>{{ saveBtnText }}</span>
-                <svg v-if="!isSaving" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+                <span class="truncate">{{ saveBtnText }}</span>
+                <svg v-if="!isSaving" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
               </button>
             </div>
           </div>
@@ -881,6 +974,7 @@ const parsedSavedRoot = ref(null)
 
 const visits = ref([])
 const activeVisitId = ref(null)
+const mobileSettleTab = ref('PARAMS')
 const selectedPricelistId = ref('')
 const expandedPricelist = ref('')
 const serviceSearchQuery = ref('')
@@ -1076,6 +1170,7 @@ const parseVisitsFromText = (diagStr, notesStr, defaultRegion = 2) => {
 
 const initData = () => {
   ensureReferenceData()
+  mobileSettleTab.value = 'PARAMS'
   confirmModalState.value = { show: false, type: '', targetId: null }
   const reqId = String(props.ticketId || '').replace(/^#/, '').toLowerCase().trim()
 
@@ -1120,7 +1215,7 @@ const initData = () => {
   const dispCodeUp = String(currentTicket.value.ekoen_code || currentTicket.value.ticket_code || currentTicket.value.ticket_id || currentTicket.value.id || '').toUpperCase()
   if (sd?.settlement_mode) {
     settlementMode.value = String(sd.settlement_mode).toUpperCase() === 'EKOEN' ? 'EKOEN' : 'EEP'
-  } else if (dispCodeUp.startsWith('EE_') || dispCodeUp.startsWith('OES/')) {
+  } else if (/^(EE_|EKO[-_]|OES[/_]|SERWIS[/_]|BEZ-QP[-_]|GT[-_]|(?:QP|ST)-\d+-\d{3})/.test(dispCodeUp)) {
     settlementMode.value = 'EKOEN'
   } else {
     settlementMode.value = 'EEP'
@@ -1792,11 +1887,29 @@ const handleKeydown = (e) => {
   emit('close')
 }
 
-onMounted(() => window.addEventListener('keydown', handleKeydown))
-onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
+const handleSettlementMobileBack = (e) => {
+  if (!props.show) return
+  e.preventDefault()
+  if (confirmModalState.value.show) {
+    confirmModalState.value.show = false
+    return
+  }
+  emit('close')
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
+  window.addEventListener('ekoen:mobile-back', handleSettlementMobileBack)
+})
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown)
+  window.removeEventListener('ekoen:mobile-back', handleSettlementMobileBack)
+})
 </script>
 
 <style scoped>
+.stl-no-scrollbar::-webkit-scrollbar { display: none; }
+.stl-no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 .stl-input:focus {
   border-color: var(--stl-accent);
 }

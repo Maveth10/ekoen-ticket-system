@@ -10,208 +10,365 @@
   >
     <div class="w-full flex flex-col pb-16 min-h-full">
 
-      <!-- 1. UNIWERSALNE KPI -->
-      <UniversalKpi
-        title="Rozliczenia i Biling"
-        subtitle="Kalkulacje usług EEP (EUR), zlecenia własne i komercyjne EKOEN (PLN) oraz weryfikacja cenników."
-        :views="[
-          { label: 'Wszystkie', value: 'ALL' },
-          { label: 'EEP (EUR)', value: 'EEP' },
-          { label: 'EKOEN (PLN)', value: 'EKOEN' }
-        ]"
-        :activeView="activeBillingMode"
-        :activeTabs="store.activeTabs"
-        :tabs="store.kpiTabs"
-        :tabCounts="tabCounts"
-        @switch-view="switchBillingMode"
-        @select-tab="setActiveTab"
-        @edit-tab="editTab"
-        @delete-tab="confirmDeleteTab"
-        @open-modal="openNewTabModal"
-        @reorder-tabs="handleReorderTabs"
-        @save-settings="saveUserConfig"
-      />
-
-      <!-- 2. UNIWERSALNA WYSZUKIWARKA -->
-      <UniversalSearch
-        :queries="store.searchQueriesMain"
-        placeholder="Szukaj po numerze zgłoszenia, stacji QP, kliencie, techniku..."
-        @add-row="store.searchQueriesMain.push({ id: 'tq_' + Date.now(), logic: 'AND', text: '' })"
-        @remove-row="(id) => store.searchQueriesMain = store.searchQueriesMain.filter(q => q.id !== id)"
+      <!-- =================================================================== -->
+      <!-- MOBILNY NAGŁÓWEK ROZLICZEŃ (< 1024px — TRYBY, SZUKAJKA, PIGUŁKI)    -->
+      <!-- =================================================================== -->
+      <div
+        class="lg:hidden sticky top-0 z-40 backdrop-blur-xl border-b px-3.5 pt-3 pb-2.5 space-y-2.5 shrink-0 transition-colors"
+        :class="isDark ? 'bg-[#0b1120]/95 border-slate-800/90' : 'bg-[#f4f6f8]/95 border-slate-200/90'"
       >
-        <template #actions>
-          <!-- Szybkie rozwinięcie / zwinięcie wszystkich miesięcy -->
+        <!-- Wiersz 1: Tytuł + Licznik + Przełącznik Wszystkie/EEP/EKOEN + Rozlicz -->
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <h1 class="text-base font-black tracking-tight truncate" :class="isDark ? 'text-white' : 'text-slate-900'">
+              Rozliczenia
+            </h1>
+            <span
+              class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-black border shrink-0"
+              :class="isDark ? 'bg-slate-900 border-slate-800 text-[var(--acc)]' : 'bg-white border-slate-200 text-[var(--acc)]'"
+            >
+              {{ filteredBillings.length }}/{{ validBillingsCount }}
+            </span>
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <div
+              class="flex p-0.5 rounded-xl border"
+              :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-200/70 border-slate-200'"
+            >
+              <button
+                v-for="mv in [
+                  { value: 'ALL', label: 'Wsz.' },
+                  { value: 'EEP', label: 'EEP €' },
+                  { value: 'EKOEN', label: 'EKO zł' }
+                ]"
+                :key="mv.value"
+                type="button"
+                @click="switchBillingMode(mv.value)"
+                class="px-2.5 py-1 rounded-lg text-[9.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                :class="activeBillingMode === mv.value
+                  ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                  : 'text-slate-400'"
+              >
+                {{ mv.label }}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              @click.stop="openQuickPickModal"
+              class="h-8 w-8 sm:w-auto sm:px-3 rounded-xl bg-[var(--acc)] text-white text-[11px] font-black uppercase flex items-center justify-center gap-1 shadow-sm active:scale-95 transition-transform cursor-pointer"
+              title="Rozlicz dowolne zlecenie"
+            >
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span class="hidden sm:inline">Rozlicz</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Wiersz 2: Szukajka (#zlecenie, QP, klient, technik) + Szybki filtr statusu + Rozwiń/Zwiń -->
+        <div class="flex items-center gap-1.5">
+          <div
+            class="relative flex-1 min-w-0 flex items-center rounded-xl border h-10 transition-colors focus-within:border-[var(--acc)]"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-2xs'"
+          >
+            <svg class="w-4 h-4 text-slate-400 ml-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input
+              v-model="mobileBillingSearchText"
+              type="search"
+              inputmode="search"
+              placeholder="Szukaj #zlecenia, QP, klienta..."
+              class="w-full h-full pl-2 pr-7 bg-transparent border-none text-xs font-bold focus:outline-none"
+              :class="isDark ? 'text-slate-100 placeholder:text-slate-500' : 'text-slate-800 placeholder:text-slate-400'"
+            />
+            <button
+              v-if="mobileBillingSearchText"
+              type="button"
+              @click="clearMobileBillingSearch"
+              class="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 text-xs font-black cursor-pointer"
+            >✕</button>
+          </div>
+
+          <select
+            :value="quickBillingFilter"
+            @change="selectQuickFilter($event.target.value)"
+            class="h-10 max-w-[118px] sm:max-w-[165px] px-2 rounded-xl border text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer focus:outline-none focus:border-[var(--acc)] truncate"
+            :class="quickBillingFilter !== 'ALL'
+              ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
+              : (isDark ? 'bg-slate-900 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-700 shadow-2xs')"
+            title="Filtr statusu rozliczenia i faktury"
+          >
+            <option v-for="opt in quickFilterOptions" :key="'mopt_' + opt.id" :value="opt.id">
+              {{ opt.id === 'ALL' ? `Filtr (${opt.count})` : `${opt.label} (${opt.count})` }}
+            </option>
+          </select>
+
           <button
             v-if="groupedBillings.length > 1"
             type="button"
             @click.stop="toggleExpandAllGroups"
-            class="border hover:border-[var(--acc)] hover:text-[var(--acc)] font-extrabold px-3.5 rounded-xl text-xs h-[42px] mr-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
-            :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+            class="h-10 px-2.5 rounded-xl border text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer transition-colors"
+            :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-700 shadow-2xs'"
+            :title="areAllGroupsOpen ? 'Zwiń miesiące' : 'Rozwiń miesiące'"
           >
-            {{ areAllGroupsOpen ? 'Zwiń miesiące' : 'Rozwiń miesiące' }}
+            {{ areAllGroupsOpen ? '▲' : '▼' }}
           </button>
+        </div>
 
-          <!-- Licznik Widocznych -->
-          <div
-            class="border rounded-xl px-3.5 sm:px-4 text-[11px] font-black tracking-wider uppercase shadow-sm flex items-center gap-2 h-[42px] mr-2 whitespace-nowrap"
-            :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200/80 text-slate-500'"
-          >
-            <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-            <span class="hidden sm:inline">WIDOCZNE:</span>
-            <span class="text-[var(--acc)] font-black text-sm sm:ml-1">{{ filteredBillings.length }} / {{ validBillingsCount }}</span>
-          </div>
-
-          <!-- Popover Szybkiego Filtra Statusu -->
-          <div class="relative mr-2">
-            <button
-              type="button"
-              @click.stop="isQuickFilterOpen = !isQuickFilterOpen; isColDropdownOpen = false"
-              class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
-              :class="quickBillingFilter !== 'ALL'
-                ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
-                : (isDark ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50')"
-            >
-              <svg class="w-4 h-4 shrink-0" :class="quickBillingFilter !== 'ALL' ? 'text-[var(--acc)]' : 'text-slate-400'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-              <span>{{ activeQuickFilterLabel }}</span>
-              <span
-                v-if="quickBillingFilter !== 'ALL'"
-                @click.stop="selectQuickFilter('ALL')"
-                class="ml-0.5 w-4 h-4 rounded-full hover:bg-black/15 flex items-center justify-center text-[10px] leading-none"
-                title="Wyczyść filtr"
-              >✕</span>
-            </button>
-
-            <div
-              v-if="isQuickFilterOpen"
-              @click.stop
-              class="absolute right-0 top-full mt-2 w-72 border rounded-2xl shadow-xl z-[155] p-3 animate-fadeIn"
-              :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
-            >
-              <p
-                class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-2 border-b pb-2 px-2"
-                :class="isDark ? 'border-slate-800' : 'border-slate-100'"
-              >
-                STATUS ROZLICZENIA I FAKTURY
-              </p>
-              <div class="flex flex-col gap-1">
-                <button
-                  v-for="opt in quickFilterOptions"
-                  :key="opt.id"
-                  type="button"
-                  @click="selectQuickFilter(opt.id)"
-                  class="flex items-center justify-between gap-3 w-full cursor-pointer px-3 py-2 rounded-xl transition-all text-left"
-                  :class="quickBillingFilter === opt.id
-                    ? 'bg-[var(--acc-soft)] text-[var(--acc)]'
-                    : (isDark ? 'text-slate-300 hover:bg-slate-800' : 'text-slate-600 hover:bg-slate-50')"
-                >
-                  <div class="flex items-center gap-2.5 min-w-0">
-                    <div class="w-1.5 h-5 rounded-full shrink-0 transition-all" :class="quickBillingFilter === opt.id ? 'bg-[var(--acc)]' : (isDark ? 'bg-slate-700' : 'bg-slate-200')"></div>
-                    <span class="text-[11px] font-black uppercase tracking-wider truncate">{{ opt.label }}</span>
-                  </div>
-                  <span
-                    class="text-[10px] font-mono font-black px-2 py-0.5 rounded-md border shrink-0"
-                    :class="isDark ? 'bg-[#0b1120] text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-500 border-slate-200/70'"
-                  >
-                    {{ opt.count }}
-                  </span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Przycisk Masowego Usuwania -->
+        <!-- Wiersz 3: Przewijalne pigułki KPI + skróty Wstępne / Brak FV + Masowe usuwanie -->
+        <div class="flex items-center gap-1.5 overflow-x-auto billings-no-scrollbar pb-0.5 -mx-1 px-1">
           <button
             v-if="canManage && selectedIds.length > 0"
+            type="button"
             @click="massDelete"
-            class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2 cursor-pointer whitespace-nowrap"
-            :class="isDark ? 'bg-red-500/15 border-red-500/35 text-red-300 hover:bg-red-500/25' : 'bg-red-50 text-red-600 border-red-100 hover:bg-red-100'"
+            class="h-8 px-3 rounded-xl border border-rose-500 bg-rose-500 text-white text-[10.5px] font-black uppercase whitespace-nowrap shrink-0 active:scale-95 transition-all cursor-pointer"
           >
-            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
-            <span>Usuń ({{ selectedIds.length }})</span>
+            Usuń ({{ selectedIds.length }})
           </button>
 
-          <!-- Przycisk Wyboru Kolumn (Desktop) -->
-          <div class="relative mr-2 hidden lg:block">
+          <button
+            v-for="pill in mobileKpiPills"
+            :key="pill.id"
+            type="button"
+            @click="setActiveTab(pill.id)"
+            class="h-8 px-3 rounded-xl border text-[11px] font-extrabold whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all active:scale-95 cursor-pointer"
+            :class="(store.activeTabs || ['ALL']).includes(pill.id)
+              ? 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-xs'
+              : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-600')"
+          >
+            <span>{{ pill.mobileLabel }}</span>
+            <span class="text-[10px] font-mono font-black opacity-80">{{ tabCounts[pill.id] || 0 }}</span>
+          </button>
+
+          <button
+            v-if="mobilePrelimCount > 0"
+            type="button"
+            @click="selectQuickFilter(quickBillingFilter === 'PRELIM' ? 'ALL' : 'PRELIM')"
+            class="h-8 px-3 rounded-xl border text-[10.5px] font-black whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all active:scale-95 cursor-pointer"
+            :class="quickBillingFilter === 'PRELIM'
+              ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
+              : (isDark ? 'bg-sky-500/15 border-sky-500/35 text-sky-300' : 'bg-sky-50 border-sky-200 text-sky-700')"
+          >
+            <span>Wstępne</span>
+            <span class="font-mono text-[10px]">{{ mobilePrelimCount }}</span>
+          </button>
+
+          <button
+            v-if="financialSummary.unbilledPlnCount > 0"
+            type="button"
+            @click="selectQuickFilter(quickBillingFilter === 'UNBILLED_PLN' ? 'ALL' : 'UNBILLED_PLN')"
+            class="h-8 px-3 rounded-xl border text-[10.5px] font-black whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all active:scale-95 cursor-pointer"
+            :class="quickBillingFilter === 'UNBILLED_PLN'
+              ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
+              : (isDark ? 'bg-amber-500/15 border-amber-500/35 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-800')"
+          >
+            <span>Brak FV</span>
+            <span class="font-mono text-[10px]">{{ financialSummary.unbilledPlnCount }}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- =================================================================== -->
+      <!-- WIDOK DESKTOPOWY NAGŁÓWKA (>= 1024px — BEZ ZMIAN)                   -->
+      <!-- =================================================================== -->
+      <div class="hidden lg:block shrink-0">
+        <!-- 1. UNIWERSALNE KPI -->
+        <UniversalKpi
+          title="Rozliczenia i Biling"
+          subtitle="Kalkulacje usług EEP (EUR), zlecenia własne i komercyjne EKOEN (PLN) oraz weryfikacja cenników."
+          :views="[
+            { label: 'Wszystkie', value: 'ALL' },
+            { label: 'EEP (EUR)', value: 'EEP' },
+            { label: 'EKOEN (PLN)', value: 'EKOEN' }
+          ]"
+          :activeView="activeBillingMode"
+          :activeTabs="store.activeTabs"
+          :tabs="store.kpiTabs"
+          :tabCounts="tabCounts"
+          @switch-view="switchBillingMode"
+          @select-tab="setActiveTab"
+          @edit-tab="editTab"
+          @delete-tab="confirmDeleteTab"
+          @open-modal="openNewTabModal"
+          @reorder-tabs="handleReorderTabs"
+          @save-settings="saveUserConfig"
+        />
+
+        <!-- 2. UNIWERSALNA WYSZUKIWARKA -->
+        <UniversalSearch
+          :queries="store.searchQueriesMain"
+          placeholder="Szukaj po numerze zgłoszenia, stacji QP, kliencie, techniku..."
+          @add-row="store.searchQueriesMain.push({ id: 'tq_' + Date.now(), logic: 'AND', text: '' })"
+          @remove-row="(id) => store.searchQueriesMain = store.searchQueriesMain.filter(q => q.id !== id)"
+        >
+          <template #actions>
             <button
-              @click.stop="isColDropdownOpen = !isColDropdownOpen; isQuickFilterOpen = false"
-              class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-colors flex items-center gap-2 h-[42px] cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)]"
-              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-600'"
+              v-if="groupedBillings.length > 1"
+              type="button"
+              @click.stop="toggleExpandAllGroups"
+              class="border hover:border-[var(--acc)] hover:text-[var(--acc)] font-extrabold px-3.5 rounded-xl text-xs h-[42px] mr-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
             >
-              <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
-              <span>Kolumny</span>
+              {{ areAllGroupsOpen ? 'Zwiń miesiące' : 'Rozwiń miesiące' }}
             </button>
+
             <div
-              v-if="isColDropdownOpen"
-              @click.stop
-              class="absolute right-0 top-full mt-2 w-56 border rounded-2xl shadow-xl z-[150] p-4 animate-fadeIn"
-              :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
+              class="border rounded-xl px-3.5 sm:px-4 text-[11px] font-black tracking-wider uppercase shadow-sm flex items-center gap-2 h-[42px] mr-2 whitespace-nowrap"
+              :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200/80 text-slate-500'"
             >
-              <p
-                class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3 border-b pb-2 px-2"
-                :class="isDark ? 'border-slate-800' : 'border-slate-100'"
+              <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <span class="hidden sm:inline">WIDOCZNE:</span>
+              <span class="text-[var(--acc)] font-black text-sm sm:ml-1">{{ filteredBillings.length }} / {{ validBillingsCount }}</span>
+            </div>
+
+            <div class="relative mr-2">
+              <button
+                type="button"
+                @click.stop="isQuickFilterOpen = !isQuickFilterOpen; isColDropdownOpen = false"
+                class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
+                :class="quickBillingFilter !== 'ALL'
+                  ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
+                  : (isDark ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50')"
               >
-                WIDOCZNE KOLUMNY
-              </p>
-              <div class="max-h-[320px] overflow-y-auto billings-custom-scrollbar pr-1">
-                <div
-                  v-for="(col, idx) in columns"
-                  :key="col.id"
-                  v-show="!col.locked"
-                  draggable="true"
-                  @dragstart="draggedMenuColIdx = idx"
-                  @dragover.prevent
-                  @drop="onMenuColDrop(idx)"
-                  @click.stop="col.visible = !col.visible; saveColumnsConfig()"
-                  class="flex items-center gap-3 w-full cursor-pointer px-3 py-2.5 rounded-lg transition-all mb-1"
-                  :class="col.visible
-                    ? 'bg-[var(--acc-soft)] text-[var(--acc)]'
-                    : (isDark ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-500 hover:bg-slate-50')"
+                <svg class="w-4 h-4 shrink-0" :class="quickBillingFilter !== 'ALL' ? 'text-[var(--acc)]' : 'text-slate-400'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                <span>{{ activeQuickFilterLabel }}</span>
+                <span
+                  v-if="quickBillingFilter !== 'ALL'"
+                  @click.stop="selectQuickFilter('ALL')"
+                  class="ml-0.5 w-4 h-4 rounded-full hover:bg-black/15 flex items-center justify-center text-[10px] leading-none"
+                  title="Wyczyść filtr"
+                >✕</span>
+              </button>
+
+              <div
+                v-if="isQuickFilterOpen"
+                @click.stop
+                class="absolute right-0 top-full mt-2 w-72 border rounded-2xl shadow-xl z-[155] p-3 animate-fadeIn"
+                :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
+              >
+                <p
+                  class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-2 border-b pb-2 px-2"
+                  :class="isDark ? 'border-slate-800' : 'border-slate-100'"
                 >
-                  <div class="w-1.5 h-6 rounded-full shrink-0 transition-all" :class="col.visible ? 'bg-[var(--acc)]' : 'bg-transparent'"></div>
-                  <span class="text-[11px] font-black uppercase tracking-widest flex-1 truncate">{{ col.label }}</span>
+                  STATUS ROZLICZENIA I FAKTURY
+                </p>
+                <div class="flex flex-col gap-1">
+                  <button
+                    v-for="opt in quickFilterOptions"
+                    :key="opt.id"
+                    type="button"
+                    @click="selectQuickFilter(opt.id)"
+                    class="flex items-center justify-between gap-3 w-full cursor-pointer px-3 py-2 rounded-xl transition-all text-left"
+                    :class="quickBillingFilter === opt.id
+                      ? 'bg-[var(--acc-soft)] text-[var(--acc)]'
+                      : (isDark ? 'text-slate-300 hover:bg-slate-800' : 'text-slate-600 hover:bg-slate-50')"
+                  >
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <div class="w-1.5 h-5 rounded-full shrink-0 transition-all" :class="quickBillingFilter === opt.id ? 'bg-[var(--acc)]' : (isDark ? 'bg-slate-700' : 'bg-slate-200')"></div>
+                      <span class="text-[11px] font-black uppercase tracking-wider truncate">{{ opt.label }}</span>
+                    </div>
+                    <span
+                      class="text-[10px] font-mono font-black px-2 py-0.5 rounded-md border shrink-0"
+                      :class="isDark ? 'bg-[#0b1120] text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-500 border-slate-200/70'"
+                    >
+                      {{ opt.count }}
+                    </span>
+                  </button>
                 </div>
               </div>
             </div>
-          </div>
 
-          <!-- Rozliczenie dowolnego zlecenia od ręki -->
-          <button
-            type="button"
-            @click.stop="openQuickPickModal"
-            class="bg-[var(--acc)] text-white font-extrabold px-4 sm:px-5 py-2.5 rounded-xl text-[13px] hover:brightness-95 shadow-md transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
-            :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.28)}` }"
-            title="Rozlicz dowolne zlecenie od ręki (nawet jeśli jest jeszcze otwarte w Axon Connect)"
-          >
-            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            <span>Rozlicz zlecenie</span>
-          </button>
-        </template>
-      </UniversalSearch>
+            <button
+              v-if="canManage && selectedIds.length > 0"
+              @click="massDelete"
+              class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2 cursor-pointer whitespace-nowrap"
+              :class="isDark ? 'bg-red-500/15 border-red-500/35 text-red-300 hover:bg-red-500/25' : 'bg-red-50 text-red-600 border-red-100 hover:bg-red-100'"
+            >
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+              <span>Usuń ({{ selectedIds.length }})</span>
+            </button>
 
-      <!-- 3. PASEK 4 KART PODSUMOWANIA FINANSOWEGO -->
+            <div class="relative mr-2 hidden lg:block">
+              <button
+                @click.stop="isColDropdownOpen = !isColDropdownOpen; isQuickFilterOpen = false"
+                class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-colors flex items-center gap-2 h-[42px] cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)]"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-600'"
+              >
+                <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+                <span>Kolumny</span>
+              </button>
+              <div
+                v-if="isColDropdownOpen"
+                @click.stop
+                class="absolute right-0 top-full mt-2 w-56 border rounded-2xl shadow-xl z-[150] p-4 animate-fadeIn"
+                :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
+              >
+                <p
+                  class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3 border-b pb-2 px-2"
+                  :class="isDark ? 'border-slate-800' : 'border-slate-100'"
+                >
+                  WIDOCZNE KOLUMNY
+                </p>
+                <div class="max-h-[320px] overflow-y-auto billings-custom-scrollbar pr-1">
+                  <div
+                    v-for="(col, idx) in columns"
+                    :key="col.id"
+                    v-show="!col.locked"
+                    draggable="true"
+                    @dragstart="draggedMenuColIdx = idx"
+                    @dragover.prevent
+                    @drop="onMenuColDrop(idx)"
+                    @click.stop="col.visible = !col.visible; saveColumnsConfig()"
+                    class="flex items-center gap-3 w-full cursor-pointer px-3 py-2.5 rounded-lg transition-all mb-1"
+                    :class="col.visible
+                      ? 'bg-[var(--acc-soft)] text-[var(--acc)]'
+                      : (isDark ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-500 hover:bg-slate-50')"
+                  >
+                    <div class="w-1.5 h-6 rounded-full shrink-0 transition-all" :class="col.visible ? 'bg-[var(--acc)]' : 'bg-transparent'"></div>
+                    <span class="text-[11px] font-black uppercase tracking-widest flex-1 truncate">{{ col.label }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              @click.stop="openQuickPickModal"
+              class="bg-[var(--acc)] text-white font-extrabold px-4 sm:px-5 py-2.5 rounded-xl text-[13px] hover:brightness-95 shadow-md transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
+              :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.28)}` }"
+              title="Rozlicz dowolne zlecenie od ręki (nawet jeśli jest jeszcze otwarte w Axon Connect)"
+            >
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>Rozlicz zlecenie</span>
+            </button>
+          </template>
+        </UniversalSearch>
+      </div>
+
+      <!-- 3. PASEK 4 KART PODSUMOWANIA FINANSOWEGO (SIATKA 2×2 NA TELEFONIE) -->
       <div
         v-if="(!store.isLoading || store.billings.length > 0) && filteredBillings.length > 0"
-        class="px-3.5 sm:px-6 lg:px-8 pt-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4"
+        class="px-3.5 sm:px-6 lg:px-8 pt-3 sm:pt-4 grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4"
       >
         <!-- Karta 1: EEP (EUR) -->
         <div
           @click="switchBillingMode(activeBillingMode === 'EEP' ? 'ALL' : 'EEP')"
-          class="billing-card rounded-2xl border p-4 shadow-sm transition-all flex items-center justify-between gap-3 cursor-pointer"
+          class="billing-card rounded-2xl border p-3 sm:p-4 shadow-sm transition-all flex items-center justify-between gap-2 sm:gap-3 cursor-pointer"
           :class="activeBillingMode === 'EEP'
             ? 'border-[var(--acc)] ring-1 ring-[var(--acc-border)]'
             : (isDark ? 'bg-slate-900 border-slate-800 hover:border-slate-700' : 'bg-white border-slate-200/80 hover:border-slate-300')"
         >
           <div class="min-w-0">
-            <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Rozliczone EEP (EUR)</div>
-            <div class="text-xl sm:text-2xl font-black font-mono tracking-tight mt-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+            <div class="text-[9px] sm:text-[10px] font-black uppercase tracking-wider sm:tracking-widest text-slate-400 truncate">EEP (EUR)</div>
+            <div class="text-sm sm:text-2xl font-black font-mono tracking-tight mt-0.5 sm:mt-1 truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
               € {{ financialSummary.eepEurSettled.toFixed(2) }}
             </div>
-            <div class="text-[10px] font-bold text-slate-400 mt-1 flex items-center gap-2 flex-wrap">
-              <span>≈ {{ (financialSummary.eepEurSettled * (Number(store.nbpRate) || 4.3)).toFixed(2) }} PLN</span>
-              <span v-if="financialSummary.eepEurPrelim > 0" class="text-sky-500 font-extrabold">• +€{{ financialSummary.eepEurPrelim.toFixed(0) }} wstępne</span>
+            <div class="text-[9.5px] sm:text-[10px] font-bold text-slate-400 mt-0.5 sm:mt-1 truncate">
+              <span>≈ {{ (financialSummary.eepEurSettled * (Number(store.nbpRate) || 4.3)).toFixed(0) }} zł</span>
+              <span v-if="financialSummary.eepEurPrelim > 0" class="text-sky-500 font-extrabold ml-1">• +€{{ financialSummary.eepEurPrelim.toFixed(0) }}</span>
             </div>
           </div>
-          <div class="w-11 h-11 rounded-xl bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)] flex items-center justify-center shrink-0">
+          <div class="hidden sm:flex w-11 h-11 rounded-xl bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)] items-center justify-center shrink-0">
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 10h12"/><path d="M4 14h9"/><path d="M19 6a7.7 7.7 0 0 0-5.2-2A7.9 7.9 0 0 0 6 12c0 4.4 3.5 8 7.8 8 2 0 3.8-.8 5.2-2"/></svg>
           </div>
         </div>
@@ -219,30 +376,31 @@
         <!-- Karta 2: EKOEN (PLN) -->
         <div
           @click="switchBillingMode(activeBillingMode === 'EKOEN' ? 'ALL' : 'EKOEN')"
-          class="billing-card rounded-2xl border p-4 shadow-sm transition-all flex items-center justify-between gap-3 cursor-pointer"
+          class="billing-card rounded-2xl border p-3 sm:p-4 shadow-sm transition-all flex items-center justify-between gap-2 sm:gap-3 cursor-pointer"
           :class="activeBillingMode === 'EKOEN'
             ? 'border-[var(--acc)] ring-1 ring-[var(--acc-border)]'
             : (isDark ? 'bg-slate-900 border-slate-800 hover:border-slate-700' : 'bg-white border-slate-200/80 hover:border-slate-300')"
         >
           <div class="min-w-0">
-            <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Zlecenia EKOEN do FV</div>
-            <div class="text-xl sm:text-2xl font-black font-mono tracking-tight mt-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
-              {{ financialSummary.ekoenPlnSettled.toFixed(2) }} PLN
+            <div class="text-[9px] sm:text-[10px] font-black uppercase tracking-wider sm:tracking-widest text-slate-400 truncate">EKOEN do FV</div>
+            <div class="text-sm sm:text-2xl font-black font-mono tracking-tight mt-0.5 sm:mt-1 truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+              {{ financialSummary.ekoenPlnSettled.toFixed(2) }} zł
             </div>
-            <div class="text-[10px] font-bold text-slate-400 mt-1 flex items-center gap-2 flex-wrap">
-              <span>Zatwierdzone netto</span>
+            <div class="text-[9.5px] sm:text-[10px] font-bold text-slate-400 mt-0.5 sm:mt-1 flex items-center gap-1.5 flex-wrap">
+              <span class="hidden sm:inline">Zatwierdzone netto</span>
               <span
                 v-if="financialSummary.unbilledPlnCount > 0"
                 @click.stop="selectQuickFilter(quickBillingFilter === 'UNBILLED_PLN' ? 'ALL' : 'UNBILLED_PLN')"
-                class="px-2 py-0.5 rounded-md border text-[9.5px] font-black uppercase"
-                :class="isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'"
+                class="px-1.5 py-0.2 rounded border text-[9px] font-black uppercase"
+                :class="isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-amber-50 text-amber-700 border-amber-200'"
               >
                 Brak FV: {{ financialSummary.unbilledPlnCount }}
               </span>
+              <span v-else class="sm:hidden">Zatwierdzone</span>
             </div>
           </div>
           <div
-            class="w-11 h-11 rounded-xl border flex items-center justify-center shrink-0"
+            class="hidden sm:flex w-11 h-11 rounded-xl border items-center justify-center shrink-0"
             :class="isDark ? 'bg-sky-500/15 text-sky-300 border-sky-500/30' : 'bg-sky-50 text-sky-600 border-sky-100'"
           >
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="12.01" y2="17"/></svg>
@@ -251,20 +409,20 @@
 
         <!-- Karta 3: Wewnętrzne i Koszty -->
         <div
-          class="billing-card rounded-2xl border p-4 shadow-sm flex items-center justify-between gap-3"
+          class="billing-card rounded-2xl border p-3 sm:p-4 shadow-sm flex items-center justify-between gap-2 sm:gap-3"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
         >
           <div class="min-w-0">
-            <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Wewnętrzne & Koszty</div>
-            <div class="text-xl sm:text-2xl font-black font-mono tracking-tight mt-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
-              {{ financialSummary.internalPlnTotal.toFixed(2) }} PLN
+            <div class="text-[9px] sm:text-[10px] font-black uppercase tracking-wider sm:tracking-widest text-slate-400 truncate">Wew. & Koszty</div>
+            <div class="text-sm sm:text-2xl font-black font-mono tracking-tight mt-0.5 sm:mt-1 truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+              {{ financialSummary.internalPlnTotal.toFixed(2) }} zł
             </div>
-            <div class="text-[10px] font-bold text-slate-400 mt-1 truncate">
-              Dodatkowe: €{{ financialSummary.orderCostEurTotal.toFixed(2) }} • Robocizna: {{ financialSummary.laborPlnTotal.toFixed(0) }} zł
+            <div class="text-[9.5px] sm:text-[10px] font-bold text-slate-400 mt-0.5 sm:mt-1 truncate">
+              €{{ financialSummary.orderCostEurTotal.toFixed(0) }} • Rob.: {{ financialSummary.laborPlnTotal.toFixed(0) }} zł
             </div>
           </div>
           <div
-            class="w-11 h-11 rounded-xl border flex items-center justify-center shrink-0"
+            class="hidden sm:flex w-11 h-11 rounded-xl border items-center justify-center shrink-0"
             :class="isDark ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-500 border-slate-200/80'"
           >
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
@@ -273,20 +431,20 @@
 
         <!-- Karta 4: Suma Łączna w PLN -->
         <div
-          class="billing-card rounded-2xl border p-4 shadow-sm flex items-center justify-between gap-3"
+          class="billing-card rounded-2xl border p-3 sm:p-4 shadow-sm flex items-center justify-between gap-2 sm:gap-3"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
         >
           <div class="min-w-0">
-            <div class="text-[10px] font-black uppercase tracking-widest text-[var(--acc)]">Łączna wartość (PLN)</div>
-            <div class="text-xl sm:text-2xl font-black font-mono tracking-tight text-[var(--acc)] mt-1">
-              {{ financialSummary.combinedPlnSettled.toFixed(2) }} PLN
+            <div class="text-[9px] sm:text-[10px] font-black uppercase tracking-wider sm:tracking-widest text-[var(--acc)] truncate">Łącznie (PLN)</div>
+            <div class="text-sm sm:text-2xl font-black font-mono tracking-tight text-[var(--acc)] mt-0.5 sm:mt-1 truncate">
+              {{ financialSummary.combinedPlnSettled.toFixed(2) }} zł
             </div>
-            <div class="text-[10px] font-bold text-slate-400 mt-1 truncate">
-              EEP (NBP {{ (Number(store.nbpRate) || 4.3).toFixed(4) }}) + EKOEN
+            <div class="text-[9.5px] sm:text-[10px] font-bold text-slate-400 mt-0.5 sm:mt-1 truncate">
+              Kurs NBP: {{ (Number(store.nbpRate) || 4.3).toFixed(4) }}
             </div>
           </div>
           <div
-            class="w-11 h-11 rounded-xl bg-[var(--acc)] text-white border border-[var(--acc)] shadow-sm flex items-center justify-center shrink-0"
+            class="hidden sm:flex w-11 h-11 rounded-xl bg-[var(--acc)] text-white border border-[var(--acc)] shadow-sm items-center justify-center shrink-0"
             :style="{ boxShadow: `0 6px 16px ${hexWithAlpha(activeAccentHex, 0.30)}` }"
           >
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
@@ -322,10 +480,10 @@
 
     </div>
 
-    <!-- TOAST -->
+    <!-- TOAST (na mobile uniesione nad Dolny Dok) -->
     <div
       v-show="toast.show"
-      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
+      class="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[38000] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
       :style="{
         backgroundColor: activeAccentHex,
         boxShadow: `0 10px 30px ${hexWithAlpha(activeAccentHex, 0.45)}`
@@ -351,42 +509,52 @@
       @save="saveSettlement"
     />
 
-    <!-- SZYBKI WYBÓR DOWOLNEGO ZLECENIA DO ROZLICZENIA (Z TRYBEM CIEMNYM I ZEBRĄ) -->
+    <!-- SZYBKI WYBÓR DOWOLNEGO ZLECENIA DO ROZLICZENIA (BOTTOM SHEET NA MOBILE) -->
     <Teleport to="body">
       <div
         v-if="showQuickPickModal"
         :style="accentCssVars"
         @click.self="showQuickPickModal = false"
-        class="fixed inset-0 z-[2140] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4 font-sans animate-fadeIn"
+        class="fixed inset-0 z-[36200] bg-slate-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 font-sans animate-fadeIn"
       >
         <div
-          class="rounded-3xl shadow-2xl border w-full max-w-xl overflow-hidden flex flex-col max-h-[82vh]"
+          class="rounded-t-3xl sm:rounded-3xl shadow-2xl border w-full max-w-xl overflow-hidden flex flex-col h-[88dvh] sm:h-auto max-h-[88dvh] sm:max-h-[82vh]"
           :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
         >
           <div
-            class="px-6 py-4 border-b flex items-center justify-between"
+            class="px-4 sm:px-6 py-3.5 sm:py-4 border-b flex items-center justify-between gap-3 shrink-0"
             :class="isDark ? 'border-slate-800 bg-[#0b1120]/70' : 'border-slate-100 bg-slate-50/80'"
           >
-            <div>
-              <h3 class="text-sm font-black uppercase tracking-wider">Rozlicz dowolne zlecenie</h3>
-              <p class="text-[11px] font-semibold text-slate-400 mt-0.5">Nie musisz czekać na zamknięcie zgłoszenia przez Axon Connect (EEP).</p>
+            <div class="min-w-0">
+              <h3 class="text-xs sm:text-sm font-black uppercase tracking-wider truncate">Rozlicz dowolne zlecenie</h3>
+              <p class="text-[10.5px] sm:text-[11px] font-semibold text-slate-400 mt-0.5 truncate">Nie musisz czekać na zamknięcie zgłoszenia przez Axon Connect.</p>
             </div>
-            <button type="button" @click="showQuickPickModal = false" class="p-2 rounded-xl text-slate-400 hover:text-red-500 cursor-pointer">✕</button>
+            <button
+              type="button"
+              @click="showQuickPickModal = false"
+              class="w-9 h-9 rounded-xl border flex items-center justify-center text-slate-400 hover:text-red-500 cursor-pointer shrink-0"
+              :class="isDark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-white'"
+            >✕</button>
           </div>
 
-          <div class="p-4 border-b" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+          <div class="p-3.5 sm:p-4 border-b shrink-0" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
             <input
               v-model="quickPickQuery"
-              type="text"
-              placeholder="Wpisz numer zlecenia AC, kod EKO / EE_XXX, stację QP lub klienta..."
+              type="search"
+              inputmode="search"
+              placeholder="Wpisz nr AC, QP-XXX-001, stację QP lub klienta..."
               class="w-full h-10 px-4 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)]"
               :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-slate-50 focus:bg-white text-slate-800'"
             />
           </div>
 
-          <div class="flex-1 overflow-y-auto billings-custom-scrollbar divide-y p-2" :class="isDark ? 'divide-slate-800' : 'divide-slate-200/80'">
-            <div v-if="quickPickCandidates.length === 0" class="py-10 text-center text-xs font-bold text-slate-400">
-              Brak pasujących zgłoszeń — wpisz numer ręcznie poniżej, aby utworzyć rozliczenie.
+          <div
+            class="flex-1 overflow-y-auto billings-custom-scrollbar divide-y p-2"
+            :class="isDark ? 'divide-slate-800' : 'divide-slate-200/80'"
+            :style="!quickPickQuery.trim() ? 'padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));' : ''"
+          >
+            <div v-if="quickPickCandidates.length === 0" class="py-10 px-4 text-center text-xs font-bold text-slate-400">
+              Brak pasujących zgłoszeń — wpisz numer ręcznie powyżej, aby utworzyć rozliczenie.
             </div>
             <div
               v-for="(cand, cIdx) in quickPickCandidates"
@@ -396,7 +564,7 @@
               :class="isDark ? (cIdx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800') : (cIdx % 2 === 0 ? 'bg-white' : 'bg-slate-200/60')"
             >
               <div class="min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
+                <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                   <span class="font-mono font-black text-xs group-hover:text-[var(--acc)]">#{{ cand.code }}</span>
                   <span
                     class="px-2 py-0.5 rounded-md font-mono text-[10px] font-bold border"
@@ -424,11 +592,12 @@
 
           <div
             v-if="quickPickQuery.trim()"
-            class="px-5 py-3.5 border-t flex items-center justify-between gap-3"
+            class="px-4 sm:px-5 py-3.5 border-t flex items-center justify-between gap-3 shrink-0"
             :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-100'"
+            style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));"
           >
             <span class="text-xs font-bold text-slate-400 truncate">
-              Nowe rozliczenie dla numeru: <strong class="font-mono" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ quickPickQuery.trim() }}</strong>
+              Nowe dla: <strong class="font-mono" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ quickPickQuery.trim() }}</strong>
             </span>
             <button
               type="button"
@@ -514,6 +683,49 @@ const quickPickQuery = ref('')
 const activeBillingMode = ref('ALL') // 'ALL' | 'EEP' | 'EKOEN'
 const quickBillingFilter = ref('ALL')
 
+const mobileBillingSearchText = computed({
+  get: () => store.searchQueriesMain?.[0]?.text || '',
+  set: (val) => {
+    if (!Array.isArray(store.searchQueriesMain) || store.searchQueriesMain.length === 0) {
+      store.searchQueriesMain = [{ id: 'tq_' + Date.now(), logic: 'AND', text: val }]
+    } else {
+      store.searchQueriesMain[0].text = val
+    }
+  }
+})
+
+const clearMobileBillingSearch = () => {
+  store.searchQueriesMain = [{ id: 'tq_' + Date.now(), logic: 'AND', text: '' }]
+}
+
+const MOBILE_BILLING_TAB_LABELS = {
+  ALL: 'Do rozliczenia',
+  SETTLED_ONLY: 'Rozliczone'
+}
+
+const mobileKpiPills = computed(() =>
+  (store.kpiTabs || [])
+    .filter(t => t && !t.isHidden && t.filter !== 'GROUP' && !String(t.id).startsWith('TECH_'))
+    .map(t => ({
+      ...t,
+      mobileLabel: MOBILE_BILLING_TAB_LABELS[t.id] || t.name
+    }))
+)
+
+const mobilePrelimCount = computed(() =>
+  quickFilterOptions.value.find(o => o.id === 'PRELIM')?.count || 0
+)
+
+const handleBillingsMobileBack = (e) => {
+  if (showSettlementModal.value || confirmModal.value.show) return
+  if (showQuickPickModal.value) { e.preventDefault(); showQuickPickModal.value = false; return }
+  if (showTabModal.value) { e.preventDefault(); showTabModal.value = false; return }
+  if (isQuickFilterOpen.value || isColDropdownOpen.value) {
+    e.preventDefault()
+    closeAllDropdowns()
+  }
+}
+
 const columns = ref([
   { id: 'selection', label: '', visible: true, locked: true, sortable: false, width: '40px' },
   { id: 'status', label: 'STATUS', visible: true, sortable: true, width: '150px' },
@@ -585,7 +797,7 @@ const computeBillingMetaRaw = (item) => {
   const intPlnRaw = parseSafeBillingMoney(item?.internal_cost_pln ?? sd?.internal_cost_pln)
 
   const rawMode = String(item?.settlement_mode || sd?.settlement_mode || '').toUpperCase()
-  const mode = rawMode === 'EKOEN' || (eurRaw === 0 && (plnRaw > 0 || intPlnRaw > 0)) || (!rawMode && /^(EE_|EKO[-_]|OES[/_]|SERWIS[/_])/.test(dispId))
+  const mode = rawMode === 'EKOEN' || (eurRaw === 0 && (plnRaw > 0 || intPlnRaw > 0)) || (!rawMode && /^(EE_|EKO[-_]|OES[/_]|SERWIS[/_]|BEZ-QP[-_]|GT[-_]|(?:QP|ST)-\d+-\d{3})/.test(dispId))
     ? 'EKOEN'
     : 'EEP'
 
@@ -1121,7 +1333,7 @@ const startManualAdHocSettlement = () => {
   showQuickPickModal.value = false
   const existing = store.billings.find(b => String(b.ticket_id || b.id || '').toLowerCase() === code.toLowerCase())
   if (!existing) {
-    const isEko = /^(EE_|EKO-|OES\/)/i.test(code)
+    const isEko = /^(EE_|EKO[-_]|OES[/_]|SERWIS[/_]|BEZ-QP[-_]|GT[-_]|(?:QP|ST)-\d+-\d{3})/i.test(code)
     store.billings.unshift({
       id: code,
       ticket_id: code,
@@ -1417,6 +1629,7 @@ onMounted(() => {
   store.syncAccentColorOnTabs()
   consumePendingBillingJump()
   window.addEventListener('ekoen:jump-billing', consumePendingBillingJump)
+  window.addEventListener('ekoen:mobile-back', handleBillingsMobileBack)
 
   store.fetchBillingsData(store.billings?.length > 0)
 
@@ -1443,6 +1656,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('ekoen:jump-billing', consumePendingBillingJump)
+  window.removeEventListener('ekoen:mobile-back', handleBillingsMobileBack)
   if (silentBillingsTimer) {
     clearInterval(silentBillingsTimer)
     silentBillingsTimer = null
@@ -1451,6 +1665,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.billings-no-scrollbar::-webkit-scrollbar { display: none; }
+.billings-no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 .billings-custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
 .billings-custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .billings-custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 10px; }

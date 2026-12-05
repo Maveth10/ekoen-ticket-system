@@ -23,46 +23,48 @@
         <p class="text-[11px] font-black text-slate-400 uppercase tracking-widest">Inicjalizacja silnika tras Google...</p>
       </div>
 
-      <!-- PASEK BACKLOGU ZGŁOSZEŃ NA MAPIE (automatycznie pod górną belką, bez podwójnego przesunięcia) -->
+      <!-- PASEK BACKLOGU ZGŁOSZEŃ NA MAPIE (kompaktowy na telefonie) -->
       <div
         v-if="!isMapLoading"
         :style="{ top: `${backlogBarTopPx}px` }"
-        class="absolute left-3 sm:left-6 z-20 flex items-center gap-2 flex-wrap max-w-[calc(100%-1.5rem)] lg:max-w-[calc(100%-452px)] xl:max-w-[calc(100%-476px)] transition-all duration-200 ease-out"
+        class="absolute left-3 sm:left-6 z-20 flex items-center gap-1.5 sm:gap-2 flex-wrap max-w-[calc(100%-1.5rem)] lg:max-w-[calc(100%-452px)] xl:max-w-[calc(100%-476px)] transition-all duration-200 ease-out"
       >
         <button
           type="button"
           @click="toggleBacklogLayer"
-          class="route-card h-9 px-3.5 rounded-xl border shadow-md backdrop-blur-md text-[11px] font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer"
+          class="route-card h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-xl border shadow-md backdrop-blur-md text-[10px] sm:text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 sm:gap-2 transition-all cursor-pointer"
           :class="showBacklogPins
             ? 'bg-slate-900/95 text-white border-slate-700'
             : (isDark ? 'bg-slate-900/85 text-slate-300 border-slate-700 hover:bg-slate-800' : 'bg-white/95 text-slate-600 border-slate-200 hover:bg-white')"
         >
-          <span class="w-2.5 h-2.5 rounded-full" :class="showBacklogPins ? 'bg-red-500 animate-pulse' : 'bg-slate-400'"></span>
-          <span>Backlog na mapie ({{ filteredBacklogItems.length }})</span>
+          <span class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shrink-0" :class="showBacklogPins ? 'bg-red-500 animate-pulse' : 'bg-slate-400'"></span>
+          <span class="sm:hidden">Backlog ({{ filteredBacklogItems.length }})</span>
+          <span class="hidden sm:inline">Backlog na mapie ({{ filteredBacklogItems.length }})</span>
         </button>
 
         <button
           v-if="showBacklogPins && effectiveSelectedTechId"
           type="button"
           @click="backlogOnlySelectedTech = !backlogOnlySelectedTech"
-          class="route-card h-9 px-3 rounded-xl border shadow-md backdrop-blur-md text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
+          class="route-card h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl border shadow-md backdrop-blur-md text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
           :class="backlogOnlySelectedTech
             ? 'bg-[var(--acc)] text-white border-[var(--acc)]'
             : (isDark ? 'bg-slate-900/90 text-slate-300 border-slate-700 hover:bg-slate-800' : 'bg-white/95 text-slate-600 border-slate-200 hover:bg-white')"
           title="Pokaż tylko zgłoszenia przypisane do wybranego technika"
         >
-          {{ backlogOnlySelectedTech ? 'Tylko wybrany technik' : 'Wszyscy technicy' }}
+          {{ backlogOnlySelectedTech ? 'Tylko technik' : 'Wszyscy' }}
         </button>
 
         <!-- Szybka wyszukiwarka Backlogu -->
-        <div v-if="showBacklogPins" class="relative" @click.stop>
+        <div v-if="showBacklogPins" class="relative flex-1 min-w-[140px] sm:flex-initial" @click.stop>
           <input
             v-model="backlogSearchQuery"
             @focus="showBacklogDropdown = true"
             @input="showBacklogDropdown = true"
-            type="text"
-            placeholder="Szukaj w backlogu (QP, miasto, adres)..."
-            class="h-9 w-56 sm:w-64 px-3.5 pr-7 rounded-xl border backdrop-blur-md shadow-md text-xs font-bold focus:outline-none focus:border-[var(--acc)] transition-colors"
+            type="search"
+            inputmode="search"
+            placeholder="Szukaj w backlogu..."
+            class="h-8 sm:h-9 w-full sm:w-64 px-3 pr-7 rounded-xl border backdrop-blur-md shadow-md text-xs font-bold focus:outline-none focus:border-[var(--acc)] transition-colors"
             :class="isDark
               ? 'border-slate-700 bg-slate-900/95 text-slate-100 focus:bg-slate-900'
               : 'border-slate-200 bg-white/95 text-slate-700 focus:bg-white'"
@@ -71,12 +73,12 @@
             v-if="backlogSearchQuery"
             type="button"
             @click="backlogSearchQuery = ''"
-            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500 text-xs font-black cursor-pointer"
+            class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500 text-xs font-black cursor-pointer"
           >✕</button>
 
           <div
             v-if="showBacklogDropdown && searchedBacklogDropdown.length > 0"
-            class="absolute left-0 top-full mt-1.5 w-72 sm:w-80 max-h-64 overflow-y-auto route-custom-scrollbar border rounded-2xl shadow-2xl z-30 divide-y"
+            class="absolute right-0 sm:right-auto sm:left-0 top-full mt-1.5 w-[min(20rem,calc(100vw-1.5rem))] sm:w-80 max-h-64 overflow-y-auto route-custom-scrollbar border rounded-2xl shadow-2xl z-30 divide-y"
             :class="isDark ? 'bg-slate-900 border-slate-700 divide-slate-800' : 'bg-white border-slate-200 divide-slate-200'"
           >
             <div
@@ -108,15 +110,15 @@
         </div>
       </div>
 
-      <!-- KARTA WYBRANEGO ZGŁOSZENIA Z BACKLOGU -->
+      <!-- KARTA WYBRANEGO ZGŁOSZENIA Z BACKLOGU (dokowana na dole na mobile, pod paskiem na PC) -->
       <div
         v-if="selectedBacklogItem"
-        :style="{ top: `${backlogBarTopPx + 48}px` }"
-        class="route-card absolute left-3 sm:left-6 z-30 w-[calc(100vw-1.5rem)] sm:w-[360px] backdrop-blur-xl rounded-2xl border shadow-2xl p-4 space-y-3 animate-fadeIn transition-all duration-200 ease-out"
-        :class="isDark ? 'bg-slate-900/95 border-slate-700 text-slate-100' : 'bg-white/98 border-slate-200 text-slate-800'"
+        :style="!isBelowLg ? { top: `${backlogBarTopPx + 48}px` } : {}"
+        class="route-card absolute inset-x-3 bottom-3 lg:bottom-auto lg:right-auto lg:left-6 z-[85] lg:z-30 lg:w-[360px] backdrop-blur-xl rounded-2xl border shadow-2xl p-3.5 sm:p-4 space-y-2.5 sm:space-y-3 animate-fadeIn transition-all duration-200 ease-out"
+        :class="isDark ? 'bg-slate-900/98 border-slate-700 text-slate-100' : 'bg-white/98 border-slate-200 text-slate-800'"
         @click.stop
       >
-        <div class="flex items-start justify-between gap-2 border-b pb-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+        <div class="flex items-start justify-between gap-2 border-b pb-2" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
           <div class="min-w-0">
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="text-xs font-black font-mono text-[var(--acc)] bg-[var(--acc-soft)] px-2 py-0.5 rounded-md border border-[var(--acc-border)]">
@@ -132,7 +134,7 @@
                 {{ selectedBacklogItem.statusBadge }}
               </span>
             </div>
-            <div class="text-[11.5px] font-bold mt-1.5 leading-snug" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+            <div class="text-[11.5px] font-bold mt-1 leading-snug" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
               {{ selectedBacklogItem.displayAddress }}
             </div>
           </div>
@@ -144,7 +146,7 @@
         </div>
 
         <div
-          class="text-[11px] border rounded-xl p-2.5 max-h-24 overflow-y-auto route-custom-scrollbar leading-relaxed"
+          class="text-[11px] border rounded-xl p-2.5 max-h-20 overflow-y-auto route-custom-scrollbar leading-relaxed"
           :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200/80 text-slate-600'"
         >
           {{ selectedBacklogItem.issueDescription }}
@@ -181,34 +183,37 @@
         </div>
       </div>
 
-      <!-- DOLNY PRZEŁĄCZNIK WIDOKU DNI NA MAPIE -->
+      <!-- DOLNY PRZEŁĄCZNIK WIDOKU DNI NA MAPIE (na mobile widoczny gdy arkusz zwinięty) -->
       <div
         v-if="plannerMode === 'WEEK' && weekSchedule.length > 0"
-        class="route-card absolute bottom-4 sm:bottom-6 left-3 sm:left-6 z-10 backdrop-blur-md p-2 rounded-2xl border shadow-xl flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-[calc(100%-4.5rem)] lg:max-w-[calc(100%-460px)] transition-all duration-200 ease-out"
-        :class="isDark ? 'bg-slate-900/95 border-slate-700' : 'bg-white/95 border-slate-200'"
+        class="route-card absolute bottom-3.5 sm:bottom-6 left-3 sm:left-6 z-10 backdrop-blur-md p-1.5 sm:p-2 rounded-2xl border shadow-xl items-center gap-1.5 overflow-x-auto no-scrollbar max-w-[calc(100%-11rem)] lg:max-w-[calc(100%-460px)] transition-all duration-200 ease-out"
+        :class="[
+          !isPanelCollapsed ? 'hidden lg:flex' : 'flex',
+          isDark ? 'bg-slate-900/95 border-slate-700' : 'bg-white/95 border-slate-200'
+        ]"
       >
         <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2 shrink-0 hidden sm:inline">Widok trasy:</span>
 
         <button
           @click="setActiveDayTab('ALL')"
-          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all border cursor-pointer shrink-0"
+          class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all border cursor-pointer shrink-0"
           :class="activeDayTab === 'ALL'
             ? 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-sm'
             : (isDark ? 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50')"
         >
-          Wszystkie dni
+          Wszystkie
         </button>
 
         <button
           v-for="(day, dIdx) in weekSchedule"
           :key="dIdx"
           @click="setActiveDayTab(dIdx)"
-          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all border cursor-pointer shrink-0"
+          class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all border cursor-pointer shrink-0"
           :class="activeDayTab === dIdx
             ? (isDark ? 'bg-white text-slate-900 border-white shadow-sm' : 'bg-slate-900 text-white border-slate-900 shadow-sm')
             : (isDark ? 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50')"
         >
-          <span class="w-2.5 h-2.5 rounded-full shadow-2xs" :style="{ backgroundColor: day.color }"></span>
+          <span class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shadow-2xs" :style="{ backgroundColor: day.color }"></span>
           <span>{{ day.dateName }}</span>
           <span
             class="text-[10px] px-1.5 py-0.2 rounded-full font-black"
@@ -221,58 +226,82 @@
         </button>
       </div>
 
-      <!-- Przycisk przywrócenia prawego panelu (gdy zwinięty lub na mobile) -->
+      <!-- Przycisk przywrócenia panelu Planera (na dole pod kciukiem na mobile, w prawym górnym rogu na PC) -->
       <button
         v-if="isPanelCollapsed"
         type="button"
         @click="isPanelCollapsed = false"
-        class="route-card absolute top-[74px] sm:top-6 right-3 sm:right-6 z-30 h-[40px] sm:h-[42px] px-3.5 sm:px-4 rounded-xl backdrop-blur-xl border shadow-xl text-[11px] sm:text-xs font-black uppercase tracking-wider hover:border-[var(--acc)] hover:text-[var(--acc)] flex items-center gap-2 cursor-pointer transition-all"
-        :class="isDark ? 'bg-slate-900/95 border-slate-700 text-slate-100' : 'bg-white/95 border-slate-200 text-slate-800'"
+        class="route-card absolute bottom-3.5 lg:bottom-auto lg:top-6 right-3 sm:right-6 z-30 h-10 lg:h-[42px] px-3.5 sm:px-4 rounded-2xl lg:rounded-xl backdrop-blur-xl border shadow-xl text-[11px] sm:text-xs font-black uppercase tracking-wider hover:border-[var(--acc)] hover:text-[var(--acc)] flex items-center gap-2 active:scale-95 cursor-pointer transition-all"
+        :class="isDark ? 'bg-slate-900/96 border-slate-700 text-slate-100' : 'bg-white/96 border-slate-200 text-slate-800'"
       >
-        <svg class="w-4 h-4 text-[var(--acc)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
-        <span>Planer trasy ({{ totalActiveStopsCount }})</span>
+        <svg class="w-4 h-4 text-[var(--acc)] -rotate-90 lg:rotate-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+        <span>Planer ({{ totalActiveStopsCount }})</span>
       </button>
     </div>
 
-    <!-- TŁO PRZYCIEMNIAJĄCE SZUFLADĘ NA EKRANACH < 1024px -->
-    <div
-      v-if="!isPanelCollapsed"
-      @click="isPanelCollapsed = true"
-      class="lg:hidden fixed inset-0 bg-slate-950/55 backdrop-blur-xs z-20"
-    ></div>
-
     <!-- ================================================================ -->
-    <!-- PRAWA STRONA: INTELIGENTNY PANEL PLANERA TRAS EKOEN              -->
+    <!-- PRAWA STRONA / MOBILNY BOTTOM SHEET: PLANER TRAS EKOEN           -->
     <!-- ================================================================ -->
     <div
       v-show="!isPanelCollapsed"
-      class="fixed lg:static inset-y-0 right-0 w-full sm:w-[410px] lg:w-[420px] xl:w-[440px] h-full border-l flex flex-col z-30 shrink-0 transition-colors"
-      :class="isDark
-        ? 'bg-slate-900 border-slate-800 text-slate-100 shadow-[-10px_0_30px_rgba(0,0,0,0.45)]'
-        : 'bg-white border-slate-200 text-slate-800 shadow-[-10px_0_30px_rgba(0,0,0,0.06)]'"
+      class="absolute inset-x-0 bottom-0 top-auto sm:max-w-xl sm:mx-auto lg:mx-0 lg:max-w-none lg:static lg:w-[420px] xl:w-[440px] lg:h-full rounded-t-3xl lg:rounded-none border-t lg:border-t-0 lg:border-l flex flex-col shrink-0 overflow-hidden transition-all duration-300 ease-out"
+      :class="[
+        isMobileSheetExpanded ? 'max-h-[86dvh] z-[75]' : 'max-h-[50dvh] z-30',
+        'lg:max-h-none lg:z-30',
+        isDark
+          ? 'bg-slate-900/98 border-slate-800 text-slate-100 shadow-[0_-16px_40px_rgba(0,0,0,0.5)] lg:shadow-[-10px_0_30px_rgba(0,0,0,0.45)]'
+          : 'bg-white/98 border-slate-200 text-slate-800 shadow-[0_-16px_40px_rgba(0,0,0,0.14)] lg:shadow-[-10px_0_30px_rgba(0,0,0,0.06)]'
+      ]"
     >
+      <!-- Uchwyt mobilnego arkusza (dotknij = powiększ/zmniejsz, przeciągnij w dół = zwiń) -->
+      <div
+        class="lg:hidden pt-2 pb-1 flex flex-col items-center justify-center shrink-0 cursor-pointer touch-none"
+        @click="isMobileSheetExpanded = !isMobileSheetExpanded"
+        @touchstart.passive="onPlannerSheetTouchStart"
+        @touchend.passive="onPlannerSheetTouchEnd"
+      >
+        <div class="w-11 h-1.5 rounded-full transition-colors" :class="isDark ? 'bg-slate-700' : 'bg-slate-300'"></div>
+      </div>
+
       <!-- Nagłówek Panelu + Tryby -->
       <div
-        class="p-4 border-b shrink-0"
+        class="px-3.5 py-2.5 lg:p-4 border-b shrink-0"
         :class="isDark ? 'border-slate-800 bg-[#0b1120]/70' : 'border-slate-100 bg-slate-50/70'"
       >
-        <div class="flex items-center justify-between gap-2 mb-3">
-          <div class="flex items-center gap-3 min-w-0">
-            <div class="w-10 h-10 rounded-xl bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)] flex items-center justify-center shadow-2xs shrink-0">
-              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/><circle cx="6" cy="19" r="3"/></svg>
+        <div
+          class="flex items-center justify-between gap-2"
+          :class="(isMobileOptionsOpen || !isBelowLg) ? 'mb-2.5 lg:mb-3' : ''"
+          @touchstart.passive="onPlannerSheetTouchStart"
+          @touchend.passive="onPlannerSheetTouchEnd"
+        >
+          <div class="flex items-center gap-2.5 lg:gap-3 min-w-0">
+            <div class="w-8 h-8 lg:w-10 lg:h-10 rounded-xl bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)] flex items-center justify-center shadow-2xs shrink-0">
+              <svg class="w-4 h-4 lg:w-5 lg:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/><circle cx="6" cy="19" r="3"/></svg>
             </div>
             <div class="min-w-0">
-              <h2 class="text-sm font-black uppercase tracking-tight truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+              <h2 class="text-xs lg:text-sm font-black uppercase tracking-tight truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
                 Planer Tras
               </h2>
-              <p class="text-[10px] font-bold text-slate-400 truncate">Optymalizacja Google Routes</p>
+              <p class="hidden sm:block text-[10px] font-bold text-slate-400 truncate">Optymalizacja Google Routes</p>
             </div>
           </div>
 
           <div class="flex items-center gap-1.5 shrink-0">
+            <!-- Przełącznik opcji AI na mobile -->
+            <button
+              type="button"
+              @click="isMobileOptionsOpen = !isMobileOptionsOpen"
+              class="lg:hidden h-8 px-2.5 rounded-lg border text-[10px] font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors"
+              :class="isMobileOptionsOpen
+                ? 'border-[var(--acc)] bg-[var(--acc-soft)] text-[var(--acc)]'
+                : (isDark ? 'border-slate-700 bg-slate-900 text-slate-300' : 'border-slate-200 bg-white text-slate-600')"
+            >
+              <span>⚙ Opcje AI</span>
+            </button>
+
             <span
               v-if="effectivePeriodLabel"
-              class="px-2.5 py-1 rounded-lg bg-[var(--acc-soft)] border border-[var(--acc-border)] text-[var(--acc)] text-[10px] font-black uppercase tracking-wider max-w-[185px] truncate"
+              class="hidden sm:inline-block px-2.5 py-1 rounded-lg bg-[var(--acc-soft)] border border-[var(--acc-border)] text-[var(--acc)] text-[10px] font-black uppercase tracking-wider max-w-[165px] truncate"
               :title="effectivePeriodLabel"
             >
               {{ effectivePeriodLabel.split('—')[1]?.trim() || effectivePeriodLabel }}
@@ -280,18 +309,32 @@
 
             <button
               type="button"
+              @click="isMobileSheetExpanded = !isMobileSheetExpanded"
+              class="lg:hidden w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer transition-colors"
+              :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-300' : 'border-slate-200 bg-white text-slate-600'"
+              :title="isMobileSheetExpanded ? 'Zmniejsz do połowy ekranu' : 'Rozwiń na pełny ekran'"
+            >
+              <svg class="w-4 h-4 transition-transform" :class="isMobileSheetExpanded ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"/></svg>
+            </button>
+
+            <button
+              type="button"
               @click="isPanelCollapsed = true"
               class="w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer transition-colors hover:border-[var(--acc)] hover:text-[var(--acc)]"
               :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-400' : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100'"
-              title="Zwiń boczny panel planera"
+              title="Zwiń panel planera"
             >
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+              <svg class="w-4 h-4 rotate-90 lg:rotate-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
             </button>
           </div>
         </div>
 
         <!-- Opcje trasy: Silnik AI, Czas pracy, Noclegi oraz Powrót do bazy -->
-        <div class="pt-2.5 border-t flex flex-col gap-2" :class="isDark ? 'border-slate-800' : 'border-slate-200/70'">
+        <div
+          v-show="isMobileOptionsOpen || !isBelowLg"
+          class="pt-2.5 border-t flex flex-col gap-2"
+          :class="isDark ? 'border-slate-800' : 'border-slate-200/70'"
+        >
           <div class="flex items-center justify-between gap-2">
             <span class="text-[10px] font-black text-slate-400 uppercase tracking-wider">Tryb planowania:</span>
             <div
@@ -766,14 +809,14 @@
                         </span>
                       </div>
 
-                      <!-- Sterowanie przystankiem: ↑ ↓ ✕ -->
+                      <!-- Sterowanie przystankiem: ↑ ↓ ✕ (większe pola dotykowe na mobile) -->
                       <div class="flex items-center gap-0.5 shrink-0" @click.stop>
                         <button
                           v-if="step.totalDayStops > 1"
                           type="button"
                           :disabled="step.stopNumber <= 1"
                           @click="moveStopOrder(daySection, step.stopNumber - 1, -1)"
-                          class="w-5 h-5 rounded text-slate-400 hover:text-[var(--acc)] disabled:opacity-25 text-[11px] font-black flex items-center justify-center cursor-pointer disabled:cursor-default"
+                          class="w-7 h-7 lg:w-5 lg:h-5 rounded-lg lg:rounded text-slate-400 hover:text-[var(--acc)] disabled:opacity-25 text-xs lg:text-[11px] font-black flex items-center justify-center cursor-pointer disabled:cursor-default"
                           title="Przesuń przystanek wcześniej"
                         >↑</button>
                         <button
@@ -781,13 +824,13 @@
                           type="button"
                           :disabled="step.stopNumber >= step.totalDayStops"
                           @click="moveStopOrder(daySection, step.stopNumber - 1, 1)"
-                          class="w-5 h-5 rounded text-slate-400 hover:text-[var(--acc)] disabled:opacity-25 text-[11px] font-black flex items-center justify-center cursor-pointer disabled:cursor-default"
+                          class="w-7 h-7 lg:w-5 lg:h-5 rounded-lg lg:rounded text-slate-400 hover:text-[var(--acc)] disabled:opacity-25 text-xs lg:text-[11px] font-black flex items-center justify-center cursor-pointer disabled:cursor-default"
                           title="Przesuń przystanek później"
                         >↓</button>
                         <button
                           type="button"
                           @click="excludeOrRemoveStop(step)"
-                          class="w-5 h-5 rounded text-slate-400 hover:text-rose-500 text-[11px] font-black flex items-center justify-center cursor-pointer"
+                          class="w-7 h-7 lg:w-5 lg:h-5 rounded-lg lg:rounded text-slate-400 hover:text-rose-500 text-xs lg:text-[11px] font-black flex items-center justify-center cursor-pointer"
                           :title="step.isAdHoc ? 'Usuń z symulacji trasy' : 'Pomiń tymczasowo w kalkulacji trasy'"
                         >✕</button>
                       </div>
@@ -906,10 +949,10 @@
       </div>
     </div>
 
-    <!-- POWIADOMIENIE TOAST -->
+    <!-- POWIADOMIENIE TOAST (na mobile uniesione nad Dolny Dok) -->
     <div
       v-show="toast.show"
-      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
+      class="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[38000] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
       :style="{
         backgroundColor: activeAccentHex,
         boxShadow: `0 10px 30px ${hexWithAlpha(activeAccentHex, 0.45)}`
@@ -1025,8 +1068,34 @@ const googleMapRef = ref(null)
 const isMapLoading = ref(true)
 const isCalculating = ref(false)
 const errorMessage = ref('')
+const isBelowLg = ref(typeof window !== 'undefined' ? window.innerWidth < 1024 : false)
 const isPanelCollapsed = ref(false)
+const isMobileSheetExpanded = ref(false)
+const isMobileOptionsOpen = ref(false)
 const copySuccessFlash = ref(false)
+
+let plannerTouchStartY = 0
+const onPlannerSheetTouchStart = (e) => {
+  plannerTouchStartY = e.touches?.[0]?.clientY || 0
+}
+const onPlannerSheetTouchEnd = (e) => {
+  const endY = e.changedTouches?.[0]?.clientY || 0
+  if (!plannerTouchStartY || !endY) return
+  const dy = endY - plannerTouchStartY
+  plannerTouchStartY = 0
+  if (dy > 48) {
+    if (isMobileSheetExpanded.value) isMobileSheetExpanded.value = false
+    else isPanelCollapsed.value = true
+  } else if (dy < -36) {
+    isMobileSheetExpanded.value = true
+  }
+}
+
+const handleLogisticsResize = () => {
+  if (typeof window === 'undefined') return
+  isBelowLg.value = window.innerWidth < 1024
+  syncTopBarOffset()
+}
 
 const plannerMode = ref('WEEK')
 const optimizationMode = ref('AI_TOUR') // 'AI_TOUR' | 'BY_DAY'
@@ -1241,9 +1310,23 @@ const setActiveDayTab = (tab) => {
   updateMapVisibility()
 }
 
+const getRouteMapBoundsPadding = () => {
+  if (isBelowLg.value) {
+    const h = googleMapRef.value?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 640)
+    return {
+      top: Math.max(105, backlogBarTopPx.value + 44),
+      right: 24,
+      left: 24,
+      bottom: isPanelCollapsed.value ? 64 : Math.min(Math.round(h * 0.48), 340)
+    }
+  }
+  return { top: 110, right: 40, bottom: 80, left: 40 }
+}
+
 const updateMapVisibility = () => {
   if (!mapInstance || dayMapObjects.length === 0) return
   globalInfoWindows.forEach(iw => iw.close())
+  const pad = getRouteMapBoundsPadding()
 
   if (activeDayTab.value === 'ALL') {
     dayMapObjects.forEach(dayObj => {
@@ -1251,7 +1334,7 @@ const updateMapVisibility = () => {
       dayObj.markers.forEach(m => m.setVisible(true))
     })
     if (globalBounds && !globalBounds.isEmpty()) {
-      mapInstance.fitBounds(globalBounds)
+      mapInstance.fitBounds(globalBounds, pad)
     }
   } else {
     const targetIdx = Number(activeDayTab.value)
@@ -1262,7 +1345,7 @@ const updateMapVisibility = () => {
     })
     const current = dayMapObjects[targetIdx]
     if (current && current.bounds && !current.bounds.isEmpty()) {
-      mapInstance.fitBounds(current.bounds)
+      mapInstance.fitBounds(current.bounds, pad)
     }
   }
 }
@@ -1459,6 +1542,13 @@ const buildRoutePointFromTicket = (ticket, stationFallback = null, fallbackTitle
 // =========================================================
 const isTicketClosedOrDone = (t) => {
   if (!t || t.t_is_closed === true) return true
+  if (
+    (t.is_reopened === 'TAK' || t.is_reopened === true) &&
+    !String(t.ticket_status || '').toLowerCase().includes('wykonano') &&
+    !String(t.ticket_status || '').toLowerCase().includes('rozliczone')
+  ) {
+    return false
+  }
   const dates = [t.closed_at, t.completed_at, t.cancelled_at]
   if (dates.some(d => d && String(d).trim() !== '' && String(d).trim() !== '-')) return true
 
@@ -2819,9 +2909,15 @@ const applyAiPlanToSchedule = async () => {
 
 const focusStep = (step) => {
   if (step && step.marker && mapInstance) {
+    if (isBelowLg.value && isMobileSheetExpanded.value) {
+      isMobileSheetExpanded.value = false
+    }
     globalInfoWindows.forEach(iw => iw.close())
     mapInstance.panTo(step.marker.getPosition())
     mapInstance.setZoom(13)
+    if (isBelowLg.value && !isPanelCollapsed.value) {
+      mapInstance.panBy(0, 95)
+    }
     if (step.infoWindow) step.infoWindow.open({ anchor: step.marker, map: mapInstance })
   }
 }
@@ -2880,8 +2976,29 @@ watch(() => settingsStore.cloudSyncVersion, () => {
   loadLogisticsPrefs()
 })
 
+const handleMobileBackStep = () => {
+  if (selectedBacklogItem.value) {
+    selectedBacklogItem.value = null
+    return true
+  }
+  if (showBacklogDropdown.value) {
+    showBacklogDropdown.value = false
+    return true
+  }
+  if (isBelowLg.value && isMobileSheetExpanded.value) {
+    isMobileSheetExpanded.value = false
+    return true
+  }
+  if (isBelowLg.value && !isPanelCollapsed.value) {
+    isPanelCollapsed.value = true
+    return true
+  }
+  return false
+}
+
 defineExpose({
-  calculateOptimalRoute
+  calculateOptimalRoute,
+  handleMobileBackStep
 })
 
 const backlogBarTopPx = ref(78)
@@ -2890,13 +3007,14 @@ let topBarResizeObs = null
 const syncTopBarOffset = () => {
   const el = document.getElementById('map-top-controls-bar')
   if (el) {
-    backlogBarTopPx.value = Math.max(74, el.offsetTop + el.offsetHeight + 12)
+    backlogBarTopPx.value = Math.max(66, el.offsetTop + el.offsetHeight + 10)
   }
 }
 
 onMounted(() => {
   loadLogisticsPrefs()
   consumePendingJumpContext()
+  window.addEventListener('resize', handleLogisticsResize)
   window.addEventListener('ekoen:open-logistics', onExternalLogisticsJump)
   setTimeout(() => {
     syncTopBarOffset()
@@ -2914,6 +3032,7 @@ onBeforeUnmount(() => {
     topBarResizeObs.disconnect()
     topBarResizeObs = null
   }
+  window.removeEventListener('resize', handleLogisticsResize)
   window.removeEventListener('ekoen:open-logistics', onExternalLogisticsJump)
   if (autoRecalcTimer) clearTimeout(autoRecalcTimer)
   clearAllMapObjects()
