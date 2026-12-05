@@ -1,33 +1,8 @@
 <template>
-  <div class="px-8 pb-16 space-y-4">
+  <div v-if="groups.length > 0" class="px-4 sm:px-6 lg:px-8 pt-2 pb-3 space-y-3">
 
-    <div v-if="isLoading && groups.length === 0" class="p-12 text-center text-xs font-bold text-slate-400 animate-pulse">
-      Pobieranie akcji grupowych i list stacji...
-    </div>
-
-    <div
-      v-else-if="groups.length === 0"
-      class="rounded-2xl border p-12 text-center space-y-3"
-      :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80 shadow-sm'"
-    >
-      <div class="text-sm font-black" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
-        Brak akcji grupowych pasujących do wybranych filtrów
-      </div>
-      <p class="text-xs font-medium text-slate-400 max-w-lg mx-auto">
-        Kliknij <strong>+ Nowa akcja GT</strong> po prawej stronie paska wyszukiwania, aby założyć masowe zlecenie na wybrane stacje (np. przegląd okresowy 100 ładowarek).
-      </p>
-      <button
-        v-if="canManageCampaigns"
-        type="button"
-        @click="emit('open-create')"
-        class="px-5 py-2.5 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider cursor-pointer shadow-sm"
-      >
-        + Nowa akcja GT
-      </button>
-    </div>
-
-    <!-- LISTA AKCJI GRUPOWYCH (GT-001...) -->
-    <div v-else class="space-y-4">
+    <!-- LISTA AKCJI GRUPOWYCH (GT-001...) W ZAKŁADCE EKOEN -->
+    <div class="space-y-3">
       <div
         v-for="grp in groups"
         :key="grp.id"
@@ -108,6 +83,7 @@
               <div class="flex items-center gap-2 flex-wrap">
                 <span class="px-2.5 py-1 rounded-xl border text-[11px] font-mono font-black" :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800'">
                   📦 {{ getGroupStats(grp).done }} / {{ getGroupStats(grp).total }} stacji ({{ getGroupStats(grp).pct }}%)
+                  <span v-if="getGroupStats(grp).isFiltered" class="text-[var(--acc)] ml-1">• z {{ getGroupStats(grp).fullTotal }}</span>
                 </span>
 
                 <span
@@ -390,8 +366,32 @@
                         @click="emit('open-attachments', { group: grp, item: it })"
                         class="h-7 px-2 rounded-lg border text-[10px] font-black cursor-pointer"
                         :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'"
+                        title="Teczka i zdjęcia tej stacji"
                       >
                         📁
+                      </button>
+
+                      <!-- Odepnij stację do osobnego zlecenia QP-XXX-001 (Admin+) -->
+                      <button
+                        v-if="canManageCampaigns"
+                        type="button"
+                        @click="emit('detach-item', { group: grp, item: it })"
+                        class="h-7 px-2 rounded-lg border text-[10px] font-black uppercase cursor-pointer transition-colors"
+                        :class="isDark ? 'bg-[#0b1120] border-amber-500/40 text-amber-300 hover:bg-amber-500/20' : 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100'"
+                        title="Odepnij z akcji masowej i utwórz osobne zlecenie QP-XXX-001 na podstawie danych akcji"
+                      >
+                        Odepnij ↗
+                      </button>
+
+                      <!-- Usuń stację z akcji masowej (Admin+) -->
+                      <button
+                        v-if="canManageCampaigns"
+                        type="button"
+                        @click="emit('remove-item', { group: grp, item: it })"
+                        class="h-7 w-7 rounded-lg border border-rose-500/35 text-rose-500 hover:bg-rose-500/15 text-[10px] font-black flex items-center justify-center cursor-pointer transition-colors"
+                        title="Usuń tę stację z akcji masowej"
+                      >
+                        ✕
                       </button>
                     </div>
                   </td>
@@ -432,7 +432,9 @@ const emit = defineEmits([
   'open-schedule',
   'open-attachments',
   'open-station',
-  'request-delete-gt'
+  'request-delete-gt',
+  'detach-item',
+  'remove-item'
 ])
 
 const gtStore = useGroupTicketsStore()
@@ -469,11 +471,12 @@ const getTechColor = (name) => {
 const getGroupStats = (grp) => {
   const items = grp.items || []
   const total = items.length
+  const fullTotal = grp.__totalItemsCount || total
   const done = items.filter(isMaluchDone).length
   const attn = items.filter(it => String(it.attention_status || '').toUpperCase() === 'ACTIVE').length
   const pdfs = items.filter(it => Boolean(it.report_url)).length
   const pct = total > 0 ? Math.round((done / total) * 100) : 0
-  return { total, done, attn, pdfs, pct }
+  return { total, fullTotal, isFiltered: Boolean(grp.__isFilteredByKpi), done, attn, pdfs, pct }
 }
 
 const getGroupParticipatingTechs = (grp) => {

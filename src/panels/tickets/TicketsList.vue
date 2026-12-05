@@ -1,11 +1,63 @@
 <template>
   <!-- SKELETON LOADER (Tylko przy absolutnie pustej bazie na start — cichy sync w tle nie mruga) -->
-  <div v-if="isLoading && (!tickets || tickets.length === 0)" class="px-6 pt-6 pb-8 flex-1 flex flex-col gap-3 w-full">
+  <div v-if="isLoading && (!tickets || tickets.length === 0) && (!groupTickets || groupTickets.length === 0)" class="px-6 pt-6 pb-8 flex-1 flex flex-col gap-3 w-full">
     <SkeletonCard v-for="n in 6" :key="n" />
   </div>
 
   <!-- RESPONSYWNA LISTA ZGŁOSZEŃ (KARTY MOBILNE <1024px + TABELA DESKTOPOWA >=1024px) -->
   <div v-else class="px-4 sm:px-6 lg:px-8 pt-2 pb-16 flex-1 flex flex-col relative shrink-0 min-h-0 w-full">
+
+    <!-- WIDOK MOBILNY I TABLETOWY (< 1024px) -->
+    <div class="lg:hidden flex flex-col gap-3">
+      <div v-if="tickets.length === 0 && (!groupTickets || groupTickets.length === 0)" class="bg-white border border-slate-200 rounded-2xl p-8 text-center text-xs font-bold text-slate-400">
+        Brak zgłoszeń pasujących do wybranych filtrów.
+      </div>
+
+      <!-- Karty mobilne Akcji Grupowych (GT) -->
+      <div
+        v-for="grp in groupTickets"
+        :key="'mob_gt_' + grp.id"
+        class="border border-l-4 border-l-[#58b347] rounded-2xl p-4 shadow-2xs space-y-3"
+        :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-[#f8fcf7] border-slate-200'"
+      >
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="px-2 py-0.5 rounded bg-[#58b347] text-white text-[10px] font-mono font-black">{{ grp.gt_number }}</span>
+              <span class="text-[10px] font-black uppercase text-blue-600">{{ grp.action_type || 'PRZEGLĄD' }}</span>
+              <span class="text-[10px] font-mono font-bold text-slate-400">{{ getGtStats(grp).done }}/{{ getGtStats(grp).total }} st. ({{ getGtStats(grp).pct }}%)</span>
+            </div>
+            <div class="text-xs font-black mt-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ grp.title }}</div>
+            <div class="text-[11px] font-semibold text-slate-400">{{ grp.client_name || 'EKOEN' }}</div>
+          </div>
+          <button
+            type="button"
+            @click="toggleExpandGt(grp.id)"
+            class="px-3 py-1.5 rounded-xl border text-[10px] font-black uppercase cursor-pointer shrink-0"
+            :class="isGtExpanded(grp.id) ? 'bg-[#58b347] text-white border-[#58b347]' : 'bg-white border-slate-200 text-slate-700'"
+          >
+            {{ isGtExpanded(grp.id) ? 'Zwiń ▲' : `Stacje (${getGtStats(grp).total}) ▼` }}
+          </button>
+        </div>
+
+        <div v-if="isGtExpanded(grp.id)" class="pt-2 border-t border-slate-200/70 space-y-2">
+          <div
+            v-for="it in getVisibleGtSubItems(grp)"
+            :key="'mob_gti_' + it.id"
+            class="p-2.5 rounded-xl border flex items-center justify-between gap-2 text-xs"
+            :class="isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'"
+          >
+            <div class="min-w-0">
+              <div class="font-mono font-black text-[#58b347]">{{ it.station_qp }} <span class="text-[10px] text-slate-400">({{ it.item_code }})</span></div>
+              <div class="text-[10.5px] text-slate-500 truncate">{{ [it.city, it.street].filter(Boolean).join(', ') || '-' }}</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" @click="$emit('open-diagnose', mapGtItemToRow(grp, it))" class="px-2 py-1 rounded-lg border border-slate-200 text-[9.5px] font-black uppercase">Diagnoza</button>
+              <button v-if="canAdminEdit" type="button" @click="$emit('detach-gt-item', { group: grp, item: it })" class="px-2 py-1 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 text-[9.5px] font-black uppercase">Odepnij</button>
+            </div>
+          </div>
+        </div>
+      </div>
 
     <!-- WIDOK MOBILNY I TABLETOWY (< 1024px) -->
     <div class="lg:hidden flex flex-col gap-3">
@@ -230,23 +282,604 @@
           </tr>
         </thead>
         <tbody class="text-xs divide-y" :class="isDark ? 'divide-slate-800 bg-slate-900' : 'divide-slate-200 bg-white'">
-          <tr v-if="tickets.length === 0">
+          <tr v-if="unifiedTableRows.length === 0">
             <td :colspan="visibleColumns.length" class="p-8 text-center text-slate-400 font-bold">Brak zgłoszeń pasujących do filtrów.</td>
           </tr>
-          
-          <tr
-            v-for="(t, idx) in tickets"
-            :key="t.id"
-            class="transition-colors border-b hover:bg-[#eaf5e9]/80"
-            :class="[
-              isDark ? 'border-slate-800' : 'border-slate-200/90',
-              selectedIds.includes(t.id)
-                ? 'bg-[#f0f7f1]'
-                : (isDark
-                  ? (idx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800/85')
-                  : (idx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65'))
-            ]"
+
+          <template
+            v-for="{ __rowKind, key, grp, ticket: t, idx, remainingCount } in unifiedTableRows"
+            :key="key"
           >
+            <!-- ============================================================== -->
+            <!-- WARIANT A: WIERSZ GŁÓWNY AKCJI GRUPOWEJ (GT-XXX) W KOLUMNACH    -->
+            <!-- ============================================================== -->
+            <tr
+              v-if="__rowKind === 'GT_MASTER'"
+              @click="toggleExpandGt(grp.id)"
+              class="transition-colors border-b border-l-4 !border-l-[#58b347] cursor-pointer"
+              :class="isDark
+                ? (isGtExpanded(grp.id) ? 'bg-emerald-950/25 border-slate-800' : 'bg-slate-900/95 hover:bg-emerald-950/20 border-slate-800')
+                : (isGtExpanded(grp.id) ? 'bg-[#f0f7f1] border-slate-200' : 'bg-[#f8fcf7] hover:bg-[#eaf5e9]/90 border-slate-200/90')"
+            >
+              <td
+                v-for="col in visibleColumns"
+                :key="'gtm_' + grp.id + '_' + col.id"
+                class="py-3 px-3 border-r last:border-r-0 align-top"
+                :class="isDark ? 'border-slate-800/90' : 'border-slate-200/70'"
+              >
+                <!-- 1. AKCJE (STRZAŁKA ROZWIJANIA AKORDEONU) -->
+                <div v-if="col.id === 'actions'" class="flex items-center justify-center h-[148px]">
+                  <button
+                    type="button"
+                    @click.stop="toggleExpandGt(grp.id)"
+                    class="w-7 h-7 rounded-xl border flex items-center justify-center transition-all cursor-pointer"
+                    :class="isGtExpanded(grp.id)
+                      ? 'bg-[#58b347] text-white border-[#58b347] shadow-xs'
+                      : (isDark ? 'bg-slate-800 border-slate-700 text-slate-300 hover:border-[#58b347]' : 'bg-white border-slate-200 text-slate-500 hover:border-[#58b347] hover:text-[#58b347]')"
+                    :title="isGtExpanded(grp.id) ? 'Zwiń listę stacji akcji grupowej' : 'Rozwiń stacje objęte akcją grupową'"
+                  >
+                    <svg class="w-3.5 h-3.5 transition-transform duration-200" :class="isGtExpanded(grp.id) ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                </div>
+
+                <!-- 2. ZGŁOSZENIE I STATUS (GT-XXX + PRZYCISK ROZWIŃ STACJE) -->
+                <div v-else-if="col.id === 'code'" class="h-[148px] overflow-hidden flex flex-col pt-1">
+                  <div class="flex items-center gap-1.5 flex-wrap mb-1">
+                    <span class="px-1.5 py-0.5 rounded bg-[#58b347] text-white text-[8.5px] font-black uppercase tracking-wider">
+                      AKCJA GT
+                    </span>
+                    <span
+                      @click.stop="canAdminEdit ? $emit('open-gt-edit', grp) : $emit('copy', grp.gt_number)"
+                      class="font-black tracking-wider text-[13px] cursor-pointer hover:text-[#58b347] transition-colors inline-flex items-center gap-1 group/gtc"
+                      :class="isDark ? 'text-slate-100' : 'text-slate-800'"
+                      :title="canAdminEdit ? 'Kliknij, aby edytować akcję grupową (Admin+)' : 'Kliknij, aby skopiować kod GT'"
+                    >
+                      <span>{{ grp.gt_number }}</span>
+                      <span v-if="canAdminEdit" class="text-[10px] text-[#58b347] opacity-0 group-hover/gtc:opacity-100">✎</span>
+                    </span>
+                  </div>
+
+                  <div class="text-[10px] font-bold text-blue-600 tracking-wider uppercase mb-1">
+                    {{ grp.action_type || 'PRZEGLĄD' }}
+                  </div>
+
+                  <button
+                    type="button"
+                    @click.stop="toggleExpandGt(grp.id)"
+                    class="mt-auto mb-1 inline-flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border text-[9px] font-black tracking-wider uppercase w-full transition-all cursor-pointer"
+                    :class="isGtExpanded(grp.id)
+                      ? 'bg-[#58b347] text-white border-[#58b347] shadow-xs'
+                      : (isDark ? 'bg-slate-800 border-slate-700 text-emerald-400 hover:border-[#58b347]' : 'bg-white border-[#58b347]/40 text-[#2c6623] hover:bg-[#eaf5e9]')"
+                  >
+                    <span class="truncate">{{ isGtExpanded(grp.id) ? 'Zwiń stacje' : `Stacje (${getGtStats(grp).total})` }}</span>
+                    <span>{{ isGtExpanded(grp.id) ? '▲' : '▼' }}</span>
+                  </button>
+                </div>
+
+                <!-- 3. STACJE W AKCJI, POSTĘP I HORYZONT CZASOWY -->
+                <div v-else-if="col.id === 'station'" class="h-[148px] overflow-hidden flex flex-col pt-1">
+                  <div class="font-black text-[13px] mb-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                    {{ getGtStats(grp).done }} / {{ getGtStats(grp).total }} stacji
+                    <span v-if="getGtStats(grp).isFiltered" class="text-[10px] font-bold text-[#58b347]">(z {{ getGtStats(grp).fullTotal }})</span>
+                  </div>
+
+                  <div class="w-full h-1.5 rounded-full overflow-hidden mb-1.5" :class="isDark ? 'bg-slate-800' : 'bg-slate-200'">
+                    <div class="h-full bg-[#58b347] transition-all duration-300" :style="{ width: `${getGtStats(grp).pct}%` }"></div>
+                  </div>
+
+                  <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                    Postęp realizacji: <span class="text-[#58b347] font-black">{{ getGtStats(grp).pct }}%</span>
+                  </div>
+
+                  <div
+                    class="mt-auto mb-1 inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[9px] font-mono font-extrabold w-fit max-w-full truncate"
+                    :class="isDark ? 'bg-violet-500/15 text-violet-300 border-violet-500/35' : 'bg-violet-50 text-violet-800 border-violet-200'"
+                    :title="`Planowany horyzont wykonania: ${grp.planned_months} mies. (${grp.start_date || '-'} -> ${grp.end_date || '-'})`"
+                  >
+                    <span>⏳ {{ grp.planned_months }}m • {{ formatGtShortDate(grp.start_date) }}→{{ formatGtShortDate(grp.end_date) }}</span>
+                  </div>
+                </div>
+
+                <!-- 4. KLIENT I ZESPÓŁ TECHNIKÓW BIORĄCYCH UDZIAŁ -->
+                <div v-else-if="col.id === 'client_contact'" class="h-[148px] overflow-y-auto ticket-custom-scrollbar pr-1 flex flex-col pt-1" @click.stop>
+                  <div
+                    @click="$emit('copy', grp.client_name)"
+                    class="text-[10px] font-bold uppercase tracking-wider block mb-1.5 cursor-pointer hover:text-[#58b347] transition-colors"
+                    :class="isDark ? 'text-slate-200' : 'text-slate-700'"
+                  >
+                    {{ grp.client_name || 'EKOEN' }}
+                  </div>
+
+                  <div class="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1">
+                    Zespół ({{ getGtTeam(grp).length }}):
+                  </div>
+                  <div class="flex flex-wrap gap-1">
+                    <span
+                      v-for="tName in getGtTeam(grp)"
+                      :key="tName"
+                      class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold border max-w-full truncate"
+                      :style="getTechPillStyle(tName)"
+                    >
+                      <span class="truncate">{{ tName }}</span>
+                    </span>
+                    <span v-if="getGtTeam(grp).length === 0" class="text-[10px] italic text-slate-400">Brak techników</span>
+                  </div>
+                </div>
+
+                <!-- 5. TYTUŁ I WYTYCZNE AKCJI GRUPOWEJ -->
+                <div v-else-if="col.id === 'description'" class="h-[148px] overflow-y-auto ticket-custom-scrollbar pr-1 flex flex-col pt-1">
+                  <div
+                    @click.stop="canAdminEdit ? $emit('open-gt-edit', grp) : $emit('copy', grp.title + '\n' + (grp.description || ''))"
+                    class="cursor-pointer group/gtdesc transition-colors"
+                    :class="canAdminEdit ? 'hover:text-[#58b347]' : ''"
+                  >
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                      <span class="block font-black text-[11px] uppercase tracking-wider" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                        {{ grp.title }}
+                      </span>
+                      <span v-if="canAdminEdit" class="text-[9px] font-black uppercase text-[#58b347] opacity-0 group-hover/gtdesc:opacity-100 shrink-0">
+                        ✎ Edytuj
+                      </span>
+                    </div>
+                    <div class="text-[11px] font-medium whitespace-pre-wrap break-words leading-relaxed" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                      {{ grp.description || 'Rozwiń wiersz akcji grupowej, aby zarządzać poszczególnymi stacjami QP.' }}
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 6. ZESPÓŁ / STATUS AKCJI / EDYCJA MASOWA (IDENTYCZNY UKŁAD 3 PIGUŁEK) -->
+                <div v-else-if="col.id === 'tech_parts'" class="h-[148px] overflow-visible flex flex-col items-start gap-1.5 relative pt-1" @click.stop>
+                  <button
+                    type="button"
+                    @click="toggleExpandGt(grp.id)"
+                    class="w-full px-2.5 py-1.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider text-center shadow-sm truncate border transition-all cursor-pointer block"
+                    :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200 hover:border-[#58b347]' : 'bg-white border-slate-200 text-slate-800 hover:border-[#58b347]'"
+                  >
+                    {{ getGtTeam(grp).length > 0 ? `Zespół (${getGtTeam(grp).length} tech.)` : 'Przypisz zespół' }}
+                  </button>
+
+                  <!-- Status całej akcji GT -->
+                  <div class="relative w-full">
+                    <button
+                      type="button"
+                      @click.stop="canAdminEdit ? toggleGtStatusDrop(grp.id) : toggleExpandGt(grp.id)"
+                      class="border rounded-xl px-2 py-1.5 text-[9px] font-extrabold uppercase tracking-widest text-center shadow-sm transition-colors w-full truncate block"
+                      :class="[
+                        getGtMasterStatusClass(grp.status),
+                        canAdminEdit ? 'cursor-pointer' : 'cursor-default'
+                      ]"
+                    >
+                      {{ grp.status || 'W REALIZACJI' }}
+                    </button>
+
+                    <div
+                      v-if="activeGtStatusDropId === grp.id && canAdminEdit"
+                      @click.stop
+                      class="absolute top-full left-0 mt-1 w-48 bg-white border border-slate-200 rounded-xl shadow-2xl z-[220] overflow-hidden flex flex-col animate-fadeIn"
+                    >
+                      <button
+                        v-for="stOpt in ['W REALIZACJI', 'WSTRZYMANA', 'ZAKOŃCZONA']"
+                        :key="stOpt"
+                        type="button"
+                        @click="changeGtMasterStatus(grp, stOpt)"
+                        class="px-3 py-2.5 text-[9px] font-black uppercase text-slate-700 hover:bg-[#f0f7f1] hover:text-[#2c6623] border-b last:border-none border-slate-100 text-center cursor-pointer"
+                      >
+                        {{ grp.status === stOpt ? '✓ ' : '' }}{{ stOpt }}
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Przycisk modala Edycji Masowej (w miejscu Zaplanuj) -->
+                  <button
+                    v-if="canAdminEdit"
+                    type="button"
+                    @click.stop="openGtBulkFromRow(grp)"
+                    class="w-full rounded-xl px-2 py-1.5 text-[9px] font-extrabold uppercase tracking-widest flex items-center justify-center gap-1 border transition-colors cursor-pointer truncate"
+                    :class="getGtSelectedIds(grp.id).length > 0
+                      ? 'bg-[#58b347] text-white border-[#58b347] shadow-xs'
+                      : (isDark ? 'bg-slate-900 border-dashed border-slate-700 text-slate-300 hover:border-[#58b347] hover:text-[#58b347]' : 'bg-white border-dashed border-slate-300 text-slate-500 hover:border-[#58b347] hover:text-[#58b347]')"
+                  >
+                    <span class="truncate">✎ Edycja masowa{{ getGtSelectedIds(grp.id).length ? ` (${getGtSelectedIds(grp.id).length})` : '' }}</span>
+                  </button>
+                </div>
+
+                <!-- 7. UŻYTE CZĘŚCI — PODSUMOWANIE AKCJI GT -->
+                <div v-else-if="col.id === 'used_parts'" class="h-[148px] overflow-y-auto overflow-x-hidden ticket-custom-scrollbar pr-1 pt-1 pb-1 flex flex-col gap-1.5" @click.stop>
+                  <button
+                    v-if="getGtStats(grp).waitingParts > 0"
+                    type="button"
+                    @click="expandGtWithSubFilter(grp.id, 'PARTS')"
+                    class="w-full rounded-xl px-2.5 py-1.5 text-[9px] font-extrabold uppercase tracking-wider border bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100 text-left flex items-center justify-between cursor-pointer"
+                  >
+                    <span class="truncate">Brak części</span>
+                    <span class="font-mono font-black">{{ getGtStats(grp).waitingParts }}</span>
+                  </button>
+
+                  <div
+                    v-if="getGtStats(grp).withParts > 0"
+                    @click="toggleExpandGt(grp.id)"
+                    class="p-2 rounded-xl border text-[10px] font-bold cursor-pointer"
+                    :class="isDark ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-[#f0f7f1] border-[#58b347]/30 text-[#2c6623]'"
+                  >
+                    Zużyto części na {{ getGtStats(grp).withParts }} st.
+                  </div>
+
+                  <div
+                    v-if="getGtStats(grp).waitingParts === 0 && getGtStats(grp).withParts === 0"
+                    @click="toggleExpandGt(grp.id)"
+                    class="w-full rounded-xl px-2.5 py-1.5 text-[9px] font-extrabold uppercase tracking-widest border border-dashed text-center cursor-pointer"
+                    :class="isDark ? 'border-slate-700 text-slate-500' : 'border-slate-200 text-slate-400'"
+                  >
+                    Części per stacja ▼
+                  </div>
+                </div>
+
+                <!-- 8. DIAGNOZA — SZYBKI BILANS STACJI W AKCJI -->
+                <div v-else-if="col.id === 'diagnoza'" class="h-[148px] overflow-y-auto overflow-x-hidden ticket-custom-scrollbar pr-1 pt-1 pb-1 flex flex-col gap-1.5" @click.stop>
+                  <button
+                    type="button"
+                    @click="expandGtWithSubFilter(grp.id, 'TODO')"
+                    class="w-full px-2.5 py-1.5 rounded-xl border text-[9.5px] font-extrabold flex items-center justify-between cursor-pointer transition-colors"
+                    :class="isDark ? 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-[#58b347]' : 'bg-white border-slate-200 text-slate-600 hover:border-[#58b347]'"
+                  >
+                    <span>Do zrobienia:</span>
+                    <span class="font-mono font-black text-sky-600">{{ getGtStats(grp).todo }}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    @click="expandGtWithSubFilter(grp.id, 'DONE')"
+                    class="w-full px-2.5 py-1.5 rounded-xl border text-[9.5px] font-extrabold flex items-center justify-between cursor-pointer transition-colors"
+                    :class="isDark ? 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-[#58b347]' : 'bg-white border-slate-200 text-slate-600 hover:border-[#58b347]'"
+                  >
+                    <span>Wykonane:</span>
+                    <span class="font-mono font-black text-[#58b347]">{{ getGtStats(grp).done }}</span>
+                  </button>
+
+                  <button
+                    v-if="getGtStats(grp).noPdf > 0"
+                    type="button"
+                    @click="expandGtWithSubFilter(grp.id, 'NO_PDF')"
+                    class="w-full px-2.5 py-1 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-[9px] font-black uppercase flex items-center justify-between cursor-pointer"
+                  >
+                    <span>Wykonane bez PDF:</span>
+                    <span class="font-mono">{{ getGtStats(grp).noPdf }}</span>
+                  </button>
+                </div>
+
+                <!-- 9. RAPORT ZBIORCZY / OFERTA / STACJE / UWAGI (IDENTYCZNE 4 WIERSZE) -->
+                <div v-else-if="col.id === 'audit'" class="h-[148px] overflow-visible flex flex-col justify-between py-0.5 relative" @click.stop>
+                  <!-- 1. Raport Zbiorczy + Teczka GT -->
+                  <div class="flex items-center gap-1 w-full">
+                    <button
+                      type="button"
+                      :disabled="generatingGtSummaryId === grp.id"
+                      @click.stop="handleBuildGtSummary(grp)"
+                      class="flex-1 min-w-0 rounded-xl px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wider border flex items-center justify-between gap-1 transition-all cursor-pointer disabled:opacity-50"
+                      :class="grp.summary_url
+                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                        : 'border-[#58b347]/40 bg-[#f0f7f1] text-[#2c6623] hover:bg-[#eaf5e9]'"
+                      title="Wygeneruj lub otwórz zbiorczy arkusz podsumowujący wszystkie stacje w akcji"
+                    >
+                      <span class="truncate">{{ generatingGtSummaryId === grp.id ? 'Generuję...' : `Zbiorczy (${getGtStats(grp).pdfs} PDF)` }}</span>
+                      <span>↗</span>
+                    </button>
+
+                    <a
+                      v-if="grp.folder_url"
+                      :href="grp.folder_url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="w-7 h-[26px] rounded-xl border border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 flex items-center justify-center shrink-0 transition-colors"
+                      title="Otwórz wspólną Teczkę Akcji GT na Dysku Google"
+                    >
+                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                    </a>
+                  </div>
+
+                  <!-- 2. Oferta zbiorcza dla akcji GT -->
+                  <TicketOfferAction
+                    :ticket="buildGtOfferStub(grp)"
+                    module="ekoen"
+                    :displayCode="grp.gt_number"
+                    fullWidth
+                    @open-offer-editor="$emit('open-offer-editor', $event)"
+                    @jump-to-offer="$emit('jump-to-offer', $event)"
+                  />
+
+                  <!-- 3. Zarządzanie stacjami (+ Stacje / Usuń akcję) dla Admin+ -->
+                  <div v-if="canAdminEdit" class="flex items-center gap-1 w-full">
+                    <button
+                      type="button"
+                      @click.stop="$emit('open-gt-edit', grp)"
+                      class="flex-1 min-w-0 rounded-xl px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wider border transition-colors cursor-pointer truncate text-left flex items-center justify-between"
+                      :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200 hover:border-[#58b347]' : 'bg-white border-slate-200 text-slate-700 hover:border-[#58b347] hover:text-[#2c6623]'"
+                      title="Dodaj kolejne stacje QP lub zmień ustawienia akcji"
+                    >
+                      <span class="truncate">+ Stacje / Edytuj</span>
+                      <span>✎</span>
+                    </button>
+                    <button
+                      type="button"
+                      @click.stop="$emit('delete-gt', grp)"
+                      class="w-7 h-[26px] rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer text-[10px] font-black"
+                      title="Usuń całą akcję GT (z kopią w Koszu)"
+                    >✕</button>
+                  </div>
+
+                  <!-- 4. Podsumowanie uwag na stacjach -->
+                  <button
+                    v-if="getGtStats(grp).attn > 0"
+                    type="button"
+                    @click.stop="expandGtWithSubFilter(grp.id, 'ATTN')"
+                    class="w-full rounded-xl px-2.5 py-1 text-[9px] font-black uppercase tracking-wider border bg-red-50 text-red-700 border-red-300 hover:bg-red-100 flex items-center justify-between cursor-pointer"
+                  >
+                    <span class="truncate">★ Uwagi na stacjach</span>
+                    <span class="font-mono">{{ getGtStats(grp).attn }}</span>
+                  </button>
+                  <div
+                    v-else
+                    class="w-full rounded-xl px-2.5 py-1 text-[9px] font-bold uppercase tracking-widest border text-center truncate"
+                    :class="isDark ? 'border-slate-800 text-slate-600' : 'border-slate-100 text-slate-300'"
+                  >
+                    Brak uwag (0)
+                  </div>
+                </div>
+              </td>
+            </tr>
+
+            <!-- ============================================================== -->
+            <!-- WARIANT B: PASEK POD-FILTRÓW ROZWINIĘTEJ AKCJI GT              -->
+            <!-- ============================================================== -->
+            <tr
+              v-else-if="__rowKind === 'GT_SUBBAR'"
+              class="border-b border-l-4 !border-l-[#58b347]"
+              :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-[#f0f7f1]/75 border-slate-200'"
+            >
+              <td :colspan="visibleColumns.length" class="px-4 py-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-[9.5px] font-black uppercase tracking-widest text-[#58b347] mr-1">
+                      ↳ {{ grp.gt_number }}:
+                    </span>
+                    <button
+                      v-for="pill in getGtSubPills(grp)"
+                      :key="pill.id"
+                      type="button"
+                      @click="setGtSubFilter(grp.id, pill.id)"
+                      class="px-2.5 py-1 rounded-lg border text-[9.5px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+                      :class="getGtSubFilter(grp.id) === pill.id
+                        ? 'bg-[#58b347] text-white border-[#58b347]'
+                        : (isDark ? 'bg-slate-900 border-slate-700 text-slate-300 hover:border-[#58b347]' : 'bg-white border-slate-200 text-slate-600 hover:border-[#58b347]')"
+                    >
+                      {{ pill.label }} ({{ pill.count }})
+                    </button>
+
+                    <input
+                      type="text"
+                      :value="gtSearchByGroup[grp.id] || ''"
+                      @input="gtSearchByGroup[grp.id] = $event.target.value"
+                      :placeholder="`Szukaj QP lub miasta w ${grp.gt_number}...`"
+                      class="h-7 px-2.5 rounded-lg border text-[10.5px] font-bold outline-none focus:border-[#58b347] w-48"
+                      :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-700'"
+                    />
+                  </div>
+
+                  <div v-if="canAdminEdit" class="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      @click="toggleSelectAllGtSubItems(grp)"
+                      class="px-2.5 py-1 rounded-lg border text-[9.5px] font-extrabold uppercase cursor-pointer"
+                      :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
+                    >
+                      {{ areAllVisibleGtSelected(grp) ? 'Odznacz widoczne' : `Zaznacz widoczne (${getFilteredGtSubItems(grp).length})` }}
+                    </button>
+                    <button
+                      v-if="getGtSelectedIds(grp.id).length > 0"
+                      type="button"
+                      @click="openGtBulkFromRow(grp)"
+                      class="px-3 py-1 rounded-lg bg-[#58b347] hover:bg-[#499b3a] text-white text-[9.5px] font-black uppercase tracking-wider cursor-pointer shadow-2xs"
+                    >
+                      ✎ Edytuj zaznaczone ({{ getGtSelectedIds(grp.id).length }})
+                    </button>
+                  </div>
+                </div>
+              </td>
+            </tr>
+
+            <!-- ============================================================== -->
+            <!-- WARIANT C: PRZYCISK DOŁADOWANIA KOLEJNYCH STACJI (DLA 100+ QP) -->
+            <!-- ============================================================== -->
+            <tr
+              v-else-if="__rowKind === 'GT_MORE'"
+              class="border-b border-l-4 !border-l-[#58b347]"
+              :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-[#f8fcf7] border-slate-200'"
+            >
+              <td :colspan="visibleColumns.length" class="px-4 py-2 text-center">
+                <div class="inline-flex items-center gap-3">
+                  <button
+                    type="button"
+                    @click="showMoreGtItems(grp.id, 40)"
+                    class="px-3.5 py-1 rounded-xl border border-[#58b347]/40 bg-white hover:bg-[#f0f7f1] text-[#2c6623] text-[10px] font-black uppercase tracking-wider cursor-pointer"
+                  >
+                    Pokaż kolejne stacje w {{ grp.gt_number }} (pozostało: {{ remainingCount }}) ▼
+                  </button>
+                  <button
+                    type="button"
+                    @click="showMoreGtItems(grp.id, 9999)"
+                    class="text-[10px] font-extrabold text-slate-400 hover:text-[#58b347] cursor-pointer"
+                  >
+                    Pokaż wszystkie
+                  </button>
+                </div>
+              </td>
+            </tr>
+
+            <!-- ============================================================== -->
+            <!-- WARIANT D: POJEDYNCZE ZLECENIE LUB STACJA PODRZĘDNA GT-XXX/001 -->
+            <!-- ============================================================== -->
+            <tr
+              v-else
+              class="transition-colors border-b hover:bg-[#eaf5e9]/80"
+              :class="[
+                isDark ? 'border-slate-800' : 'border-slate-200/90',
+                t.__isGtItem ? 'border-l-4 !border-l-[#58b347]/80' : '',
+                (t.__isGtItem ? isGtItemSelected(t.__gtId, t.id) : selectedIds.includes(t.id))
+                  ? (isDark ? 'bg-emerald-950/30' : 'bg-[#f0f7f1]')
+                  : (t.__isGtItem
+                    ? (isDark ? (idx % 2 === 0 ? 'bg-slate-900/90' : 'bg-slate-800/70') : (idx % 2 === 0 ? 'bg-[#fbfdfb]' : 'bg-slate-100/80'))
+                    : (isDark
+                      ? (idx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800/85')
+                      : (idx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65')))
+              ]"
+            >
+              <td
+                v-for="col in visibleColumns"
+                :key="col.id"
+                class="py-3 px-3 border-r last:border-r-0 align-top"
+                :class="isDark ? 'border-slate-800/90' : 'border-slate-200/70'"
+              >
+                <!-- AKCJE -->
+                <div v-if="col.id === 'actions'" class="flex items-center justify-center h-[48px]">
+                  <div
+                    @click.stop="t.__isGtItem ? toggleGtItemSelect(t.__gtId, t.id) : $emit('toggle-select', t.id)"
+                    class="w-1.5 h-6 rounded-full cursor-pointer transition-all"
+                    :class="(t.__isGtItem ? isGtItemSelected(t.__gtId, t.id) : selectedIds.includes(t.id))
+                      ? 'bg-[#58b347] shadow-[0_0_8px_rgba(88,179,71,0.6)] scale-y-110'
+                      : 'bg-slate-200 hover:bg-slate-400'"
+                  ></div>
+                </div>
+
+                <!-- ID I STATUS -->
+                <div v-else-if="col.id === 'code'" class="h-[148px] overflow-hidden flex flex-col pt-1">
+                  <div class="flex items-center gap-1.5 flex-wrap mb-1.5">
+                    <span v-if="t.__isGtItem" class="text-[#58b347] font-black text-xs leading-none">↳</span>
+                    <span
+                      @click.stop="t.__isGtItem ? $emit('copy', getTicketIdDisplay(t, idx)) : handleCodeClick(t, idx)"
+                      class="font-black tracking-wider text-[13px] cursor-pointer transition-colors inline-flex items-center gap-1 group/code"
+                      :class="[
+                        isDark ? 'text-slate-100' : 'text-slate-800',
+                        (!t.__isGtItem && canAdminEdit && resolveRowModule(t) === 'ekoen') ? 'hover:text-[#58b347]' : 'hover:opacity-70'
+                      ]"
+                      :title="(!t.__isGtItem && canAdminEdit && resolveRowModule(t) === 'ekoen') ? 'Kliknij, aby edytować zlecenie (Admin+)' : 'Kliknij, aby skopiować ID'"
+                    >
+                      <span>{{ getTicketIdDisplay(t, idx) }}</span>
+                      <span v-if="!t.__isGtItem && canAdminEdit && resolveRowModule(t) === 'ekoen'" class="text-[10px] text-[#58b347] opacity-0 group-hover/code:opacity-100 transition-opacity">✎</span>
+                    </span>
+                    <span
+                      v-if="t.linked_ekoen_id && store.activeModule !== 'ekoen'"
+                      @click.stop="$emit('copy', t.linked_ekoen_id)"
+                      class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-black tracking-wider uppercase border cursor-pointer transition-colors"
+                      :class="isDark
+                        ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40 hover:bg-cyan-500/25'
+                        : 'bg-cyan-50 text-cyan-900 border-cyan-300 hover:bg-cyan-100'"
+                      :title="`Powiązane zgłoszenie Ekoen: ${t.linked_ekoen_id} (kliknij, aby skopiować)`"
+                    >
+                      {{ t.linked_ekoen_id }}
+                    </span>
+                  </div>
+
+                  <div v-if="store.activeModule !== 'ekoen' && !t.__isGtItem" @click.stop="$emit('copy', t.status)" class="text-[10px] font-bold text-slate-500 tracking-wider text-left mb-0.5 uppercase cursor-pointer hover:text-slate-800 transition-colors w-fit" title="Kopiuj status">{{ t.status || 'BRAK STATUSU' }}</div>
+                  <div @click.stop="$emit('copy', t.category || t.priority)" class="text-[10px] font-bold text-blue-600 tracking-wider text-left uppercase cursor-pointer hover:text-blue-800 transition-colors w-fit" title="Kopiuj kategorię">{{ t.category || t.priority || 'INNE' }}</div>
+
+                  <!-- DOLNA AKCJA DLA STACJI WEWNĄTRZ AKCJI GRUPOWEJ (ODEPNIJ / USUŃ) -->
+                  <div v-if="t.__isGtItem" class="mt-auto mb-1 flex items-center gap-1 w-full" @click.stop>
+                    <template v-if="canAdminEdit">
+                      <button
+                        type="button"
+                        @click.stop="$emit('detach-gt-item', { group: t.__gtGroup, item: t.__rawItem })"
+                        class="flex-1 min-w-0 inline-flex items-center justify-center gap-1 bg-amber-50 hover:bg-amber-100 text-amber-800 px-2 py-1 rounded-lg border border-amber-300 transition-all text-[8.5px] font-black tracking-wider uppercase cursor-pointer truncate"
+                        title="Odepnij z akcji grupowej i utwórz osobne zlecenie QP-XXX-001"
+                      >
+                        <span class="truncate">Odepnij ↗</span>
+                      </button>
+                      <button
+                        type="button"
+                        @click.stop="$emit('remove-gt-item', { group: t.__gtGroup, item: t.__rawItem })"
+                        class="w-6 h-[24px] rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white text-[9.5px] font-black flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                        title="Usuń tę stację z akcji grupowej"
+                      >✕</button>
+                    </template>
+                    <span v-else class="px-2 py-0.5 rounded-md bg-[#f0f7f1] border border-[#58b347]/30 text-[#2c6623] text-[8.5px] font-black uppercase">
+                      Akcja {{ t.__gtNumber }}
+                    </span>
+                  </div>
+
+                  <!-- LINK AXON CONNECT (W ZAKŁADCE AXON / HISTORIA) -->
+                  <a 
+                    v-else-if="getAxonUrl(t)" 
+                    :href="getAxonUrl(t)" 
+                    target="_blank" 
+                    rel="noopener noreferrer"
+                    @click.stop
+                    class="mt-auto mb-1 inline-flex items-center gap-1.5 bg-slate-50 hover:bg-slate-800 text-slate-600 hover:text-white px-2.5 py-1 rounded-lg border border-slate-200 hover:border-slate-800 transition-all active:scale-95 w-fit group"
+                    title="Otwórz zlecenie w Axon Connect"
+                  >
+                    <span class="text-[9px] font-black tracking-[0.14em] uppercase leading-none">AXON</span>
+                    <svg class="w-2.5 h-2.5 opacity-50 group-hover:opacity-100 transition-opacity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M7 17L17 7M17 7H7M17 7v10"/></svg>
+                  </a>
+
+                  <!-- PRZEKAZANIE DO AXON CONNECT (TYLKO POJEDYNCZE ZLECENIA EKOEN) -->
+                  <div v-else-if="store.activeModule === 'ekoen'" class="mt-auto mb-1 w-full">
+                    <div v-if="editingAxonLinkId === t.id || (isForwardedToAxon(t) && !t.axon_ticket_id)" class="flex flex-col gap-1 w-full" @click.stop>
+                      <div class="flex items-center justify-between">
+                        <span class="text-[8px] font-black uppercase tracking-wider text-amber-700">Wpisz ID z Axon</span>
+                        <button type="button" @click.stop="cancelAxonForward(t, idx)" class="text-[10px] font-black text-slate-400 hover:text-red-500 leading-none px-1" title="Anuluj przekazanie do Axon">✕</button>
+                      </div>
+                      <div class="flex items-center gap-1">
+                        <input
+                          type="text"
+                          :value="getDraftAxonId(t)"
+                          @input="setDraftAxonId(t.id, $event.target.value)"
+                          @keydown.enter.prevent="saveAxonIdForEkoen(t, idx)"
+                          placeholder="ID np. 584"
+                          class="w-full min-w-0 text-[10px] font-mono font-bold text-slate-900 bg-amber-50/70 border border-amber-300 rounded-lg px-2 py-1 outline-none focus:border-[#58b347] focus:bg-white"
+                        />
+                        <button
+                          type="button"
+                          @click.stop="saveAxonIdForEkoen(t, idx)"
+                          class="px-2 py-1 rounded-lg bg-[#58b347] hover:bg-[#499b3a] text-white text-[10px] font-black shrink-0 shadow-sm cursor-pointer"
+                          title="Zapisz powiązane ID Axon"
+                        >
+                          ✓
+                        </button>
+                      </div>
+                    </div>
+
+                    <div v-else-if="t.axon_ticket_id" class="flex items-center gap-1">
+                      <a
+                        :href="`https://axon-connect.ekoenergetyka.com.pl/partner/service-jobs/${encodeURIComponent(t.axon_ticket_id)}`"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        @click.stop
+                        class="inline-flex items-center gap-1 bg-slate-50 hover:bg-slate-800 text-slate-800 hover:text-white px-2 py-1 rounded-lg border border-slate-200 hover:border-slate-800 transition-all text-[9px] font-black tracking-wider uppercase truncate"
+                        :title="`Otwórz powiązane zlecenie Axon #${t.axon_ticket_id}`"
+                      >
+                        <span>AC #{{ t.axon_ticket_id }}</span>
+                        <svg class="w-2.5 h-2.5 shrink-0 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M7 17L17 7M17 7H7M17 7v10"/></svg>
+                      </a>
+                      <button
+                        type="button"
+                        @click.stop="startEditAxonId(t)"
+                        class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0 cursor-pointer"
+                        title="Zmień lub usuń ID Axon"
+                      >
+                        <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                      </button>
+                    </div>
+
+                    <button
+                      v-else
+                      type="button"
+                      @click.stop="initiateAxonForward(t, idx)"
+                      class="inline-flex items-center gap-1 bg-slate-50 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 px-2.5 py-1 rounded-lg border border-slate-200 hover:border-indigo-300 transition-all active:scale-95 text-[9px] font-black tracking-wider uppercase w-fit cursor-pointer"
+                      title="Przekaż zgłoszenie do Axon Connect"
+                    >
+                      <span>Przekaż do AC</span>
+                      <svg class="w-2.5 h-2.5 shrink-0 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                    </button>
+                  </div>
+                </div>
             <td
               v-for="col in visibleColumns"
               :key="col.id"
@@ -263,7 +896,15 @@
               <div v-else-if="col.id === 'code'" class="h-[148px] overflow-hidden flex flex-col pt-1">
                 <!-- GÓRNA LINIA: ID + POWIĄZANE ZGŁOSZENIE EKOEN (W ZAKŁADCE AXON) -->
                 <div class="flex items-center gap-1.5 flex-wrap mb-1.5">
-                  <span @click.stop="$emit('copy', getTicketIdDisplay(t, idx))" class="font-black tracking-wider text-[13px] cursor-pointer hover:opacity-70 transition-opacity text-slate-800" title="Kliknij, aby skopiować ID">{{ getTicketIdDisplay(t, idx) }}</span>
+                  <span
+                    @click.stop="handleCodeClick(t, idx)"
+                    class="font-black tracking-wider text-[13px] cursor-pointer transition-colors text-slate-800 inline-flex items-center gap-1 group/code"
+                    :class="canAdminEdit && resolveRowModule(t) === 'ekoen' ? 'hover:text-[#58b347]' : 'hover:opacity-70'"
+                    :title="canAdminEdit && resolveRowModule(t) === 'ekoen' ? 'Kliknij, aby edytować zlecenie (Admin+)' : 'Kliknij, aby skopiować ID'"
+                  >
+                    <span>{{ getTicketIdDisplay(t, idx) }}</span>
+                    <span v-if="canAdminEdit && resolveRowModule(t) === 'ekoen'" class="text-[10px] text-[#58b347] opacity-0 group-hover/code:opacity-100 transition-opacity">✎</span>
+                  </span>
                   <span
                     v-if="t.linked_ekoen_id && store.activeModule !== 'ekoen'"
                     @click.stop="$emit('copy', t.linked_ekoen_id)"
@@ -396,8 +1037,16 @@
 
               <!-- OPIS ZGŁOSZENIA -->
               <div v-else-if="col.id === 'description'" class="h-[148px] overflow-y-auto ticket-custom-scrollbar pr-1 flex flex-col pt-1">
-                <div @click.stop="$emit('copy', (t.title || t.subject || '') + '\n' + (t.description || '-'))" class="cursor-pointer hover:text-blue-600 transition-colors">
-                  <span v-if="t.title || t.subject" class="block font-black text-[11px] text-slate-800 mb-1.5 uppercase tracking-wider pointer-events-none">{{ t.title || t.subject }}</span>
+                <div
+                  @click.stop="handleDescriptionClick(t)"
+                  class="cursor-pointer transition-colors group/desc"
+                  :class="canAdminEdit && resolveRowModule(t) === 'ekoen' ? 'hover:text-[#58b347]' : 'hover:text-blue-600'"
+                  :title="canAdminEdit && resolveRowModule(t) === 'ekoen' ? 'Kliknij, aby edytować zlecenie (Admin+)' : 'Kliknij, aby skopiować treść'"
+                >
+                  <div class="flex items-center justify-between gap-2 mb-1.5 pointer-events-none">
+                    <span v-if="t.title || t.subject" class="block font-black text-[11px] text-slate-800 uppercase tracking-wider">{{ t.title || t.subject }}</span>
+                    <span v-if="canAdminEdit && resolveRowModule(t) === 'ekoen'" class="text-[9px] font-black uppercase text-[#58b347] opacity-0 group-hover/desc:opacity-100 transition-opacity shrink-0">✎ Edytuj</span>
+                  </div>
                   <div class="text-[11px] text-slate-600 font-medium whitespace-pre-wrap break-words leading-relaxed pointer-events-none">{{ t.description || '-' }}</div>
                 </div>
               </div>
@@ -609,101 +1258,109 @@
                 </div>
               </div>
 
-              <!-- ZAPOTRZEBOWANIE I ZUŻYTE CZĘŚCI (NASZE ZUŻYCIE ZAWSZE NA GÓRZE + KOMPLETACJE PONIŻEJ) -->
+              <!-- ZAPOTRZEBOWANIE I ZUŻYTE CZĘŚCI -->
               <div
                 v-else-if="col.id === 'used_parts'"
-                class="h-[148px] overflow-y-auto ticket-custom-scrollbar px-1.5 pt-1 pb-1 rounded-xl flex flex-col gap-2 cursor-pointer hover:bg-[#f0f7f1]/70 transition-colors group/parts"
-                @click.stop="$emit('open-storage-op', t)"
-                title="Kliknij, aby zarejestrować zużycie części z magazynu dla tego zlecenia"
+                class="h-[148px] overflow-y-auto overflow-x-hidden ticket-custom-scrollbar pr-1 pt-1 pb-1 flex flex-col gap-1.5"
               >
-                <template v-if="getCombinedPartsText(t) || getParsedPartsBlocks(t.raw_info, t.req_status).length > 0">
-                  <!-- 1. NASZE ZUŻYCIE Z MAGAZYNU (ZAWSZE NA SAMEJ GÓRZE) -->
-                  <div v-if="getCombinedPartsText(t)" class="bg-[#f0f7f1] border border-[#58b347]/30 p-2.5 rounded-xl shadow-2xs pointer-events-none">
-                    <div class="flex items-center justify-between gap-1 mb-1.5">
-                      <span class="inline-block px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-widest bg-[#58b347] text-white">Zużyte z magazynu</span>
-                      <span class="text-[8.5px] font-black uppercase tracking-wider text-[#58b347] opacity-0 group-hover/parts:opacity-100 transition-opacity">+ Dodaj</span>
-                    </div>
-                    <div class="text-[10px] font-bold text-slate-700 whitespace-pre-wrap leading-relaxed">{{ getCombinedPartsText(t) }}</div>
-                  </div>
+                <!-- Stały, spójny przycisk wydania części z magazynu na górze kolumny -->
+                <button
+                  type="button"
+                  @click.stop="$emit('open-storage-op', t)"
+                  class="w-full rounded-xl px-2.5 py-1.5 text-[9px] font-extrabold uppercase tracking-widest border border-dashed flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                  :class="isDark
+                    ? 'bg-slate-900/60 border-slate-700 text-slate-400 hover:border-[#58b347] hover:text-[#58b347] hover:bg-[#58b347]/10'
+                    : 'bg-white border-slate-300 text-slate-400 hover:border-[#58b347] hover:text-[#58b347] hover:bg-[#f0f7f1]/70'"
+                  title="Zarejestruj zużycie części z magazynu dla tego zlecenia"
+                >
+                  <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+                  <span class="truncate">{{ getCombinedPartsText(t) ? 'Wydaj kolejną część' : 'Dodaj części' }}</span>
+                </button>
 
-                  <!-- 2. WPISY Z KOMPLETACJI (PONIŻEJ NASZEGO ZUŻYCIA, Z KOPIOWANIEM LISTU PRZEWOZOWEGO) -->
-                  <div v-if="getParsedPartsBlocks(t.raw_info, t.req_status).length > 0" class="flex flex-col gap-2">
-                    <div
-                      v-for="(blk, bIdx) in getParsedPartsBlocks(t.raw_info, t.req_status)"
-                      :key="bIdx"
-                      class="bg-white border border-slate-200 p-2.5 rounded-xl shadow-2xs flex flex-col w-full"
-                    >
-                      <div class="flex items-center justify-between gap-1 mb-2 pointer-events-none">
-                        <span v-if="blk.status" class="inline-block px-2 py-0.5 rounded-md text-[9.5px] font-black uppercase tracking-widest border shadow-2xs" :class="blk.statusColor">
-                          {{ blk.status }}
-                        </span>
-                        <span
-                          v-if="!getCombinedPartsText(t) && bIdx === 0"
-                          class="text-[8.5px] font-black uppercase tracking-wider text-[#58b347] opacity-0 group-hover/parts:opacity-100 transition-opacity ml-auto"
-                        >
-                          + Wydaj z mag.
-                        </span>
-                      </div>
-
-                      <div class="flex flex-col pointer-events-none">
-                        <div
-                          v-for="(ln, lIdx) in blk.lines"
-                          :key="lIdx"
-                          :class="ln.isIndex ? 'text-[11px] leading-tight text-slate-800 font-bold mb-1' : 'text-[10px] leading-relaxed text-slate-500 font-medium'"
-                        >
-                          {{ ln.text }}
-                        </div>
-                      </div>
-
-                      <!-- Klikalny List Przewozowy (copy on click) -->
-                      <button
-                        v-if="blk.trackingCopyVal"
-                        type="button"
-                        @click.stop="copyTrackingNumber(blk.trackingCopyVal)"
-                        class="mt-1.5 pt-1.5 border-t border-slate-100 text-left flex items-center justify-between gap-1.5 text-[10px] leading-tight font-mono font-extrabold text-sky-700 hover:text-sky-900 hover:bg-sky-50/70 px-1.5 py-1 -mx-1 rounded-lg transition-colors cursor-pointer group/trk"
-                        title="Kliknij, aby skopiować numer listu przewozowego"
-                      >
-                        <span class="truncate">{{ blk.trackingLabel }}</span>
-                        <svg class="w-3 h-3 shrink-0 opacity-50 group-hover/trk:opacity-100 transition-opacity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                      </button>
-                    </div>
-                  </div>
-                </template>
-
-                <div v-else class="flex-1 flex items-center justify-start py-1 pointer-events-none">
-                  <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-dashed border-slate-300 group-hover/parts:border-[#58b347] group-hover/parts:bg-white text-[9.5px] font-extrabold uppercase tracking-wider text-slate-400 group-hover/parts:text-[#58b347] transition-all">
-                    + Dodaj części
+                <!-- 1. NASZE ZUŻYCIE Z MAGAZYNU -->
+                <div
+                  v-if="getCombinedPartsText(t)"
+                  @click.stop="$emit('open-storage-op', t)"
+                  class="min-w-0 w-full p-2 rounded-xl border cursor-pointer transition-colors"
+                  :class="isDark ? 'bg-emerald-500/10 border-emerald-500/30 text-slate-200 hover:border-emerald-400/50' : 'bg-[#f0f7f1] border-[#58b347]/30 text-slate-700 hover:border-[#58b347]'"
+                >
+                  <span class="inline-block px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase tracking-wider bg-[#58b347] text-white mb-1">
+                    Zużyte z magazynu
                   </span>
+                  <div class="text-[10px] font-bold whitespace-pre-wrap break-words leading-snug">{{ getCombinedPartsText(t) }}</div>
+                </div>
+
+                <!-- 2. WPISY Z KOMPLETACJI (BEZ POZIOMEGO SCROLLBARA) -->
+                <div
+                  v-for="(blk, bIdx) in getParsedPartsBlocks(t.raw_info, t.req_status)"
+                  :key="bIdx"
+                  class="min-w-0 w-full p-2 rounded-xl border shadow-2xs flex flex-col"
+                  :class="isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-white border-slate-200'"
+                >
+                  <span v-if="blk.status" class="inline-block w-fit max-w-full truncate px-1.5 py-0.5 rounded-md text-[8.5px] font-black uppercase tracking-wider border mb-1" :class="blk.statusColor">
+                    {{ blk.status }}
+                  </span>
+
+                  <div class="flex flex-col min-w-0">
+                    <div
+                      v-for="(ln, lIdx) in blk.lines"
+                      :key="lIdx"
+                      class="break-words"
+                      :class="ln.isIndex
+                        ? (isDark ? 'text-[10.5px] leading-tight text-slate-200 font-bold mb-0.5' : 'text-[10.5px] leading-tight text-slate-800 font-bold mb-0.5')
+                        : 'text-[9.5px] leading-snug text-slate-500 font-medium'"
+                    >
+                      {{ ln.text }}
+                    </div>
+                  </div>
+
+                  <button
+                    v-if="blk.trackingCopyVal"
+                    type="button"
+                    @click.stop="copyTrackingNumber(blk.trackingCopyVal)"
+                    class="mt-1.5 pt-1 border-t text-left flex items-center justify-between gap-1 text-[9.5px] leading-tight font-mono font-extrabold text-sky-600 hover:text-sky-500 rounded transition-colors cursor-pointer min-w-0 w-full"
+                    :class="isDark ? 'border-slate-800' : 'border-slate-100'"
+                    title="Kliknij, aby skopiować numer listu przewozowego"
+                  >
+                    <span class="truncate min-w-0">{{ blk.trackingLabel }}</span>
+                    <svg class="w-3 h-3 shrink-0 opacity-65" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  </button>
                 </div>
               </div>
 
               <!-- DIAGNOZA -->
               <div
                 v-else-if="col.id === 'diagnoza'"
-                class="h-[148px] overflow-y-auto ticket-custom-scrollbar px-1.5 pt-1 pb-1 rounded-xl flex flex-col cursor-pointer hover:bg-[#f0f7f1]/70 transition-colors group/diag"
-                @click.stop="$emit('open-diagnose', t.id || t.ticket_code || t.ticket_number)"
+                class="h-[148px] overflow-y-auto overflow-x-hidden ticket-custom-scrollbar pr-1 pt-1 pb-1 rounded-xl flex flex-col cursor-pointer transition-colors group/diag"
+                @click.stop="$emit('open-diagnose', t.__isGtItem ? t : (t.id || t.ticket_code || t.ticket_number))"
                 title="Kliknij, aby wpisać diagnozę, dodać wizytę lub pobrać części"
               >
                 <template v-if="t.raw_diagnoza || t.notes">
-                  <div class="text-[10px] text-slate-600 font-medium whitespace-pre-wrap leading-relaxed mb-2 pointer-events-none">
+                  <div class="text-[10px] font-medium whitespace-pre-wrap break-words leading-relaxed mb-2 pointer-events-none" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
                     <div class="flex items-center justify-between gap-1 mb-0.5">
-                      <span class="font-bold text-slate-800 uppercase tracking-widest text-[9px]">Diagnoza:</span>
+                      <span class="font-bold uppercase tracking-widest text-[9px]" :class="isDark ? 'text-slate-200' : 'text-slate-800'">Diagnoza:</span>
                       <span class="text-[8.5px] font-black uppercase tracking-wider text-[#58b347] opacity-0 group-hover/diag:opacity-100 transition-opacity">
                         Edytuj / + Wizyta
                       </span>
                     </div>
                     {{ t.raw_diagnoza || '-' }}
                   </div>
-                  <div class="text-[10px] text-slate-500 font-medium whitespace-pre-wrap leading-relaxed border-t border-slate-100 pt-1.5 mt-auto shrink-0 pointer-events-none">
-                    <span class="font-bold text-slate-800 uppercase tracking-widest text-[9px]">Notatki:</span><br>{{ t.notes || '-' }}
+                  <div class="text-[10px] text-slate-500 font-medium whitespace-pre-wrap break-words leading-relaxed border-t pt-1.5 mt-auto shrink-0 pointer-events-none" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+                    <span class="font-bold uppercase tracking-widest text-[9px]" :class="isDark ? 'text-slate-300' : 'text-slate-800'">Notatki:</span><br>{{ t.notes || '-' }}
                   </div>
                 </template>
 
-                <div v-else class="flex-1 flex items-center justify-start py-1 pointer-events-none">
-                  <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-dashed border-slate-300 group-hover/diag:border-[#58b347] group-hover/diag:bg-white text-[9.5px] font-extrabold uppercase tracking-wider text-slate-400 group-hover/diag:text-[#58b347] transition-all">
-                    + Dodaj diagnozę
-                  </span>
-                </div>
+                <button
+                  v-else
+                  type="button"
+                  class="w-full rounded-xl px-2.5 py-1.5 text-[9px] font-extrabold uppercase tracking-widest border border-dashed flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                  :class="isDark
+                    ? 'bg-slate-900/60 border-slate-700 text-slate-400 group-hover/diag:border-[#58b347] group-hover/diag:text-[#58b347] group-hover/diag:bg-[#58b347]/10'
+                    : 'bg-white border-slate-300 text-slate-400 group-hover/diag:border-[#58b347] group-hover/diag:text-[#58b347] group-hover/diag:bg-[#f0f7f1]/70'"
+                >
+                  <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+                  <span class="truncate">Dodaj diagnozę</span>
+                </button>
               </div>
 
               <!-- RAPORT / ROZLICZENIE / WYMAGA UWAGI -->
@@ -1008,6 +1665,7 @@
 
             </td>
           </tr>
+          </template>
         </tbody>
       </table>
 
@@ -1027,8 +1685,9 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useTicketsStore } from '../../stores/useTicketsStore'
+import { useGroupTicketsStore, isMaluchDone } from '../../stores/useGroupTicketsStore'
 import { useScheduleStore } from '../../stores/useScheduleStore'
 import { useBillingsStore } from '../../stores/useBillingsStore'
 import { useStorageStore } from '../../stores/useStorageStore'
@@ -1044,16 +1703,19 @@ import ReportGeneratorModal from '../../modals/ReportGeneratorModal.vue'
 
 const props = defineProps({
   tickets: { type: Array, default: () => [] },
+  groupTickets: { type: Array, default: () => [] },
   isLoading: Boolean,
   visibleColumns: { type: Array, default: () => [] },
   selectedIds: { type: Array, default: () => [] },
   currentSort: { type: Object, default: () => ({}) },
   activeDropId: [String, Number],
-  reportsIndex: { type: Object, default: () => ({}) }
+  reportsIndex: { type: Object, default: () => ({}) },
+  canAdminEdit: { type: Boolean, default: false }
 })
 
 const emit = defineEmits([
-  'sort', 'toggle-select-all', 'toggle-select', 'copy',
+  'sort', 'toggle-select-all', 'toggle-select', 'copy', 'edit-ticket',
+  'open-gt-edit', 'open-gt-bulk', 'delete-gt', 'detach-gt-item', 'remove-gt-item', 'notify',
   'open-attachments', 'open-diagnose', 'open-storage-op', 'open-analytics', 'open-schedule-modal',
   'toggle-drop', 'change-status', 'drag-start', 'drop-col',
   'update-attention', 'change-tech', 'update-axon-transfer', 'update-offer',
@@ -1061,7 +1723,33 @@ const emit = defineEmits([
   'open-offer-editor', 'jump-to-offer'
 ])
 
+const handleCodeClick = (t, idx) => {
+  if (t?.__isGtItem) {
+    emit('copy', getTicketIdDisplay(t, idx))
+    return
+  }
+  if (props.canAdminEdit && resolveRowModule(t) === 'ekoen') {
+    emit('edit-ticket', t)
+    return
+  }
+  emit('copy', getTicketIdDisplay(t, idx))
+}
+
+const handleDescriptionClick = (t) => {
+  if (t?.__isGtItem) {
+    if (props.canAdminEdit && t.__gtGroup) emit('open-gt-edit', t.__gtGroup)
+    else emit('copy', `${t.title || t.subject || ''}\n${t.description || '-'}`)
+    return
+  }
+  if (props.canAdminEdit && resolveRowModule(t) === 'ekoen') {
+    emit('edit-ticket', t)
+    return
+  }
+  emit('copy', `${t.title || t.subject || ''}\n${t.description || '-'}`)
+}
+
 const store = useTicketsStore()
+const gtStore = useGroupTicketsStore()
 const scheduleStore = useScheduleStore()
 const billingsStore = useBillingsStore()
 const storageStore = useStorageStore()
@@ -1080,7 +1768,19 @@ const statusInfoByRowMap = computed(() => {
   return map
 })
 
-const rowStatus = (t) => statusInfoByRowMap.value.get(t?.id) || getAutoTicketStatusInfo(t)
+const rowStatus = (t) => {
+  if (t?.__isGtItem) {
+    const op = String(t.ticket_status || 'Oczekuje na realizację').trim()
+    const missingPdf = isMaluchDone(t) && !t.report_url
+    return {
+      isAuto: false,
+      operationalStatus: op,
+      effectiveStatus: op,
+      reasons: missingPdf ? ['Brak wygenerowanego protokołu PDF dla tej stacji'] : []
+    }
+  }
+  return statusInfoByRowMap.value.get(t?.id) || getAutoTicketStatusInfo(t)
+}
 
 const ELEVATED_ROLES = ['DEV', 'ADMIN', 'SUPERADMIN', 'ZARZAD', 'MANAGER', 'KOORDYNATOR', '*']
 const canManageAttention = computed(() => {
@@ -1092,7 +1792,7 @@ const resolveRowModule = (t) => {
   if (store.activeModule === 'ekoen') return 'ekoen'
   if (store.activeModule === 'axon') return 'axon'
   const isEko = Boolean(t.ekoen_code) ||
-    /^(EKO-|EE_|EKOEN)/i.test(String(t.ticket_number || '').trim()) ||
+    /^(EKO-|EE_|EKOEN|BEZ-QP-|GT-|(?:QP|ST)-\d+-\d{3})/i.test(String(t.ticket_number || '').trim()) ||
     !t.ticket_code
   return isEko ? 'ekoen' : 'axon'
 }
@@ -1133,6 +1833,29 @@ const openReportGeneratorByCode = (codeOrId) => {
 
 const onReportGenerated = (res) => {
   if (!reportModalTicket.value || !res) return
+  if (reportModalTicket.value.__isGtItem || reportModalTicket.value.gt_id) {
+    if (res.pdfUrl) {
+      gtStore.updateSingleMaluch(
+        reportModalTicket.value.__gtId || reportModalTicket.value.gt_id,
+        reportModalTicket.value.id,
+        { report_url: res.pdfUrl, ticket_status: 'Wykonano' }
+      )
+      emit('report-created', {
+        ticketCode: reportModalCode.value,
+        ticketId: reportModalTicket.value.id,
+        reportEntry: {
+          id: res.reportId || ('rep_' + Date.now()),
+          docType: res.docType || 'RAPORT',
+          date: new Date().toISOString().slice(0, 10),
+          fileName: res.fileName || 'Raport.pdf',
+          pdfUrl: res.pdfUrl,
+          folderUrl: res.folderUrl || ''
+        }
+      })
+      emit('notify', `Zapisano protokół PDF dla ${reportModalCode.value}!`)
+    }
+    return
+  }
   if (res.pdfUrl) {
     reportModalTicket.value.report_url = res.pdfUrl
     emit('report-created', {
@@ -1525,6 +2248,19 @@ const openAttentionPopover = (t) => {
 }
 
 const persistAttention = (t, status, note) => {
+  if (t?.__isGtItem || t?.gt_id) {
+    gtStore.updateSingleMaluch(t.__gtId || t.gt_id, t.id, {
+      attention_status: status,
+      attention_note: note
+    })
+    emit('update-attention', {
+      ticketId: t.id,
+      attention_status: status,
+      attention_note: note
+    })
+    activeAttentionTicketId.value = null
+    return
+  }
   t.attention_status = status
   t.attention_note = note
   if (status === 'ACTIVE') {
@@ -1727,7 +2463,7 @@ const saveQuickSchedule = (t) => {
 
   scheduleStore.saveEventToCloud({
     id: isEdit ? latest.id : 'temp_' + Date.now(),
-    ticket_id: String(t.id || t.ticket_code || t.ticket_number || ''),
+    ticket_id: String(t.__isGtItem ? (t.item_code || t.id) : (t.id || t.ticket_code || t.ticket_number || '')),
     technician_id: finalTech,
     title: isEdit ? latest.title : (titleParts.join(' • ') || 'Wizyta serwisowa'),
     description: isEdit ? latest.description : (t.description || ''),
@@ -1742,15 +2478,280 @@ const saveQuickSchedule = (t) => {
 }
 
 const activeTechDropId = ref(null)
+const activeGtStatusDropId = ref(null)
+const expandedGtIds = ref([])
+const gtSubFilterByGroup = reactive({})
+const gtSearchByGroup = reactive({})
+const gtSelectedByGroup = reactive({})
+const gtLimitByGroup = reactive({})
+const generatingGtSummaryId = ref('')
+
+const isGtExpanded = (gtId) => expandedGtIds.value.includes(gtId)
+
+const expandGtById = (gtId) => {
+  if (!gtId) return
+  if (!gtLimitByGroup[gtId]) gtLimitByGroup[gtId] = 30
+  if (!expandedGtIds.value.includes(gtId)) {
+    expandedGtIds.value = [gtId, ...expandedGtIds.value]
+  }
+}
+
+const toggleExpandGt = (gtId) => {
+  if (!gtLimitByGroup[gtId]) gtLimitByGroup[gtId] = 30
+  const idx = expandedGtIds.value.indexOf(gtId)
+  if (idx > -1) expandedGtIds.value.splice(idx, 1)
+  else expandedGtIds.value.push(gtId)
+}
+
+const getGtSubFilter = (gtId) => gtSubFilterByGroup[gtId] || 'ALL'
+const setGtSubFilter = (gtId, mode) => {
+  gtSubFilterByGroup[gtId] = mode
+  gtLimitByGroup[gtId] = 30
+}
+
+const expandGtWithSubFilter = (gtId, mode) => {
+  setGtSubFilter(gtId, mode)
+  expandGtById(gtId)
+}
+
+const showMoreGtItems = (gtId, step = 40) => {
+  gtLimitByGroup[gtId] = (gtLimitByGroup[gtId] || 30) + step
+}
+
+const getGtSelectedIds = (gtId) => gtSelectedByGroup[gtId] || []
+const isGtItemSelected = (gtId, itemId) => getGtSelectedIds(gtId).includes(itemId)
+
+const toggleGtItemSelect = (gtId, itemId) => {
+  const cur = [...getGtSelectedIds(gtId)]
+  const idx = cur.indexOf(itemId)
+  if (idx > -1) cur.splice(idx, 1)
+  else cur.push(itemId)
+  gtSelectedByGroup[gtId] = cur
+}
+
+const formatGtShortDate = (iso) => {
+  const m = String(iso || '').slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})/)
+  return m ? `${m[3]}.${m[2]}` : '-'
+}
+
+const getGtStats = (grp) => {
+  const items = grp?.items || []
+  const total = items.length
+  const fullTotal = grp?.__totalItemsCount || total
+  const done = items.filter(isMaluchDone).length
+  const todo = total - done
+  const waitingParts = items.filter(it => String(it.ticket_status || '').toLowerCase().includes('części')).length
+  const withParts = items.filter(it => Boolean(String(it.parts_str || '').trim())).length
+  const withDiag = items.filter(it => Boolean(String(it.raw_diagnoza || '').trim())).length
+  const attn = items.filter(it => String(it.attention_status || '').toUpperCase() === 'ACTIVE').length
+  const pdfs = items.filter(it => Boolean(it.report_url)).length
+  const noPdf = items.filter(it => isMaluchDone(it) && !it.report_url).length
+  const pct = total > 0 ? Math.round((done / total) * 100) : 0
+  return { total, fullTotal, isFiltered: Boolean(grp?.__isFilteredByKpi), done, todo, waitingParts, withParts, withDiag, attn, pdfs, noPdf, pct }
+}
+
+const getGtTeam = (grp) => {
+  const set = new Set((grp?.techs || []).map(nm => formatAccountName(nm)).filter(Boolean))
+  ;(grp?.items || []).forEach(it => {
+    if (it.technician_id) set.add(formatAccountName(it.technician_id))
+  })
+  return Array.from(set)
+}
+
+const getGtSubPills = (grp) => {
+  const st = getGtStats(grp)
+  return [
+    { id: 'ALL', label: 'Wszystkie', count: st.total },
+    { id: 'TODO', label: 'Do zrobienia', count: st.todo },
+    { id: 'PARTS', label: 'Części', count: st.waitingParts },
+    { id: 'ATTN', label: 'Uwagi ★', count: st.attn },
+    { id: 'NO_PDF', label: 'Bez PDF', count: st.noPdf },
+    { id: 'DONE', label: 'Wykonane', count: st.done }
+  ]
+}
+
+const getFilteredGtSubItems = (grp) => {
+  const mode = getGtSubFilter(grp.id)
+  const q = String(gtSearchByGroup[grp.id] || '').trim().toLowerCase()
+  return (grp?.items || []).filter((it) => {
+    const done = isMaluchDone(it)
+    if (mode === 'TODO' && done) return false
+    if (mode === 'DONE' && !done) return false
+    if (mode === 'PARTS' && !String(it.ticket_status || '').toLowerCase().includes('części')) return false
+    if (mode === 'ATTN' && String(it.attention_status || '').toUpperCase() !== 'ACTIVE') return false
+    if (mode === 'NO_PDF' && (!done || Boolean(it.report_url))) return false
+    if (q) {
+      const hay = `${it.item_code} ${it.station_qp} ${it.city} ${it.street} ${it.model} ${it.technician_id} ${it.notes} ${it.raw_diagnoza}`.toLowerCase()
+      if (!hay.includes(q)) return false
+    }
+    return true
+  })
+}
+
+const getVisibleGtSubItems = (grp) => {
+  const limit = gtLimitByGroup[grp.id] || 30
+  return getFilteredGtSubItems(grp).slice(0, limit)
+}
+
+const areAllVisibleGtSelected = (grp) => {
+  const vis = getFilteredGtSubItems(grp)
+  if (vis.length === 0) return false
+  const sel = new Set(getGtSelectedIds(grp.id))
+  return vis.every(it => sel.has(it.id))
+}
+
+const toggleSelectAllGtSubItems = (grp) => {
+  const visIds = getFilteredGtSubItems(grp).map(it => it.id)
+  gtSelectedByGroup[grp.id] = areAllVisibleGtSelected(grp) ? [] : visIds
+}
+
+const openGtBulkFromRow = (grp) => {
+  emit('open-gt-bulk', {
+    group: grp,
+    selectedIds: [...getGtSelectedIds(grp.id)],
+    clearSelection: () => { gtSelectedByGroup[grp.id] = [] }
+  })
+}
+
+const toggleGtStatusDrop = (gtId) => {
+  const next = activeGtStatusDropId.value === gtId ? null : gtId
+  closeLocalPopovers()
+  emit('toggle-drop', null)
+  activeGtStatusDropId.value = next
+}
+
+const changeGtMasterStatus = (grp, nextStat) => {
+  activeGtStatusDropId.value = null
+  gtStore.updateGroupHeader({ id: grp.id, status: nextStat })
+  emit('notify', `Status akcji ${grp.gt_number}: ${nextStat}`)
+}
+
+const getGtMasterStatusClass = (stat) => {
+  const up = String(stat || '').toUpperCase()
+  if (up === 'ZAKOŃCZONA' || up === 'ZAKONCZONA') return 'bg-emerald-50 text-emerald-700 border-emerald-300'
+  if (up === 'WSTRZYMANA') return 'bg-amber-50 text-amber-700 border-amber-300'
+  return 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+}
+
+const buildGtOfferStub = (grp) => ({
+  id: grp.id,
+  ticket_number: grp.gt_number,
+  ekoen_code: grp.gt_number,
+  qp_id: (grp.items || []).slice(0, 6).map(x => x.station_qp).join(', '),
+  client: grp.client_name || 'EKOEN',
+  title: grp.title || `Akcja grupowa ${grp.gt_number}`,
+  description: grp.description || ''
+})
+
+const handleBuildGtSummary = async (grp) => {
+  generatingGtSummaryId.value = grp.id
+  try {
+    const res = await gtStore.generateSummarySheet(grp.id)
+    if (res?.success && res.summaryUrl) {
+      window.open(res.summaryUrl, '_blank', 'noopener')
+      emit('notify', `Wygenerowano Raport Zbiorczy ${grp.gt_number}!`)
+    } else if (res?.error) {
+      emit('notify', res.error)
+    }
+  } catch (err) {
+    emit('notify', err?.message || 'Błąd generowania raportu zbiorczego.')
+  } finally {
+    generatingGtSummaryId.value = ''
+  }
+}
+
+const mapGtItemToRow = (grp, it) => ({
+  id: it.id,
+  __isGtItem: true,
+  __gtId: grp.id,
+  __gtNumber: grp.gt_number,
+  __gtGroup: grp,
+  __rawItem: it,
+  gt_id: grp.id,
+  gt_number: grp.gt_number,
+  item_code: it.item_code,
+  ticket_number: it.item_code,
+  ekoen_code: it.item_code,
+  ticket_code: it.item_code,
+  qp_id: it.station_qp,
+  station_id: it.station_qp,
+  product: it.model || '',
+  manufacturer: it.model || '',
+  city: it.city || '',
+  address: it.street || '',
+  street: it.street || '',
+  client: it.client_name || grp.client_name || 'EKOEN',
+  title: `[${grp.gt_number}] ${grp.title || ''}`,
+  subject: `[${grp.gt_number}] ${grp.title || ''}`,
+  description: grp.description || '',
+  technician_id: it.technician_id || '',
+  status: 'OTWARTE',
+  ticket_status: it.ticket_status || 'Oczekuje na realizację',
+  category: grp.action_type || 'PRZEGLĄD',
+  priority: grp.action_type || 'PRZEGLĄD',
+  raw_diagnoza: it.raw_diagnoza || '',
+  notes: it.notes || '',
+  parts_str: it.parts_str || '',
+  attention_status: it.attention_status || '',
+  attention_note: it.attention_note || '',
+  report_url: it.report_url || '',
+  attachments_url: it.attachments_url || ''
+})
+
+const unifiedTableRows = computed(() => {
+  const rows = []
+  ;(props.groupTickets || []).forEach((grp) => {
+    rows.push({ __rowKind: 'GT_MASTER', key: `gtm_${grp.id}`, grp, ticket: null, idx: 0, remainingCount: 0 })
+    if (isGtExpanded(grp.id)) {
+      rows.push({ __rowKind: 'GT_SUBBAR', key: `gtsub_${grp.id}`, grp, ticket: null, idx: 0, remainingCount: 0 })
+      const allFiltered = getFilteredGtSubItems(grp)
+      const limit = gtLimitByGroup[grp.id] || 30
+      const visibleSlice = allFiltered.slice(0, limit)
+      visibleSlice.forEach((it, sIdx) => {
+        rows.push({
+          __rowKind: 'TICKET',
+          key: `gtit_${it.id}`,
+          grp,
+          ticket: mapGtItemToRow(grp, it),
+          idx: sIdx,
+          remainingCount: 0
+        })
+      })
+      if (allFiltered.length > visibleSlice.length) {
+        rows.push({
+          __rowKind: 'GT_MORE',
+          key: `gtmore_${grp.id}`,
+          grp,
+          ticket: null,
+          idx: 0,
+          remainingCount: allFiltered.length - visibleSlice.length
+        })
+      }
+    }
+  })
+
+  ;(props.tickets || []).forEach((t, tIdx) => {
+    rows.push({ __rowKind: 'TICKET', key: `tck_${t.id || tIdx}`, grp: null, ticket: t, idx: tIdx, remainingCount: 0 })
+  })
+  return rows
+})
+
+watch(() => gtStore.pendingFocusGtId, (focusId) => {
+  if (focusId) {
+    expandGtById(focusId)
+    gtStore.pendingFocusGtId = ''
+  }
+}, { immediate: true })
 
 const closeLocalPopovers = () => {
   activeScheduleTicketId.value = null
   activeAttentionTicketId.value = null
   activeTechDropId.value = null
   activeReportsTicketId.value = null
+  activeGtStatusDropId.value = null
 }
 
-defineExpose({ openReportGeneratorByCode })
+defineExpose({ openReportGeneratorByCode, expandGtById })
 
 onMounted(() => {
   if (scheduleStore.events.length === 0) {
@@ -1779,30 +2780,39 @@ const isUuidString = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0
 
 const getTicketIdDisplay = (t, idx) => {
   if (!t) return '-'
-  const mYr = String(t.created_at || '').match(/^(\d{4})[-./]/)
-  const yr = mYr ? parseInt(mYr[1], 10) : new Date().getFullYear()
-
-  if (t.ekoen_code && !/^EE_\d+$/i.test(t.ekoen_code)) return t.ekoen_code
+  const ekoCode = String(t.ekoen_code || '').trim()
+  if (ekoCode && !isUuidString(ekoCode)) return ekoCode
   const tNum = String(t.ticket_number || '').trim()
-  if (/^EKO-\d{4}-\d+/i.test(tNum)) return tNum
+  if (tNum && !isUuidString(tNum)) return tNum
 
-  const isEkoenTicket = (store.activeModule === 'ekoen') || (store.activeModule === 'historia' && (tNum.includes('EKOEN') || !t.ticket_code))
+  const isEkoenTicket = (store.activeModule === 'ekoen') || (store.activeModule === 'historia' && !t.ticket_code)
   if (isEkoenTicket) {
-    const mEe = String(t.ekoen_code || tNum).match(/^EE_(\d+)$/i)
-    if (mEe) return `EKO-${yr}-${String(parseInt(mEe[1], 10)).padStart(3, '0')}`
-    if (tNum && !isUuidString(tNum)) return tNum
-    return `EKO-${yr}-${String(idx + 1).padStart(3, '0')}`
+    const baseQp = getShortQp(t.qp_id || t.station_id)
+    const pref = baseQp && baseQp !== '-' ? baseQp : 'BEZ-QP'
+    return `${pref}-${String(idx + 1).padStart(3, '0')}`
   }
 
+  const mYr = String(t.created_at || '').match(/^(\d{4})[-./]/)
+  const yr = mYr ? parseInt(mYr[1], 10) : new Date().getFullYear()
   const fallbackId = !isUuidString(t.id) ? String(t.id || '').trim() : ''
-  return t.ticket_code || tNum || fallbackId || `AC-${yr}-${String(idx + 1).padStart(3, '0')}`
+  return t.ticket_code || fallbackId || `AC-${yr}-${String(idx + 1).padStart(3, '0')}`
 }
 
 const getAxonUrl = (t) => {
   if (store.activeModule === 'ekoen') return null
   const num = String(t.ticket_code || t.ticket_number || t.id || '').trim()
   const up = num.toUpperCase()
-  if (!num || up.includes('EKOEN') || up.startsWith('EE_') || up.startsWith('EKO-')) return null
+  if (
+    !num ||
+    up.includes('EKOEN') ||
+    up.startsWith('EE_') ||
+    up.startsWith('EKO-') ||
+    up.startsWith('GT-') ||
+    up.startsWith('BEZ-QP-') ||
+    /^(?:QP|ST)-\d+-\d{3}/i.test(up)
+  ) {
+    return null
+  }
   return `https://axon-connect.ekoenergetyka.com.pl/admin/service-jobs/${encodeURIComponent(num)}`
 }
 

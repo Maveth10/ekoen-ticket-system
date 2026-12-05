@@ -16,7 +16,7 @@
         <!-- NAGŁÓWEK MODALA                                              -->
         <!-- ============================================================ -->
         <div
-          class="px-6 sm:px-8 py-4 border-b flex justify-between items-center shrink-0"
+          class="px-6 sm:px-8 py-4 border-b flex justify-between items-center gap-3 flex-wrap shrink-0"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
         >
           <div class="flex items-center gap-3.5 min-w-0">
@@ -29,10 +29,20 @@
             <div class="min-w-0">
               <div class="flex items-center gap-2.5 flex-wrap">
                 <h3 class="text-sm font-black uppercase tracking-widest" :class="isDark ? 'text-white' : 'text-slate-800'">
-                  Nowe Zgłoszenie Serwisowe
+                  {{ editTicket
+                    ? `Edycja Zgłoszenia #${editTicket.ekoen_code || editTicket.ticket_number || editTicket.id}`
+                    : (creationMode === 'MASS' ? 'Nowa Masowa Akcja Serwisowa (GT)' : 'Nowe Zgłoszenie Serwisowe')
+                  }}
                 </h3>
                 <span
-                  v-if="detectedModelLabel"
+                  v-if="editTicket"
+                  class="px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase border"
+                  :style="{ backgroundColor: `${activeAccentHex}16`, borderColor: `${activeAccentHex}40`, color: activeAccentHex }"
+                >
+                  Edycja Admin+
+                </span>
+                <span
+                  v-else-if="creationMode === 'SINGLE' && detectedModelLabel"
                   class="px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold border"
                   :style="{ backgroundColor: `${activeAccentHex}14`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
                 >
@@ -40,23 +50,363 @@
                 </span>
               </div>
               <p class="text-[11px] font-semibold text-slate-400 mt-0.5 truncate">
-                Automatyczne pobieranie danych stacji QP, kontaktu CRM i historii serwisowej (wspiera Ctrl+V dla zdjęć)
+                {{ creationMode === 'MASS'
+                  ? 'Wybierz klienta, stacje z bazy lub listy QP, zespół techników i horyzont realizacji w miesiącach'
+                  : 'Automatyczne pobieranie danych stacji QP, kontaktu CRM i historii serwisowej (wspiera Ctrl+V dla zdjęć)'
+                }}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            @click="$emit('close')"
-            class="w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0"
-            :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-rose-500 hover:bg-slate-100'"
-          >✕</button>
+          <div class="flex items-center gap-3 ml-auto">
+            <!-- Przełącznik Pojedyncze zlecenie / Masowa akcja (GT) dla Admin i wyżej -->
+            <div
+              v-if="!editTicket && canCreateMassAction"
+              class="p-1 rounded-2xl border flex items-center gap-1"
+              :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-100 border-slate-200'"
+            >
+              <button
+                type="button"
+                @click="switchCreationMode('SINGLE')"
+                class="px-3.5 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                :class="creationMode === 'SINGLE'
+                  ? 'text-white shadow-xs'
+                  : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')"
+                :style="creationMode === 'SINGLE' ? { backgroundColor: activeAccentHex } : {}"
+              >
+                Pojedyncze zlecenie
+              </button>
+              <button
+                type="button"
+                @click="switchCreationMode('MASS')"
+                class="px-3.5 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                :class="creationMode === 'MASS'
+                  ? 'text-white shadow-xs'
+                  : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')"
+                :style="creationMode === 'MASS' ? { backgroundColor: activeAccentHex } : {}"
+              >
+                Masowa akcja (GT)
+              </button>
+            </div>
+
+            <button
+              type="button"
+              @click="$emit('close')"
+              class="w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-rose-500 hover:bg-slate-100'"
+            >✕</button>
+          </div>
         </div>
 
         <!-- ============================================================ -->
-        <!-- CIAŁO MODALA (2 KOLUMNY)                                     -->
+        <!-- CIAŁO MODALA: TRYB MASOWEJ AKCJI (GT)                        -->
         <!-- ============================================================ -->
-        <div class="flex-1 overflow-y-auto ticket-custom-scrollbar p-5 sm:p-6">
+        <div v-if="creationMode === 'MASS' && !editTicket" class="flex-1 overflow-y-auto ticket-custom-scrollbar p-5 sm:p-6">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+            <!-- LEWA KOLUMNA (5/12): PARAMETRY AKCJI, MIESIĄCE I ZESPÓŁ TECHNIKÓW -->
+            <div class="lg:col-span-5 space-y-4">
+              <div
+                class="border rounded-2xl p-5 shadow-2xs space-y-4"
+                :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+              >
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Klient *</label>
+                    <input
+                      v-model="form.client"
+                      list="tfmMassClientsList"
+                      @change="onMassClientChange"
+                      type="text"
+                      placeholder="np. ORLEN / EKOEN"
+                      class="tfm-input w-full border rounded-xl px-3 py-2 text-xs font-extrabold focus:outline-none"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800',
+                        validationError === 'mass_client' ? '!border-rose-500' : ''
+                      ]"
+                    />
+                    <datalist id="tfmMassClientsList">
+                      <option v-for="cl in massUniqueClients" :key="cl" :value="cl" />
+                    </datalist>
+                  </div>
+
+                  <div>
+                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Rodzaj akcji</label>
+                    <select
+                      v-model="form.action_type"
+                      class="tfm-input w-full border rounded-xl px-3 py-2 text-xs font-bold focus:outline-none cursor-pointer"
+                      :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-700'"
+                    >
+                      <option value="PRZEGLĄD">Przegląd okresowy</option>
+                      <option value="POMIARY UDT">Pomiary UDT</option>
+                      <option value="REWORK / HW">Kampania Rework / HW</option>
+                      <option value="AKTUALIZACJA SW">Aktualizacja SW</option>
+                      <option value="AUDYT / INNE">Audyt / Inna akcja</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Nazwa / Temat akcji grupowej *</label>
+                  <input
+                    v-model="form.title"
+                    type="text"
+                    placeholder="np. Przegląd roczny 100 stacji DC"
+                    class="tfm-input w-full border rounded-xl px-3.5 py-2 text-xs font-bold focus:outline-none"
+                    :class="[
+                      isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800',
+                      validationError === 'title' ? '!border-rose-500' : ''
+                    ]"
+                  />
+                </div>
+
+                <!-- Horyzont czasowy w miesiącach -->
+                <div
+                  class="p-3.5 rounded-xl border space-y-2.5"
+                  :class="isDark ? 'bg-slate-950 border-slate-800' : 'bg-slate-50/90 border-slate-200'"
+                >
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="text-[10px] font-black uppercase tracking-widest" :style="{ color: activeAccentHex }">
+                      Planowany czas wykonania
+                    </span>
+                    <div class="flex items-center gap-1">
+                      <button
+                        v-for="mPreset in [1, 2, 3, 5, 6, 12]"
+                        :key="mPreset"
+                        type="button"
+                        @click="setMassPlannedMonths(mPreset)"
+                        class="px-2 py-0.5 rounded-md text-[10px] font-mono font-black border cursor-pointer transition-colors"
+                        :class="Number(form.planned_months) === mPreset
+                          ? 'text-white'
+                          : (isDark ? 'bg-slate-900 border-slate-700 text-slate-400' : 'bg-white border-slate-200 text-slate-600')"
+                        :style="Number(form.planned_months) === mPreset ? { backgroundColor: activeAccentHex, borderColor: activeAccentHex } : {}"
+                      >
+                        {{ mPreset }}m
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-3 gap-2">
+                    <div>
+                      <span class="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Miesięcy</span>
+                      <input
+                        type="number"
+                        min="0.5"
+                        max="36"
+                        step="0.5"
+                        v-model.number="form.planned_months"
+                        @input="recalcMassEndDate"
+                        class="w-full h-8 px-2.5 rounded-lg border font-mono text-xs font-black"
+                        :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                      />
+                    </div>
+                    <div>
+                      <span class="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Start</span>
+                      <input
+                        type="date"
+                        v-model="form.start_date"
+                        @change="recalcMassEndDate"
+                        class="w-full h-8 px-2 rounded-lg border font-mono text-[11px] font-bold"
+                        :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                      />
+                    </div>
+                    <div>
+                      <span class="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Koniec planu</span>
+                      <input
+                        type="date"
+                        v-model="form.end_date"
+                        class="w-full h-8 px-2 rounded-lg border font-mono text-[11px] font-bold"
+                        :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Wybór wszystkich zaangażowanych techników -->
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <label class="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                      Technicy biorący udział ({{ form.massTechs.length }})
+                    </label>
+                    <button
+                      type="button"
+                      @click="autoPickMassTechsFromStations"
+                      class="text-[10px] font-extrabold hover:underline cursor-pointer"
+                      :style="{ color: activeAccentHex }"
+                    >
+                      + Pobierz opiekunów wybranych stacji
+                    </button>
+                  </div>
+
+                  <div class="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto ticket-custom-scrollbar p-0.5">
+                    <button
+                      v-for="tName in availableTechNames"
+                      :key="tName"
+                      type="button"
+                      @click="toggleMassTech(tName)"
+                      class="px-2.5 py-1 rounded-xl border text-[11px] font-extrabold cursor-pointer transition-all"
+                      :class="form.massTechs.includes(tName)
+                        ? 'text-white shadow-2xs'
+                        : (isDark ? 'bg-slate-950 border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600')"
+                      :style="form.massTechs.includes(tName) ? { backgroundColor: activeAccentHex, borderColor: activeAccentHex } : {}"
+                    >
+                      {{ tName }}
+                    </button>
+                  </div>
+
+                  <label class="flex items-center gap-2 text-[11px] font-bold text-slate-400 cursor-pointer pt-1">
+                    <input type="checkbox" v-model="form.autoAssignRegionalTech" class="rounded" :style="{ accentColor: activeAccentHex }" />
+                    <span>Przypisz każdą stację do jej rejonowego opiekuna z Bazy Stacji</span>
+                  </label>
+                </div>
+
+                <div>
+                  <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Instrukcja / Zakres prac dla serwisu</label>
+                  <textarea
+                    v-model="form.description"
+                    rows="3"
+                    placeholder="Wspólne wytyczne dla techników realizujących tę akcję..."
+                    class="tfm-input w-full p-2.5 rounded-xl border text-xs font-medium resize-y focus:outline-none"
+                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
+                  ></textarea>
+                </div>
+              </div>
+            </div>
+
+            <!-- PRAWA KOLUMNA (7/12): DOBÓR STACJI Z BAZY LUB WKLEJENIE LISTY QP -->
+            <div
+              class="lg:col-span-7 border rounded-2xl p-5 shadow-2xs flex flex-col gap-3 min-h-[480px]"
+              :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+            >
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <div class="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    @click="massPickerTab = 'BASE'"
+                    class="px-3.5 py-1.5 rounded-xl text-xs font-black uppercase border cursor-pointer transition-colors"
+                    :class="massPickerTab === 'BASE' ? 'text-white' : (isDark ? 'bg-slate-950 border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-600')"
+                    :style="massPickerTab === 'BASE' ? { backgroundColor: activeAccentHex, borderColor: activeAccentHex } : {}"
+                  >
+                    Wybierz z Bazy Stacji
+                  </button>
+                  <button
+                    type="button"
+                    @click="massPickerTab = 'PASTE'"
+                    class="px-3.5 py-1.5 rounded-xl text-xs font-black uppercase border cursor-pointer transition-colors"
+                    :class="massPickerTab === 'PASTE' ? 'text-white' : (isDark ? 'bg-slate-950 border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-600')"
+                    :style="massPickerTab === 'PASTE' ? { backgroundColor: activeAccentHex, borderColor: activeAccentHex } : {}"
+                  >
+                    Wklej listę QP / Adresów
+                  </button>
+                </div>
+
+                <span
+                  class="px-3 py-1 rounded-xl border font-mono text-xs font-black"
+                  :style="{ backgroundColor: `${activeAccentHex}14`, borderColor: `${activeAccentHex}40`, color: activeAccentHex }"
+                >
+                  Wybrano stacji: {{ massSelectedStationsMap.size }}
+                </span>
+              </div>
+
+              <!-- Tryb A: Filtrowanie z Bazy Stacji -->
+              <div v-if="massPickerTab === 'BASE'" class="flex-1 flex flex-col gap-2.5 min-h-0">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <select
+                    v-model="massStFilter.client"
+                    class="h-9 px-2.5 rounded-xl border text-xs font-bold cursor-pointer"
+                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
+                  >
+                    <option value="ALL">Wszyscy klienci</option>
+                    <option v-for="cl in massUniqueClients" :key="cl" :value="cl">{{ cl }}</option>
+                  </select>
+
+                  <select
+                    v-model="massStFilter.model"
+                    class="h-9 px-2.5 rounded-xl border text-xs font-bold cursor-pointer"
+                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
+                  >
+                    <option value="ALL">Wszystkie modele stacji</option>
+                    <option v-for="md in massUniqueModels" :key="md" :value="md">{{ md }}</option>
+                  </select>
+
+                  <input
+                    v-model="massStFilter.q"
+                    type="text"
+                    placeholder="Miasto, ulica lub QP..."
+                    class="tfm-input h-9 px-3 rounded-xl border text-xs font-bold focus:outline-none"
+                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
+                  />
+                </div>
+
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-slate-400 font-bold">Pasujących w bazie: {{ massFilteredStations.length }}</span>
+                  <div class="flex gap-3">
+                    <button type="button" @click="selectAllFilteredMassStations" class="font-black hover:underline cursor-pointer" :style="{ color: activeAccentHex }">
+                      + Zaznacz wszystkie widoczne ({{ massFilteredStations.length }})
+                    </button>
+                    <button v-if="massSelectedStationsMap.size > 0" type="button" @click="massSelectedStationsMap = new Map()" class="font-bold text-rose-500 hover:underline cursor-pointer">
+                      Wyczyść wybór
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  class="flex-1 rounded-2xl border overflow-y-auto max-h-[380px] ticket-custom-scrollbar divide-y"
+                  :class="isDark ? 'bg-slate-950 border-slate-800 divide-slate-800' : 'bg-slate-50/40 border-slate-200 divide-slate-100'"
+                >
+                  <label
+                    v-for="st in massFilteredStations.slice(0, 350)"
+                    :key="st.qp"
+                    class="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs cursor-pointer transition-colors"
+                    :class="isDark ? 'hover:bg-slate-900' : 'hover:bg-white'"
+                  >
+                    <div class="flex items-center gap-3 min-w-0">
+                      <input
+                        type="checkbox"
+                        :checked="massSelectedStationsMap.has(st.qp)"
+                        @change="togglePickMassStation(st)"
+                        class="w-4 h-4 rounded"
+                        :style="{ accentColor: activeAccentHex }"
+                      />
+                      <span class="font-mono font-black shrink-0" :style="{ color: activeAccentHex }">{{ st.qp }}</span>
+                      <span class="font-bold truncate">{{ st.client }}</span>
+                      <span class="text-slate-400 truncate">{{ [st.city, st.street].filter(Boolean).join(', ') }}</span>
+                    </div>
+                    <span class="text-[10.5px] font-mono text-slate-400 shrink-0">{{ st.model }}</span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Tryb B: Wklejanie listy kodów QP / adresów -->
+              <div v-else class="flex-1 flex flex-col gap-3">
+                <p class="text-xs text-slate-400 font-medium">
+                  Wklej numery stacji <strong>QP</strong> (po jednym w wierszu) albo wiersze z adresem np. <code class="font-mono">QP-14991; Wrocław; ul. Legnicka 58</code>:
+                </p>
+                <textarea
+                  v-model="massPasteRawText"
+                  rows="11"
+                  placeholder="QP-10288&#10;QP-14991&#10;QP-20536; Warszawa; ul. Żelazna 51"
+                  class="tfm-input w-full flex-1 p-3.5 rounded-2xl border font-mono text-xs focus:outline-none"
+                  :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
+                ></textarea>
+                <button
+                  type="button"
+                  @click="parseAndAddMassPastedStations"
+                  class="self-start px-4 py-2 rounded-xl text-white text-xs font-black uppercase tracking-wider cursor-pointer hover:brightness-95"
+                  :style="{ backgroundColor: activeAccentHex }"
+                >
+                  + Rozpoznaj i dodaj stacje
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- ============================================================ -->
+        <!-- CIAŁO MODALA: POJEDYNCZE ZGŁOSZENIE (TWORZENIE / EDYCJA)     -->
+        <!-- ============================================================ -->
+        <div v-else class="flex-1 overflow-y-auto ticket-custom-scrollbar p-5 sm:p-6">
           <div class="grid grid-cols-1 xl:grid-cols-5 gap-5 items-start h-full">
 
             <!-- LEWA KOLUMNA: FORMULARZ ZGŁOSZENIA -->
@@ -485,6 +835,9 @@
         >
           <div class="text-xs font-bold">
             <span v-if="validationMessage" class="text-rose-500">{{ validationMessage }}</span>
+            <span v-else-if="creationMode === 'MASS' && !editTicket" class="text-slate-400">
+              Utworzy główną akcję GT-XXX oraz {{ massSelectedStationsMap.size }} zleceń podrzędnych wewnątrz zakładki Ekoen
+            </span>
             <span v-else class="text-slate-400">* Pola wymagane (Numer QP oraz Tytuł zgłoszenia)</span>
           </div>
 
@@ -499,11 +852,19 @@
             </button>
             <button
               type="button"
+              :disabled="isSubmittingMass || (creationMode === 'MASS' && !editTicket && massSelectedStationsMap.size === 0)"
               @click="submit"
-              class="flex items-center gap-2 px-7 py-2.5 rounded-xl text-white text-xs font-black uppercase tracking-widest shadow-md transition-all cursor-pointer hover:brightness-95"
+              class="flex items-center gap-2 px-7 py-2.5 rounded-xl text-white text-xs font-black uppercase tracking-widest shadow-md transition-all cursor-pointer hover:brightness-95 disabled:opacity-45"
               :style="{ backgroundColor: activeAccentHex }"
             >
-              <span>Utwórz Zgłoszenie</span>
+              <span>
+                {{ editTicket
+                  ? 'Zapisz zmiany'
+                  : (creationMode === 'MASS'
+                    ? (isSubmittingMass ? 'Tworzenie akcji...' : `Utwórz Akcję GT (${massSelectedStationsMap.size})`)
+                    : 'Utwórz Zgłoszenie')
+                }}
+              </span>
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
             </button>
           </div>
@@ -560,14 +921,22 @@ const TITLE_TEMPLATES_BY_CAT = {
   ]
 }
 
+import { reactive } from 'vue'
+import { useGroupTicketsStore } from '../stores/useGroupTicketsStore'
+import { useStationsStore } from '../stores/useStationsStore'
+
 const props = defineProps({
   show: Boolean,
-  prefilledQp: { type: String, default: '' }
+  prefilledQp: { type: String, default: '' },
+  editTicket: { type: Object, default: null },
+  canCreateMassAction: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['close', 'save'])
+const emit = defineEmits(['close', 'save', 'save-mass'])
 
 const ticketsStore = useTicketsStore()
+const gtStore = useGroupTicketsStore()
+const stationsStore = useStationsStore()
 const techniciansStore = useTechniciansStore()
 const mapStore = useMapStore()
 const scheduleStore = useScheduleStore()
@@ -597,23 +966,45 @@ const accentVars = computed(() => ({
   '--tfm-accent-soft': `${activeAccentHex.value}16`
 }))
 
-const defaultForm = () => ({
-  category: 'AWARIA',
-  qpId: '',
-  evse: 'ALL',
-  manufacturer: 'EKOENERGETYKA',
-  technician: '',
-  city: '',
-  street: '',
-  zip: '',
-  isInternal: false,
-  client: '',
-  contact_name: '',
-  contact_phone: '',
-  contact_email: '',
-  title: '',
-  description: ''
-})
+const calcEndIsoDate = (startIso, months) => {
+  const d = new Date(`${startIso || new Date().toISOString().slice(0, 10)}T12:00:00`)
+  d.setMonth(d.getMonth() + Math.max(1, Math.round(Number(months) || 1)))
+  return d.toISOString().slice(0, 10)
+}
+
+const defaultForm = () => {
+  const today = new Date().toISOString().slice(0, 10)
+  return {
+    category: 'AWARIA',
+    qpId: '',
+    evse: 'ALL',
+    manufacturer: 'EKOENERGETYKA',
+    technician: '',
+    city: '',
+    street: '',
+    zip: '',
+    isInternal: false,
+    client: '',
+    contact_name: '',
+    contact_phone: '',
+    contact_email: '',
+    title: '',
+    description: '',
+    action_type: 'PRZEGLĄD',
+    planned_months: 3,
+    start_date: today,
+    end_date: calcEndIsoDate(today, 3),
+    massTechs: [],
+    autoAssignRegionalTech: true
+  }
+}
+
+const creationMode = ref('SINGLE') // 'SINGLE' | 'MASS'
+const isSubmittingMass = ref(false)
+const massPickerTab = ref('BASE')
+const massPasteRawText = ref('')
+const massSelectedStationsMap = ref(new Map())
+const massStFilter = reactive({ client: 'ALL', model: 'ALL', q: '' })
 
 const qpInputRef = ref(null)
 const form = ref(defaultForm())
@@ -632,7 +1023,16 @@ const closeDropdowns = () => {
   showClientDropdown.value = false
 }
 
-// Mapa techników (tłumaczenie ewentualnego UUID opiekuna stacji na imię i nazwisko)
+const switchCreationMode = (nextMode) => {
+  creationMode.value = nextMode
+  validationError.value = ''
+  validationMessage.value = ''
+  if (nextMode === 'MASS' && !stationsStore.stations?.length && !gtStore.stations?.length) {
+    stationsStore.fetchStationsData?.(true)
+    gtStore.fetchGroupTickets?.(true)
+  }
+}
+
 const knownTechs = computed(() => {
   const byId = new Map()
   const names = new Set()
@@ -673,12 +1073,138 @@ const resolveTechName = (raw) => {
   return knownTechs.value.byId.get(first.toLowerCase()) || (/^[0-9a-f-]{24,}$/i.test(first) ? '' : first)
 }
 
+// --- LOGIKA WYBORU STACJI DLA MASOWEJ AKCJI (GT) ---
+const normalizedMassStations = computed(() => {
+  const pool = stationsStore.stations?.length
+    ? stationsStore.stations
+    : (gtStore.stations?.length ? gtStore.stations : (mapStore.stations?.length ? mapStore.stations : (ticketsStore.stations || [])))
+  const map = new Map()
+  pool.forEach((s) => {
+    const qp = normalizeShortQp(s.public_id || s.id)
+    if (!qp) return
+    map.set(qp, {
+      qp,
+      station_qp: qp,
+      client: String(s.client_name || s.client_id || 'EKOEN').trim(),
+      client_name: String(s.client_name || s.client_id || 'EKOEN').trim(),
+      city: String(s.city || '').trim(),
+      street: [s.street, s.street_number].filter(Boolean).join(' ').trim(),
+      model: String(s.model || '').trim(),
+      technician_id: resolveTechName(s.technician_id || '')
+    })
+  })
+  return Array.from(map.values())
+})
+
+const massUniqueClients = computed(() => {
+  const s = new Set()
+  normalizedMassStations.value.forEach(x => { if (x.client) s.add(x.client) })
+  return Array.from(s).sort((a, b) => a.localeCompare(b, 'pl'))
+})
+
+const massUniqueModels = computed(() => {
+  const s = new Set()
+  normalizedMassStations.value.forEach((x) => {
+    if (massStFilter.client !== 'ALL' && x.client !== massStFilter.client) return
+    if (x.model && x.model !== '-') s.add(x.model)
+  })
+  return Array.from(s).sort((a, b) => a.localeCompare(b, 'pl'))
+})
+
+const massFilteredStations = computed(() => {
+  const q = massStFilter.q.trim().toLowerCase()
+  return normalizedMassStations.value.filter((x) => {
+    if (massStFilter.client !== 'ALL' && x.client !== massStFilter.client) return false
+    if (massStFilter.model !== 'ALL' && x.model !== massStFilter.model) return false
+    if (q && !`${x.qp} ${x.city} ${x.street} ${x.model} ${x.client}`.toLowerCase().includes(q)) return false
+    return true
+  })
+})
+
+const recalcMassEndDate = () => {
+  form.value.end_date = calcEndIsoDate(form.value.start_date, form.value.planned_months)
+}
+
+const setMassPlannedMonths = (m) => {
+  form.value.planned_months = m
+  recalcMassEndDate()
+}
+
+const onMassClientChange = () => {
+  if (form.value.client && massUniqueClients.value.includes(form.value.client)) {
+    massStFilter.client = form.value.client
+  }
+}
+
+const toggleMassTech = (tName) => {
+  const idx = form.value.massTechs.indexOf(tName)
+  if (idx > -1) form.value.massTechs.splice(idx, 1)
+  else form.value.massTechs.push(tName)
+}
+
+const togglePickMassStation = (st) => {
+  const next = new Map(massSelectedStationsMap.value)
+  if (next.has(st.qp)) next.delete(st.qp)
+  else next.set(st.qp, st)
+  massSelectedStationsMap.value = next
+}
+
+const selectAllFilteredMassStations = () => {
+  const next = new Map(massSelectedStationsMap.value)
+  massFilteredStations.value.forEach(st => next.set(st.qp, st))
+  massSelectedStationsMap.value = next
+}
+
+const autoPickMassTechsFromStations = () => {
+  const set = new Set(form.value.massTechs)
+  massSelectedStationsMap.value.forEach((st) => {
+    if (st.technician_id) set.add(st.technician_id)
+  })
+  form.value.massTechs = Array.from(set)
+}
+
+const parseAndAddMassPastedStations = () => {
+  const lines = massPasteRawText.value.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+  if (!lines.length) return
+  const byQp = new Map(normalizedMassStations.value.map(s => [s.qp.toUpperCase(), s]))
+  const next = new Map(massSelectedStationsMap.value)
+
+  lines.forEach((line) => {
+    const parts = line.split(/[;|\t]+/).map(s => s.trim())
+    const qpMatch = parts[0].match(/(QP-\d+|ST-\d+|\b\d{3,6}\b)/i)
+    const qp = qpMatch
+      ? (/^\d+$/.test(qpMatch[1]) ? `QP-${qpMatch[1]}` : qpMatch[1].toUpperCase())
+      : parts[0].toUpperCase().slice(0, 24)
+    if (!qp) return
+
+    const baseHit = byQp.get(qp)
+    if (baseHit) {
+      next.set(qp, baseHit)
+    } else {
+      next.set(qp, {
+        qp,
+        station_qp: qp,
+        client: form.value.client || 'EKOEN',
+        client_name: form.value.client || 'EKOEN',
+        city: parts[1] || '',
+        street: parts[2] || '',
+        model: '',
+        technician_id: ''
+      })
+    }
+  })
+
+  massSelectedStationsMap.value = next
+  massPasteRawText.value = ''
+  massPickerTab.value = 'BASE'
+}
+
+// --- LOGIKA POJEDYNCZEGO ZGŁOSZENIA ---
 const qpSuggestions = computed(() => suggestStations(form.value.qpId, '', 10))
 const clientSuggestionsList = computed(() => suggestClients(form.value.client, 8))
 const activeTitleTemplates = computed(() => TITLE_TEMPLATES_BY_CAT[form.value.category] || TITLE_TEMPLATES_BY_CAT.AWARIA)
 const normalizedCurrentQp = computed(() => normalizeShortQp(form.value.qpId))
 
-// Pełna historia stacji (Axon Connect + zgłoszenia wewnętrzne EKOEN)
 const stationHistory = computed(() => {
   const qNorm = normalizedCurrentQp.value
   if (!qNorm || qNorm.length < 4) return []
@@ -694,7 +1220,7 @@ const stationHistory = computed(() => {
 const fillClientContactFromCrm = (clientName) => {
   const cHit = findClientByName(clientName)
   if (!cHit) return
-  if (cHit.contact_person) form.value.contact_person = cHit.contact_person
+  if (cHit.contact_person) form.value.contact_name = cHit.contact_person
   if (cHit.phone) form.value.contact_phone = cHit.phone
   if (cHit.email) form.value.contact_email = cHit.email
 }
@@ -765,7 +1291,6 @@ const applyTitleTemplate = (tpl) => {
   }
 }
 
-// Obsługa plików (wybór z dysku, Drag & Drop oraz Ctrl+V ze schowka)
 const processRawFiles = (fileList) => {
   if (!fileList || fileList.length === 0) return
   const MAX_FILE_SIZE = 15 * 1024 * 1024
@@ -819,6 +1344,14 @@ watch(() => props.show, (isOpen) => {
   if (!isOpen) return
   ensureReferenceData()
   form.value = defaultForm()
+  creationMode.value = 'SINGLE'
+  massPickerTab.value = 'BASE'
+  massPasteRawText.value = ''
+  massSelectedStationsMap.value = new Map()
+  massStFilter.client = 'ALL'
+  massStFilter.model = 'ALL'
+  massStFilter.q = ''
+
   attachments.value = []
   detectedModelLabel.value = ''
   stationAutoFilled.value = false
@@ -826,6 +1359,30 @@ watch(() => props.show, (isOpen) => {
   validationError.value = ''
   validationMessage.value = ''
   closeDropdowns()
+
+  if (props.editTicket) {
+    const et = props.editTicket
+    const rawCat = String(et.category || et.priority || 'AWARIA').toUpperCase()
+    const validCat = CATEGORIES.some(c => c.id === rawCat) ? rawCat : 'AWARIA'
+    const clientStr = String(et.client || et.contact_name || '').trim()
+    const isInt = clientStr.toUpperCase().includes('WEWNĘTRZN') || clientStr.toUpperCase().includes('WEWNETRZN')
+
+    form.value.category = validCat
+    form.value.qpId = normalizeShortQp(et.qp_id || et.station_id) || String(et.qp_id || et.station_id || '')
+    form.value.manufacturer = et.manufacturer || et.product || 'EKOENERGETYKA'
+    form.value.technician = resolveTechName(et.technician_id)
+    form.value.city = et.city || ''
+    form.value.street = et.street || et.address || ''
+    form.value.zip = et.zip || et.postcode || ''
+    form.value.isInternal = isInt
+    form.value.client = isInt ? '' : clientStr
+    form.value.contact_name = et.contact_person || et.contact_name || ''
+    form.value.contact_phone = et.contact_phone || ''
+    form.value.contact_email = et.contact_email || ''
+    form.value.title = et.title || et.subject || ''
+    form.value.description = et.description || ''
+    return
+  }
 
   if (props.prefilledQp) {
     const cleanPre = normalizeShortQp(props.prefilledQp)
@@ -839,7 +1396,47 @@ watch(() => props.show, (isOpen) => {
   }
 })
 
-const submit = () => {
+const submit = async () => {
+  // 1. ZAPIS MASOWEJ AKCJI SERWISOWEJ (GT)
+  if (creationMode.value === 'MASS' && !props.editTicket) {
+    if (massSelectedStationsMap.value.size === 0) {
+      validationMessage.value = 'Zaznacz co najmniej jedną stację dla akcji masowej.'
+      return
+    }
+    if (isSubmittingMass.value) return
+    isSubmittingMass.value = true
+    try {
+      const pickedList = Array.from(massSelectedStationsMap.value.values()).map(st => ({
+        ...st,
+        technician_id: form.value.autoAssignRegionalTech ? (st.technician_id || '') : ''
+      }))
+      if (form.value.massTechs.length === 0 && form.value.autoAssignRegionalTech) {
+        autoPickMassTechsFromStations()
+      }
+      const clientFinal = form.value.client.trim() || pickedList[0]?.client_name || 'EKOEN'
+      const res = await gtStore.createGroupAction({
+        client_name: clientFinal,
+        action_type: form.value.action_type,
+        title: form.value.title.trim() || `${form.value.action_type} — ${clientFinal} (${pickedList.length} stacji)`,
+        planned_months: form.value.planned_months,
+        start_date: form.value.start_date,
+        end_date: form.value.end_date,
+        techs: form.value.massTechs,
+        description: form.value.description.trim(),
+        stations: pickedList
+      })
+      emit('save-mass', {
+        gtNumber: res?.group?.gt_number || 'GT',
+        id: res?.group?.id || '',
+        count: pickedList.length
+      })
+    } finally {
+      isSubmittingMass.value = false
+    }
+    return
+  }
+
+  // 2. ZAPIS POJEDYNCZEGO ZGŁOSZENIA (NOWE LUB EDYCJA)
   const cleanQp = form.value.qpId.trim().toUpperCase()
   const cleanTitle = form.value.title.trim()
 
@@ -860,7 +1457,9 @@ const submit = () => {
     ? `[${form.value.evse}] ${cleanTitle}`
     : cleanTitle
 
+  const isEditing = Boolean(props.editTicket)
   const payload = {
+    ...(isEditing ? props.editTicket : {}),
     ...form.value,
     qpId: cleanQp,
     qp_id: cleanQp,
@@ -870,15 +1469,14 @@ const submit = () => {
     technician_id: form.value.technician,
     client: finalClient,
     contact_name: form.value.isInternal ? finalClient : (form.value.contact_name.trim() || finalClient),
-    status: 'NOWE',
-    ticket_status: 'Nowe',
-    created_at: new Date().toISOString(),
+    status: isEditing ? (props.editTicket.status || 'NOWE') : 'NOWE',
+    ticket_status: isEditing ? (props.editTicket.ticket_status || 'Nowe') : 'Nowe',
+    created_at: isEditing ? (props.editTicket.created_at || new Date().toISOString()) : new Date().toISOString(),
     attachments: attachments.value
   }
 
-  // Natychmiastowe dodanie do puli otwartych zleceń Magazynu (0 ms dla operacji Zużycie)
-  if (Array.isArray(storageStore.openTickets)) {
-    const tempCode = `EE_${String((ticketsStore.tickets?.length || 0) + 1).padStart(3, '0')}`
+  if (!isEditing && Array.isArray(storageStore.openTickets)) {
+    const tempCode = ticketsStore.computeNextStationTicketNumber(cleanQp)
     storageStore.openTickets.unshift({
       id: tempCode,
       qp: cleanQp,

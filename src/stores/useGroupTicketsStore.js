@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { useAuthStore } from './useAuthStore'
 import { useSettingsStore } from './useSettingsStore'
+import { useTicketsStore } from './useTicketsStore'
 import { enqueueSyncTask } from '../composables/useModalIntelligence'
 import { formatAccountName } from '../composables/userFormat'
 
@@ -550,6 +551,118 @@ export const useGroupTicketsStore = defineStore('groupTickets', () => {
     return { success: true }
   }
 
+  // 5B. Usunięcie pojedynczej stacji z akcji grupowej GT (Admin+)
+  const removeSingleMaluch = async (gtId, itemId) => {
+    const grp = groups.value.find(g => g.id === gtId || (g.items || []).some(i => i.id === itemId))
+    if (!grp) return { success: false }
+    const idx = (grp.items || []).findIndex(i => i.id === itemId)
+    if (idx === -1) return { success: false }
+
+    const removedItem = JSON.parse(JSON.stringify(grp.items[idx]))
+    grp.items.splice(idx, 1)
+    persistCache()
+
+    if (!isGasEnv()) return { success: true }
+
+    activeWrites++
+    enqueueSyncTask('group_tickets', () => runGas('removeGroupTicketItem', { gt_id: grp.id, item_id: itemId }), {
+      onRollback: () => {
+        grp.items.splice(Math.min(idx, grp.items.length), 0, removedItem)
+        persistCache()
+      }
+    }).finally(() => {
+      activeWrites = Math.max(0, activeWrites - 1)
+    })
+
+    return { success: true }
+  }
+
+  // 5C. Odpięcie stacji z akcji grupowej GT -> utworzenie samodzielnego zlecenia QP-XXX-001 (Admin+)
+  const detachMaluchToSingleTicket = async (gtId, itemId) => {
+    const grp = groups.value.find(g => g.id === gtId || (g.items || []).some(i => i.id === itemId))
+    if (!grp) return { success: false, error: 'Nie znaleziono akcji grupowej.' }
+    const idx = (grp.items || []).findIndex(i => i.id === itemId)
+    if (idx === -1) return { success: false, error: 'Nie znaleziono stacji w akcji.' }
+
+    const detachedItem = JSON.parse(JSON.stringify(grp.items[idx]))
+    grp.items.splice(idx, 1)
+    persistCache()
+
+    // Optymistyczne utworzenie samodzielnego zlecenia w zakładce Ekoen (0 ms)
+    const ticketsStore = useTicketsStore()
+    const tempId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `det_${Date.now()}`
+    const nextCode = ticketsStore.computeNextStationTicketNumber(detachedItem.station_qp)
+    const isDone = isMaluchDone(detachedItem)
+    const nowIso = new Date().toISOString()
+
+    const optimisticSingle = {
+      id: tempId,
+      ticket_number: nextCode,
+      ekoen_code: nextCode,
+      station_id: detachedItem.station_qp,
+      qp_id: detachedItem.station_qp,
+      technician_id: detachedItem.technician_id || '',
+      status: isDone ? 'ZAKOŃCZONE' : 'NOWE',
+      ticket_status: detachedItem.ticket_status || 'Oczekuje na realizację',
+      category: grp.action_type || 'SERWIS',
+      priority: grp.action_type || 'SERWIS',
+      subject: `[${grp.gt_number}] ${grp.title}`,
+      title: `[${grp.gt_number}] ${grp.title}`,
+      description: [`[Wydzielono z akcji grupowej ${grp.gt_number} (${detachedItem.item_code})]`, grp.description].filter(Boolean).join('\n\n'),
+      manufacturer: detachedItem.model || '',
+      city: detachedItem.city || '',
+      street: detachedItem.street || '',
+      contact_name: detachedItem.client_name || grp.client_name || 'EKOEN',
+      client: detachedItem.client_name || grp.client_name || 'EKOEN',
+      raw_diagnoza: detachedItem.raw_diagnoza || '',
+      notes: [`[Odpięto z ${detachedItem.item_code}]`, detachedItem.notes].filter(Boolean).join(' | '),
+      parts_str: detachedItem.parts_str || '',
+      attention_status: detachedItem.attention_status || '',
+      attention_note: detachedItem.attention_note || '',
+      report_url: detachedItem.report_url || '',
+      attachments_url: detachedItem.attachments_url || '',
+      created_at: nowIso
+    }
+
+    ticketsStore.tickets.unshift(optimisticSingle)
+    if (Array.isArray(ticketsStore.moduleMemory.ekoen) && ticketsStore.activeModule !== 'ekoen') {
+      ticketsStore.moduleMemory.ekoen.unshift(optimisticSingle)
+    }
+    ticketsStore.persistModuleCache?.('ekoen', ticketsStore.tickets)
+
+    if (!isGasEnv()) {
+      return { success: true, newTicketNumber: nextCode }
+    }
+
+    activeWrites++
+    enqueueSyncTask('group_tickets', async () => {
+      const res = await runGas('detachGroupItemToSingleTicket', { gt_id: grp.id, item_id: itemId })
+      if (res?.success) {
+        const hitIdx = ticketsStore.tickets.findIndex(t => t.id === tempId)
+        if (hitIdx > -1) {
+          if (res.newTicketId) ticketsStore.tickets[hitIdx].id = res.newTicketId
+          if (res.newTicketNumber) {
+            ticketsStore.tickets[hitIdx].ticket_number = res.newTicketNumber
+            ticketsStore.tickets[hitIdx].ekoen_code = res.newTicketNumber
+          }
+          ticketsStore.persistModuleCache?.('ekoen', ticketsStore.tickets)
+        }
+      }
+      return res
+    }, {
+      onRollback: () => {
+        grp.items.splice(Math.min(idx, grp.items.length), 0, detachedItem)
+        persistCache()
+        ticketsStore.tickets = ticketsStore.tickets.filter(t => t.id !== tempId)
+        ticketsStore.persistModuleCache?.('ekoen', ticketsStore.tickets)
+      }
+    }).finally(() => {
+      activeWrites = Math.max(0, activeWrites - 1)
+    })
+
+    return { success: true, newTicketNumber: nextCode }
+  }
+
   const generateSummarySheet = async (gtId) => {
     if (!isGasEnv()) {
       return { success: false, error: 'Generowanie arkusza na Dysku Google działa po wdrożeniu w GAS.' }
@@ -589,6 +702,8 @@ export const useGroupTicketsStore = defineStore('groupTickets', () => {
     updateSingleMaluch,
     bulkUpdateMaluchy,
     deleteGroupAction,
+    removeSingleMaluch,
+    detachMaluchToSingleTicket,
     generateSummarySheet
   }
 })

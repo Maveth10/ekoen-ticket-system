@@ -10,80 +10,9 @@
   >
 
     <!-- ========================================================================= -->
-    <!-- ZAKŁADKA: AKCJE GRUPOWE / MASOWE ZLECENIA (GT-XXX)                        -->
-    <!-- ========================================================================= -->
-    <template v-if="store.activeModule === 'gt'">
-      <div class="flex-1 overflow-y-auto overflow-x-hidden ticket-custom-scrollbar flex flex-col">
-        <UniversalKpi
-          title="Centrum Zgłoszeń"
-          subtitle="Akcje grupowe i masowe kampanie serwisowe (GT) — długoterminowe obłożenie zespołu."
-          :views="ticketModuleViews"
-          :activeView="store.activeModule"
-          :activeTabs="gtStore.activeTabs"
-          :tabs="gtStore.kpiTabs"
-          :tabCounts="gtTabCounts"
-          @switch-view="switchModule"
-          @select-tab="setGtActiveTab"
-          @edit-tab="editTab"
-          @delete-tab="confirmDeleteTab"
-          @open-modal="openNewTabModal"
-          @reorder-tabs="handleReorderTabs"
-          @save-settings="gtStore.saveTabsConfiguration()"
-        />
-
-        <UniversalSearch
-          :queries="gtStore.searchQueriesMain"
-          placeholder="Szukaj po kodzie GT-XXX, kliencie, stacji QP, modelu, mieście lub serwisancie..."
-          @add-row="gtStore.searchQueriesMain.push({ id: 'gtq_' + Date.now(), logic: 'AND', text: '' })"
-          @remove-row="(id) => gtStore.searchQueriesMain = gtStore.searchQueriesMain.filter(q => q.id !== id)"
-        >
-          <template #actions>
-            <div
-              class="border rounded-xl px-4 text-[11px] font-black tracking-wider uppercase shadow-sm flex items-center gap-2 h-[42px] mr-2"
-              :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200/80 text-slate-500'"
-            >
-              <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-              WIDOCZNYCH: <span class="text-[#58b347] font-black text-sm ml-1">{{ filteredGtGroups.length }} / {{ gtStore.groups.length }}</span>
-            </div>
-
-            <button
-              v-if="canManageAttention"
-              type="button"
-              @click.stop="openCreateGtModal"
-              class="bg-[#58b347] text-white font-extrabold px-5 py-2.5 rounded-xl text-[13px] hover:bg-[#499b3a] shadow-md shadow-[#58b347]/20 transition-all flex items-center gap-2 h-[42px] cursor-pointer"
-            >
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              Nowa akcja GT
-            </button>
-          </template>
-        </UniversalSearch>
-
-        <GroupTicketsPanel
-          ref="gtPanelRef"
-          :groups="filteredGtGroups"
-          :isLoading="gtStore.isLoading"
-          :canManageCampaigns="canManageAttention"
-          :techNames="gtAvailableTechNames"
-          :techsPool="availableTechList"
-          @copy="copyValue"
-          @notify="msg => { toast = { show: true, msg }; setTimeout(() => { toast.show = false }, 2600) }"
-          @open-create="openCreateGtModal"
-          @open-edit="openEditGtModal"
-          @open-bulk="openBulkGtModal"
-          @open-diagnose="openDiagnoseForGtItem"
-          @open-report="openReportForGtItem"
-          @open-schedule="openScheduleForGtItem"
-          @open-attachments="openAttachmentsForGtItem"
-          @open-station="qp => { selectedStationQp = qp; showAnalyticsModal = true }"
-          @request-delete-gt="confirmDeleteGtAction"
-        />
-      </div>
-    </template>
-
-    <!-- ========================================================================= -->
     <!-- WIDOK STANDARDOWY (Wersja v1)                                             -->
     <!-- ========================================================================= -->
-    <template v-else-if="settingsStore.ticketsViewMode === 'v1' || !settingsStore.ticketsViewMode">
+    <template v-if="settingsStore.ticketsViewMode === 'v1' || !settingsStore.ticketsViewMode">
       <div class="flex-1 overflow-y-auto overflow-x-hidden ticket-custom-scrollbar" @scroll="handleScroll">
 
         <UniversalKpi
@@ -112,7 +41,7 @@
           <template #actions>
             <div class="bg-slate-50 border border-slate-200/80 rounded-xl px-4 text-[11px] font-black tracking-wider uppercase text-slate-500 shadow-sm flex items-center gap-2 h-[42px] mr-2">
               <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-              WIDOCZNYCH: <span class="text-[#58b347] font-black text-sm ml-1">{{ filteredTickets.length }} / {{ baseTicketsCount }}</span>
+              WIDOCZNYCH: <span class="text-[#58b347] font-black text-sm ml-1">{{ filteredTickets.length + visibleGroupTickets.length }} / {{ baseTicketsCount + moduleGtPool.length }}</span>
             </div>
 
             <div class="relative">
@@ -194,16 +123,25 @@
         <TicketsList
           ref="ticketsListRef"
           :tickets="paginatedTickets"
-          :isLoading="store.isLoading"
+          :groupTickets="(store.activeModule === 'ekoen' || store.activeModule === 'historia') ? visibleGroupTickets : []"
+          :isLoading="store.isLoading || gtStore.isLoading"
           :visibleColumns="visibleColumns"
           :selectedIds="selectedIds"
           :currentSort="currentSort"
           :activeDropId="activeInlineDropId"
           :reportsIndex="ticketReportsMap"
+          :canAdminEdit="canAdminEditTickets"
           @sort="sortBy"
           @toggle-select-all="toggleSelectAll"
           @toggle-select="toggleSelectOne"
           @copy="copyValue"
+          @edit-ticket="openEditSingleTicketModal"
+          @open-gt-edit="openEditGtModal"
+          @open-gt-bulk="openBulkGtModal"
+          @delete-gt="confirmDeleteGtAction"
+          @detach-gt-item="confirmDetachGtItem"
+          @remove-gt-item="confirmRemoveGtItem"
+          @notify="msg => { toast = { show: true, msg }; setTimeout(() => { toast.show = false }, 2600) }"
           @open-attachments="openAttachmentsList"
           @open-diagnose="openDiagnose"
           @open-storage-op="openStorageOperationForTicket"
@@ -379,6 +317,29 @@
           </div>
         </div>
 
+        <!-- AKCJE MASOWE (GT-XXX) W WIDOKU V2 -->
+        <GroupTicketsPanel
+          v-if="(store.activeModule === 'ekoen' || store.activeModule === 'historia') && visibleGroupTickets.length > 0"
+          :groups="visibleGroupTickets"
+          :isLoading="gtStore.isLoading"
+          :canManageCampaigns="canAdminEditTickets"
+          :techNames="gtAvailableTechNames"
+          :techsPool="availableTechList"
+          @copy="copyValue"
+          @notify="msg => { toast = { show: true, msg }; setTimeout(() => { toast.show = false }, 2600) }"
+          @open-create="openAddTicketModal"
+          @open-edit="openEditGtModal"
+          @open-bulk="openBulkGtModal"
+          @open-diagnose="openDiagnoseForGtItem"
+          @open-report="openReportForGtItem"
+          @open-schedule="openScheduleForGtItem"
+          @open-attachments="openAttachmentsForGtItem"
+          @open-station="qp => { selectedStationQp = qp; showAnalyticsModal = true }"
+          @request-delete-gt="confirmDeleteGtAction"
+          @detach-item="confirmDetachGtItem"
+          @remove-item="confirmRemoveGtItem"
+        />
+
         <!-- 3A. TABELA V2 — WARIANT ZLECENIA EKOEN & KLIENCI -->
         <div v-if="store.activeModule === 'ekoen'" class="px-4 sm:px-6 lg:px-8 pb-14">
           <div
@@ -414,11 +375,11 @@
                   <td class="py-3.5 px-3.5 border-r border-slate-200/80">
                     <div class="flex items-center justify-between gap-1 mb-1">
                       <span
-                        @click="copyValue(getTicketCodeLabel(t, idx))"
+                        @click="canAdminEditTickets ? openEditSingleTicketModal(t) : copyValue(getTicketCodeLabel(t, idx))"
                         class="font-mono font-black text-[11px] text-slate-800 cursor-pointer hover:text-[#58b347]"
-                        title="Kliknij, aby skopiować ID"
+                        :title="canAdminEditTickets ? 'Kliknij, aby edytować zlecenie (Admin+)' : 'Kliknij, aby skopiować ID'"
                       >
-                        {{ getTicketCodeLabel(t, idx) }}
+                        {{ getTicketCodeLabel(t, idx) }}{{ canAdminEditTickets ? ' ✎' : '' }}
                       </span>
                       <button
                         v-if="canManageAttention || getAttentionState(t)"
@@ -607,7 +568,11 @@
                   <td class="py-3.5 px-3.5 border-r border-slate-200/80 space-y-2">
                     <div>
                       <div class="text-[9.5px] font-black uppercase tracking-wider text-slate-500 mb-1">Opis zgłoszenia:</div>
-                      <div class="max-h-36 overflow-y-auto ticket-custom-scrollbar bg-slate-50/90 border border-slate-200/80 rounded-xl p-2.5 text-[11px] text-slate-700 whitespace-pre-wrap leading-relaxed">
+                      <div
+                        @click="canAdminEditTickets ? openEditSingleTicketModal(t) : null"
+                        :class="canAdminEditTickets ? 'cursor-pointer hover:border-[#58b347]' : ''"
+                        class="max-h-36 overflow-y-auto ticket-custom-scrollbar bg-slate-50/90 border border-slate-200/80 rounded-xl p-2.5 text-[11px] text-slate-700 whitespace-pre-wrap leading-relaxed transition-colors"
+                      >
                         <span v-if="t.title || t.subject" class="block font-black text-slate-900 mb-1">{{ t.title || t.subject }}</span>
                         {{ t.description || 'Brak opisu zgłoszenia.' }}
                       </div>
@@ -1111,6 +1076,28 @@
           </div>
         </div>
 
+        <GroupTicketsPanel
+          v-if="(store.activeModule === 'ekoen' || store.activeModule === 'historia') && visibleGroupTickets.length > 0"
+          :groups="visibleGroupTickets"
+          :isLoading="gtStore.isLoading"
+          :canManageCampaigns="canAdminEditTickets"
+          :techNames="gtAvailableTechNames"
+          :techsPool="availableTechList"
+          @copy="copyValue"
+          @notify="msg => { toast = { show: true, msg }; setTimeout(() => { toast.show = false }, 2600) }"
+          @open-create="openAddTicketModal"
+          @open-edit="openEditGtModal"
+          @open-bulk="openBulkGtModal"
+          @open-diagnose="openDiagnoseForGtItem"
+          @open-report="openReportForGtItem"
+          @open-schedule="openScheduleForGtItem"
+          @open-attachments="openAttachmentsForGtItem"
+          @open-station="qp => { selectedStationQp = qp; showAnalyticsModal = true }"
+          @request-delete-gt="confirmDeleteGtAction"
+          @detach-item="confirmDetachGtItem"
+          @remove-item="confirmRemoveGtItem"
+        />
+
         <!-- Klasyczna lista: ID Zlecenia | Numer QP | Tytuł | Technik | Status -->
         <div class="px-4 sm:px-6 lg:px-8 pb-14">
           <div
@@ -1305,9 +1292,19 @@
                     </span>
                   </div>
 
-                  <h1 class="text-lg sm:text-xl font-black text-slate-900 leading-snug">
-                    {{ currentDetailTicket.title || currentDetailTicket.subject || 'Zgłoszenie serwisowe' }}
-                  </h1>
+                  <div class="flex items-center gap-3 flex-wrap">
+                    <h1 class="text-lg sm:text-xl font-black text-slate-900 leading-snug">
+                      {{ currentDetailTicket.title || currentDetailTicket.subject || 'Zgłoszenie serwisowe' }}
+                    </h1>
+                    <button
+                      v-if="canAdminEditTickets && store.activeModule === 'ekoen'"
+                      type="button"
+                      @click="openEditSingleTicketModal(currentDetailTicket)"
+                      class="px-3 py-1 rounded-xl border border-[#58b347] bg-[#f0f7f1] text-[#2c6623] text-[10.5px] font-black uppercase cursor-pointer"
+                    >
+                      ✎ Edytuj zlecenie
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -1977,8 +1974,13 @@
       @cancel="confirmModal.show = false" @confirm="executeConfirm"
     />
     <TicketsFormModal
-      :show="showAddTicketModal" :prefilledQp="prefilledQp"
-      @close="showAddTicketModal = false" @save="saveNewTicket"
+      :show="showAddTicketModal"
+      :prefilledQp="prefilledQp"
+      :editTicket="editingSingleTicket"
+      :canCreateMassAction="canAdminEditTickets"
+      @close="closeTicketsFormModal"
+      @save="saveNewTicket"
+      @save-mass="onMassTicketCreated"
     />
     <StationAnalyticsModal
       :show="showAnalyticsModal"
@@ -2033,13 +2035,13 @@
     />
 
     <GroupTicketFormModal
-      :show="showGtFormModal"
+      :show="showGtEditModal"
       :editGroup="editingGtGroup"
       :stationsPool="gtStationsPool"
       :clientsPool="gtClientsPool"
       :techsPool="availableTechList"
-      @close="showGtFormModal = false"
-      @saved="onGtFormModalSaved"
+      @close="showGtEditModal = false"
+      @saved="onGtEditModalSaved"
     />
 
     <GroupItemsBulkModal
@@ -2097,10 +2099,10 @@ const store = useTicketsStore()
 const gtStore = useGroupTicketsStore()
 const billingsStore = useBillingsStore()
 
+const stationsStore = useStationsStore()
 const ticketModuleViews = [
   { label: 'AxonConnect', value: 'axon' },
   { label: 'Ekoen', value: 'ekoen' },
-  { label: 'Akcje GT', value: 'gt' },
   { label: 'Historia', value: 'historia' }
 ]
 const offersStore = useOffersStore()
@@ -2123,8 +2125,13 @@ const { checkTicketSearch } = useSearchFilters()
 const ticketReportsMap = ref({})
 const { getAutoTicketStatusInfo } = useTicketAutoStatus(ticketReportsMap)
 
-const stationsStore = useStationsStore()
-const ELEVATED_ROLES = ['DEV', 'ADMIN', 'SUPERADMIN', 'ZARZAD', 'MANAGER', 'DISPATCHER', 'KOORDYNATOR', 'DYSPOZYTOR', 'HOTLINE', '*']
+const ADMIN_ABOVE_ROLES = ['DEV', 'ADMIN', 'SUPERADMIN', 'ZARZAD', 'MANAGER']
+const canAdminEditTickets = computed(() => {
+  const role = String(authStore.user?.role || '').toUpperCase().trim()
+  return ADMIN_ABOVE_ROLES.includes(role)
+})
+
+const ELEVATED_ROLES = ['DEV', 'ADMIN', 'SUPERADMIN', 'ZARZAD', 'MANAGER', 'KOORDYNATOR', '*']
 const canManageAttention = computed(() => {
   const role = String(authStore.user?.role || '').toUpperCase().trim()
   return ELEVATED_ROLES.includes(role)
@@ -2206,8 +2213,163 @@ const checkTicketSearchExtended = (t, queryStr) => {
   return checkTicketSearch({ ...t, ticket_status: autoInfo.effectiveStatus }, queryStr)
 }
 
-const { filteredBaseList, tabCounts, evaluateQueries } = useSmartKpiFilters(store, checkTicketSearchExtended)
+const { filteredBaseList, tabCounts: baseTabCounts, evaluateQueries } = useSmartKpiFilters(store, checkTicketSearchExtended)
 const baseTicketsCount = computed(() => store.getBaseList().length)
+
+const resolveGtTechLabel = (rawTech) => {
+  const s = String(rawTech || '').trim()
+  if (!s) return ''
+  const low = s.toLowerCase()
+  const hit = availableTechList.value.find(
+    x => String(x.id || '').toLowerCase() === low || String(x.name || x || '').toLowerCase() === low
+  )
+  return formatAccountName(hit ? (hit.name || hit) : s)
+}
+
+const buildVirtualTicketFromGtItem = (grp, it) => ({
+  id: it.id,
+  ticket_number: it.item_code,
+  ekoen_code: it.item_code,
+  ticket_code: `${grp.gt_number} ${it.item_code}`,
+  qp_id: it.station_qp,
+  station_id: it.station_qp,
+  client: it.client_name || grp.client_name || 'EKOEN',
+  city: it.city || '',
+  street: it.street || '',
+  address: it.street || '',
+  product: it.model || '',
+  manufacturer: it.model || '',
+  technician_id: resolveGtTechLabel(it.technician_id),
+  status: isGroupActionClosed(grp) ? 'ZAKOŃCZONE' : 'OTWARTE',
+  ticket_status: it.ticket_status || 'Oczekuje na realizację',
+  category: grp.action_type || 'PRZEGLĄD',
+  priority: grp.action_type || 'PRZEGLĄD',
+  title: `[${grp.gt_number}] ${grp.title || ''}`,
+  subject: `[${grp.gt_number}] ${grp.title || ''}`,
+  description: grp.description || '',
+  raw_diagnoza: it.raw_diagnoza || '',
+  notes: [it.notes, grp.notes].filter(Boolean).join(' '),
+  parts_str: it.parts_str || '',
+  attention_status: it.attention_status || '',
+  attention_note: it.attention_note || '',
+  report_url: it.report_url || '',
+  attachments_url: it.attachments_url || grp.folder_url || '',
+  created_at: grp.created_at || ''
+})
+
+const checkGtVirtualItemQueries = (grp, vItem, queries = [], hasAssignedStations = true) => {
+  const valid = (queries || []).filter(q => String(q?.text || '').trim() !== '')
+  if (valid.length === 0) return true
+
+  return valid.reduce((acc, q, idx) => {
+    const rawTxt = String(q.text || '').trim()
+    let hit = false
+
+    // Jeśli żadna stacja w akcji nie ma jeszcze indywidualnego technika, sprawdzamy zespół z nagłówka GT
+    if (!hasAssignedStations && !vItem.technician_id && rawTxt.toUpperCase().startsWith('TECH_EXACT:')) {
+      const needle = rawTxt.slice(11).trim().toLowerCase()
+      const myNm = formatAccountName(myTechName.value || '').toLowerCase()
+      const targetLow = needle === '@me' ? myNm : needle
+      hit = Boolean(targetLow && (grp.techs || []).some(nm => formatAccountName(nm).toLowerCase() === targetLow))
+    } else {
+      hit = checkTicketSearchExtended(vItem, rawTxt)
+    }
+
+    const logic = String(q.logic || 'AND').toUpperCase()
+    if (idx === 0) return logic === 'NOT' ? !hit : hit
+    if (logic === 'OR') return acc || hit
+    if (logic === 'NOT') return acc && !hit
+    return acc && hit
+  }, true)
+}
+
+const moduleGtPool = computed(() => {
+  if (store.activeModule !== 'ekoen' && store.activeModule !== 'historia') return []
+  return (gtStore.groups || []).filter(g =>
+    store.activeModule === 'historia' ? isGroupActionClosed(g) : !isGroupActionClosed(g)
+  )
+})
+
+const filterGtStationsByTabsAndSearch = (grp, techTabObjs = [], statusTabObjs = [], searchQueries = []) => {
+  const rawItems = Array.isArray(grp.items) ? grp.items : []
+  const hasAssigned = rawItems.some(it => Boolean(String(it.technician_id || '').trim()))
+
+  // Pusta akcja bez stacji (awaryjnie oceniana na poziomie nagłówka)
+  if (rawItems.length === 0) {
+    const dummy = buildVirtualTicketFromGtItem(grp, { id: grp.id, item_code: grp.gt_number, ticket_status: 'Nowe' })
+    const passSearch = checkGtVirtualItemQueries(grp, dummy, searchQueries, false)
+    const passTech = techTabObjs.length === 0 || techTabObjs.some(tb => checkGtVirtualItemQueries(grp, dummy, tb.customQueries, false))
+    const passStat = statusTabObjs.length === 0 || statusTabObjs.some(tb => checkGtVirtualItemQueries(grp, dummy, tb.customQueries, false))
+    return (passSearch && passTech && passStat) ? [] : null
+  }
+
+  const matched = rawItems.filter((it) => {
+    const vItem = buildVirtualTicketFromGtItem(grp, it)
+    if (!checkGtVirtualItemQueries(grp, vItem, searchQueries, hasAssigned)) return false
+    const passTech = techTabObjs.length === 0 || techTabObjs.some(tb => checkGtVirtualItemQueries(grp, vItem, tb.customQueries, hasAssigned))
+    if (!passTech) return false
+    const passStat = statusTabObjs.length === 0 || statusTabObjs.some(tb => checkGtVirtualItemQueries(grp, vItem, tb.customQueries, hasAssigned))
+    return passStat
+  })
+
+  return matched.length > 0 ? matched : null
+}
+
+const visibleGroupTickets = computed(() => {
+  const activeIds = (store.activeTabs || ['ALL']).filter(id => id !== 'ALL')
+  const tabsPool = store.kpiTabs || []
+  const activeTechTabs = activeIds.filter(id => id.startsWith('TECH_')).map(id => tabsPool.find(t => t.id === id)).filter(Boolean)
+  const activeStatTabs = activeIds.filter(id => !id.startsWith('TECH_')).map(id => tabsPool.find(t => t.id === id)).filter(Boolean)
+  const hasActiveFilter = activeIds.length > 0 || (store.searchQueriesMain || []).some(q => String(q?.text || '').trim() !== '')
+
+  const out = []
+  moduleGtPool.value.forEach((grp) => {
+    const matchedItems = filterGtStationsByTabsAndSearch(grp, activeTechTabs, activeStatTabs, store.searchQueriesMain)
+    if (matchedItems !== null) {
+      const totalCount = (grp.items || []).length
+      out.push({
+        ...grp,
+        items: matchedItems,
+        __allItems: grp.items || [],
+        __totalItemsCount: totalCount,
+        __isFilteredByKpi: Boolean(hasActiveFilter && matchedItems.length < totalCount)
+      })
+    }
+  })
+  return out
+})
+
+const tabCounts = computed(() => {
+  const base = { ...(baseTabCounts.value || {}) }
+  if (store.activeModule !== 'ekoen' && store.activeModule !== 'historia') return base
+  if (moduleGtPool.value.length === 0) return base
+
+  const activeIds = (store.activeTabs || ['ALL']).filter(id => id !== 'ALL')
+  const tabsPool = store.kpiTabs || []
+  const activeTechs = activeIds.filter(id => id.startsWith('TECH_')).map(id => tabsPool.find(t => t.id === id)).filter(Boolean)
+  const activeStatuses = activeIds.filter(id => !id.startsWith('TECH_')).map(id => tabsPool.find(t => t.id === id)).filter(Boolean)
+
+  tabsPool.forEach((tb) => {
+    if (tb.isHidden || tb.filter === 'GROUP') return
+
+    let gtMatches = 0
+    if (tb.filter === 'ALL') {
+      gtMatches = moduleGtPool.value.filter(
+        g => filterGtStationsByTabsAndSearch(g, [], [], store.searchQueriesMain) !== null
+      ).length
+    } else {
+      const isTechTab = String(tb.id).startsWith('TECH_')
+      const techGroup = isTechTab ? [tb] : activeTechs
+      const statGroup = !isTechTab ? [tb] : activeStatuses
+      gtMatches = moduleGtPool.value.filter(
+        g => filterGtStationsByTabsAndSearch(g, techGroup, statGroup, store.searchQueriesMain) !== null
+      ).length
+    }
+
+    base[tb.id] = (base[tb.id] || 0) + gtMatches
+  })
+  return base
+})
 
 const setMainSearchText = (val) => {
   if (!Array.isArray(store.searchQueriesMain) || store.searchQueriesMain.length === 0) {
@@ -2891,6 +3053,11 @@ const syncCaseResultToTicket = (res) => {
     store.tickets[idx].raport_url = latestReportUrl
     store.tickets[idx].attachments_url = files.length > 0 ? (res.folderUrl || '') : ''
     store.persistModuleCache?.(store.activeModule, store.tickets)
+  } else if (String(attachmentsModal.value.ticketId || '').startsWith('GTI_')) {
+    gtStore.updateSingleMaluch(null, attachmentsModal.value.ticketId, {
+      report_url: latestReportUrl,
+      attachments_url: files.length > 0 ? (res.folderUrl || '') : ''
+    })
   }
 
   const nextMap = { ...ticketReportsMap.value }
@@ -3204,8 +3371,8 @@ const loadTicketsUiConfig = () => {
       currentSort.value = localStore.sort_tickets
     }
     if (localStore.active_module) {
-      store.activeModule = localStore.active_module
-    }
+    store.activeModule = localStore.active_module === 'gt' ? 'ekoen' : localStore.active_module
+  }
     if (Array.isArray(localStore.active_tabs) && localStore.active_tabs.length > 0) {
       store.activeTabs = localStore.active_tabs
     }
@@ -3348,12 +3515,16 @@ const handleSaveTicketStorageOp = (opPayload) => {
         if (!prevPartsStr.toLowerCase().includes(line.toLowerCase())) {
           const nextPartsStr = prevPartsStr ? `${line}\n${prevPartsStr}` : line
           target.parts_str = nextPartsStr
-          const idx = store.tickets.findIndex(x => String(x.id) === String(target.id))
-          if (idx > -1) {
-            store.tickets.splice(idx, 1, { ...store.tickets[idx], parts_str: nextPartsStr })
-            store.persistModuleCache?.(store.activeModule, store.tickets)
+          if (target.__isGtItem || target.gt_id) {
+            gtStore.updateSingleMaluch(target.__gtId || target.gt_id, target.id, { parts_str: nextPartsStr })
+          } else {
+            const idx = store.tickets.findIndex(x => String(x.id) === String(target.id))
+            if (idx > -1) {
+              store.tickets.splice(idx, 1, { ...store.tickets[idx], parts_str: nextPartsStr })
+              store.persistModuleCache?.(store.activeModule, store.tickets)
+            }
+            store.saveTicketToBase(JSON.parse(JSON.stringify(target)))
           }
-          store.saveTicketToBase(JSON.parse(JSON.stringify(target)))
         }
       }
       toast.value = { show: true, msg: 'Zarejestrowano zużycie części z magazynu!' }
@@ -3776,6 +3947,13 @@ const toggleSelectOne = (id) => {
 
 const changeStatus = (ticket, newStatus) => {
   activeInlineDropId.value = null
+  if (ticket?.__isGtItem || ticket?.gt_id) {
+    const cleanGtStat = newStatus || 'Oczekuje na realizację'
+    gtStore.updateSingleMaluch(ticket.__gtId || ticket.gt_id, ticket.id, { ticket_status: cleanGtStat })
+    toast.value = { show: true, msg: `Status (${ticket.item_code || ticket.qp_id}): ${cleanGtStat}` }
+    setTimeout(() => { toast.value.show = false }, 2400)
+    return
+  }
   const cleanNext = newStatus || 'Nowe'
 
   const idx = store.tickets.findIndex(x => String(x.id) === String(ticket.id) || String(x.ticket_code) === String(ticket.ticket_code))
@@ -3807,6 +3985,12 @@ const changeStatus = (ticket, newStatus) => {
 }
 
 const changeTechnician = (ticket, newTechName) => {
+  if (ticket?.__isGtItem || ticket?.gt_id) {
+    gtStore.updateSingleMaluch(ticket.__gtId || ticket.gt_id, ticket.id, { technician_id: newTechName })
+    toast.value = { show: true, msg: newTechName ? `Przypisano (${ticket.item_code || ticket.qp_id}): ${newTechName}` : 'Wyczyszczono technika stacji' }
+    setTimeout(() => { toast.value.show = false }, 2400)
+    return
+  }
   ticket.technician_id = newTechName
   store.updateTicketTechnician({
     ticketId: ticket.id || ticket.ticket_code || ticket.ticket_number,
@@ -3843,12 +4027,116 @@ const executeConfirm = () => {
   confirmModal.value.show = false
 }
 
+const editingSingleTicket = ref(null)
+const gtPanelRef = ref(null)
+const showGtEditModal = ref(false)
+const editingGtGroup = ref(null)
+const showGtBulkModal = ref(false)
+const bulkGtContext = ref({ group: null, selectedIds: [], clearSelection: null })
+
+const gtStationsPool = computed(() =>
+  gtStore.stations?.length ? gtStore.stations : (stationsStore.stations?.length ? stationsStore.stations : (store.stations || []))
+)
+const gtClientsPool = computed(() =>
+  gtStore.clients?.length ? gtStore.clients : (stationsStore.clients || [])
+)
+const gtAvailableTechNames = computed(() => {
+  const s = new Set()
+  ;[...(gtStore.techs || []), ...(availableTechList.value || [])].forEach((t) => {
+    const nm = formatAccountName(t?.name || t)
+    if (nm) s.add(nm)
+  })
+  return Array.from(s).sort((a, b) => a.localeCompare(b, 'pl'))
+})
+
 const openAddTicketModal = () => {
+  editingSingleTicket.value = null
   prefilledQp.value = ''
   showAddTicketModal.value = true
 }
 
+const openEditSingleTicketModal = (ticket) => {
+  if (!canAdminEditTickets.value || !ticket) return
+  editingSingleTicket.value = { ...ticket }
+  prefilledQp.value = ''
+  showAddTicketModal.value = true
+}
+
+const closeTicketsFormModal = () => {
+  showAddTicketModal.value = false
+  editingSingleTicket.value = null
+}
+
+const onMassTicketCreated = (meta) => {
+  closeTicketsFormModal()
+  if (meta?.id) {
+    setTimeout(() => {
+      ticketsListRef.value?.expandGtById?.(meta.id)
+      gtPanelRef.value?.expandById?.(meta.id)
+    }, 60)
+  }
+  toast.value = { show: true, msg: `Utworzono akcję grupową ${meta?.gtNumber || 'GT'} (${meta?.count || 0} stacji)!` }
+  setTimeout(() => { toast.value.show = false }, 3200)
+}
+
+const openEditGtModal = (grp) => {
+  if (!canAdminEditTickets.value || !grp) return
+  if (!stationsStore.stations?.length) stationsStore.fetchStationsData?.(true)
+  editingGtGroup.value = gtStore.groups.find(g => g.id === grp.id) || grp
+  showGtEditModal.value = true
+}
+
+const onGtEditModalSaved = (meta) => {
+  toast.value = { show: true, msg: `Zapisano zmiany w akcji ${meta?.gtNumber || 'GT'}!` }
+  setTimeout(() => { toast.value.show = false }, 2600)
+}
+
+const openBulkGtModal = (ctx) => {
+  if (!canAdminEditTickets.value || !ctx?.group) return
+  const canonicalGroup = gtStore.groups.find(g => g.id === ctx.group.id) || ctx.group
+  bulkGtContext.value = {
+    ...ctx,
+    group: canonicalGroup
+  }
+  showGtBulkModal.value = true
+}
+
+const onGtBulkSaved = (count) => {
+  bulkGtContext.value.clearSelection?.()
+  toast.value = { show: true, msg: `Zaktualizowano masowo stacji: ${count}!` }
+  setTimeout(() => { toast.value.show = false }, 2600)
+}
+
+const confirmDetachGtItem = ({ group, item }) => {
+  if (!canAdminEditTickets.value || !group || !item) return
+  confirmModal.value = {
+    show: true,
+    message: `Odpiąć stację ${item.station_qp} (${item.item_code}) z akcji ${group.gt_number} i utworzyć dla niej samodzielne zlecenie w Ekoen?`,
+    onConfirm: async () => {
+      const res = await gtStore.detachMaluchToSingleTicket(group.id, item.id)
+      if (res?.success) {
+        toast.value = { show: true, msg: `Odpięto ${item.station_qp} → utworzono zlecenie ${res.newTicketNumber || ''}!` }
+        setTimeout(() => { toast.value.show = false }, 3200)
+      }
+    }
+  }
+}
+
+const confirmRemoveGtItem = ({ group, item }) => {
+  if (!canAdminEditTickets.value || !group || !item) return
+  confirmModal.value = {
+    show: true,
+    message: `Usunąć stację ${item.station_qp} (${item.item_code}) z akcji ${group.gt_number}?`,
+    onConfirm: async () => {
+      await gtStore.removeSingleMaluch(group.id, item.id)
+      toast.value = { show: true, msg: `Usunięto stację ${item.station_qp} z akcji ${group.gt_number}.` }
+      setTimeout(() => { toast.value.show = false }, 2600)
+    }
+  }
+}
+
 const saveNewTicket = (ticketPayload) => {
+  const isEditing = Boolean(editingSingleTicket.value)
   const payload = { ...(ticketPayload || {}) }
   if (!String(payload.id || '').trim()) {
     payload.id = typeof crypto !== 'undefined' && crypto.randomUUID
@@ -3862,8 +4150,11 @@ const saveNewTicket = (ticketPayload) => {
     payload.ekoen_code = generatedCode
   }
   store.saveTicketToBase(payload)
-  showAddTicketModal.value = false
-  toast.value = { show: true, msg: `Utworzono zgłoszenie ${payload.ticket_number}!` }
+  closeTicketsFormModal()
+  toast.value = {
+    show: true,
+    msg: isEditing ? `Zapisano zmiany w zgłoszeniu ${payload.ticket_number}!` : `Utworzono zgłoszenie ${payload.ticket_number}!`
+  }
   setTimeout(() => { toast.value.show = false }, 3000)
 }
 
@@ -3918,152 +4209,6 @@ const openScheduleForGtItem = (ctx) => {
 
 const openAttachmentsForGtItem = (ctx) => {
   openAttachmentsList(mapGtMaluchToTicketObj(ctx))
-}
-
-// --- LOGIKA UNIVERSAL KPI, UNIVERSAL SEARCH ORAZ MODALI DLA AKCJI GRUPOWYCH (GT) ---
-const gtPanelRef = ref(null)
-const showGtFormModal = ref(false)
-const editingGtGroup = ref(null)
-const showGtBulkModal = ref(false)
-const bulkGtContext = ref({ group: null, selectedIds: [], clearSelection: null })
-
-const gtStationsPool = computed(() =>
-  gtStore.stations?.length ? gtStore.stations : (stationsStore.stations?.length ? stationsStore.stations : (store.stations || []))
-)
-const gtClientsPool = computed(() =>
-  gtStore.clients?.length ? gtStore.clients : (stationsStore.clients || [])
-)
-const gtAvailableTechNames = computed(() => {
-  const s = new Set()
-  ;[...(gtStore.techs || []), ...(availableTechList.value || [])].forEach((t) => {
-    const nm = formatAccountName(t?.name || t)
-    if (nm) s.add(nm)
-  })
-  return Array.from(s).sort((a, b) => a.localeCompare(b, 'pl'))
-})
-
-watch(availableTechList, (list) => {
-  if (Array.isArray(list) && list.length > 0) {
-    gtStore.setupTechTabs(list, false)
-  }
-}, { immediate: true })
-
-const checkSingleGtQuery = (grp, rawText) => {
-  const q = String(rawText || '').trim()
-  if (!q) return true
-  const up = q.toUpperCase()
-  const items = grp.items || []
-
-  if (up === 'GT_STATE:ACTIVE') return !isGroupActionClosed(grp)
-  if (up === 'GT_STATE:CLOSED') return isGroupActionClosed(grp)
-  if (up === 'GT_STATE:ATTENTION') return items.some(it => String(it.attention_status || '').toUpperCase() === 'ACTIVE')
-  if (up === 'GT_STATE:NO_PDF') return items.some(it => isMaluchDone(it) && !it.report_url)
-
-  if (up.startsWith('TECH_EXACT:')) {
-    const tLow = q.slice(11).trim().toLowerCase()
-    const inHeader = (grp.techs || []).some(nm => formatAccountName(nm).toLowerCase() === tLow)
-    const inItems = items.some(it => formatAccountName(it.technician_id || '').toLowerCase() === tLow)
-    return inHeader || inItems
-  }
-
-  const qLow = q.toLowerCase()
-  const headerHay = `${grp.gt_number} ${grp.title} ${grp.client_name} ${grp.action_type} ${grp.status} ${(grp.techs || []).join(' ')} ${grp.description}`.toLowerCase()
-  if (headerHay.includes(qLow)) return true
-  return items.some(it => `${it.item_code} ${it.station_qp} ${it.city} ${it.street} ${it.model} ${it.technician_id} ${it.notes} ${it.raw_diagnoza}`.toLowerCase().includes(qLow))
-}
-
-const evaluateGtQueries = (grp, queries = []) => {
-  const valid = (queries || []).filter(q => String(q?.text || '').trim() !== '')
-  if (valid.length === 0) return true
-  return valid.reduce((acc, q, idx) => {
-    const hit = checkSingleGtQuery(grp, q.text)
-    const logic = String(q.logic || 'AND').toUpperCase()
-    if (idx === 0) return logic === 'NOT' ? !hit : hit
-    if (logic === 'OR') return acc || hit
-    if (logic === 'NOT') return acc && !hit
-    return acc && hit
-  }, true)
-}
-
-const gtSearchFilteredBase = computed(() =>
-  (gtStore.groups || []).filter(g => evaluateGtQueries(g, gtStore.searchQueriesMain))
-)
-
-const matchesActiveGtTabSet = (grp, tabIds) => {
-  const ids = (tabIds || ['ALL']).filter(id => id !== 'ALL')
-  if (ids.length === 0) return true
-  const tabsPool = gtStore.kpiTabs || []
-  const techTabs = ids.filter(id => id.startsWith('TECH_')).map(id => tabsPool.find(t => t.id === id)).filter(Boolean)
-  const statTabs = ids.filter(id => !id.startsWith('TECH_')).map(id => tabsPool.find(t => t.id === id)).filter(Boolean)
-
-  const passTech = techTabs.length === 0 || techTabs.some(tb => evaluateGtQueries(grp, tb.customQueries))
-  const passStat = statTabs.length === 0 || statTabs.some(tb => evaluateGtQueries(grp, tb.customQueries))
-  return passTech && passStat
-}
-
-const gtTabCounts = computed(() => {
-  const counts = {}
-  const base = gtSearchFilteredBase.value
-  ;(gtStore.kpiTabs || []).forEach((tb) => {
-    if (tb.filter === 'ALL') counts[tb.id] = base.length
-    else if (tb.filter === 'GROUP') counts[tb.id] = 0
-    else counts[tb.id] = base.filter(g => evaluateGtQueries(g, tb.customQueries)).length
-  })
-  return counts
-})
-
-const filteredGtGroups = computed(() =>
-  gtSearchFilteredBase.value.filter(g => matchesActiveGtTabSet(g, gtStore.activeTabs))
-)
-
-const setGtActiveTab = (tabId) => {
-  let cur = [...(gtStore.activeTabs || ['ALL'])]
-  if (tabId === 'ALL') {
-    cur = ['ALL']
-  } else {
-    cur = cur.filter(x => x !== 'ALL')
-    if (cur.includes(tabId)) {
-      cur = cur.filter(x => x !== tabId)
-      if (!cur.length) cur = ['ALL']
-    } else {
-      cur.push(tabId)
-    }
-  }
-  gtStore.activeTabs = cur
-  gtStore.saveTabsConfiguration()
-}
-
-const openCreateGtModal = () => {
-  if (!stationsStore.stations?.length) stationsStore.fetchStationsData?.(true)
-  editingGtGroup.value = null
-  showGtFormModal.value = true
-}
-
-const openEditGtModal = (grp) => {
-  if (!stationsStore.stations?.length) stationsStore.fetchStationsData?.(true)
-  editingGtGroup.value = grp
-  showGtFormModal.value = true
-}
-
-const onGtFormModalSaved = (meta) => {
-  if (meta?.mode === 'create' && meta.id) {
-    gtPanelRef.value?.expandById?.(meta.id)
-    toast.value = { show: true, msg: `Utworzono ${meta.gtNumber} (${meta.count} stacji)!` }
-  } else {
-    toast.value = { show: true, msg: `Zapisano zmiany w akcji ${meta?.gtNumber || 'GT'}!` }
-  }
-  setTimeout(() => { toast.value.show = false }, 2800)
-}
-
-const openBulkGtModal = (ctx) => {
-  bulkGtContext.value = ctx
-  showGtBulkModal.value = true
-}
-
-const onGtBulkSaved = (count) => {
-  bulkGtContext.value.clearSelection?.()
-  toast.value = { show: true, msg: `Zaktualizowano masowo stacji: ${count}!` }
-  setTimeout(() => { toast.value.show = false }, 2600)
 }
 
 const confirmDeleteGtAction = (grp) => {
@@ -4445,7 +4590,8 @@ onMounted(() => {
     store.fetchTicketsData()
     fetchReportsIndex()
   }
-  if (!scheduleStore.events?.length) scheduleStore.fetchScheduleData()
+  gtStore.fetchGroupTickets(true)
+if (!scheduleStore.events?.length) scheduleStore.fetchScheduleData()
   if (!storageStore.parts?.length) storageStore.fetchStorageData(true)
   if (!billingsStore.billings?.length) billingsStore.fetchBillingsData(true)
   if (!offersStore.offers?.length && authStore.offerPermissions?.canViewPanel) {

@@ -374,7 +374,10 @@ const visibleGtCampaignsInSchedule = computed(() => {
 
 const jumpFromScheduleToGt = (gtId) => {
   gtStore.pendingFocusGtId = gtId
-  ticketsStore.activeModule = 'gt'
+  ticketsStore.activeJumpBanner = null
+  ticketsStore.activeModule = 'ekoen'
+  ticketsStore.activeTabs = ['ALL']
+  ticketsStore.searchQueriesMain = [{ id: 'tq_gt_' + Date.now(), logic: 'AND', text: '' }]
   window.dispatchEvent(new CustomEvent('ekoen:switch-view', { detail: 'tickets' }))
   emit('switch-view', 'tickets')
 }
