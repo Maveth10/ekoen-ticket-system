@@ -1,7 +1,7 @@
 <template>
   <div
     :style="accentCssVars"
-    class="flex-1 flex flex-col lg:flex-row w-full relative px-3.5 sm:px-6 lg:px-8 py-4 sm:py-5 gap-4 lg:gap-6 z-20 min-h-[780px] lg:min-h-[980px]"
+    class="flex-1 flex flex-col lg:flex-row w-full relative px-3 sm:px-6 lg:px-8 py-3 sm:py-5 gap-3.5 lg:gap-6 z-20 min-h-0 lg:min-h-[980px]"
   >
 
     <!-- ========================================================= -->
@@ -86,13 +86,16 @@
         >
           <div class="flex justify-between items-start mb-2 pointer-events-none gap-2">
             <div class="flex flex-wrap items-center gap-1.5">
-              <span
+              <button
                 v-if="ticket.t_code"
-                class="text-[10px] font-mono font-black px-2 py-0.5 rounded border"
+                type="button"
+                @click.stop="jumpToBacklogTicket(ticket)"
+                class="pointer-events-auto cursor-pointer text-[10px] font-mono font-black px-2 py-0.5 rounded border transition-colors hover:border-[var(--acc)] hover:text-[var(--acc)]"
                 :class="isDark ? 'bg-[#0b1120] text-slate-300 border-slate-700' : 'bg-white text-slate-600 border-slate-200'"
+                title="Otwórz to zgłoszenie w Centrum Zgłoszeń"
               >
-                {{ ticket.t_code }}
-              </span>
+                {{ ticket.t_code }} ↗
+              </button>
               <span v-if="ticket.t_qp" class="text-[10px] font-mono font-black text-[var(--acc)] bg-[var(--acc-soft)] px-2 py-0.5 rounded border border-[var(--acc-border)]">
                 {{ ticket.t_qp }}
               </span>
@@ -156,15 +159,26 @@
           </div>
 
           <div
-            class="flex justify-between items-center mt-3 pt-2.5 border-t pointer-events-none"
+            class="flex justify-between items-center gap-2 mt-3 pt-2.5 border-t"
             :class="isDark ? 'border-slate-700/70' : 'border-slate-200/80'"
           >
-            <span class="text-[10.5px] font-black uppercase tracking-widest truncate mr-2" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
-              {{ ticket.techName || 'BRAK PRZYPISANIA' }}
-            </span>
-            <span class="text-[10px] font-black uppercase tracking-widest text-slate-400 shrink-0">
-              {{ ticket.t_status || 'NOWE' }}
-            </span>
+            <div class="min-w-0 flex flex-col pointer-events-none">
+              <span class="text-[10.5px] font-black uppercase tracking-widest truncate" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                {{ ticket.techName || 'BRAK PRZYPISANIA' }}
+              </span>
+              <span class="text-[9px] font-bold uppercase tracking-wider text-slate-400 truncate">
+                {{ ticket.t_status || 'NOWE' }}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              @click.stop="openScheduleModalFromBacklog(ticket)"
+              class="h-7 px-2.5 rounded-lg bg-[var(--acc)] hover:brightness-95 text-white text-[9.5px] font-black uppercase tracking-wider shrink-0 active:scale-95 transition-all cursor-pointer shadow-2xs"
+              title="Zaplanuj wizytę dla tego zgłoszenia w kalendarzu"
+            >
+              + Zaplanuj
+            </button>
           </div>
         </div>
       </div>
@@ -214,12 +228,25 @@
           </span>
         </div>
 
-        <div class="hidden sm:flex items-center gap-2 relative z-10"></div>
+        <div class="hidden sm:flex items-center gap-2 relative z-10">
+          <button
+            v-if="focusedTechObj"
+            type="button"
+            @click="resetToFleet"
+            class="h-8 px-2.5 rounded-lg border text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors hover:border-rose-400 hover:text-rose-500"
+            :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
+            title="Wyłącz fokus wybranego technika i pokaż całą flotę"
+          >
+            <span class="w-2 h-2 rounded-full shrink-0" :style="{ backgroundColor: focusedTechObj.zone_color || focusedTechObj.color || '#58b347' }"></span>
+            <span class="truncate max-w-[130px]">{{ focusedTechObj.name }}</span>
+            <span class="text-slate-400">✕</span>
+          </button>
+        </div>
       </div>
 
-      <!-- Nagłówek dni dla widoków podstawowych: Miesiąc, Tydzień, Dzień -->
+      <!-- Nagłówek dni dla widoków podstawowych (na mobile widoczny tylko dla osi Dnia) -->
       <div
-        v-if="!isMatrixLayout"
+        v-if="!isMatrixLayout && (!isBelowMd || store.currentView === 'day')"
         class="flex border-b shrink-0"
         :class="[
           isDark ? 'border-slate-800 bg-[#0b1120]/50' : 'border-slate-200 bg-slate-50',
@@ -252,10 +279,181 @@
       </div>
 
       <!-- ========================================================= -->
-      <!-- WIDOK 1: MIESIĄC                                          -->
+      <!-- WIDOK 1A (MOBILE): KOMPAKTOWY MIESIĄC + LISTA WYBRANEGO DNIA -->
       <!-- ========================================================= -->
       <div
-        v-if="!isMatrixLayout && store.currentView === 'month'"
+        v-if="!isMatrixLayout && store.currentView === 'month' && isBelowMd"
+        class="flex-1 flex flex-col overflow-y-auto schedule-custom-scrollbar"
+        :class="isDark ? 'bg-slate-900' : 'bg-white'"
+      >
+        <div
+          class="grid grid-cols-7 border-b text-center py-2 text-[9.5px] font-black uppercase tracking-wider text-slate-400 shrink-0"
+          :class="isDark ? 'border-slate-800 bg-[#0b1120]/60' : 'border-slate-200 bg-slate-50'"
+        >
+          <span v-for="dn in ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd']" :key="dn">{{ dn }}</span>
+        </div>
+
+        <div class="grid grid-cols-7 border-b shrink-0" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
+          <button
+            v-for="day in cal.activeMonthArray.value"
+            :key="'mm_' + day.YYYY_MM_DD"
+            type="button"
+            @click="mobileSelectedMonthDay = day.YYYY_MM_DD"
+            class="min-h-[52px] p-1 border-r border-b last:border-r-0 flex flex-col items-center justify-between transition-colors cursor-pointer relative"
+            :class="[
+              isDark ? 'border-slate-800/80' : 'border-slate-100',
+              !day.isCurrentMonth ? 'opacity-40' : '',
+              mobileSelectedMonthDay === day.YYYY_MM_DD ? 'bg-[var(--acc-soft)] ring-1 ring-inset ring-[var(--acc)]' : ''
+            ]"
+          >
+            <span
+              class="w-6 h-6 rounded-full text-[11px] font-black flex items-center justify-center"
+              :class="day.isToday
+                ? 'bg-[var(--acc)] text-white'
+                : (isDark ? 'text-slate-200' : 'text-slate-700')"
+            >
+              {{ day.DD }}
+            </span>
+
+            <div class="flex items-center justify-center gap-0.5 flex-wrap max-w-full pb-0.5">
+              <span
+                v-if="(cal.absencesByDate.value[day.YYYY_MM_DD] || []).length > 0"
+                class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"
+              ></span>
+              <span
+                v-for="(ev, dotIdx) in getRegularDayEvents(day.YYYY_MM_DD).slice(0, 3)"
+                :key="'mdot_' + ev.id + '_' + dotIdx"
+                class="w-1.5 h-1.5 rounded-full shrink-0"
+                :style="{ backgroundColor: ev.extendedProps?.techColor || activeDotFallback }"
+              ></span>
+              <span
+                v-if="getRegularDayEvents(day.YYYY_MM_DD).length > 3"
+                class="text-[8px] font-mono font-black text-slate-400 leading-none"
+              >
+                +{{ getRegularDayEvents(day.YYYY_MM_DD).length - 3 }}
+              </span>
+            </div>
+          </button>
+        </div>
+
+        <!-- Agenda wybranego dnia miesiąca pod siatką -->
+        <div class="p-3.5 space-y-2.5 flex-1" :class="isDark ? 'bg-[#0b1120]/45' : 'bg-slate-50/70'">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-xs font-black uppercase tracking-wider" :class="isDark ? 'text-white' : 'text-slate-800'">
+                {{ formatMobileDayHeading(mobileSelectedMonthDay) }}
+              </span>
+              <button
+                type="button"
+                @click="goToDay(mobileSelectedMonthDay)"
+                class="text-[10px] font-black uppercase text-[var(--acc)] underline cursor-pointer shrink-0"
+              >
+                Oś godzin ↗
+              </button>
+            </div>
+
+            <button
+              type="button"
+              @click="onEmptySlotClick(mobileSelectedMonthDay, 8)"
+              class="h-8 px-3 rounded-xl bg-[var(--acc)] text-white text-[10px] font-black uppercase tracking-wider active:scale-95 transition-transform cursor-pointer shrink-0"
+            >
+              + Dodaj
+            </button>
+          </div>
+
+          <!-- Nieobecności w wybranym dniu -->
+          <div
+            v-for="abs in (cal.absencesByDate.value[mobileSelectedMonthDay] || [])"
+            :key="'mmabs_' + abs.id"
+            @click="openEditEventModal(abs)"
+            class="px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-xs"
+            :class="isDark ? 'bg-rose-950/50 border-rose-800/70 text-rose-200' : 'bg-rose-50 border-rose-200 text-rose-800'"
+          >
+            <div class="min-w-0 truncate font-bold">
+              <span class="font-black uppercase mr-1.5">{{ abs.extendedProps?.event_subtype || 'Nieobecność' }}:</span>
+              <span>{{ abs.extendedProps?.technicianName }}</span>
+            </div>
+            <button
+              v-if="!abs.extendedProps?.isAbsenceMasked && isOwnScheduleEvent(abs)"
+              type="button"
+              @click.stop="$emit('confirm-delete-event', abs.id)"
+              class="text-rose-400 hover:text-rose-600 font-black px-1 cursor-pointer"
+            >✕</button>
+          </div>
+
+          <div
+            v-if="getRegularDayEvents(mobileSelectedMonthDay).length === 0 && (cal.absencesByDate.value[mobileSelectedMonthDay] || []).length === 0"
+            class="py-6 text-center text-xs font-bold text-slate-400 rounded-xl border border-dashed"
+            :class="isDark ? 'border-slate-800' : 'border-slate-200'"
+          >
+            Brak zaplanowanych wizyt w tym dniu.
+          </div>
+
+          <!-- Wizyty wybranego dnia -->
+          <div
+            v-for="ev in getRegularDayEvents(mobileSelectedMonthDay)"
+            :key="'mmev_' + ev.id"
+            @click="openEditEventModal(ev)"
+            class="p-3 rounded-xl border shadow-2xs space-y-1.5 active:scale-[0.99] transition-all cursor-pointer"
+            :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+            :style="{ borderLeft: `5px solid ${ev.extendedProps?.techColor || '#58b347'}` }"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[10px] font-black uppercase tracking-wider truncate" :style="{ color: ev.extendedProps?.techColor }">
+                {{ ev.extendedProps?.technicianName }}
+              </span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span v-if="!ev.extendedProps?.all_day" class="text-[10px] font-mono font-black px-1.5 py-0.5 rounded border" :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'">
+                  {{ formatEventTimeRange(ev) }}
+                </span>
+                <button
+                  v-if="isOwnScheduleEvent(ev)"
+                  type="button"
+                  @click.stop="duplicateEventToNextDay(ev)"
+                  class="w-6 h-6 rounded-md border flex items-center justify-center text-[10px] font-black"
+                  :class="isDark ? 'border-slate-700 bg-slate-800 text-slate-300' : 'border-slate-200 bg-slate-50 text-slate-600'"
+                  title="Duplikuj na kolejny dzień"
+                >⧉</button>
+                <button
+                  v-if="isOwnScheduleEvent(ev)"
+                  type="button"
+                  @click.stop="$emit('confirm-delete-event', ev.id)"
+                  class="w-6 h-6 rounded-md border flex items-center justify-center text-[10px] font-black text-rose-500"
+                  :class="isDark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'"
+                  title="Usuń wizytę"
+                >✕</button>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button
+                v-if="ev.extendedProps?.ticketCode"
+                type="button"
+                @click.stop="jumpToTicketFromMatrix(ev)"
+                class="px-2 py-0.5 rounded border text-[9.5px] font-mono font-black hover:border-[var(--acc)] hover:text-[var(--acc)]"
+                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
+              >
+                #{{ ev.extendedProps.ticketCode }} ↗
+              </button>
+              <span v-if="ev.extendedProps?.qpCode" class="px-2 py-0.5 rounded border text-[9.5px] font-mono font-black bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]">
+                {{ ev.extendedProps.qpCode }}
+              </span>
+              <span v-if="getEventVisitBadge(ev)" class="px-1.5 py-0.5 rounded border text-[9px] font-black text-violet-500 border-violet-400/40 bg-violet-500/10">
+                {{ getEventVisitBadge(ev) }}
+              </span>
+            </div>
+
+            <div class="text-xs font-bold leading-snug">{{ ev.title }}</div>
+            <div v-if="ev.extendedProps?.description" class="text-[11px] text-slate-400 line-clamp-2">{{ ev.extendedProps.description }}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================= -->
+      <!-- WIDOK 1: MIESIĄC (TABLET / DESKTOP >= 768px)              -->
+      <!-- ========================================================= -->
+      <div
+        v-else-if="!isMatrixLayout && store.currentView === 'month'"
         class="flex-1 flex flex-col overflow-x-auto schedule-custom-scrollbar"
         :class="isDark ? 'bg-slate-900' : 'bg-white'"
         @contextmenu.prevent="$emit('rotate-view')"
@@ -382,7 +580,239 @@
       </div>
 
       <!-- ========================================================= -->
-      <!-- WIDOK 2: MATRYCA (Technicy w wierszach × Dni — Z ZEBRĄ)   -->
+      <!-- WIDOK 2A (MOBILE): MATRYCA POD KCIUK (DZIEŃ LUB 1 TECHNIK)-->
+      <!-- ========================================================= -->
+      <div
+        v-else-if="isMatrixLayout && isBelowMd"
+        class="flex-1 overflow-y-auto schedule-custom-scrollbar flex flex-col"
+        :class="isDark ? 'bg-[#0b1120]/50' : 'bg-slate-100/60'"
+      >
+        <!-- Wariant 1: Sfokusowany pojedynczy technik — cały tydzień dzień pod dniem -->
+        <template v-if="focusedTechObj && matrixTechRows.length === 1">
+          <div
+            class="sticky top-0 z-20 px-3.5 py-2.5 border-b flex items-center justify-between gap-2 backdrop-blur-md"
+            :class="isDark ? 'bg-slate-900/95 border-slate-800' : 'bg-white/95 border-slate-200'"
+          >
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: matrixTechRows[0].color }"></span>
+              <span class="text-xs font-black uppercase tracking-wider truncate">{{ matrixTechRows[0].name }}</span>
+              <span class="text-[10px] font-mono font-black text-[var(--acc)] shrink-0">
+                ({{ getMatrixTechWeekCount(matrixTechRows[0]) }} wiz.)
+              </span>
+            </div>
+            <button
+              type="button"
+              @click="resetToFleet"
+              class="px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer"
+              :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 text-slate-700'"
+            >
+              ✕ Cała flota
+            </button>
+          </div>
+
+          <div class="p-3 space-y-3">
+            <div
+              v-for="day in matrixDaysArray"
+              :key="'mmat_tday_' + day.YYYY_MM_DD"
+              class="rounded-2xl border overflow-hidden shadow-2xs"
+              :class="[
+                isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200',
+                day.isToday ? 'ring-2 ring-[var(--acc)]' : ''
+              ]"
+            >
+              <div
+                class="px-3.5 py-2 border-b flex items-center justify-between gap-2"
+                :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200/80'"
+              >
+                <div class="flex items-center gap-2">
+                  <span class="text-[11px] font-black uppercase tracking-wider" :class="day.isToday ? 'text-[var(--acc)]' : ''">
+                    {{ day.dayNameFull }}
+                  </span>
+                  <span class="text-[11px] font-mono font-bold text-slate-400">{{ day.DD }}.{{ day.MM }}</span>
+                </div>
+                <button
+                  v-if="canAssignToTechRow(matrixTechRows[0])"
+                  type="button"
+                  @click="openMatrixSlotModal(matrixTechRows[0], day.YYYY_MM_DD)"
+                  class="h-7 px-2.5 rounded-lg bg-[var(--acc-soft)] border border-[var(--acc-border)] text-[var(--acc)] text-[10px] font-black uppercase cursor-pointer"
+                >
+                  + Dodaj
+                </button>
+              </div>
+
+              <div class="p-2.5 space-y-2">
+                <div
+                  v-if="getMatrixCellEvents(matrixTechRows[0], day.YYYY_MM_DD).length === 0"
+                  class="py-2 text-center text-[11px] font-semibold text-slate-400"
+                >
+                  Wolny dzień — brak wpisów
+                </div>
+
+                <div
+                  v-for="ev in getMatrixCellEvents(matrixTechRows[0], day.YYYY_MM_DD)"
+                  :key="'mmat_f_' + ev.id + '_' + day.YYYY_MM_DD"
+                  @click="openEditEventModal(ev)"
+                  class="rounded-xl border-2 p-2.5 space-y-1.5 cursor-pointer"
+                  :class="getMatrixCardMeta(ev).cardClass"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-[9.5px] font-black uppercase tracking-wider" :class="getMatrixCardMeta(ev).headerTextClass">
+                        {{ getMatrixCardMeta(ev).badge }}
+                      </span>
+                      <span v-if="getMatrixCardMeta(ev).timeLabel" class="text-[9.5px] font-mono font-bold opacity-80">
+                        {{ getMatrixCardMeta(ev).timeLabel }}
+                      </span>
+                      <span v-if="getEventVisitBadge(ev)" class="text-[8.5px] font-black uppercase px-1.5 py-0.2 rounded border border-violet-400/40 bg-violet-500/15 text-violet-500">
+                        {{ getEventVisitBadge(ev) }}
+                      </span>
+                    </div>
+
+                    <div v-if="!ev.extendedProps?.isAbsenceMasked && isOwnScheduleEvent(ev)" @click.stop class="flex items-center gap-1 bg-slate-900/90 text-white rounded-lg px-1.5 py-0.5 text-[10px] font-black shrink-0">
+                      <template v-if="ev.extendedProps?.event_type !== 'absence'">
+                        <button type="button" @click.stop="moveMatrixEventDay(ev, -1)" class="px-1">←</button>
+                        <button type="button" @click.stop="moveMatrixEventDay(ev, 1)" class="px-1">→</button>
+                        <button type="button" @click.stop="duplicateMatrixEventNextDay(ev)" class="px-1">⧉</button>
+                      </template>
+                      <button type="button" @click.stop="$emit('confirm-delete-event', ev.id)" class="px-1 text-rose-300">✕</button>
+                    </div>
+                  </div>
+
+                  <div v-if="getMatrixCardMeta(ev).subHeader" class="text-[11px] font-black" :class="getMatrixCardMeta(ev).headerTextClass">
+                    {{ getMatrixCardMeta(ev).subHeader }}
+                  </div>
+                  <div class="text-xs font-bold leading-snug">{{ getMatrixCardMeta(ev).cleanTitle }}</div>
+
+                  <button
+                    v-if="getMatrixCardMeta(ev).jumpLabel"
+                    type="button"
+                    @click.stop="jumpToTicketFromMatrix(ev)"
+                    class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-slate-950 text-white text-[9.5px] font-mono font-black cursor-pointer"
+                  >
+                    <span>{{ getMatrixCardMeta(ev).jumpLabel }} ↗</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- Wariant 2: Cała flota — pasek wyboru dnia tygodnia + karty techników -->
+        <template v-else>
+          <div
+            class="sticky top-0 z-20 px-2.5 py-2 border-b grid gap-1 backdrop-blur-md shrink-0"
+            :class="[
+              isDark ? 'bg-slate-900/95 border-slate-800' : 'bg-white/95 border-slate-200',
+              matrixShowWeekend ? 'grid-cols-7' : 'grid-cols-5'
+            ]"
+          >
+            <button
+              v-for="day in matrixDaysArray"
+              :key="'mmat_tab_' + day.YYYY_MM_DD"
+              type="button"
+              @click="mobileMatrixDayIso = day.YYYY_MM_DD"
+              class="py-1.5 px-1 rounded-xl border text-center transition-all cursor-pointer"
+              :class="mobileMatrixDayIso === day.YYYY_MM_DD
+                ? 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-xs'
+                : (day.isToday
+                  ? 'border-[var(--acc)] text-[var(--acc)] bg-[var(--acc-soft)]'
+                  : (isDark ? 'bg-[#0b1120] border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'))"
+            >
+              <div class="text-[9.5px] font-black uppercase leading-none">{{ day.dayName }}</div>
+              <div class="text-[11px] font-mono font-black mt-0.5 leading-none">{{ day.DD }}.{{ day.MM }}</div>
+            </button>
+          </div>
+
+          <div class="p-3 space-y-2.5">
+            <div
+              v-for="(tech, techIdx) in matrixTechRows"
+              :key="'mmat_tcard_' + tech.id"
+              class="rounded-2xl border overflow-hidden shadow-2xs"
+              :class="isDark
+                ? (techIdx % 2 === 0 ? 'bg-slate-900 border-slate-800' : 'bg-slate-800/85 border-slate-700')
+                : (techIdx % 2 === 0 ? 'bg-white border-slate-200' : 'bg-slate-100/90 border-slate-300/80')"
+              :style="{ borderLeft: `5px solid ${tech.color}` }"
+            >
+              <div class="px-3.5 py-2.5 border-b flex items-center justify-between gap-2" :class="isDark ? 'border-slate-800' : 'border-slate-200/80'">
+                <button
+                  type="button"
+                  @click="!tech.isUnassigned ? toggleMatrixTechFocus(tech) : null"
+                  class="flex items-center gap-2 min-w-0 text-left cursor-pointer"
+                  title="Dotknij, aby pokazać cały tydzień tylko dla tego technika"
+                >
+                  <span class="text-xs font-black truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ tech.name }}</span>
+                  <span class="text-[9.5px] font-mono font-black px-1.5 py-0.5 rounded-full border shrink-0" :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'">
+                    {{ getMatrixTechWeekCount(tech) }} / tydz.
+                  </span>
+                </button>
+
+                <button
+                  v-if="canAssignToTechRow(tech)"
+                  type="button"
+                  @click="openMatrixSlotModal(tech, mobileMatrixDayIso)"
+                  class="h-7 px-2.5 rounded-lg bg-[var(--acc-soft)] border border-[var(--acc-border)] text-[var(--acc)] text-[10px] font-black uppercase shrink-0 cursor-pointer"
+                >
+                  + Dodaj
+                </button>
+              </div>
+
+              <div class="p-2.5 space-y-2">
+                <div
+                  v-if="getMatrixCellEvents(tech, mobileMatrixDayIso).length === 0"
+                  class="py-1.5 text-center text-[11px] font-semibold text-slate-400"
+                >
+                  Brak wizyt w tym dniu
+                </div>
+
+                <div
+                  v-for="ev in getMatrixCellEvents(tech, mobileMatrixDayIso)"
+                  :key="'mmat_ev_' + ev.id + '_' + mobileMatrixDayIso"
+                  @click="openEditEventModal(ev)"
+                  class="rounded-xl border-2 p-2.5 space-y-1.5 cursor-pointer"
+                  :class="getMatrixCardMeta(ev).cardClass"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-[9.5px] font-black uppercase tracking-wider" :class="getMatrixCardMeta(ev).headerTextClass">
+                        {{ getMatrixCardMeta(ev).badge }}
+                      </span>
+                      <span v-if="getMatrixCardMeta(ev).timeLabel" class="text-[9.5px] font-mono font-bold opacity-80">
+                        {{ getMatrixCardMeta(ev).timeLabel }}
+                      </span>
+                    </div>
+
+                    <div v-if="!ev.extendedProps?.isAbsenceMasked && isOwnScheduleEvent(ev)" @click.stop class="flex items-center gap-1 bg-slate-900/90 text-white rounded-lg px-1.5 py-0.5 text-[10px] font-black shrink-0">
+                      <template v-if="ev.extendedProps?.event_type !== 'absence'">
+                        <button type="button" @click.stop="moveMatrixEventDay(ev, -1)" class="px-1">←</button>
+                        <button type="button" @click.stop="moveMatrixEventDay(ev, 1)" class="px-1">→</button>
+                        <button type="button" @click.stop="duplicateMatrixEventNextDay(ev)" class="px-1">⧉</button>
+                      </template>
+                      <button type="button" @click.stop="$emit('confirm-delete-event', ev.id)" class="px-1 text-rose-300">✕</button>
+                    </div>
+                  </div>
+
+                  <div v-if="getMatrixCardMeta(ev).subHeader" class="text-[11px] font-black" :class="getMatrixCardMeta(ev).headerTextClass">
+                    {{ getMatrixCardMeta(ev).subHeader }}
+                  </div>
+                  <div class="text-xs font-bold leading-snug">{{ getMatrixCardMeta(ev).cleanTitle }}</div>
+
+                  <button
+                    v-if="getMatrixCardMeta(ev).jumpLabel"
+                    type="button"
+                    @click.stop="jumpToTicketFromMatrix(ev)"
+                    class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-slate-950 text-white text-[9.5px] font-mono font-black cursor-pointer"
+                  >
+                    <span>{{ getMatrixCardMeta(ev).jumpLabel }} ↗</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <!-- ========================================================= -->
+      <!-- WIDOK 2: MATRYCA DESKTOP (Technicy w wierszach × Dni)     -->
       <!-- ========================================================= -->
       <div
         v-else-if="isMatrixLayout"
@@ -394,11 +824,16 @@
           <!-- Ciemny przyklejony nagłówek Matrycy -->
           <div class="sticky top-0 z-30 flex bg-[#0f172a] text-white border-b border-slate-800 shadow-sm shrink-0">
             <div
+              @click="focusedTechObj ? resetToFleet() : null"
               @dblclick="resetToFleet"
-              class="w-[152px] shrink-0 px-3 py-3 border-r border-slate-700/80 flex items-center justify-center text-[10px] font-black uppercase tracking-widest text-slate-300 select-none"
-              title="Dwuklik resetuje filtr do całej floty"
+              class="w-[152px] shrink-0 px-3 py-3 border-r border-slate-700/80 flex flex-col items-center justify-center text-[10px] font-black uppercase tracking-widest text-slate-300 select-none"
+              :class="focusedTechObj ? 'cursor-pointer hover:text-white' : ''"
+              title="Kliknij nazwisko technika poniżej, aby wyfiltrować tylko jego wiersz • Kliknij tutaj, aby wrócić"
             >
-              TECHNIK
+              <span>TECHNIK</span>
+              <span v-if="focusedTechObj" class="mt-0.5 text-[8.5px] text-[var(--acc)] font-extrabold">
+                ✕ Pokaż wszystkich
+              </span>
             </div>
             <div class="flex-1 grid" :class="matrixShowWeekend ? 'grid-cols-7' : 'grid-cols-5'">
               <div
@@ -428,11 +863,16 @@
               : (techIdx % 2 === 0 ? 'bg-white border-slate-200' : 'bg-slate-200/55 border-slate-300/80')"
           >
             <div class="flex flex-1">
-              <!-- Kolumna Technika -->
+              <!-- Kolumna Technika (1 klik przełącza fokus na tego technika / wyłączenie wraca) -->
               <div
+                @click="!tech.isUnassigned ? toggleMatrixTechFocus(tech) : null"
                 @dblclick="resetToFleet"
-                class="w-[152px] shrink-0 border-r px-3 py-4 flex flex-col items-center justify-center text-center relative select-none"
-                :class="isDark ? 'border-slate-800' : 'border-slate-200'"
+                class="w-[152px] shrink-0 border-r px-3 py-4 flex flex-col items-center justify-center text-center relative select-none transition-colors"
+                :class="[
+                  isDark ? 'border-slate-800' : 'border-slate-200',
+                  !tech.isUnassigned ? 'cursor-pointer hover:bg-[var(--acc-soft)]' : ''
+                ]"
+                :title="focusedTechObj ? 'Kliknij, aby wrócić do widoku całej floty' : `Kliknij, aby wyświetlić tylko: ${tech.name}`"
               >
                 <div class="absolute left-0 top-0 bottom-0 w-1.5" :style="{ backgroundColor: tech.color }"></div>
                 <span class="text-[12px] font-extrabold leading-snug break-words" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
@@ -445,6 +885,12 @@
                     : (isDark ? 'bg-slate-950 text-slate-400 border-slate-700' : 'bg-white text-slate-400 border-slate-200')"
                 >
                   {{ getMatrixTechWeekCount(tech) }} wiz.
+                </span>
+                <span
+                  v-if="focusedTechObj && !tech.isUnassigned"
+                  class="mt-1 text-[8.5px] font-black uppercase tracking-wider text-[var(--acc)]"
+                >
+                  ✕ Wróć do floty
                 </span>
               </div>
 
@@ -621,7 +1067,151 @@
       </div>
 
       <!-- ========================================================= -->
-      <!-- WIDOK 3: TYDZIEŃ ORAZ DZIEŃ (Oś czasu od 06:00)           -->
+      <!-- WIDOK 3A (MOBILE): AGENDA TYGODNIA DZIEŃ PO DNIU          -->
+      <!-- ========================================================= -->
+      <div
+        v-else-if="store.currentView === 'week' && isBelowMd"
+        class="flex-1 overflow-y-auto schedule-custom-scrollbar p-3 space-y-3"
+        :class="isDark ? 'bg-[#0b1120]/50' : 'bg-slate-100/60'"
+      >
+        <div
+          v-for="day in cal.activeDaysArray.value"
+          :key="'mwk_' + day.YYYY_MM_DD"
+          class="rounded-2xl border overflow-hidden shadow-2xs"
+          :class="[
+            isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200',
+            day.isToday ? 'ring-2 ring-[var(--acc)]' : ''
+          ]"
+        >
+          <div
+            class="px-3.5 py-2.5 border-b flex items-center justify-between gap-2"
+            :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200/80'"
+          >
+            <button
+              type="button"
+              @click="goToDay(day.date)"
+              class="flex items-center gap-2 text-left cursor-pointer"
+              title="Przełącz na oś godzinową tego dnia"
+            >
+              <span
+                class="w-7 h-7 rounded-xl text-xs font-mono font-black flex items-center justify-center"
+                :class="day.isToday
+                  ? 'bg-[var(--acc)] text-white'
+                  : (isDark ? 'bg-slate-800 text-slate-200' : 'bg-white border border-slate-200 text-slate-800')"
+              >
+                {{ day.DD }}
+              </span>
+              <div>
+                <div class="text-[11px] font-black uppercase tracking-wider leading-none" :class="day.isToday ? 'text-[var(--acc)]' : ''">
+                  {{ day.dayNameFull }}
+                </div>
+                <div class="text-[10px] font-mono font-semibold text-slate-400 mt-0.5">
+                  {{ day.DD }}.{{ day.MM }}.{{ day.YYYY }} • Oś ↗
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              @click="onEmptySlotClick(day.YYYY_MM_DD, 8)"
+              class="h-8 px-3 rounded-xl bg-[var(--acc-soft)] border border-[var(--acc-border)] text-[var(--acc)] text-[10px] font-black uppercase tracking-wider active:scale-95 transition-transform cursor-pointer shrink-0"
+            >
+              + Dodaj
+            </button>
+          </div>
+
+          <div class="p-2.5 space-y-2">
+            <!-- Nieobecności -->
+            <div
+              v-for="abs in (cal.absencesByDate.value[day.YYYY_MM_DD] || [])"
+              :key="'mwabs_' + abs.id + '_' + day.YYYY_MM_DD"
+              @click="openEditEventModal(abs)"
+              class="px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-xs"
+              :class="isDark ? 'bg-rose-950/50 border-rose-800/70 text-rose-200' : 'bg-rose-50 border-rose-200 text-rose-800'"
+            >
+              <div class="min-w-0 truncate font-bold">
+                <span class="font-black uppercase mr-1.5">{{ abs.extendedProps?.event_subtype || 'Nieobecność' }}:</span>
+                <span>{{ abs.extendedProps?.technicianName }}</span>
+              </div>
+              <button
+                v-if="!abs.extendedProps?.isAbsenceMasked && isOwnScheduleEvent(abs)"
+                type="button"
+                @click.stop="$emit('confirm-delete-event', abs.id)"
+                class="text-rose-400 hover:text-rose-600 font-black px-1 cursor-pointer"
+              >✕</button>
+            </div>
+
+            <div
+              v-if="getRegularDayEvents(day.YYYY_MM_DD).length === 0 && (cal.absencesByDate.value[day.YYYY_MM_DD] || []).length === 0"
+              class="py-2 text-center text-[11px] font-semibold text-slate-400"
+            >
+              Brak zaplanowanych wizyt
+            </div>
+
+            <!-- Wizyty i zadania -->
+            <div
+              v-for="ev in getRegularDayEvents(day.YYYY_MM_DD)"
+              :key="'mwev_' + ev.id"
+              @click="openEditEventModal(ev)"
+              class="p-3 rounded-xl border shadow-2xs space-y-1.5 active:scale-[0.99] transition-all cursor-pointer"
+              :class="isDark ? 'bg-slate-800/90 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+              :style="{ borderLeft: `5px solid ${ev.extendedProps?.techColor || '#58b347'}` }"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] font-black uppercase tracking-wider truncate" :style="{ color: ev.extendedProps?.techColor }">
+                  {{ ev.extendedProps?.technicianName }}
+                </span>
+
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span v-if="!ev.extendedProps?.all_day" class="text-[10px] font-mono font-black px-1.5 py-0.5 rounded border" :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 text-slate-700'">
+                    {{ formatEventTimeRange(ev) }}
+                  </span>
+                  <button
+                    v-if="isOwnScheduleEvent(ev)"
+                    type="button"
+                    @click.stop="duplicateEventToNextDay(ev)"
+                    class="w-6 h-6 rounded-md border flex items-center justify-center text-[10px] font-black"
+                    :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-300' : 'border-slate-200 bg-slate-50 text-slate-600'"
+                    title="Duplikuj na kolejny dzień"
+                  >⧉</button>
+                  <button
+                    v-if="isOwnScheduleEvent(ev)"
+                    type="button"
+                    @click.stop="$emit('confirm-delete-event', ev.id)"
+                    class="w-6 h-6 rounded-md border flex items-center justify-center text-[10px] font-black text-rose-500"
+                    :class="isDark ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-slate-50'"
+                    title="Usuń wizytę"
+                  >✕</button>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <button
+                  v-if="ev.extendedProps?.ticketCode"
+                  type="button"
+                  @click.stop="jumpToTicketFromMatrix(ev)"
+                  class="px-2 py-0.5 rounded border text-[9.5px] font-mono font-black hover:border-[var(--acc)] hover:text-[var(--acc)]"
+                  :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
+                >
+                  #{{ ev.extendedProps.ticketCode }} ↗
+                </button>
+                <span v-if="ev.extendedProps?.qpCode" class="px-2 py-0.5 rounded border text-[9.5px] font-mono font-black bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]">
+                  {{ ev.extendedProps.qpCode }}
+                </span>
+                <span v-if="getEventVisitBadge(ev)" class="px-1.5 py-0.5 rounded border text-[9px] font-black text-violet-500 border-violet-400/40 bg-violet-500/10">
+                  {{ getEventVisitBadge(ev) }}
+                </span>
+              </div>
+
+              <div class="text-xs font-bold leading-snug">{{ ev.title }}</div>
+              <div v-if="ev.extendedProps?.description" class="text-[11px] text-slate-400 line-clamp-2">{{ ev.extendedProps.description }}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================= -->
+      <!-- WIDOK 3: TYDZIEŃ (>=768px) ORAZ DZIEŃ (Oś czasu od 06:00) -->
       <!-- ========================================================= -->
       <div
         v-else
@@ -959,13 +1549,25 @@ const resolveOwnCalendarTechId = () => {
   return own?.id || myTechId.value || myTechName.value || ''
 }
 
-// Responsywne zwijanie Backlogu na ekranach < 1024px
+// Responsywne zwijanie Backlogu (< 1024px) oraz mobilne karty Kalendarza (< 768px)
 const isBelowLg = ref(typeof window !== 'undefined' ? window.innerWidth < 1024 : false)
+const isBelowMd = ref(typeof window !== 'undefined' ? window.innerWidth < 768 : false)
 const isMobileBacklogOpen = ref(typeof window !== 'undefined' ? window.innerWidth >= 1024 : true)
+const activeDotFallback = '#58b347'
+
+const toLocalIsoDay = (d) => {
+  const dt = d instanceof Date && !isNaN(d.getTime()) ? d : new Date()
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+}
+
+const mobileSelectedMonthDay = ref(toLocalIsoDay(new Date()))
+const mobileMatrixDayIso = ref(toLocalIsoDay(new Date()))
 
 const handleResize = () => {
-  const below = window.innerWidth < 1024
+  const w = window.innerWidth
+  const below = w < 1024
   isBelowLg.value = below
+  isBelowMd.value = w < 768
   if (!below) isMobileBacklogOpen.value = true
 }
 
@@ -973,12 +1575,22 @@ const toggleMobileBacklog = () => {
   if (isBelowLg.value) isMobileBacklogOpen.value = !isMobileBacklogOpen.value
 }
 
+const handleListMobileBack = (e) => {
+  if (showEventModal.value) return
+  if (isBelowLg.value && isMobileBacklogOpen.value) {
+    e.preventDefault()
+    isMobileBacklogOpen.value = false
+  }
+}
+
 onMounted(() => {
   window.addEventListener('resize', handleResize)
+  window.addEventListener('ekoen:mobile-back', handleListMobileBack)
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize)
+  window.removeEventListener('ekoen:mobile-back', handleListMobileBack)
 })
 
 const absenceStripeStyle = computed(() =>
@@ -1150,9 +1762,107 @@ const jumpToDate = (dateInput, viewMode = 'day') => {
   focusToday()
 }
 
+const focusedTechObj = computed(() => {
+  if (!store.selectedTechId || store.selectedTechId === 'ALL') return null
+  return (store.techList || []).find(t =>
+    String(t.id) === String(store.selectedTechId) ||
+    String(t.name || '').toLowerCase() === String(store.selectedTechId).toLowerCase()
+  ) || null
+})
+
 const resetToFleet = () => {
-  store.selectedTechId = 'ALL'
+  if (typeof store.clearTechShortcutFocus === 'function') {
+    store.clearTechShortcutFocus()
+  } else {
+    store.selectedTechId = 'ALL'
+  }
+  window.dispatchEvent(new CustomEvent('ekoen:clear-tech-shortcut'))
 }
+
+const toggleMatrixTechFocus = (tech) => {
+  if (!tech || tech.isUnassigned) return
+  const res = store.toggleTechShortcutFocus(tech)
+  if (!res.active) {
+    window.dispatchEvent(new CustomEvent('ekoen:clear-tech-shortcut'))
+  }
+}
+
+const getRegularDayEvents = (dateIso) =>
+  (cal.eventsByDate.value[dateIso] || []).filter(ev => ev.extendedProps?.event_type !== 'absence')
+
+const formatMobileDayHeading = (dateIso) => {
+  const d = parseSafeDate(dateIso)
+  if (!d) return dateIso
+  return d.toLocaleDateString('pl-PL', { weekday: 'long', day: '2-digit', month: 'long' })
+}
+
+const jumpToBacklogTicket = (ticket) => {
+  if (!ticket) return
+  const code = String(ticket.t_code || ticket.ticket_code || ticket.t_id || '').trim()
+  const qp = String(ticket.t_qp || '').trim()
+  if (!code && !qp) return
+  emit('jump-to-ticket', {
+    ticketCode: code,
+    qp,
+    sourceBrand: /^(EKO-|EE_|BEZ-QP-|GT-|(?:QP|ST)-\d+-\d{3})/i.test(code) ? 'EKOEN' : 'EEP',
+    startDate: cal.currentDate.value ? cal.currentDate.value.toISOString() : ''
+  })
+}
+
+const openScheduleModalFromBacklog = (ticket) => {
+  if (!ticket) return
+  const todayIso = toLocalIsoDay(new Date())
+  const viewedIso = toLocalIsoDay(cal.currentDate.value)
+  const targetDayIso = viewedIso >= todayIso ? viewedIso : todayIso
+
+  let targetTechId = ''
+  if (isTechnician.value) {
+    targetTechId = resolveOwnCalendarTechId()
+  } else if (store.selectedTechId && store.selectedTechId !== 'ALL') {
+    targetTechId = store.selectedTechId
+  } else {
+    const candTech = ticket.actualTechId || ticket.technician_id || ticket.past_visits?.[0]?.technician_id || ''
+    const matched = (store.techList || []).find(t =>
+      String(t.id) === String(candTech) || String(t.name || '').toLowerCase() === String(candTech).toLowerCase()
+    )
+    targetTechId = matched ? matched.id : ''
+  }
+
+  const slot = targetTechId
+    ? cal.findNextAvailableSlot(targetTechId, targetDayIso, null, 8, 2)
+    : {
+        start: cal.formatISO(new Date(`${targetDayIso}T08:00:00`)),
+        end: cal.formatISO(new Date(`${targetDayIso}T10:00:00`))
+      }
+
+  const catLow = String(ticket.t_category || '').toLowerCase()
+  let subtype = 'Awaria'
+  if (catLow.includes('przegl')) subtype = 'Przegląd'
+  else if (catLow.includes('modern') || catLow.includes('rework')) subtype = 'Modernizacja'
+  else if (catLow.includes('uruchom')) subtype = 'Uruchomienie'
+  else if (catLow.includes('diagn')) subtype = 'Diagnostyka'
+
+  editingEventData.value = {
+    id: `temp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    ticket_id: ticket.ticket_code || ticket.t_code || ticket.t_id || '',
+    technician_id: targetTechId,
+    title: buildBacklogDropTitle(ticket),
+    description: [
+      ticket.t_address && ticket.t_address !== 'Brak lokalizacji' ? ticket.t_address : '',
+      ticket.t_desc || ''
+    ].filter(Boolean).join('\n'),
+    start_time: slot.start,
+    end_time: slot.end,
+    event_type: 'service',
+    event_subtype: subtype
+  }
+  showEventModal.value = true
+}
+
+watch(() => cal.currentDate.value, (nextDate) => {
+  const iso = toLocalIsoDay(nextDate)
+  mobileSelectedMonthDay.value = iso
+})
 
 const buildCleanCloudEvent = (ev, overrides = {}) => {
   const rawOrig = (store.events || []).find(x => String(x.id) === String(ev.id)) || ev
@@ -1181,6 +1891,14 @@ const matrixDaysArray = computed(() => {
   const all = cal.activeDaysArray.value || []
   return props.matrixShowWeekend ? all : all.slice(0, 5)
 })
+
+watch(matrixDaysArray, (days) => {
+  if (!Array.isArray(days) || days.length === 0) return
+  if (!days.some(d => d.YYYY_MM_DD === mobileMatrixDayIso.value)) {
+    const todayHit = days.find(d => d.isToday)
+    mobileMatrixDayIso.value = todayHit ? todayHit.YYYY_MM_DD : days[0].YYYY_MM_DD
+  }
+}, { immediate: true })
 
 const doesEventBelongToTech = (ev, tech) => {
   if (!ev || !tech) return false
@@ -1247,9 +1965,10 @@ const computeCardMetaOnce = (ev, dark = false) => {
   }
 
   const cleanTicketCode = String(ticketCode || '').replace(/^#/, '').trim()
-  const isEkoen = propsExt.sourceBrand === 'EKOEN' || /^(EKO-|EE_)/i.test(cleanTicketCode)
+  const isEkoenCodePattern = /^(EKO-|EE_|BEZ-QP-|GT-|(?:QP|ST)-\d+-\d{3})/i.test(cleanTicketCode)
+  const isEkoen = propsExt.sourceBrand === 'EKOEN' || isEkoenCodePattern
   const jumpLabel = cleanTicketCode
-    ? (/^(EKO-|EE_)/i.test(cleanTicketCode) ? cleanTicketCode : `Zlec. #${cleanTicketCode}`)
+    ? (isEkoenCodePattern ? cleanTicketCode : `Zlec. #${cleanTicketCode}`)
     : qp
   const jumpTitle = cleanTicketCode
     ? `Przejdź do zlecenia #${cleanTicketCode} w Centrum Zgłoszeń`

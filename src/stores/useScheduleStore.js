@@ -176,6 +176,7 @@ export const useScheduleStore = defineStore('schedule', {
     currentView: 'week',
     activeTabs: ['ALL'],
     selectedTechId: 'ALL',
+    previousTechFilterState: null,
 
     kpiTabs: [],
     searchQueriesMain: [{ id: 'm_' + Date.now(), logic: 'AND', text: '' }],
@@ -259,13 +260,99 @@ export const useScheduleStore = defineStore('schedule', {
       } catch (_) {}
     },
 
+    getTechTabId(tech) {
+      if (!tech) return ''
+      return 'TECH_' + String(tech.id || tech.name || '').toUpperCase().replace(/[^A-Z0-9]/g, '_')
+    },
+
+    findTechByAnyRef(rawRef) {
+      if (!rawRef || !Array.isArray(this.techList) || this.techList.length === 0) return null
+      if (typeof rawRef === 'object') {
+        return this.findTechByAnyRef(rawRef.id || rawRef.name || rawRef.shortcut_key)
+      }
+      const needle = String(rawRef).trim()
+      if (!needle || needle.toUpperCase() === 'ALL') return null
+      const needleLow = needle.toLowerCase()
+      const needleUp = needle.toUpperCase()
+      const needleNorm = normalizePersonIdentity(needle)
+
+      return this.techList.find(t => {
+        if (!t) return false
+        const tId = String(t.id || '').trim()
+        const tName = String(t.name || '').trim()
+        const tShortcut = String(t.shortcut_key || '').trim().toUpperCase()
+        const tabById = this.getTechTabId(t)
+        const tabByName = 'TECH_' + tName.toUpperCase().replace(/[^A-Z0-9]/g, '_')
+
+        return (
+          (tId && tId.toLowerCase() === needleLow) ||
+          (tName && tName.toLowerCase() === needleLow) ||
+          (needleNorm && normalizePersonIdentity(tName) === needleNorm) ||
+          (tShortcut && tShortcut === needleUp) ||
+          tabById === needleUp ||
+          tabByName === needleUp
+        )
+      }) || null
+    },
+
+    toggleTechShortcutFocus(rawRef, forceEnable = null) {
+      const tech = this.findTechByAnyRef(rawRef)
+      if (!tech) return { active: false, tech: null }
+
+      const isCurrentlyFocused = String(this.selectedTechId || '') === String(tech.id)
+      const shouldDisable = forceEnable === false || (forceEnable === null && isCurrentlyFocused)
+
+      if (shouldDisable) {
+        const prev = this.previousTechFilterState
+        const restoredTechId = (prev && prev.selectedTechId && String(prev.selectedTechId) !== String(tech.id))
+          ? prev.selectedTechId
+          : 'ALL'
+        const restoredTabs = (prev && Array.isArray(prev.activeTabs) && prev.activeTabs.length > 0)
+          ? prev.activeTabs.filter(id => id !== this.getTechTabId(tech))
+          : ['ALL']
+
+        this.selectedTechId = restoredTechId
+        this.activeTabs = restoredTabs.length > 0 ? restoredTabs : ['ALL']
+        this.previousTechFilterState = null
+        this.saveTabsConfiguration()
+        return { active: false, tech, restoredTechId: this.selectedTechId }
+      }
+
+      if (!this.previousTechFilterState) {
+        this.previousTechFilterState = {
+          selectedTechId: this.selectedTechId || 'ALL',
+          activeTabs: Array.isArray(this.activeTabs) && this.activeTabs.length > 0 ? [...this.activeTabs] : ['ALL']
+        }
+      }
+
+      this.selectedTechId = tech.id
+      const tabId = this.getTechTabId(tech)
+      const nonTechTabs = (this.activeTabs || []).filter(id => id !== 'ALL' && !String(id).startsWith('TECH_'))
+      const hasMatchingTab = (this.kpiTabs || []).some(t => t.id === tabId)
+      this.activeTabs = hasMatchingTab ? [...nonTechTabs, tabId] : (nonTechTabs.length > 0 ? nonTechTabs : ['ALL'])
+      this.saveTabsConfiguration()
+      return { active: true, tech }
+    },
+
+    clearTechShortcutFocus() {
+      if (this.previousTechFilterState) {
+        this.selectedTechId = this.previousTechFilterState.selectedTechId || 'ALL'
+        this.activeTabs = Array.isArray(this.previousTechFilterState.activeTabs) && this.previousTechFilterState.activeTabs.length > 0
+          ? [...this.previousTechFilterState.activeTabs]
+          : ['ALL']
+        this.previousTechFilterState = null
+      } else {
+        this.selectedTechId = 'ALL'
+        const nonTech = (this.activeTabs || []).filter(id => !String(id).startsWith('TECH_'))
+        this.activeTabs = nonTech.length > 0 ? nonTech : ['ALL']
+      }
+      this.saveTabsConfiguration()
+    },
+
     setupTechTabs() {
       if (!this.techList || this.techList.length === 0) return
 
-      const toSafeId = (tech) =>
-        'TECH_' + String(tech.id || tech.name).toUpperCase().replace(/[^A-Z0-9]/g, '_')
-
-      const validTechIds = this.techList.map(toSafeId)
+      const validTechIds = this.techList.map(t => this.getTechTabId(t))
       this.kpiTabs = this.kpiTabs.filter(t => !t.id.startsWith('TECH_') || validTechIds.includes(t.id))
 
       if (!this.kpiTabs.find(t => t.id === 'GROUP_TECHS')) {
@@ -274,7 +361,7 @@ export const useScheduleStore = defineStore('schedule', {
 
       this.techList.forEach(tech => {
         if (!tech) return
-        const safeId = toSafeId(tech)
+        const safeId = this.getTechTabId(tech)
         const techColor = tech.zone_color || tech.color || '#0ea5e9'
         const techName = tech.name || tech.id || 'NN'
 
@@ -382,7 +469,10 @@ export const useScheduleStore = defineStore('schedule', {
           )
         }
 
-        const t_is_closed = hasClosedDates || isStatusClosed(status_g) || isStatusClosed(status_v)
+        const isReopenedActive = !Array.isArray(t) &&
+          (t.is_reopened === 'TAK' || t.is_reopened === true) &&
+          !isStatusClosed(status_v)
+        const t_is_closed = isReopenedActive ? false : (hasClosedDates || isStatusClosed(status_g) || isStatusClosed(status_v))
 
         let final_status = status_v
         if (!final_status || ['undefined', 'null'].includes(final_status.toLowerCase())) final_status = status_g
@@ -406,7 +496,7 @@ export const useScheduleStore = defineStore('schedule', {
         const slaLeft = Math.round(((parsedDate.getTime() + (48 * 3600000)) - Date.now()) / 3600000)
 
         const isObj = !Array.isArray(t)
-        const isEkoCode = /^(EE_|EKO-)/i.test(String(t_code))
+        const isEkoCode = /^(EE_|EKO-|BEZ-QP-|GT-|(?:QP|ST)-\d+-\d{3})/i.test(String(t_code))
         return {
           t_id,
           t_code,
@@ -607,16 +697,14 @@ export const useScheduleStore = defineStore('schedule', {
               let ekoSeqCounter = 1
               rawTickets.forEach(rt => {
                 if (rt && !Array.isArray(rt) && !rt.ticket_code && !rt.ekoen_code) {
-                  const mYr = String(rt.created_at || '').match(/^(\d{4})[-./]/)
-                  const yr = mYr ? parseInt(mYr[1], 10) : new Date().getFullYear()
                   const rawNum = String(rt.ticket_number || '').trim()
-                  const mLegacy = rawNum.match(/^EE_(\d+)$/i)
-                  if (/^EKO-\d{4}-\d+/i.test(rawNum)) {
+                  const isRawUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(rawNum)
+                  if (rawNum && !isRawUuid) {
                     rt.ekoen_code = rawNum
-                  } else if (mLegacy) {
-                    rt.ekoen_code = `EKO-${yr}-${String(parseInt(mLegacy[1], 10)).padStart(3, '0')}`
                   } else {
-                    rt.ekoen_code = `EKO-${yr}-${String(ekoSeqCounter++).padStart(3, '0')}`
+                    const baseQp = String(rt.station_id || rt.qp_id || '').split(/[,;\s]+/)[0].trim().toUpperCase()
+                    const cleanPref = /^(QP|ST)-\d+/i.test(baseQp) ? baseQp.split('-').slice(0, 2).join('-') : 'BEZ-QP'
+                    rt.ekoen_code = `${cleanPref}-${String(ekoSeqCounter++).padStart(3, '0')}`
                   }
                 }
               })

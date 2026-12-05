@@ -405,7 +405,8 @@
         <div
           v-if="activeShortcutTech && currentActiveView !== 'dashboard'"
           :style="accentCssVars"
-          class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[2100] font-sans flex flex-col items-center"
+          class="fixed left-1/2 -translate-x-1/2 z-[2100] font-sans flex flex-col items-center transition-all"
+          :class="isMobileViewport ? 'bottom-[74px]' : 'bottom-5'"
         >
           <!-- Rozwijana ściągawka wszystkich zbindowanych slotów Alt+1..9 -->
           <div
@@ -520,6 +521,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useAuthStore } from './stores/useAuthStore'
 import { useOffersStore } from './stores/useOffersStore'
 import { useTicketsStore } from './stores/useTicketsStore'
+import { useScheduleStore } from './stores/useScheduleStore'
 import { useSettingsStore } from './stores/useSettingsStore'
 import { useModalIntelligence } from './composables/useModalIntelligence'
 import { useTechShortcuts } from './composables/useTechShortcuts'
@@ -548,6 +550,7 @@ const isMobileMenuOpen = ref(false)
 const authStore = useAuthStore()
 const offersStore = useOffersStore()
 const ticketsStore = useTicketsStore()
+const scheduleStore = useScheduleStore()
 const settingsStore = useSettingsStore()
 settingsStore.loadSettings()
 
@@ -1046,6 +1049,32 @@ const {
   handleGlobalAltKeydown
 } = useTechShortcuts({ currentActiveView, isAuthenticated })
 
+// Synchronizacja skrótu Alt+1..9 / Alt+0 z siatką Kalendarza oraz widokiem Matrycowym (włączenie fokusuje, wyłączenie wraca)
+let wasShortcutAppliedToSchedule = false
+
+watch(
+  [activeShortcutTech, () => scheduleStore.techList.length, currentActiveView],
+  ([nextTech]) => {
+    if (nextTech) {
+      const res = scheduleStore.toggleTechShortcutFocus(nextTech, true)
+      if (res.tech) {
+        wasShortcutAppliedToSchedule = true
+      }
+    } else if (wasShortcutAppliedToSchedule) {
+      wasShortcutAppliedToSchedule = false
+      scheduleStore.clearTechShortcutFocus()
+    }
+  },
+  { flush: 'post' }
+)
+
+const handleExternalClearTechShortcut = () => {
+  wasShortcutAppliedToSchedule = false
+  if (activeShortcutTech.value) {
+    clearShortcutFilter()
+  }
+}
+
 let lastShiftTapTs = 0
 let nonShiftPressedWhileHolding = false
 
@@ -1132,6 +1161,7 @@ onMounted(() => {
   window.addEventListener('pointerdown', armHistoryOnFirstUserGesture, true)
   window.addEventListener('ekoen:open-logistics', handleOpenLogisticsJump)
   window.addEventListener('ekoen:switch-view', handleGlobalSwitchView)
+  window.addEventListener('ekoen:clear-tech-shortcut', handleExternalClearTechShortcut)
   window.addEventListener('ekoen:auth-expired', handleLogout)
   window.addEventListener('popstate', handleBrowserPopState)
   window.addEventListener('keydown', handleDevSpotlightKeydown, true)
@@ -1148,6 +1178,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('pointerdown', armHistoryOnFirstUserGesture, true)
   window.removeEventListener('ekoen:open-logistics', handleOpenLogisticsJump)
   window.removeEventListener('ekoen:switch-view', handleGlobalSwitchView)
+  window.removeEventListener('ekoen:clear-tech-shortcut', handleExternalClearTechShortcut)
   window.removeEventListener('ekoen:auth-expired', handleLogout)
   window.removeEventListener('popstate', handleBrowserPopState)
   window.removeEventListener('keydown', handleDevSpotlightKeydown, true)

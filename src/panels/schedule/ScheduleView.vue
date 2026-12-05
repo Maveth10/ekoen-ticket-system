@@ -11,183 +11,395 @@
     @drop="onGlobalDrop"
   >
 
-    <!-- 1. GÓRNE KAFLE KPI -->
-    <UniversalKpi
-      title="Harmonogram Serwisowy"
-      subtitle="Zarządzanie widokiem, filtrami oraz przypisywanie zgłoszeń do techników."
-      :views="headerViews"
-      :activeView="activeHeaderView"
-      @switch-view="handleSwitchHeaderView"
-      :activeTabs="store.activeTabs"
-      :tabs="store.kpiTabs"
-      :tabCounts="tabCounts"
-      @select-tab="setActiveTab"
-      @open-modal="openNewTabModal"
-      @edit-tab="editTab"
-      @delete-tab="confirmDeleteTab"
-      @reorder-tabs="handleReorderTabs"
-      @save-settings="store.saveTabsConfiguration()"
-    />
+    <!-- =================================================================== -->
+    <!-- MOBILNY NAGŁÓWEK HARMONOGRAMU (< 1024px — TRYBY, TECHNIK, PIGUŁKI)   -->
+    <!-- =================================================================== -->
+    <div
+      class="lg:hidden sticky top-0 z-40 backdrop-blur-xl border-b px-3.5 pt-3 pb-2.5 space-y-2.5 shrink-0 transition-colors"
+      :class="isDark ? 'bg-[#0b1120]/95 border-slate-800/90' : 'bg-[#f4f6f8]/95 border-slate-200/90'"
+    >
+      <!-- Wiersz 1: Tytuł + Przełącznik trybu (Dzień / Tydz. / Mies. / Matryca) + Zaplanuj -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <h1 class="text-base font-black tracking-tight truncate" :class="isDark ? 'text-white' : 'text-slate-900'">
+            Grafik
+          </h1>
+          <span
+            v-if="store.pendingSyncCount > 0"
+            class="w-2 h-2 rounded-full bg-amber-500 animate-ping shrink-0"
+            title="Zapisywanie zmian w chmurze..."
+          ></span>
+        </div>
 
-    <!-- 2. PASEK WYSZUKIWARKI I NARZĘDZI -->
-    <div ref="searchContainerRef" class="relative z-[80] shrink-0">
-      <UniversalSearch
-        :queries="store.searchQueriesMain"
-        placeholder="Szukaj w backlogu i wizytach (np. QP-20536, WROCŁAW, nazwa firmy)..."
-        @add-row="store.searchQueriesMain.push({ id: 'm_' + Date.now(), logic: 'AND', text: '' })"
-        @remove-row="(id) => store.searchQueriesMain = store.searchQueriesMain.filter(q => q.id !== id)"
-      >
-        <template #actions>
-          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+        <div class="flex items-center gap-1.5 shrink-0">
+          <div
+            class="flex p-0.5 rounded-xl border"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-200/70 border-slate-200'"
+          >
+            <button
+              v-for="mv in [
+                { id: 'day', label: 'Dzień' },
+                { id: 'week', label: 'Tydz.' },
+                { id: 'month', label: 'Mies.' },
+                { id: 'matrix', label: 'Matryca' }
+              ]"
+              :key="mv.id"
+              type="button"
+              @click="switchMobileScheduleMode(mv.id)"
+              class="px-2 py-1 rounded-lg text-[9.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
+              :class="mobileActiveMode === mv.id
+                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                : 'text-slate-400'"
+            >
+              {{ mv.label }}
+            </button>
+          </div>
 
-            <!-- DROPDOWN TECHNIKA Z OBŁOŻENIEM TYGODNIOWYM -->
-            <div ref="techDropdownRef" class="relative flex-1 sm:flex-initial sm:w-[275px] xl:w-[300px] shrink-0" @click.stop>
-              <button
-                type="button"
-                @click="isTechDropdownOpen = !isTechDropdownOpen"
-                class="w-full border font-extrabold px-3.5 sm:px-4 py-2.5 rounded-xl text-[12px] hover:border-[var(--acc)] transition-all flex items-center justify-between gap-2 h-[42px] shadow-sm cursor-pointer"
-                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-700'"
-              >
-                <div class="flex items-center gap-2 min-w-0">
-                  <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: currentTechColor }"></span>
-                  <span class="truncate uppercase tracking-widest text-[11px]">{{ currentTechName }}</span>
-                </div>
-                <div class="flex items-center gap-1.5 shrink-0">
-                  <span class="text-[9px] font-black px-2 py-0.5 rounded-full border tracking-wider" :class="currentTechWorkload.badgeClass">
-                    {{ currentTechWorkload.label }}
-                  </span>
-                  <svg class="w-4 h-4 text-slate-400 transition-transform duration-200" :class="isTechDropdownOpen ? 'rotate-180 text-[var(--acc)]' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
-                </div>
-              </button>
+          <button
+            type="button"
+            @click.stop="openEventModalFromView"
+            class="h-8 w-8 sm:w-auto sm:px-3 rounded-xl bg-[var(--acc)] text-white text-[11px] font-black uppercase flex items-center justify-center gap-1 shadow-sm active:scale-95 transition-transform cursor-pointer"
+            title="Zaplanuj wizytę lub zadanie"
+          >
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span class="hidden sm:inline">Zaplanuj</span>
+          </button>
+        </div>
+      </div>
 
-              <transition
-                enter-active-class="transition duration-150 ease-out"
-                enter-from-class="opacity-0 -translate-y-1.5"
-                enter-to-class="opacity-100 translate-y-0"
-                leave-active-class="transition duration-100 ease-in"
-                leave-from-class="opacity-100 translate-y-0"
-                leave-to-class="opacity-0 -translate-y-1.5"
-              >
-                <div
-                  v-if="isTechDropdownOpen"
-                  class="absolute top-full right-0 mt-2 w-[320px] sm:w-[340px] border rounded-2xl shadow-2xl z-[140] overflow-hidden flex flex-col max-h-80 overflow-y-auto schedule-custom-scrollbar"
-                  :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
-                >
-                  <div
-                    class="px-4 py-2 border-b text-[9px] font-black uppercase tracking-widest text-slate-400 flex justify-between"
-                    :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-100'"
-                  >
-                    <span>Serwisant</span>
-                    <span>Obłożenie (wybrany tydzień)</span>
-                  </div>
+      <!-- Wiersz 2: Szukajka + Wybór Technika (fokus siatki i matrycy) + Trasy -->
+      <div class="flex items-center gap-1.5 relative">
+        <div
+          class="relative flex-1 min-w-0 flex items-center rounded-xl border h-10 transition-colors focus-within:border-[var(--acc)]"
+          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-2xs'"
+        >
+          <svg class="w-4 h-4 text-slate-400 ml-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input
+            v-model="mobileScheduleSearchText"
+            type="search"
+            inputmode="search"
+            placeholder="Szukaj QP, zlecenia, miasta..."
+            class="w-full h-full pl-2 pr-7 bg-transparent border-none text-xs font-bold focus:outline-none"
+            :class="isDark ? 'text-slate-100 placeholder:text-slate-500' : 'text-slate-800 placeholder:text-slate-400'"
+          />
+          <button
+            v-if="mobileScheduleSearchText"
+            type="button"
+            @click="clearSearchQueries"
+            class="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 text-xs font-black cursor-pointer"
+          >✕</button>
+        </div>
 
-                  <div
-                    @click="selectTech('ALL')"
-                    class="px-4 py-3 text-[11px] font-black uppercase tracking-widest cursor-pointer border-b flex items-center justify-between gap-2 transition-colors"
-                    :class="[
-                      isDark ? 'border-slate-800 hover:bg-slate-800' : 'border-slate-100 hover:bg-slate-50',
-                      store.selectedTechId === 'ALL' ? 'text-[var(--acc)] bg-[var(--acc-soft)]' : (isDark ? 'text-slate-300' : 'text-slate-600')
-                    ]"
-                  >
-                    <span>CAŁA FLOTA (WSZYSCY)</span>
-                    <span
-                      class="text-[9px] font-black px-2 py-0.5 rounded-full border"
-                      :class="isDark ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-200'"
-                    >
-                      {{ fleetWeekWorkload.label }}
-                    </span>
-                  </div>
+        <!-- Mobilny selektor Technika z obłożeniem -->
+        <div ref="mobileTechDropdownRef" class="relative shrink-0" @click.stop>
+          <button
+            type="button"
+            @click="isMobileTechDropdownOpen = !isMobileTechDropdownOpen"
+            class="h-10 px-2.5 rounded-xl border text-[10.5px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors"
+            :class="store.selectedTechId !== 'ALL'
+              ? 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-xs'
+              : (isDark ? 'bg-slate-900 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-700 shadow-2xs')"
+          >
+            <span
+              class="w-2 h-2 rounded-full shrink-0"
+              :style="{ backgroundColor: store.selectedTechId !== 'ALL' ? '#ffffff' : currentTechColor }"
+            ></span>
+            <span class="max-w-[84px] truncate">
+              {{ store.selectedTechId === 'ALL' ? 'Flota' : currentTechShortLabel }}
+            </span>
+          </button>
 
-                  <div
-                    v-for="(tech, tIdx) in store.techList"
-                    :key="tech.id"
-                    @click="selectTech(tech.id)"
-                    class="px-4 py-2.5 text-[11px] font-black uppercase tracking-widest cursor-pointer border-b last:border-none flex items-center justify-between gap-2 transition-colors hover:bg-[var(--acc-soft)]"
-                    :class="[
-                      isDark ? 'border-slate-800' : 'border-slate-200/70',
-                      store.selectedTechId === tech.id
-                        ? 'text-[var(--acc)] bg-[var(--acc-soft)]'
-                        : (isDark ? (tIdx % 2 === 0 ? 'bg-slate-900 text-slate-200' : 'bg-slate-800 text-slate-200') : (tIdx % 2 === 0 ? 'bg-white text-slate-700' : 'bg-slate-200/60 text-slate-700'))
-                    ]"
-                  >
-                    <div class="flex items-center gap-2 min-w-0">
-                      <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: tech.zone_color || tech.color || '#cbd5e1' }"></span>
-                      <span class="truncate">{{ tech.name }}</span>
-                    </div>
-                    <div class="flex items-center gap-1 shrink-0">
-                      <span
-                        v-if="gtStore.getTechLongTermSummary(tech.name)"
-                        :title="gtStore.getTechLongTermSummary(tech.name).tooltip"
-                        class="text-[8.5px] font-mono font-black px-1.5 py-0.5 rounded border bg-[var(--acc-soft)] text-[var(--acc)] border-[var(--acc-border)]"
-                      >
-                        {{ gtStore.getTechLongTermSummary(tech.name).badgeLabel }}
-                      </span>
-                      <span
-                        v-if="getTechWeekWorkload(tech).hasAbsence"
-                        class="text-[8.5px] font-black px-1.5 py-0.5 rounded border"
-                        :class="isDark ? 'bg-red-500/20 text-red-300 border-red-500/35' : 'bg-red-50 text-red-600 border-red-200'"
-                      >
-                        {{ getTechWeekWorkload(tech).absenceBadge }}
-                      </span>
-                      <span class="text-[9px] font-black px-2 py-0.5 rounded-full border tracking-wider" :class="getTechWeekWorkload(tech).badgeClass">
-                        {{ getTechWeekWorkload(tech).label }}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </transition>
+          <div
+            v-if="isMobileTechDropdownOpen"
+            class="absolute right-0 top-full mt-1.5 w-[290px] max-w-[88vw] rounded-2xl border shadow-2xl z-[160] overflow-hidden flex flex-col max-h-72 overflow-y-auto schedule-custom-scrollbar animate-fadeIn"
+            :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+          >
+            <div
+              class="px-3.5 py-2 border-b text-[9px] font-black uppercase tracking-widest text-slate-400 flex justify-between"
+              :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-100'"
+            >
+              <span>Filtr siatki i matrycy</span>
+              <span>Tydzień</span>
             </div>
 
-            <!-- PRZYCISK SKOKU DO PLANERA TRAS LOGISTYCZNYCH (LogisticsRouteView) -->
             <button
               type="button"
-              @click.stop="jumpToLogisticsRoutes"
-              class="border font-extrabold px-4 py-2.5 rounded-xl text-[11.5px] uppercase tracking-wider hover:border-[var(--acc)] hover:text-[var(--acc)] shadow-sm transition-all flex items-center justify-center gap-2 h-[42px] shrink-0 cursor-pointer whitespace-nowrap"
-              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
-              title="Przejdź bezpośrednio do Planera Tras Logistycznych dla wybranego technika i tygodnia"
+              @click="selectTech('ALL')"
+              class="px-3.5 py-2.5 text-left text-[11px] font-black uppercase tracking-wider border-b flex items-center justify-between gap-2 cursor-pointer"
+              :class="[
+                isDark ? 'border-slate-800 hover:bg-slate-800' : 'border-slate-100 hover:bg-slate-50',
+                store.selectedTechId === 'ALL' ? 'text-[var(--acc)] bg-[var(--acc-soft)]' : ''
+              ]"
             >
-              <svg class="w-4 h-4 text-[var(--acc)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/><circle cx="6" cy="19" r="3"/></svg>
-              <span>Trasy Logistyczne</span>
+              <span>Cała flota (Wszyscy)</span>
+              <span class="text-[9px] font-mono px-2 py-0.5 rounded-full border" :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'">
+                {{ fleetWeekWorkload.label }}
+              </span>
             </button>
 
-            <!-- PRZYCISK DODAWANIA EVENTU -->
             <button
+              v-for="tech in store.techList"
+              :key="'mtech_' + tech.id"
               type="button"
-              @click.stop="openEventModalFromView"
-              class="bg-[var(--acc)] text-white font-extrabold px-5 sm:px-6 py-2.5 rounded-xl text-[12px] uppercase tracking-widest hover:brightness-95 shadow-md transition-all flex items-center justify-center gap-2 h-[42px] shrink-0 cursor-pointer whitespace-nowrap"
-              :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.28)}` }"
+              @click="selectTech(tech.id)"
+              class="px-3.5 py-2.5 text-left text-[11px] font-extrabold border-b last:border-none flex items-center justify-between gap-2 cursor-pointer"
+              :class="[
+                isDark ? 'border-slate-800 hover:bg-slate-800' : 'border-slate-100 hover:bg-slate-50',
+                store.selectedTechId === tech.id ? 'text-[var(--acc)] bg-[var(--acc-soft)]' : ''
+              ]"
             >
-              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              <span>ZAPLANUJ</span>
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: tech.zone_color || tech.color || '#cbd5e1' }"></span>
+                <span class="truncate">{{ tech.name }}</span>
+              </div>
+              <span class="text-[9px] font-black px-2 py-0.5 rounded-full border shrink-0" :class="getTechWeekWorkload(tech).badgeClass">
+                {{ getTechWeekWorkload(tech).label }}
+              </span>
             </button>
-
           </div>
-        </template>
-      </UniversalSearch>
+        </div>
+
+        <!-- Skrót do Planera Tras Logistycznych -->
+        <button
+          type="button"
+          @click.stop="jumpToLogisticsRoutes"
+          class="h-10 px-2.5 rounded-xl border text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shrink-0 active:scale-95 transition-all cursor-pointer"
+          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-700 shadow-2xs'"
+          title="Otwórz Planer Tras Logistycznych"
+        >
+          <svg class="w-3.5 h-3.5 text-[var(--acc)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/><circle cx="6" cy="19" r="3"/></svg>
+          <span class="hidden sm:inline">Trasy</span>
+        </button>
+      </div>
+
+      <!-- Wiersz 3: Pigułki KPI pod kciuk (★ Mój grafik, 5d/7d dla Matrycy, Backlog, Pilne SLA, Dziś) -->
+      <div class="flex items-center gap-1.5 overflow-x-auto schedule-no-scrollbar pb-0.5 -mx-1 px-1">
+        <button
+          v-if="myScheduleTechObj"
+          type="button"
+          @click="toggleMyScheduleFocus"
+          class="h-8 px-3 rounded-xl border text-[11px] font-black whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all active:scale-95 cursor-pointer"
+          :class="String(store.selectedTechId) === String(myScheduleTechObj.id)
+            ? 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-xs'
+            : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-700')"
+        >
+          <span>★ Mój grafik</span>
+        </button>
+
+        <button
+          v-if="isMatrixLayout"
+          type="button"
+          @click="handleSwitchHeaderView(matrixShowWeekend ? '5d' : '7d')"
+          class="h-8 px-3 rounded-xl border text-[10.5px] font-black uppercase whitespace-nowrap shrink-0 transition-all active:scale-95 cursor-pointer"
+          :class="matrixShowWeekend
+            ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
+            : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-600')"
+        >
+          {{ matrixShowWeekend ? '7 dni (z weekendem)' : '5 dni (Pon–Pt)' }}
+        </button>
+
+        <button
+          v-for="pill in mobileKpiPills"
+          :key="pill.id"
+          type="button"
+          @click="setActiveTab(pill.id)"
+          class="h-8 px-3 rounded-xl border text-[11px] font-extrabold whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all active:scale-95 cursor-pointer"
+          :class="(store.activeTabs || ['ALL']).includes(pill.id)
+            ? (pill.filter === 'URGENT'
+              ? 'bg-rose-500 text-white border-rose-500 shadow-xs'
+              : 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-xs')
+            : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-600')"
+        >
+          <span
+            v-if="pill.filter === 'URGENT' && (tabCounts[pill.id] || 0) > 0 && !(store.activeTabs || []).includes(pill.id)"
+            class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse shrink-0"
+          ></span>
+          <span>{{ pill.mobileLabel }}</span>
+          <span class="text-[10px] font-mono font-black opacity-80">{{ tabCounts[pill.id] || 0 }}</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- WIDOK DESKTOPOWY NAGŁÓWKA (>= 1024px — BEZ ZMIAN)                   -->
+    <!-- =================================================================== -->
+    <div class="hidden lg:block shrink-0">
+      <!-- 1. GÓRNE KAFLE KPI -->
+      <UniversalKpi
+        title="Harmonogram Serwisowy"
+        subtitle="Zarządzanie widokiem, filtrami oraz przypisywanie zgłoszeń do techników."
+        :views="headerViews"
+        :activeView="activeHeaderView"
+        @switch-view="handleSwitchHeaderView"
+        :activeTabs="store.activeTabs"
+        :tabs="store.kpiTabs"
+        :tabCounts="tabCounts"
+        @select-tab="setActiveTab"
+        @open-modal="openNewTabModal"
+        @edit-tab="editTab"
+        @delete-tab="confirmDeleteTab"
+        @reorder-tabs="handleReorderTabs"
+        @save-settings="store.saveTabsConfiguration()"
+      />
+
+      <!-- 2. PASEK WYSZUKIWARKI I NARZĘDZI -->
+      <div ref="searchContainerRef" class="relative z-[80] shrink-0">
+        <UniversalSearch
+          :queries="store.searchQueriesMain"
+          placeholder="Szukaj w backlogu i wizytach (np. QP-20536, WROCŁAW, nazwa firmy)..."
+          @add-row="store.searchQueriesMain.push({ id: 'm_' + Date.now(), logic: 'AND', text: '' })"
+          @remove-row="(id) => store.searchQueriesMain = store.searchQueriesMain.filter(q => q.id !== id)"
+        >
+          <template #actions>
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+
+              <!-- DROPDOWN TECHNIKA Z OBŁOŻENIEM TYGODNIOWYM -->
+              <div ref="techDropdownRef" class="relative flex-1 sm:flex-initial sm:w-[275px] xl:w-[300px] shrink-0" @click.stop>
+                <button
+                  type="button"
+                  @click="isTechDropdownOpen = !isTechDropdownOpen"
+                  class="w-full border font-extrabold px-3.5 sm:px-4 py-2.5 rounded-xl text-[12px] hover:border-[var(--acc)] transition-all flex items-center justify-between gap-2 h-[42px] shadow-sm cursor-pointer"
+                  :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-700'"
+                >
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: currentTechColor }"></span>
+                    <span class="truncate uppercase tracking-widest text-[11px]">{{ currentTechName }}</span>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <span class="text-[9px] font-black px-2 py-0.5 rounded-full border tracking-wider" :class="currentTechWorkload.badgeClass">
+                      {{ currentTechWorkload.label }}
+                    </span>
+                    <svg class="w-4 h-4 text-slate-400 transition-transform duration-200" :class="isTechDropdownOpen ? 'rotate-180 text-[var(--acc)]' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+                  </div>
+                </button>
+
+                <transition
+                  enter-active-class="transition duration-150 ease-out"
+                  enter-from-class="opacity-0 -translate-y-1.5"
+                  enter-to-class="opacity-100 translate-y-0"
+                  leave-active-class="transition duration-100 ease-in"
+                  leave-from-class="opacity-100 translate-y-0"
+                  leave-to-class="opacity-0 -translate-y-1.5"
+                >
+                  <div
+                    v-if="isTechDropdownOpen"
+                    class="absolute top-full right-0 mt-2 w-[320px] sm:w-[340px] border rounded-2xl shadow-2xl z-[140] overflow-hidden flex flex-col max-h-80 overflow-y-auto schedule-custom-scrollbar"
+                    :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
+                  >
+                    <div
+                      class="px-4 py-2 border-b text-[9px] font-black uppercase tracking-widest text-slate-400 flex justify-between"
+                      :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-100'"
+                    >
+                      <span>Serwisant</span>
+                      <span>Obłożenie (wybrany tydzień)</span>
+                    </div>
+
+                    <div
+                      @click="selectTech('ALL')"
+                      class="px-4 py-3 text-[11px] font-black uppercase tracking-widest cursor-pointer border-b flex items-center justify-between gap-2 transition-colors"
+                      :class="[
+                        isDark ? 'border-slate-800 hover:bg-slate-800' : 'border-slate-100 hover:bg-slate-50',
+                        store.selectedTechId === 'ALL' ? 'text-[var(--acc)] bg-[var(--acc-soft)]' : (isDark ? 'text-slate-300' : 'text-slate-600')
+                      ]"
+                    >
+                      <span>CAŁA FLOTA (WSZYSCY)</span>
+                      <span
+                        class="text-[9px] font-black px-2 py-0.5 rounded-full border"
+                        :class="isDark ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-200'"
+                      >
+                        {{ fleetWeekWorkload.label }}
+                      </span>
+                    </div>
+
+                    <div
+                      v-for="(tech, tIdx) in store.techList"
+                      :key="tech.id"
+                      @click="selectTech(tech.id)"
+                      class="px-4 py-2.5 text-[11px] font-black uppercase tracking-widest cursor-pointer border-b last:border-none flex items-center justify-between gap-2 transition-colors hover:bg-[var(--acc-soft)]"
+                      :class="[
+                        isDark ? 'border-slate-800' : 'border-slate-200/70',
+                        store.selectedTechId === tech.id
+                          ? 'text-[var(--acc)] bg-[var(--acc-soft)]'
+                          : (isDark ? (tIdx % 2 === 0 ? 'bg-slate-900 text-slate-200' : 'bg-slate-800 text-slate-200') : (tIdx % 2 === 0 ? 'bg-white text-slate-700' : 'bg-slate-200/60 text-slate-700'))
+                      ]"
+                    >
+                      <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: tech.zone_color || tech.color || '#cbd5e1' }"></span>
+                        <span class="truncate">{{ tech.name }}</span>
+                      </div>
+                      <div class="flex items-center gap-1 shrink-0">
+                        <span
+                          v-if="gtStore.getTechLongTermSummary(tech.name)"
+                          :title="gtStore.getTechLongTermSummary(tech.name).tooltip"
+                          class="text-[8.5px] font-mono font-black px-1.5 py-0.5 rounded border bg-[var(--acc-soft)] text-[var(--acc)] border-[var(--acc-border)]"
+                        >
+                          {{ gtStore.getTechLongTermSummary(tech.name).badgeLabel }}
+                        </span>
+                        <span
+                          v-if="getTechWeekWorkload(tech).hasAbsence"
+                          class="text-[8.5px] font-black px-1.5 py-0.5 rounded border"
+                          :class="isDark ? 'bg-red-500/20 text-red-300 border-red-500/35' : 'bg-red-50 text-red-600 border-red-200'"
+                        >
+                          {{ getTechWeekWorkload(tech).absenceBadge }}
+                        </span>
+                        <span class="text-[9px] font-black px-2 py-0.5 rounded-full border tracking-wider" :class="getTechWeekWorkload(tech).badgeClass">
+                          {{ getTechWeekWorkload(tech).label }}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </transition>
+              </div>
+
+              <!-- PRZYCISK SKOKU DO PLANERA TRAS LOGISTYCZNYCH (LogisticsRouteView) -->
+              <button
+                type="button"
+                @click.stop="jumpToLogisticsRoutes"
+                class="border font-extrabold px-4 py-2.5 rounded-xl text-[11.5px] uppercase tracking-wider hover:border-[var(--acc)] hover:text-[var(--acc)] shadow-sm transition-all flex items-center justify-center gap-2 h-[42px] shrink-0 cursor-pointer whitespace-nowrap"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
+                title="Przejdź bezpośrednio do Planera Tras Logistycznych dla wybranego technika i tygodnia"
+              >
+                <svg class="w-4 h-4 text-[var(--acc)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/><circle cx="6" cy="19" r="3"/></svg>
+                <span>Trasy Logistyczne</span>
+              </button>
+
+              <!-- PRZYCISK DODAWANIA EVENTU -->
+              <button
+                type="button"
+                @click.stop="openEventModalFromView"
+                class="bg-[var(--acc)] text-white font-extrabold px-5 sm:px-6 py-2.5 rounded-xl text-[12px] uppercase tracking-widest hover:brightness-95 shadow-md transition-all flex items-center justify-center gap-2 h-[42px] shrink-0 cursor-pointer whitespace-nowrap"
+                :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.28)}` }"
+              >
+                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                <span>ZAPLANUJ</span>
+              </button>
+
+            </div>
+          </template>
+        </UniversalSearch>
+      </div>
     </div>
 
     <!-- 2B. PASEK DŁUGOTERMINOWEGO OBŁOŻENIA AKCJAMI GRUPOWYMI (GT) -->
     <div v-if="visibleGtCampaignsInSchedule.length > 0" class="px-3.5 sm:px-6 lg:px-8 pt-1.5 pb-0.5 shrink-0 z-20">
       <div
-        class="rounded-2xl border border-[var(--acc-border)] bg-[var(--acc-soft)] px-3.5 py-2 flex items-center justify-between gap-2 flex-wrap text-xs"
+        class="rounded-2xl border border-[var(--acc-border)] bg-[var(--acc-soft)] px-3 py-1.5 sm:py-2 flex items-center gap-2 overflow-x-auto schedule-no-scrollbar text-xs"
       >
-        <div class="flex items-center gap-2 flex-wrap min-w-0">
-          <span class="px-2 py-0.5 rounded-md text-[9.5px] font-mono font-black uppercase bg-[var(--acc)] text-white shrink-0">
-            Akcje grupowe GT
-          </span>
-          <button
-            v-for="camp in visibleGtCampaignsInSchedule"
-            :key="camp.id"
-            type="button"
-            @click="jumpFromScheduleToGt(camp.id)"
-            class="px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 hover:border-[var(--acc)] transition-colors cursor-pointer"
-            :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-white border-[#58b347]/35 text-slate-700'"
-          >
-            <strong class="font-mono text-[var(--acc)]">{{ camp.gt_number }}</strong>
-            <span class="truncate max-w-[180px]">{{ camp.title }}</span>
-            <span class="font-mono text-[10px] text-[var(--acc)] font-black">• {{ camp.planned_months }} mies. (do {{ camp.end_date || '-' }})</span>
-          </button>
-        </div>
+        <span class="px-2 py-0.5 rounded-md text-[9.5px] font-mono font-black uppercase bg-[var(--acc)] text-white shrink-0">
+          Akcje GT
+        </span>
+        <button
+          v-for="camp in visibleGtCampaignsInSchedule"
+          :key="camp.id"
+          type="button"
+          @click="jumpFromScheduleToGt(camp.id)"
+          class="px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 hover:border-[var(--acc)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-white border-[#58b347]/35 text-slate-700'"
+        >
+          <strong class="font-mono text-[var(--acc)]">{{ camp.gt_number }}</strong>
+          <span class="truncate max-w-[160px] sm:max-w-[200px]">{{ camp.title }}</span>
+          <span class="font-mono text-[10px] text-[var(--acc)] font-black">• {{ camp.planned_months }}m (do {{ camp.end_date || '-' }})</span>
+        </button>
       </div>
     </div>
 
@@ -311,10 +523,10 @@
       @notify="showToast"
     />
 
-    <!-- POWIADOMIENIE TOAST -->
+    <!-- POWIADOMIENIE TOAST (na mobile uniesione nad Dolny Dok) -->
     <div
       v-show="toast.show"
-      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
+      class="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[38000] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
       :style="{
         backgroundColor: activeAccentHex,
         boxShadow: `0 10px 30px ${hexWithAlpha(activeAccentHex, 0.45)}`
@@ -381,7 +593,7 @@ const jumpFromScheduleToGt = (gtId) => {
 }
 const techniciansStore = useTechniciansStore()
 const settingsStore = useSettingsStore()
-const { isMatrixLayout, reloadLayoutFromStorage } = useScheduleLayout()
+const { isMatrixLayout, setScheduleLayoutMode, reloadLayoutFromStorage } = useScheduleLayout()
 const { checkTicketSearch } = useSearchFilters()
 
 const {
@@ -441,24 +653,101 @@ const handleSwitchHeaderView = (v) => {
 const scheduleListRef = ref(null)
 const searchContainerRef = ref(null)
 const techDropdownRef = ref(null)
+const mobileTechDropdownRef = ref(null)
 const confirmModal = ref({ show: false, message: '', onConfirm: null })
 
 const isTechDropdownOpen = ref(false)
+const isMobileTechDropdownOpen = ref(false)
 const isSearchResultsCollapsed = ref(false)
+
+const mobileScheduleSearchText = computed({
+  get: () => store.searchQueriesMain?.[0]?.text || '',
+  set: (val) => {
+    if (!Array.isArray(store.searchQueriesMain) || store.searchQueriesMain.length === 0) {
+      store.searchQueriesMain = [{ id: 'm_' + Date.now(), logic: 'AND', text: val }]
+    } else {
+      store.searchQueriesMain[0].text = val
+    }
+  }
+})
+
+const mobileActiveMode = computed(() =>
+  isMatrixLayout.value ? 'matrix' : (store.currentView || 'week')
+)
+
+const switchMobileScheduleMode = (mode) => {
+  if (mode === 'matrix') {
+    setScheduleLayoutMode('matrix')
+    return
+  }
+  if (isMatrixLayout.value) {
+    setScheduleLayoutMode('standard')
+  }
+  store.currentView = mode
+  store.saveTabsConfiguration()
+  focusToday()
+}
+
+const myScheduleTechObj = computed(() =>
+  (store.techList || []).find(t => isMyTechRecord(t)) || null
+)
+
+const toggleMyScheduleFocus = () => {
+  const me = myScheduleTechObj.value
+  if (!me) return
+  if (String(store.selectedTechId) === String(me.id)) {
+    store.clearTechShortcutFocus()
+    window.dispatchEvent(new CustomEvent('ekoen:clear-tech-shortcut'))
+  } else {
+    store.toggleTechShortcutFocus(me, true)
+  }
+}
+
+const MOBILE_SCHED_TAB_LABELS = {
+  ALL: 'Backlog',
+  URGENT: 'Pilne <24h',
+  TODAY: 'Wizyty dziś'
+}
+
+const mobileKpiPills = computed(() =>
+  (store.kpiTabs || [])
+    .filter(t => t && !t.isHidden && t.filter !== 'GROUP' && !String(t.id).startsWith('TECH_'))
+    .map(t => ({
+      ...t,
+      mobileLabel: MOBILE_SCHED_TAB_LABELS[t.filter] || t.name
+    }))
+)
 
 const handleGlobalClick = () => {
   isTechDropdownOpen.value = false
+  isMobileTechDropdownOpen.value = false
 }
 
 const handleOutsidePointerDown = (e) => {
   if (techDropdownRef.value && !techDropdownRef.value.contains(e.target)) {
     isTechDropdownOpen.value = false
   }
+  if (mobileTechDropdownRef.value && !mobileTechDropdownRef.value.contains(e.target)) {
+    isMobileTechDropdownOpen.value = false
+  }
 }
 
 const handleGlobalKeydown = (e) => {
   if (e.key === 'Escape') {
     isTechDropdownOpen.value = false
+    isMobileTechDropdownOpen.value = false
+  }
+}
+
+const handleScheduleMobileBack = (e) => {
+  if (isMobileTechDropdownOpen.value) {
+    e.preventDefault()
+    isMobileTechDropdownOpen.value = false
+    return
+  }
+  if (showTabModal.value) {
+    e.preventDefault()
+    showTabModal.value = false
   }
 }
 
@@ -637,6 +926,10 @@ const setActiveTab = (filterId) => {
 
   if (filterId === 'ALL') {
     current = ['ALL']
+    if (store.selectedTechId !== 'ALL') {
+      store.clearTechShortcutFocus()
+      window.dispatchEvent(new CustomEvent('ekoen:clear-tech-shortcut'))
+    }
   } else {
     current = current.filter(id => id !== 'ALL')
     if (current.includes(filterId)) {
@@ -644,6 +937,25 @@ const setActiveTab = (filterId) => {
       if (current.length === 0) current = ['ALL']
     } else {
       current.push(filterId)
+    }
+
+    // Jeśli kliknięto kafelek konkretnego technika (TECH_...), ustaw też siatkę i matrycę na tego technika
+    if (String(filterId).startsWith('TECH_')) {
+      const activeTechTabIds = current.filter(id => String(id).startsWith('TECH_'))
+      if (activeTechTabIds.length === 1) {
+        const matched = store.findTechByAnyRef(activeTechTabIds[0])
+        if (matched) {
+          if (!store.previousTechFilterState) {
+            store.previousTechFilterState = { selectedTechId: store.selectedTechId || 'ALL', activeTabs: ['ALL'] }
+          }
+          store.selectedTechId = matched.id
+        }
+      } else if (activeTechTabIds.length === 0) {
+        store.selectedTechId = store.previousTechFilterState?.selectedTechId || 'ALL'
+        store.previousTechFilterState = null
+      } else {
+        store.selectedTechId = 'ALL'
+      }
     }
   }
 
@@ -658,6 +970,14 @@ const currentTechName = computed(() => {
   return tech ? tech.name : 'CAŁA FLOTA (WSZYSCY)'
 })
 
+const currentTechShortLabel = computed(() => {
+  if (store.selectedTechId === 'ALL') return 'Flota'
+  const tech = store.techList.find(t => t.id === store.selectedTechId)
+  if (!tech?.name) return 'Technik'
+  const parts = String(tech.name).trim().split(/\s+/)
+  return parts.length >= 2 ? `${parts[0][0]}. ${parts.slice(1).join(' ')}` : parts[0]
+})
+
 const currentTechColor = computed(() => {
   if (store.selectedTechId === 'ALL') return activeAccentHex.value
   const tech = store.techList.find(t => t.id === store.selectedTechId)
@@ -667,6 +987,13 @@ const currentTechColor = computed(() => {
 const selectTech = (id) => {
   store.selectedTechId = id
   isTechDropdownOpen.value = false
+  isMobileTechDropdownOpen.value = false
+  if (id === 'ALL') {
+    store.previousTechFilterState = null
+    const nonTech = (store.activeTabs || []).filter(tid => !String(tid).startsWith('TECH_'))
+    store.activeTabs = nonTech.length > 0 ? nonTech : ['ALL']
+    window.dispatchEvent(new CustomEvent('ekoen:clear-tech-shortcut'))
+  }
   store.saveTabsConfiguration()
 }
 
@@ -1252,6 +1579,7 @@ onMounted(() => {
   window.addEventListener('mousedown', handleOutsidePointerDown, true)
   window.addEventListener('keydown', handleGlobalKeydown)
   window.addEventListener('ekoen:jump-schedule', consumePendingScheduleReturn)
+  window.addEventListener('ekoen:mobile-back', handleScheduleMobileBack)
 
   store.fetchScheduleData(false)
   gtStore.fetchGroupTickets(true)
@@ -1307,6 +1635,7 @@ onUnmounted(() => {
   window.removeEventListener('mousedown', handleOutsidePointerDown, true)
   window.removeEventListener('keydown', handleGlobalKeydown)
   window.removeEventListener('ekoen:jump-schedule', consumePendingScheduleReturn)
+  window.removeEventListener('ekoen:mobile-back', handleScheduleMobileBack)
   if (silentScheduleTimer) {
     clearInterval(silentScheduleTimer)
     silentScheduleTimer = null
@@ -1315,6 +1644,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.schedule-no-scrollbar::-webkit-scrollbar { display: none; }
+.schedule-no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 .schedule-custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
 .schedule-custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .schedule-custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 10px; }

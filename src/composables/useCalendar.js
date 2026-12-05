@@ -222,7 +222,7 @@ export function useCalendar() {
 
       const srcHint = String(ticket?.source || ticket?.t_source || ticket?.module || '').toLowerCase()
       const tCodeStr = String(ticket?.ekoen_code || ticket?.ticket_number || ticket?.t_code || ev.ticket_id || '')
-      const isEkoenCode = /^(EKO-|EE_)/i.test(tCodeStr.trim())
+      const isEkoenCode = /^(EKO-|EE_|BEZ-QP-|GT-|(?:QP|ST)-\d+-\d{3})/i.test(tCodeStr.trim())
       const isAxonPattern = /^\d{4,}_/.test(String(ticket?.t_title || ticket?.title || ev.title || ''))
       const sourceBrand = (srcHint.includes('ekoen') || isEkoenCode)
         ? 'EKOEN'

@@ -2,12 +2,12 @@
   <Teleport to="body">
     <div
       v-if="show"
-      class="fixed inset-0 z-[2400] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-4 animate-fadeIn font-sans"
+      class="fixed inset-0 z-[36200] flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-sm p-0 sm:p-4 animate-fadeIn font-sans"
       :style="accentVars"
       @click.self="closeModal"
     >
       <div
-        class="rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden border flex flex-col max-h-[92vh] transition-colors"
+        class="rounded-t-3xl sm:rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden border flex flex-col max-h-[94dvh] sm:max-h-[92vh] transition-colors"
         :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
         @click="closePopovers"
       >
@@ -15,10 +15,10 @@
         <!-- NAGŁÓWEK                                                     -->
         <!-- ============================================================ -->
         <div
-          class="px-7 py-4 border-b flex justify-between items-center shrink-0 gap-3"
+          class="px-4 sm:px-7 py-3.5 sm:py-4 border-b flex justify-between items-center shrink-0 gap-3"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
         >
-          <div class="flex items-center gap-3 min-w-0 flex-wrap">
+          <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-wrap">
             <div
               class="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
               :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
@@ -26,20 +26,20 @@
               <svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             </div>
 
-            <h3 class="text-sm font-black uppercase tracking-widest" :class="isDark ? 'text-white' : 'text-slate-800'">
-              {{ isForeignTechEventLocked ? 'Podgląd Zdarzenia w Grafiku' : (isEditingMode ? 'Edycja Zdarzenia w Grafiku' : 'Kreator Zdarzenia') }}
+            <h3 class="text-xs sm:text-sm font-black uppercase tracking-widest truncate" :class="isDark ? 'text-white' : 'text-slate-800'">
+              {{ isForeignTechEventLocked ? 'Podgląd Zdarzenia' : (isEditingMode ? 'Edycja w Grafiku' : 'Kreator Zdarzenia') }}
             </h3>
             <span
               v-if="isForeignTechEventLocked"
-              class="text-[9.5px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-lg border"
+              class="text-[9.5px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg border"
               :class="isDark ? 'bg-amber-500/15 text-amber-300 border-amber-500/35' : 'bg-amber-50 text-amber-800 border-amber-200'"
             >
-              Tylko podgląd
+              Podgląd
             </span>
 
             <span
               v-if="activeData.ticket_id"
-              class="text-[10px] font-black font-mono px-2.5 py-0.5 rounded-lg border transition-all"
+              class="text-[10px] font-black font-mono px-2 py-0.5 rounded-lg border transition-all"
               :class="isFieldHighlighted('ticket_id') ? 'bg-sky-500/20 text-sky-400 border-sky-400 ring-2 ring-sky-400/40' : ''"
               :style="!isFieldHighlighted('ticket_id') ? { backgroundColor: `${activeAccentHex}15`, borderColor: `${activeAccentHex}38`, color: activeAccentHex } : {}"
             >
@@ -57,7 +57,7 @@
           <button
             type="button"
             @click="closeModal"
-            class="w-8 h-8 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            class="w-9 h-9 sm:w-8 sm:h-8 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0"
             :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-100'"
           >✕</button>
         </div>
@@ -67,39 +67,40 @@
         <!-- ============================================================ -->
         <form
           @submit.prevent="handleSubmit"
-          class="p-6 sm:p-7 space-y-5 overflow-y-auto schedule-custom-scrollbar flex-1"
+          class="p-4 sm:p-7 space-y-4 sm:space-y-5 overflow-y-auto schedule-custom-scrollbar flex-1"
           :class="isDark ? 'bg-[#0b1120]/60' : 'bg-[#f8fafc]'"
         >
           <div
             v-if="isForeignTechEventLocked"
-            class="px-4 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-2"
+            class="px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-2"
             :class="isDark ? 'bg-amber-500/10 border-amber-500/30 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-800'"
           >
             <span>Podgląd wydarzenia przypisanego do innego serwisanta — edycja jest zablokowana.</span>
           </div>
 
-          <div :class="isForeignTechEventLocked ? 'pointer-events-none opacity-80 select-none' : ''" class="space-y-5">
-          <!-- WYBÓR TYPU ZDARZENIA -->
+          <div :class="isForeignTechEventLocked ? 'pointer-events-none opacity-80 select-none' : ''" class="space-y-4 sm:space-y-5">
+          <!-- WYBÓR TYPU ZDARZENIA (RESPONSYWNE ETYKIETY NA 360px+) -->
           <div
-            class="grid grid-cols-3 gap-2.5 rounded-2xl transition-all duration-150"
+            class="grid grid-cols-3 gap-2 sm:gap-2.5 rounded-2xl transition-all duration-150"
             :class="isFieldHighlighted('event_type') ? 'ring-2 ring-sky-400 ring-offset-2' : ''"
           >
             <button
               type="button"
               @click="handleEventTypeChange('service')"
-              class="py-3 px-3 rounded-xl border-2 transition-all flex items-center justify-center gap-2 cursor-pointer"
+              class="py-2.5 sm:py-3 px-2 sm:px-3 rounded-xl border-2 transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer"
               :class="activeData.event_type === 'service'
                 ? 'border-sky-500 bg-sky-500/15 text-sky-500 font-black shadow-2xs'
                 : (isDark ? 'border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 font-bold' : 'border-slate-200 bg-white text-slate-400 hover:border-slate-300 font-bold')"
             >
               <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-              <span class="text-[10px] uppercase tracking-wider truncate">Wizyta Serwisowa</span>
+              <span class="sm:hidden text-[10px] uppercase tracking-wider truncate">Serwis</span>
+              <span class="hidden sm:inline text-[10px] uppercase tracking-wider truncate">Wizyta Serwisowa</span>
             </button>
 
             <button
               type="button"
               @click="handleEventTypeChange('task')"
-              class="py-3 px-3 rounded-xl border-2 transition-all flex items-center justify-center gap-2 cursor-pointer"
+              class="py-2.5 sm:py-3 px-2 sm:px-3 rounded-xl border-2 transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer"
               :style="activeData.event_type === 'task'
                 ? { borderColor: activeAccentHex, backgroundColor: `${activeAccentHex}14`, color: activeAccentHex }
                 : {}"
@@ -108,13 +109,14 @@
                 : (isDark ? 'border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 font-bold' : 'border-slate-200 bg-white text-slate-400 hover:border-slate-300 font-bold')"
             >
               <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></svg>
-              <span class="text-[10px] uppercase tracking-wider truncate">Zadanie Operacyjne</span>
+              <span class="sm:hidden text-[10px] uppercase tracking-wider truncate">Zadanie</span>
+              <span class="hidden sm:inline text-[10px] uppercase tracking-wider truncate">Zadanie Operacyjne</span>
             </button>
 
             <button
               type="button"
               @click="handleEventTypeChange('absence')"
-              class="py-3 px-3 rounded-xl border-2 transition-all flex items-center justify-center gap-2 cursor-pointer"
+              class="py-2.5 sm:py-3 px-2 sm:px-3 rounded-xl border-2 transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer"
               :class="activeData.event_type === 'absence'
                 ? 'border-rose-500 bg-rose-500/15 text-rose-500 font-black shadow-2xs'
                 : (isDark ? 'border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 font-bold' : 'border-slate-200 bg-white text-slate-400 hover:border-slate-300 font-bold')"
@@ -469,16 +471,17 @@
         </form>
 
         <!-- ============================================================ -->
-        <!-- STOPKA                                                       -->
+        <!-- STOPKA (KOMPAKTOWA NA MOBILE + SAFE-AREA)                    -->
         <!-- ============================================================ -->
         <div
-          class="px-7 py-4 border-t flex items-center gap-2.5 shrink-0 flex-wrap"
+          class="px-4 sm:px-7 py-3.5 sm:py-4 border-t flex items-center gap-2 sm:gap-2.5 shrink-0 flex-wrap"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
+          style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));"
         >
           <button
             type="button"
             @click="closeModal"
-            class="px-5 py-3 border font-extrabold rounded-xl text-xs uppercase tracking-wider transition-colors cursor-pointer shrink-0"
+            class="px-4 sm:px-5 py-2.5 sm:py-3 border font-extrabold rounded-xl text-xs uppercase tracking-wider transition-colors cursor-pointer shrink-0"
             :class="[
               isDark ? 'border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700' : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100',
               isForeignTechEventLocked && activeData.event_type === 'absence' ? 'ml-auto' : ''
@@ -1466,8 +1469,24 @@ const handleKeydown = (e) => {
   closeModal()
 }
 
-onMounted(() => window.addEventListener('keydown', handleKeydown))
-onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
+const handleScheduleModalMobileBack = (e) => {
+  if (!props.show) return
+  e.preventDefault()
+  if (isQpDropdownOpen.value || isTechDropdownOpen.value) {
+    closePopovers()
+    return
+  }
+  closeModal()
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
+  window.addEventListener('ekoen:mobile-back', handleScheduleModalMobileBack)
+})
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown)
+  window.removeEventListener('ekoen:mobile-back', handleScheduleModalMobileBack)
+})
 </script>
 
 <style scoped>
