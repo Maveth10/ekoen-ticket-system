@@ -93,7 +93,7 @@
               <div class="flex items-center gap-2 flex-wrap text-[11px] font-semibold text-slate-400 mt-1">
                 <span class="font-bold" :class="isDark ? 'text-slate-300' : 'text-slate-600'">{{ grp.client_name || getClientName(grp.client_id) }}</span>
                 <span v-if="grp.cpo_operator">• CPO: <strong class="text-[var(--acc)]">{{ grp.cpo_operator }}</strong></span>
-                <span>• 📍 {{ getLocationString(grp) }}</span>
+                <span>• {{ getLocationString(grp) }}</span>
                 <span v-if="!grp.gps_lat || !grp.gps_lng" class="text-amber-500 font-black text-[10px]">(Brak GPS)</span>
               </div>
             </div>
@@ -139,7 +139,7 @@
           </div>
 
           <!-- Prawa sekcja: Licznik awarii + Akcje + Strzałka rozwinięcia -->
-          <div class="flex items-center gap-2 ml-auto shrink-0" @click.stop>
+          <div class="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0" @click.stop>
             <span
               v-if="getUnitTickets(grp).length > 0"
               class="px-2.5 py-1 rounded-xl border text-[10px] font-black uppercase tracking-wider"
@@ -147,6 +147,18 @@
             >
               Awarie: {{ getUnitTickets(grp).length }}
             </span>
+
+            <a
+              v-if="getExternalNavUrl(grp)"
+              :href="getExternalNavUrl(grp)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="hidden sm:flex w-8 h-8 rounded-xl border items-center justify-center transition-colors hover:text-emerald-500"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-500'"
+              title="Nawiguj GPS (Google Maps)"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+            </a>
 
             <button
               type="button"
@@ -177,6 +189,55 @@
                 : (isDark ? 'border-slate-700 text-slate-400 bg-slate-800' : 'border-slate-200 text-slate-400 bg-white')"
             >
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+          </div>
+
+          <!-- Mobilny pasek SLA, opiekuna i szybkiej akcji pod kciuk (< 768px) -->
+          <div
+            class="md:hidden w-full pt-2.5 mt-0.5 border-t flex items-center justify-between gap-2 flex-wrap"
+            :class="isDark ? 'border-slate-800' : 'border-slate-200/80'"
+            @click.stop
+          >
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="px-2 py-0.5 rounded-md text-[9px] font-black uppercase border" :class="getCostModelMeta(grp.cost_model).cls">
+                {{ getCostModelMeta(grp.cost_model).shortLabel }}
+              </span>
+              <span
+                v-if="grp.sla_hours"
+                class="px-2 py-0.5 rounded-md text-[9px] font-mono font-black uppercase border"
+                :class="isDark ? 'bg-indigo-500/15 border-indigo-500/35 text-indigo-300' : 'bg-indigo-50 border-indigo-200 text-indigo-700'"
+              >
+                SLA {{ grp.sla_hours }}
+              </span>
+              <span
+                v-if="grp.technician_id"
+                class="border px-2 py-0.5 rounded-md text-[9px] font-black uppercase truncate max-w-[130px]"
+                :class="isDark ? 'text-slate-100' : 'text-slate-800'"
+                :style="getSingleTechStyle(grp.technician_id)"
+              >
+                {{ grp.technician_id }}
+              </span>
+            </div>
+
+            <div class="flex items-center gap-1.5 ml-auto">
+              <a
+                v-if="getExternalNavUrl(grp)"
+                :href="getExternalNavUrl(grp)"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="h-8 px-2.5 rounded-xl border text-[10px] font-black uppercase tracking-wider flex items-center gap-1 active:scale-95 transition-all"
+                :class="isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'"
+              >
+                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+                <span>GPS</span>
+              </a>
+              <button
+                type="button"
+                @click="$emit('create-ticket', getShortId(grp.public_id))"
+                class="h-8 px-2.5 rounded-xl bg-[var(--acc)] text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
+              >
+                <span>+ Zgłoszenie</span>
+              </button>
             </div>
           </div>
         </div>
@@ -311,21 +372,115 @@
             </div>
           </div>
 
-          <!-- 3. Lista Satelit w Hubie (Karty mobile + Tabela z mocną zebrą na desktopie) -->
+          <!-- 3. Lista Satelit w Hubie (Karty mobilne <768px + Tabela z mocną zebrą >=768px) -->
           <div
             v-if="grp.satellites.length > 0"
-            class="rounded-2xl border"
+            class="rounded-2xl border overflow-hidden"
             :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
           >
             <div
-              class="px-4 py-2.5 rounded-t-2xl border-b flex items-center justify-between text-[10px] font-black uppercase tracking-widest"
+              class="px-4 py-2.5 border-b flex items-center justify-between text-[10px] font-black uppercase tracking-widest"
               :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'"
             >
-              <span>Satelity / Punkty ładowania podpięte do Huba ({{ grp.satellites.length }})</span>
+              <span>Satelity / Punkty ładowania ({{ grp.satellites.length }})</span>
             </div>
 
-            <div class="w-full max-md:overflow-x-auto custom-scrollbar">
-              <table class="w-full max-md:min-w-[680px] text-left text-xs border-collapse">
+            <!-- Mobilne karty satelit (< 768px) -->
+            <div class="md:hidden divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
+              <div
+                v-for="(sat, sIdx) in grp.satellites"
+                :key="'msat_' + (sat.uid || sat.public_id || sIdx)"
+                class="p-3.5 space-y-2"
+                :class="getZebraRowClass(sat.uid, sIdx)"
+              >
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        @click="$emit('open-analytics', getShortId(sat.public_id))"
+                        class="text-sm font-mono font-black text-[var(--acc)] hover:underline cursor-pointer"
+                      >
+                        {{ getShortId(sat.public_id) }}
+                      </button>
+                      <span class="text-xs font-extrabold" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                        {{ sat.name || `Satelita #${sIdx + 1}` }}
+                      </span>
+                      <span
+                        v-if="store.getTicketsByQpString(sat.public_id).length === 0"
+                        class="px-2 py-0.5 rounded text-[9px] font-black uppercase border"
+                        :class="isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200'"
+                      >
+                        Sprawna
+                      </span>
+                    </div>
+                    <div class="text-[11px] font-semibold text-slate-400 mt-0.5">
+                      {{ sat.model || 'SAT 400' }}
+                      <span v-if="sat.connectors"> • {{ sat.connectors }}</span>
+                      <span v-if="sat.serial_number" class="font-mono"> • S/N: {{ sat.serial_number }}</span>
+                    </div>
+                    <div v-if="sat.inspection_date || sat.notes" class="text-[10.5px] text-slate-400 mt-0.5">
+                      <span v-if="sat.inspection_date" :class="getUdtMeta(sat.inspection_date).cls">UDT: {{ getUdtMeta(sat.inspection_date).text }}</span>
+                      <span v-if="sat.notes" class="ml-1.5">{{ sat.notes }}</span>
+                    </div>
+                  </div>
+
+                  <button
+                    v-if="canManage"
+                    type="button"
+                    @click="removeSatelliteInline(grp, sat.uid || sat.public_id)"
+                    class="w-7 h-7 rounded-lg border flex items-center justify-center text-slate-400 hover:text-rose-500 text-xs font-black shrink-0 cursor-pointer"
+                    :class="isDark ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'"
+                    title="Usuń satelitę"
+                  >✕</button>
+                </div>
+
+                <div v-if="store.getTicketsByQpString(sat.public_id).length > 0" class="flex flex-wrap gap-1.5">
+                  <button
+                    v-for="tk in store.getTicketsByQpString(sat.public_id)"
+                    :key="tk.raw_id"
+                    type="button"
+                    @click="$emit('jump-ticket', { ...tk, qp_match: getShortId(sat.public_id) })"
+                    class="px-2.5 py-1 rounded-lg border text-[10px] font-mono font-black cursor-pointer flex items-center gap-1"
+                    :class="isDark ? 'bg-red-500/20 border-red-500/40 text-red-300' : 'bg-red-50 border-red-200 text-red-600'"
+                  >
+                    <span>#{{ tk.display_id }} ({{ tk.technician_id || 'Brak tech.' }}) ↗</span>
+                  </button>
+                </div>
+
+                <div class="flex items-center gap-1.5 pt-1">
+                  <a
+                    v-if="getEosStationUrl(sat.public_id)"
+                    :href="getEosStationUrl(sat.public_id)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="h-8 px-3 rounded-xl border text-[10px] font-black uppercase tracking-wider flex items-center justify-center"
+                    :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
+                  >
+                    E<span class="text-[var(--acc)]">{}</span>S ↗
+                  </a>
+                  <button
+                    type="button"
+                    @click="$emit('open-analytics', getShortId(sat.public_id))"
+                    class="h-8 px-3 rounded-xl border text-[10px] font-black uppercase tracking-wider cursor-pointer"
+                    :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
+                  >
+                    Historia
+                  </button>
+                  <button
+                    type="button"
+                    @click="$emit('create-ticket', getShortId(sat.public_id))"
+                    class="ml-auto h-8 px-3 rounded-xl bg-[var(--acc-soft)] border border-[var(--acc-border)] text-[var(--acc)] text-[10px] font-black uppercase tracking-wider cursor-pointer"
+                  >
+                    + Zgłoszenie
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tabela satelit na tabletach i komputerach (>= 768px) -->
+            <div class="hidden md:block w-full overflow-x-auto custom-scrollbar">
+              <table class="w-full text-left text-xs border-collapse">
                 <thead
                   class="text-[9.5px] font-black uppercase tracking-widest border-b sticky top-0 z-[70] shadow-xs"
                   :class="isDark ? 'bg-[#0b1120] text-slate-400 border-slate-800' : 'bg-slate-50 text-slate-500 border-slate-200'"
@@ -371,11 +526,12 @@
                           <span
                             v-for="tk in store.getTicketsByQpString(sat.public_id)"
                             :key="tk.raw_id"
-                            @click="emitCopy(tk.display_id, 'ID Zgłoszenia')"
-                            class="px-2 py-0.5 rounded-md border text-[10px] font-mono font-black cursor-pointer"
+                            @click="$emit('jump-ticket', { ...tk, qp_match: getShortId(sat.public_id) })"
+                            class="px-2 py-0.5 rounded-md border text-[10px] font-mono font-black cursor-pointer hover:brightness-95"
                             :class="isDark ? 'bg-red-500/20 border-red-500/40 text-red-300' : 'bg-red-50 border-red-200 text-red-600'"
+                            title="Przejdź do tego zgłoszenia"
                           >
-                            #{{ tk.display_id }} ({{ tk.technician_id || 'Brak tech.' }})
+                            #{{ tk.display_id }} ({{ tk.technician_id || 'Brak tech.' }}) ↗
                           </span>
                         </template>
                         <span
@@ -405,15 +561,16 @@
           <!-- Aktywne zgłoszenia bezpośrednio na jednostce głównej (dla pojedynczych stacji lub szafy Huba) -->
           <div v-if="store.getTicketsByQpString(grp.public_id).length > 0" class="flex items-center gap-2 flex-wrap text-xs">
             <span class="text-[10px] font-black uppercase tracking-wider text-red-500">Aktywne zgłoszenia na jednostce głównej:</span>
-            <span
+            <button
               v-for="tk in store.getTicketsByQpString(grp.public_id)"
               :key="tk.raw_id"
-              @click="emitCopy(tk.display_id, 'ID Zgłoszenia')"
+              type="button"
+              @click="$emit('jump-ticket', { ...tk, qp_match: getShortId(grp.public_id) })"
               class="px-2.5 py-1 rounded-lg border font-mono font-black text-[11px] cursor-pointer"
               :class="isDark ? 'bg-red-500/20 border-red-500/40 text-red-300' : 'bg-red-50 border-red-200 text-red-600'"
             >
-              #{{ tk.display_id }} • {{ tk.status }} ({{ tk.technician_id }})
-            </span>
+              #{{ tk.display_id }} • {{ tk.status }} ({{ tk.technician_id }}) ↗
+            </button>
           </div>
         </div>
       </div>
@@ -424,8 +581,8 @@
     <!-- ========================================================================= -->
     <template v-else>
 
-      <!-- A. WIDOK MOBILNY I TABLETOWY (< 1024px — KARTY Z ZEBRĄ) -->
-      <div class="lg:hidden flex flex-col gap-2.5">
+      <!-- A. WIDOK MOBILNY I TABLETOWY (< 1024px — KARTY TERENOWE POD KCIUK) -->
+      <div class="lg:hidden flex flex-col gap-3">
         <div
           v-if="stations.length === 0"
           class="p-10 text-center font-bold rounded-2xl border shadow-sm"
@@ -434,110 +591,229 @@
           Brak stacji w bazie spełniających zadane kryteria.
         </div>
 
-        <div
-          v-for="(s, idx) in stations"
-          :key="'mob_st_' + s.id"
-          class="station-card rounded-2xl border p-3.5 space-y-2.5 transition-colors shadow-2xs"
-          :class="[
-            getMobileCardZebraClass(s.id, idx),
-            mutedIds.has(s.id) ? 'opacity-50' : ''
-          ]"
-        >
-          <div class="flex items-start justify-between gap-2">
-            <div class="flex items-start gap-2.5 min-w-0">
-              <div
-                @click.stop="$emit('toggle-select', s.id)"
-                class="w-1.5 h-6 mt-0.5 rounded-full cursor-pointer transition-all shrink-0"
-                :class="selectedIds.includes(s.id)
-                  ? 'bg-[var(--acc)] shadow-[0_0_8px_var(--acc-glow)] scale-y-110'
-                  : (isDark ? 'bg-slate-700' : 'bg-slate-300')"
-              ></div>
-
-              <div class="min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
+        <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div
+            v-for="(s, idx) in stations"
+            :key="'mob_st_' + s.id"
+            class="station-card rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-all shadow-2xs"
+            :class="[
+              getMobileCardZebraClass(s.id, idx),
+              getRowTickets(s.id).length > 0 && !mutedIds.has(s.id) ? 'border-l-4 !border-l-rose-500' : '',
+              mutedIds.has(s.id) ? 'opacity-55' : ''
+            ]"
+          >
+            <!-- 1. Góra karty: Zaznaczenie + QP + Model + Region + Edycja / Wycisz -->
+            <div class="space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-start gap-2.5 min-w-0">
                   <button
+                    v-if="canManage"
                     type="button"
-                    @click="$emit('open-analytics', getShortId(s.public_id))"
-                    class="text-sm font-mono font-black text-[var(--acc)] hover:underline cursor-pointer"
+                    @click.stop="$emit('toggle-select', s.id)"
+                    class="w-4 h-7 flex items-center justify-center shrink-0 cursor-pointer"
+                    title="Zaznacz stację"
                   >
-                    {{ getShortId(s.public_id) }}
+                    <span
+                      class="w-1.5 h-6 rounded-full transition-all"
+                      :class="selectedIds.includes(s.id)
+                        ? 'bg-[var(--acc)] shadow-[0_0_8px_var(--acc-glow)] scale-y-110'
+                        : (isDark ? 'bg-slate-700' : 'bg-slate-300')"
+                    ></span>
                   </button>
+
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        @click="$emit('open-analytics', getShortId(s.public_id))"
+                        class="text-base font-mono font-black tracking-tight text-[var(--acc)] active:opacity-75 cursor-pointer"
+                      >
+                        {{ getShortId(s.public_id) }}
+                      </button>
+
+                      <span
+                        v-if="s.model && s.model !== '-'"
+                        class="px-2 py-0.5 rounded-md text-[9.5px] font-extrabold border truncate max-w-[150px]"
+                        :class="isDark ? 'bg-slate-950/70 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 text-slate-700'"
+                      >
+                        {{ s.model }}
+                      </span>
+
+                      <span
+                        v-if="getRowTickets(s.id).length === 0"
+                        class="px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase border"
+                        :class="isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200'"
+                      >
+                        OK
+                      </span>
+                    </div>
+
+                    <div
+                      @click="emitCopy(getClientName(s.client_id), 'Klient')"
+                      class="text-xs font-extrabold truncate mt-0.5 cursor-pointer"
+                      :class="isDark ? 'text-slate-100' : 'text-slate-800'"
+                    >
+                      {{ getClientName(s.client_id) }}
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Prawy górny róg: Region + szybka edycja/wyciszenie -->
+                <div class="flex items-center gap-1 shrink-0">
                   <span
-                    class="px-2 py-0.5 rounded text-[9px] font-black uppercase border inline-flex items-center gap-1"
+                    class="px-2 py-0.5 rounded-md text-[9px] font-black uppercase border inline-flex items-center gap-1 max-w-[115px] truncate"
                     :class="getRegionMeta(s.region || s.country).cls"
                     :style="getRegionMeta(s.region || s.country).style"
                   >
                     <span v-if="getRegionMeta(s.region || s.country).flag">{{ getRegionMeta(s.region || s.country).flag }}</span>
-                    <span>{{ getRegionMeta(s.region || s.country).label }}</span>
+                    <span class="truncate">{{ getRegionMeta(s.region || s.country).label }}</span>
                   </span>
+
+                  <button
+                    v-if="canManage"
+                    type="button"
+                    @click="$emit('open-edit', s.id)"
+                    class="w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer active:scale-95 transition-all"
+                    :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-500'"
+                    title="Edytuj parametry stacji"
+                  >
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                  </button>
+
+                  <button
+                    type="button"
+                    @click="$emit('toggle-mute', s.id)"
+                    class="w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer active:scale-95 transition-all"
+                    :class="mutedIds.has(s.id)
+                      ? 'bg-amber-500/20 border-amber-500/45 text-amber-500'
+                      : (isDark ? 'bg-slate-900 border-slate-700 text-slate-400' : 'bg-white border-slate-200 text-slate-400')"
+                    :title="mutedIds.has(s.id) ? 'Odwycisz stację' : 'Wycisz powiadomienia awarii'"
+                  >
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                  </button>
                 </div>
-                <div class="text-xs font-extrabold truncate mt-0.5" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
-                  {{ getClientName(s.client_id) }}
-                </div>
+              </div>
+
+              <!-- 2. Adres + Wskazówki dojazdu / kod bramy na wierzchu -->
+              <div
+                @click="emitCopy(getLocationString(s), 'Adres stacji')"
+                class="text-xs font-semibold flex items-start gap-1.5 leading-snug cursor-pointer"
+                :class="isDark ? 'text-slate-300' : 'text-slate-600'"
+              >
+                <svg class="w-3.5 h-3.5 mt-0.5 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+                <span class="break-words">
+                  {{ getLocationString(s) }}
+                  <span v-if="!s.gps_lat || !s.gps_lng" class="text-amber-500 font-black text-[10px] ml-1">(Brak GPS)</span>
+                </span>
+              </div>
+
+              <div
+                v-if="getStationLogisticsNote(s)"
+                class="px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold leading-snug"
+                :class="isDark ? 'bg-amber-500/10 border-amber-500/30 text-amber-200' : 'bg-amber-50/90 border-amber-200 text-amber-900'"
+              >
+                <span class="font-black uppercase text-[9.5px] mr-1">Wjazd / Info:</span>{{ getStationLogisticsNote(s) }}
+              </div>
+
+              <!-- 3. Opiekun + UDT + Aktywne awarie (1-klik otwiera zgłoszenie) -->
+              <div class="flex items-center justify-between gap-2 flex-wrap pt-1">
+                <span
+                  v-if="s.technician_id && s.technician_id !== 'Auto (Geo)'"
+                  class="border px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider truncate max-w-[200px]"
+                  :class="isDark ? 'text-slate-100' : 'text-slate-800'"
+                  :style="getSingleTechStyle(s.technician_id)"
+                >
+                  {{ s.technician_id }}
+                </span>
+                <span v-else class="text-[10px] font-bold text-slate-400">Brak opiekuna</span>
+
+                <span v-if="s.inspection_date" class="text-[10.5px] ml-auto" :class="getUdtMeta(s.inspection_date).cls">
+                  UDT: {{ getUdtMeta(s.inspection_date).text }}
+                </span>
+              </div>
+
+              <div v-if="getRowTickets(s.id).length > 0 && !mutedIds.has(s.id)" class="flex flex-col gap-1.5 pt-0.5">
+                <button
+                  v-for="t in getRowTickets(s.id)"
+                  :key="'mt_' + t.display_id"
+                  type="button"
+                  @click="$emit('jump-ticket', { ...t, qp_match: getShortId(s.public_id) })"
+                  class="w-full px-3 py-1.5 rounded-xl border text-left flex items-center justify-between gap-2 active:scale-[0.99] transition-transform cursor-pointer"
+                  :class="isDark ? 'bg-rose-500/15 border-rose-500/35 text-rose-200' : 'bg-rose-50 border-rose-200 text-rose-900'"
+                >
+                  <div class="min-w-0 flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping shrink-0"></span>
+                    <span class="font-mono font-black text-xs shrink-0">#{{ t.display_id }}</span>
+                    <span class="text-[10.5px] font-bold truncate opacity-85">• {{ t.status }}</span>
+                  </div>
+                  <span class="text-[10px] font-black uppercase shrink-0">Otwórz ↗</span>
+                </button>
               </div>
             </div>
 
-            <div class="flex items-center gap-1 shrink-0">
+            <!-- 4. Dolny pasek 4 akcji pod kciuk: Nawiguj GPS | EOS | Mapa | + Zgłoszenie -->
+            <div
+              class="grid grid-cols-4 gap-1.5 pt-2.5 border-t"
+              :class="isDark ? 'border-slate-800' : 'border-slate-200/80'"
+            >
+              <a
+                v-if="getExternalNavUrl(s)"
+                :href="getExternalNavUrl(s)"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="h-9 px-2 rounded-xl border text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1 active:scale-95 transition-all"
+                :class="isDark
+                  ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-800'"
+              >
+                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+                <span class="truncate">GPS</span>
+              </a>
+              <span
+                v-else
+                class="h-9 px-2 rounded-xl border text-[10px] font-bold uppercase flex items-center justify-center opacity-40"
+                :class="isDark ? 'border-slate-800 text-slate-500' : 'border-slate-200 text-slate-400'"
+              >
+                Brak GPS
+              </span>
+
+              <a
+                v-if="getEosStationUrl(s.public_id)"
+                :href="getEosStationUrl(s.public_id)"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="h-9 px-2 rounded-xl border text-[10px] font-black uppercase tracking-wider flex items-center justify-center active:scale-95 transition-all"
+                :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-slate-900 border-slate-900 text-white'"
+              >
+                <span>E<span class="text-[var(--acc)]">{}</span>S ↗</span>
+              </a>
+              <button
+                v-else
+                type="button"
+                @click="$emit('open-analytics', getShortId(s.public_id))"
+                class="h-9 px-2 rounded-xl border text-[10px] font-black uppercase tracking-wider flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+                :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
+              >
+                Historia
+              </button>
+
               <button
                 type="button"
                 @click="jumpToMap(s)"
-                class="w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer transition-colors hover:text-sky-500"
-                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-500'"
-                title="Skocz do mapy"
+                class="h-9 px-2 rounded-xl border text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1 active:scale-95 transition-all cursor-pointer"
+                :class="isDark ? 'bg-slate-800 border-slate-700 text-sky-300' : 'bg-sky-50 border-sky-200 text-sky-800'"
               >
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+                <span class="truncate">Mapa</span>
               </button>
-              <button
-                v-if="canManage"
-                type="button"
-                @click="$emit('open-edit', s.id)"
-                class="w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer transition-colors hover:text-[var(--acc)]"
-                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-500'"
-                title="Edytuj stację"
-              >
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
-              </button>
+
               <button
                 type="button"
-                @click="$emit('toggle-mute', s.id)"
-                class="w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer transition-colors hover:text-amber-500"
-                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-500'"
+                @click="$emit('create-ticket', getShortId(s.public_id))"
+                class="h-9 px-2 rounded-xl bg-[var(--acc)] text-white text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-0.5 shadow-2xs active:scale-95 transition-all cursor-pointer"
               >
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                <span class="truncate">+ Zgłosz.</span>
               </button>
-            </div>
-          </div>
-
-          <div class="text-[11px] flex items-center justify-between gap-2 flex-wrap" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
-            <span class="font-medium truncate">
-              📍 {{ getLocationString(s) }}
-              <span v-if="!s.gps_lat || !s.gps_lng" class="text-amber-500 font-black ml-1">(Brak GPS)</span>
-            </span>
-            <span class="font-bold text-slate-400 shrink-0">{{ s.model || '-' }}</span>
-          </div>
-
-          <div class="flex items-center justify-between gap-2 flex-wrap pt-2 border-t" :class="isDark ? 'border-slate-700/70' : 'border-slate-200/80'">
-            <span
-              v-if="s.technician_id && s.technician_id !== 'Auto (Geo)'"
-              class="border px-2.5 py-0.5 rounded-md text-[9.5px] font-black uppercase tracking-wider truncate max-w-[180px]"
-              :class="isDark ? 'text-slate-100' : 'text-slate-800'"
-              :style="getSingleTechStyle(s.technician_id)"
-            >
-              {{ s.technician_id }}
-            </span>
-            <span v-else class="text-[10px] font-bold text-slate-400">Brak opiekuna</span>
-
-            <div class="flex items-center gap-2 ml-auto">
-              <span v-if="s.inspection_date" class="text-[10px]" :class="getUdtMeta(s.inspection_date).cls">
-                UDT: {{ getUdtMeta(s.inspection_date).text }}
-              </span>
-              <span
-                v-for="t in getRowTickets(s.id)"
-                :key="'mt_' + t.display_id"
-                class="px-2 py-0.5 rounded-md border text-[9.5px] font-mono font-black text-[var(--acc)] border-[var(--acc-border)] bg-[var(--acc-soft)]"
-              >
-                #{{ t.display_id }}
-              </span>
             </div>
           </div>
         </div>
@@ -658,14 +934,30 @@
                   </div>
                 </div>
 
-                <!-- PUBLIC ID -->
-                <div v-else-if="col.id === 'public_id'" class="h-[76px] flex items-center font-mono font-black text-xs" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                <!-- PUBLIC ID + PRZYCISK EOS POD NUMEREM QP -->
+                <div v-else-if="col.id === 'public_id'" class="h-[76px] flex flex-col justify-center gap-1 font-mono font-black text-xs min-w-0" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
                   <div class="stations-m-tooltip-wrapper w-full flex items-center min-w-0">
                     <span @click.stop="$emit('open-analytics', getShortId(s.public_id))" class="truncate block w-full cursor-pointer hover:text-[var(--acc)] transition-colors">
                       {{ getShortId(s.public_id) }}
                     </span>
                     <div class="stations-m-tooltip stations-m-tooltip-left">Otwórz analitykę (Pełne ID: {{ s.public_id || '-' }})</div>
                   </div>
+
+                  <a
+                    v-if="getEosStationUrl(s.public_id)"
+                    :href="getEosStationUrl(s.public_id)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    @click.stop
+                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[9px] font-black tracking-wider w-fit transition-colors"
+                    :class="isDark
+                      ? 'bg-slate-950/80 border-slate-700 text-slate-300 hover:border-[var(--acc)] hover:text-white'
+                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-[#58b347]/50 hover:text-[#2c6623]'"
+                    title="Otwórz stację w systemie EOS"
+                  >
+                    <span>E<span class="text-slate-400">{</span><span class="text-[#58b347]">}</span>S</span>
+                    <svg class="w-2.5 h-2.5 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M7 17L17 7M17 7H7M17 7v10"/></svg>
+                  </a>
                 </div>
 
                 <!-- CLIENT -->
@@ -912,7 +1204,7 @@ const props = defineProps({
 const emit = defineEmits([
   'sort', 'toggle-select-all', 'toggle-select', 'toggle-mute-all', 'toggle-mute',
   'drag-start', 'drop-col', 'open-analytics', 'open-edit', 'notify', 'copy',
-  'quick-save-ekoen'
+  'quick-save-ekoen', 'create-ticket', 'jump-ticket'
 ])
 
 const store = useStationsStore()
@@ -1210,6 +1502,29 @@ const syncPairedCellScroll = (e, stationId) => {
     if (el !== e.target) el.scrollTop = top
   })
 }
+
+const getExternalNavUrl = (s) => {
+  if (!s) return ''
+  const lat = parseFloat(String(s.gps_lat || '').replace(',', '.'))
+  const lng = parseFloat(String(s.gps_lng || '').replace(',', '.'))
+  if (!isNaN(lat) && !isNaN(lng)) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
+  }
+  const addr = [s.street, s.street_number, s.city, s.country].map(x => String(x || '').trim()).filter(Boolean).join(', ')
+  if (addr) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr)}`
+  }
+  return ''
+}
+
+const getEosStationUrl = (qpRaw) => {
+  const shortQp = getShortId(qpRaw)
+  if (!shortQp || shortQp === '-' || !/^QP-\d+/i.test(shortQp)) return ''
+  return `https://sm-eos.ocpps.ekoenergetyka.com.pl/management/chargepoint?chargePointId=${encodeURIComponent(shortQp)}`
+}
+
+const getStationLogisticsNote = (s) =>
+  String(s?.logistics_info || s?.additional_info || s?.notes || '').trim()
 
 const jumpToMap = (s) => {
   if (!s) return

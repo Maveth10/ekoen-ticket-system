@@ -51,49 +51,92 @@
       </button>
     </div>
 
-    <!-- DYSKRETNY PODPIS TWÓRCÓW (Lewy dolny róg) -->
-    <div v-if="!isEditMode" class="fixed bottom-5 left-6 z-[105] hidden md:block">
+    <!-- GÓRNY PASEK MOBILNY / TABLETOWY (< 1024px) -->
+    <header
+      class="lg:hidden shrink-0 px-4 pt-4 pb-2 flex items-center justify-between gap-3 relative z-20"
+      style="padding-top: max(1rem, env(safe-area-inset-top, 0px));"
+    >
+      <div class="flex items-center gap-3 min-w-0">
+        <div
+          class="w-10 h-10 rounded-2xl flex items-center justify-center border shrink-0 shadow-xs"
+          :class="isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white/90 border-slate-200'"
+        >
+          <svg viewBox="0 0 200 200" class="w-6 h-6" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="100" cy="100" r="90" :stroke="activeAccentHex" stroke-width="14" />
+            <circle cx="100" cy="100" r="68" :fill="activeAccentHex" />
+            <path d="M85 70H135V85H85V70ZM65 92.5H115V107.5H65V92.5ZM85 115H135V130H85V115Z" fill="white" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="font-black text-base tracking-tight leading-none" :class="isDark ? 'text-white' : 'text-slate-900'">
+            EKO<span :style="{ color: activeAccentHex }">EN</span>
+          </div>
+          <div class="text-[11px] font-bold text-slate-400 truncate mt-0.5">
+            {{ formatAccountName(userEmail) || userRole || 'Pulpit mobilny' }}
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          @click="emit('logout')"
+          class="h-10 px-3.5 rounded-2xl border flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider active:scale-95 transition-all cursor-pointer"
+          :class="isDark
+            ? 'bg-slate-900/90 text-slate-300 border-slate-800 active:bg-rose-950/80 active:text-rose-300'
+            : 'bg-white/90 text-slate-600 border-slate-200 active:bg-red-50 active:text-red-600 shadow-2xs'"
+        >
+          <LogOut class="w-4 h-4" :stroke-width="2.3" />
+          <span class="hidden sm:inline">Wyloguj</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- DYSKRETNY PODPIS TWÓRCÓW (Tylko Desktop) -->
+    <div v-if="!isEditMode" class="fixed bottom-5 left-6 z-[105] hidden lg:block">
       <SystemCredits variant="login" />
     </div>
 
-    <!-- DYSKRETNY PRZYCISK WYLOGOWANIA (Prawy dolny róg) -->
+    <!-- DYSKRETNY PRZYCISK WYLOGOWANIA NA DESKTOPIE (tylko >= 1024px) -->
     <button
       v-if="!isEditMode"
+      type="button"
       @click="emit('logout')"
-      class="fixed bottom-6 right-6 z-[110] border shadow-lg backdrop-blur-md px-4 py-2.5 rounded-2xl flex items-center gap-2 transition-all duration-200 active:scale-95 group cursor-pointer"
+      class="fixed bottom-6 right-6 z-[110] hidden lg:flex border shadow-lg backdrop-blur-md px-4 py-2.5 rounded-2xl items-center gap-2 transition-all duration-200 active:scale-95 group cursor-pointer"
       :class="isDark
         ? 'bg-slate-900/90 hover:bg-rose-950/80 text-slate-300 hover:text-rose-300 border-slate-700 hover:border-rose-800'
         : 'bg-white/90 hover:bg-red-50 text-slate-500 hover:text-red-600 border-slate-200/90 hover:border-red-200'"
       :title="`Wyloguj (${userEmail || userRole})`"
     >
       <LogOut class="w-4 h-4 transition-transform group-hover:-translate-x-0.5" :stroke-width="2.2" />
-      <span class="text-[10px] font-black uppercase tracking-widest hidden sm:inline">Wyloguj</span>
+      <span class="text-[10px] font-black uppercase tracking-widest">Wyloguj</span>
     </button>
 
     <!-- SIATKA BENTO BOX -->
     <div
-      class="flex-1 overflow-y-auto px-4 md:px-10 pt-5 md:pt-8 pb-20 custom-scrollbar relative z-10"
+      class="flex-1 overflow-y-auto px-3.5 sm:px-6 lg:px-10 pt-2 lg:pt-8 pb-10 lg:pb-20 custom-scrollbar relative z-10"
+      style="padding-bottom: max(2rem, env(safe-area-inset-bottom, 0px));"
       ref="gridContainer"
       @click.self="disableEditMode"
     >
       <TransitionGroup
         name="bento"
         tag="div"
-        class="grid grid-cols-12 gap-3 md:gap-4 auto-rows-[88px] md:auto-rows-[104px] relative pb-10 max-w-[1600px] mx-auto"
+        class="grid grid-cols-12 gap-3 sm:gap-3.5 lg:gap-4 auto-rows-[74px] sm:auto-rows-[90px] lg:auto-rows-[104px] relative pb-6 max-w-[1600px] mx-auto"
         @click.self="disableEditMode"
       >
         <div
-          v-for="tile in visibleLayout"
+          v-for="(tile, tIdx) in visibleLayout"
           :key="tile.id"
           :data-id="tile.id"
-          class="bento-tile group relative rounded-[1.5rem] md:rounded-[1.75rem] p-4 md:p-6 overflow-hidden transition-all duration-300 ease-out flex flex-col justify-between border"
+          class="bento-tile group relative rounded-[1.4rem] md:rounded-[1.75rem] p-4 sm:p-5 lg:p-6 overflow-hidden transition-all duration-300 ease-out flex flex-col justify-between border"
           :class="[
             isEditMode
               ? 'cursor-grab hover:shadow-xl hover:-translate-y-0.5'
-              : 'cursor-pointer hover:-translate-y-1 hover:shadow-xl active:scale-[0.98]',
+              : 'cursor-pointer lg:hover:-translate-y-1 lg:hover:shadow-xl active:scale-[0.98] touch-pan-y',
             dragState.activeId === tile.id ? 'opacity-0' : 'opacity-100'
           ]"
-          :style="{ ...getTileGridSpanStyle(tile), ...getTileVisuals(tile).cardStyle }"
+          :style="{ ...getTileGridSpanStyle(tile, tIdx), ...getTileVisuals(tile).cardStyle }"
           @contextmenu.prevent="openTileSettings(tile, $event)"
           @pointerdown="onPointerDown(tile, $event)"
           @click="handleTileClick(tile)"
@@ -114,13 +157,22 @@
             <component v-else :is="iconMap[tile.id]" class="w-full h-full" :stroke-width="1.4" />
           </div>
 
-          <!-- GÓRNA BELKA KAFLA (IKONA + LICZNIK / STRZAŁKA) -->
+          <!-- GÓRNA BELKA KAFLA (IKONA Z PLAKIETKĄ POWIADOMIEŃ + LICZNIK / STRZAŁKA) -->
           <div class="flex justify-between items-start relative z-10 pointer-events-none">
             <div
-              class="w-11 h-11 rounded-2xl flex items-center justify-center transition-transform duration-300 group-hover:scale-105 border"
+              class="w-11 h-11 rounded-2xl flex items-center justify-center transition-transform duration-300 group-hover:scale-105 border relative"
               :style="getTileVisuals(tile).iconBoxStyle"
             >
               <component :is="iconMap[tile.id]" class="w-5 h-5" :stroke-width="2" />
+              <span
+                v-if="getTileAlertCount(tile.id) > 0"
+                class="absolute -top-2 -right-2 min-w-[20px] h-[20px] px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-black font-mono flex items-center justify-center shadow-md ring-2 animate-pulse z-20"
+                :class="(tile.variant === 'hero-brand' || tile.variant === 'mid-brand' || !getTileVisuals(tile).effectiveDark)
+                  ? 'ring-white'
+                  : 'ring-slate-900'"
+              >
+                {{ getTileAlertCount(tile.id) > 99 ? '99' : getTileAlertCount(tile.id) }}
+              </span>
             </div>
 
             <div
@@ -245,7 +297,9 @@ import { useStorageStore } from '../../stores/useStorageStore'
 import { useClientsStore } from '../../stores/useClientsStore'
 import { useTechniciansStore } from '../../stores/useTechniciansStore'
 import { useOffersStore } from '../../stores/useOffersStore'
+import { useGroupTicketsStore, isGroupActionClosed } from '../../stores/useGroupTicketsStore'
 import { useTheme } from '../../composables/useTheme'
+import { formatAccountName } from '../../composables/userFormat'
 import SystemCredits from '../../common/SystemCredits.vue'
 
 const iconMap = {
@@ -279,6 +333,7 @@ const storageStore = useStorageStore()
 const clientsStore = useClientsStore()
 const techniciansStore = useTechniciansStore()
 const offersStore = useOffersStore()
+const gtStore = useGroupTicketsStore()
 const { isDark, primaryColor } = useTheme()
 
 const activeAccentHex = computed(() => {
@@ -580,6 +635,142 @@ const liveBadgesMap = computed(() => {
 
 const getTileLiveBadge = (tileId) => liveBadgesMap.value[tileId] || ''
 
+const normalizePersonKey = (val) =>
+  String(val || '')
+    .replace(/[łŁ]/g, 'l')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+const normalizedUserRole = computed(() => String(authStore.user?.role || '').trim().toUpperCase())
+const isAdminOrHigher = computed(() =>
+  authStore.isDev || ['ADMIN', 'SUPERADMIN', 'ZARZAD', 'MANAGER'].includes(normalizedUserRole.value)
+)
+const isTechnicianRole = computed(() =>
+  normalizedUserRole.value === 'TECHNICIAN' || normalizedUserRole.value === 'SUBCONTRACTOR'
+)
+
+const currentTechIdentity = computed(() => {
+  const rawLogin = String(authStore.user?.email || authStore.user?.username || '').trim()
+  if (!rawLogin) return { ids: new Set(), names: new Set() }
+
+  const loginLow = rawLogin.toLowerCase()
+  const localPartKey = normalizePersonKey(loginLow.split('@')[0])
+  const formattedKey = normalizePersonKey(formatAccountName(rawLogin))
+
+  const ids = new Set()
+  const names = new Set()
+  if (localPartKey) names.add(localPartKey)
+  if (formattedKey) names.add(formattedKey)
+
+  const localTokens = localPartKey.split(' ').filter(Boolean)
+
+  ;(techniciansStore.technicians || []).forEach(t => {
+    if (!t) return
+    const tMail = String(t.email || '').trim().toLowerCase()
+    const tNameNorm = normalizePersonKey(t.name)
+    const tTokens = tNameNorm.split(' ').filter(Boolean)
+
+    const exactEmail = Boolean(tMail && tMail === loginLow)
+    const exactName = Boolean(tNameNorm && (tNameNorm === localPartKey || tNameNorm === formattedKey))
+    const initialAndSurname = Boolean(
+      localTokens.length === 2 &&
+      localTokens[0].length === 1 &&
+      tTokens.length >= 2 &&
+      tTokens[0].startsWith(localTokens[0]) &&
+      tTokens[tTokens.length - 1] === localTokens[1]
+    )
+
+    if (exactEmail || exactName || initialAndSurname) {
+      if (t.id) ids.add(String(t.id).trim().toLowerCase())
+      if (tNameNorm) names.add(tNameNorm)
+    }
+  })
+
+  return { ids, names }
+})
+
+const bentoAlertCountsMap = computed(() => {
+  const alerts = { tickets: 0, offers: 0, settings: settingsStore.totalFeedbackUnread || 0 }
+
+  // 1. Plakietka na Ofertach (prośby o ofertę / szkice do wyceny dla Admin i wyżej)
+  if (isAdminOrHigher.value && authStore.offerPermissions?.canViewPanel) {
+    if (offersStore.kpiStats && typeof offersStore.kpiStats.draftsCount === 'number') {
+      alerts.offers = offersStore.kpiStats.draftsCount
+    } else {
+      alerts.offers = (offersStore.offers || []).filter(o => {
+        const st = String(o.status_offer || '').trim().toUpperCase()
+        if (['ANULOWANE', 'ODRZUCONA', 'ZAAKCEPTOWANA', 'WYSŁANA', 'ARCHIWUM'].includes(st)) return false
+        return st === 'PRZYGOTOWANIE' || !o.offer_number || o.offer_number === '-'
+      }).length
+    }
+  }
+
+  // 2. Plakietka na Zgłoszeniach (przypisane zlecenia i stacje GT z aktywną uwagą dla Technika)
+  if (isTechnicianRole.value) {
+    const { ids, names } = currentTechIdentity.value
+    if (ids.size > 0 || names.size > 0) {
+      const isAssignedToMe = (rawAssigned) => {
+        const clean = String(rawAssigned || '').trim()
+        if (!clean) return false
+        return clean.split(/[,;/]+/).map(s => s.trim()).filter(Boolean).some(part => {
+          if (ids.has(part.toLowerCase())) return true
+          const normPart = normalizePersonKey(part)
+          return Boolean(normPart && names.has(normPart))
+        })
+      }
+
+      const seenCodes = new Set()
+      let tCount = 0
+
+      ;(ticketsStore.tickets || []).forEach(t => {
+        if (!t) return
+        const code = String(t.ticket_code || t.ekoen_code || t.ticket_number || t.id || '').trim().toLowerCase()
+        if (!code || seenCodes.has(code)) return
+        seenCodes.add(code)
+
+        const stCombined = `${t.status || ''} ${t.ticket_status || ''} ${t.settlement_status || ''}`.toLowerCase()
+        if (stCombined.includes('anulow') || stCombined.includes('cancel')) return
+        const isClosedAndSettled =
+          (stCombined.includes('zakończ') || stCombined.includes('zamknięt') || stCombined.includes('closed')) &&
+          (stCombined.includes('rozliczone') || stCombined.includes('poprawione')) &&
+          !stCombined.includes('nierozliczone') &&
+          !stCombined.includes('wstępn')
+        if (isClosedAndSettled) return
+
+        const attStatus = String(t.attention_status || '').trim().toUpperCase()
+        if (attStatus === 'DONE') return
+        const attNote = String(t.attention_note || '').trim()
+        const hasAttention =
+          (attNote !== '' && attNote !== '-') ||
+          (attStatus !== '' && !['BRAK', 'NONE', 'FALSE', '0', 'OK'].includes(attStatus))
+
+        if (hasAttention && isAssignedToMe(t.technician_id || t.technician || t.tech)) {
+          tCount++
+        }
+      })
+
+      ;(gtStore.groups || []).forEach(grp => {
+        if (isGroupActionClosed(grp)) return
+        ;(grp.items || []).forEach(it => {
+          if (String(it.attention_status || '').toUpperCase() === 'ACTIVE' && isAssignedToMe(it.technician_id)) {
+            tCount++
+          }
+        })
+      })
+
+      alerts.tickets = tCount
+    }
+  }
+
+  return alerts
+})
+
+const getTileAlertCount = (tileId) => bentoAlertCountsMap.value[tileId] || 0
+
 const saveLayout = () => {
   const minimal = layout.value.map(({ id, w, h }) => ({ id, w, h }))
   settingsStore.syncModuleState('bentoLayout', minimal, 'ekoen_bento_layout')
@@ -618,18 +809,45 @@ watch(() => settingsStore.cloudSyncVersion, () => {
   loadLayout()
 })
 
-const isMobile = ref(window.innerWidth < 768)
-const handleViewportResize = () => {
-  isMobile.value = window.innerWidth < 768
+const resolveViewportTier = () => {
+  if (typeof window === 'undefined') return 'desktop'
+  if (window.innerWidth < 640) return 'phone'
+  if (window.innerWidth < 1024) return 'tablet'
+  return 'desktop'
 }
 
-const getTileGridSpanStyle = (tile) => {
-  if (isMobile.value) {
+const viewportTier = ref(resolveViewportTier())
+const handleViewportResize = () => {
+  viewportTier.value = resolveViewportTier()
+  if (viewportTier.value !== 'desktop' && isEditMode.value) {
+    isEditMode.value = false
+    contextMenu.show = false
+  }
+}
+
+const getTileGridSpanStyle = (tile, idx = 0) => {
+  if (viewportTier.value === 'phone') {
+    if (tile.w >= 6) {
+      return { gridColumn: 'span 12', gridRow: 'span 2' }
+    }
+    // Jeśli ostatni mniejszy kafel nie ma pary w wierszu, rozciągamy go na pełną szerokość
+    const list = visibleLayout.value
+    const isLast = idx === list.length - 1
+    let smallRunCount = 0
+    for (let i = idx; i >= 0 && list[i].w < 6; i--) smallRunCount++
+    const stretchOrphan = isLast && smallRunCount % 2 === 1
     return {
-      gridColumn: tile.w >= 6 ? 'span 12' : 'span 6',
+      gridColumn: stretchOrphan ? 'span 12' : 'span 6',
       gridRow: 'span 2'
     }
   }
+
+  if (viewportTier.value === 'tablet') {
+    if (tile.w >= 8) return { gridColumn: 'span 12', gridRow: 'span 2' }
+    if (tile.w >= 6) return { gridColumn: 'span 6', gridRow: 'span 2' }
+    return { gridColumn: 'span 4', gridRow: 'span 2' }
+  }
+
   return {
     gridColumn: `span ${tile.w}`,
     gridRow: `span ${tile.h}`
@@ -650,6 +868,7 @@ const disableEditMode = () => {
 }
 
 const openTileSettings = (tile, e) => {
+  if (viewportTier.value !== 'desktop') return
   if (!isEditMode.value) isEditMode.value = true
   contextMenu.tileId = tile.id
   contextMenu.x = Math.min(e.clientX, window.innerWidth - 220)
@@ -798,6 +1017,22 @@ const onPointerUp = () => {
   physics.isReleasing = true
 }
 
+let bentoBadgesTimer = null
+
+const refreshBentoAlertSources = () => {
+  if (typeof document !== 'undefined' && document.hidden) return
+  if (isAdminOrHigher.value && authStore.offerPermissions?.canViewPanel) {
+    offersStore.fetchOffersData?.(true)
+  }
+  if (isTechnicianRole.value) {
+    ticketsStore.fetchTicketsData?.(true)
+    gtStore.fetchGroupTickets?.(true)
+    if (!techniciansStore.technicians?.length) {
+      techniciansStore.fetchTechniciansData?.(true)
+    }
+  }
+}
+
 onMounted(() => {
   loadLayout()
   window.addEventListener('resize', handleViewportResize)
@@ -805,10 +1040,17 @@ onMounted(() => {
   if (!ticketsStore.tickets?.length) ticketsStore.fetchTicketsData?.()
   if (!scheduleStore.events?.length) scheduleStore.fetchScheduleData?.(true)
   if (!mapStore.stations?.length && !stationsStore.stations?.length) mapStore.fetchMapData?.(true)
+
+  refreshBentoAlertSources()
+  bentoBadgesTimer = setInterval(refreshBentoAlertSources, 60000)
 })
 
 onUnmounted(() => {
   if (rafId) cancelAnimationFrame(rafId)
+  if (bentoBadgesTimer) {
+    clearInterval(bentoBadgesTimer)
+    bentoBadgesTimer = null
+  }
   window.removeEventListener('resize', handleViewportResize)
   window.removeEventListener('pointermove', onPointerMove)
   window.removeEventListener('pointerup', onPointerUp)

@@ -3,69 +3,115 @@
     <div
       v-if="show"
       @click.self="$emit('close')"
-      class="fixed inset-0 z-[2600] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-3 sm:p-4 animate-fadeIn font-sans"
+      class="fixed inset-0 z-[12000] flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-sm p-0 sm:p-4 animate-fadeIn font-sans"
       :style="accentVars"
     >
       <div
-        class="rounded-3xl shadow-2xl w-full max-w-[1160px] overflow-hidden border flex flex-col max-h-[94vh] relative transition-colors"
+        class="rounded-t-3xl sm:rounded-3xl shadow-2xl w-full max-w-[1160px] overflow-hidden border flex flex-col h-[93dvh] sm:h-auto max-h-[93dvh] sm:max-h-[94vh] relative transition-colors"
         :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-100' : 'bg-[#f4f6f8] border-slate-200 text-slate-800'"
       >
         <!-- ============================================================ -->
-        <!-- NAGŁÓWEK MODALA                                              -->
+        <!-- NAGŁÓWEK MODALA (RESPONSYWNY Z AKCJAMI TERENOWYMI)           -->
         <!-- ============================================================ -->
         <div
-          class="px-6 sm:px-8 py-5 border-b flex flex-wrap justify-between items-center gap-4 shrink-0"
+          class="px-4 sm:px-8 pt-4 pb-3.5 sm:py-5 border-b flex flex-col gap-3 shrink-0"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
         >
-          <div class="flex items-center gap-4 min-w-0">
-            <div
-              class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 border"
-              :class="hasActiveTicket
-                ? 'bg-rose-500/15 border-rose-500/35 text-rose-500'
-                : ''"
-              :style="!hasActiveTicket ? { backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex } : {}"
-            >
-              <svg v-if="hasActiveTicket" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-              <svg v-else class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          <!-- Górny wiersz: Ikona + QP + Status + Przycisk zamknięcia zawsze w rogu -->
+          <div class="flex items-start justify-between gap-3 w-full">
+            <div class="flex items-center gap-3 sm:gap-4 min-w-0">
+              <div
+                class="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center shrink-0 border"
+                :class="hasActiveTicket ? 'bg-rose-500/15 border-rose-500/35 text-rose-500' : ''"
+                :style="!hasActiveTicket ? { backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex } : {}"
+              >
+                <svg v-if="hasActiveTicket" class="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                <svg v-else class="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+              </div>
+
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h2 class="text-lg sm:text-xl font-black font-mono uppercase tracking-tight" :class="isDark ? 'text-white' : 'text-slate-800'">
+                    {{ resolvedQpCode || 'QP-0000' }}
+                  </h2>
+                  <span
+                    class="px-2 py-0.5 rounded-lg text-[9.5px] sm:text-[10px] font-black uppercase tracking-widest text-white shadow-2xs"
+                    :class="hasActiveTicket ? 'bg-rose-500' : ''"
+                    :style="!hasActiveTicket ? { backgroundColor: activeAccentHex } : {}"
+                  >
+                    {{ hasActiveTicket ? 'W SERWISIE' : 'SPRAWNA' }}
+                  </span>
+                  <span
+                    v-if="stationClientName !== '-'"
+                    class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold border truncate max-w-[180px] sm:max-w-[240px]"
+                    :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'"
+                  >
+                    {{ stationClientName }}
+                  </span>
+                </div>
+
+                <div class="flex items-center gap-1.5 text-xs font-semibold text-slate-400 mt-1">
+                  <svg class="w-3.5 h-3.5 shrink-0" :style="{ color: activeAccentHex }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                  <span class="truncate">{{ stationAddress }}</span>
+                </div>
+              </div>
             </div>
 
-            <div class="min-w-0">
-              <div class="flex items-center gap-2.5 flex-wrap">
-                <h2 class="text-xl font-black font-mono uppercase tracking-tight" :class="isDark ? 'text-white' : 'text-slate-800'">
-                  {{ resolvedQpCode || 'QP-0000' }}
-                </h2>
-                <span
-                  class="px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-widest text-white shadow-2xs"
-                  :class="hasActiveTicket ? 'bg-rose-500' : ''"
-                  :style="!hasActiveTicket ? { backgroundColor: activeAccentHex } : {}"
-                >
-                  {{ hasActiveTicket ? 'AWARIA / W SERWISIE' : 'SPRAWNA' }}
-                </span>
-                <span
-                  v-if="stationClientName !== '-'"
-                  class="px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold border truncate max-w-[200px]"
-                  :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'"
-                >
-                  {{ stationClientName }}
-                </span>
-              </div>
-              <div class="flex items-center gap-2 text-xs font-semibold text-slate-400 mt-1 truncate">
-                <svg class="w-3.5 h-3.5 shrink-0" :style="{ color: activeAccentHex }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-                <span class="truncate">{{ stationAddress }}</span>
-              </div>
-            </div>
+            <button
+              type="button"
+              @click="$emit('close')"
+              class="w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-rose-500 hover:bg-slate-100'"
+            >✕</button>
           </div>
 
-          <div class="flex items-center gap-3 ml-auto">
-            <!-- Zakładki -->
+          <!-- Dolny wiersz nagłówka: Szybkie akcje terenowe + Zakładki -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 w-full">
+            <!-- Szybkie akcje: GPS | EOS | + Zgłoszenie -->
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <a
+                v-if="stationGpsUrl"
+                :href="stationGpsUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="h-8 px-3 rounded-xl border text-[10.5px] font-black uppercase tracking-wider flex items-center gap-1.5 active:scale-95 transition-all"
+                :class="isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'"
+              >
+                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+                <span>GPS</span>
+              </a>
+
+              <a
+                v-if="stationEosUrl"
+                :href="stationEosUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="h-8 px-3 rounded-xl border text-[10.5px] font-black uppercase tracking-wider flex items-center justify-center active:scale-95 transition-all"
+                :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-slate-900 border-slate-900 text-white'"
+              >
+                <span>E<span :style="{ color: activeAccentHex }">{}</span>S ↗</span>
+              </a>
+
+              <button
+                v-if="resolvedQpCode"
+                type="button"
+                @click="$emit('create-ticket', resolvedQpCode)"
+                class="h-8 px-3 rounded-xl text-white text-[10.5px] font-black uppercase tracking-wider flex items-center gap-1 shadow-2xs active:scale-95 transition-all cursor-pointer ml-auto sm:ml-0"
+                :style="{ backgroundColor: activeAccentHex }"
+              >
+                <span>+ Zgłoszenie</span>
+              </button>
+            </div>
+
+            <!-- Zakładki (pełna szerokość w 3 równych kolumnach na telefonie) -->
             <div
-              class="flex p-1 rounded-xl border gap-1"
+              class="grid grid-cols-3 sm:flex p-1 rounded-xl border gap-1 w-full sm:w-auto"
               :class="isDark ? 'bg-slate-950 border-slate-800' : 'bg-slate-100 border-slate-200/70'"
             >
               <button
                 type="button"
                 @click="activeTab = 'overview'"
-                class="px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer"
+                class="px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg text-[11px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer text-center truncate"
                 :class="activeTab === 'overview'
                   ? (isDark ? 'bg-slate-800 text-white shadow-xs' : 'bg-white text-slate-800 shadow-xs')
                   : 'text-slate-400 hover:text-slate-600'"
@@ -75,7 +121,7 @@
               <button
                 type="button"
                 @click="activeTab = 'history'"
-                class="px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5"
+                class="px-2 sm:px-4 py-1.5 sm:py-2 rounded-lg text-[11px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1"
                 :class="activeTab === 'history'
                   ? (isDark ? 'bg-slate-800 text-white shadow-xs' : 'bg-white text-slate-800 shadow-xs')
                   : 'text-slate-400 hover:text-slate-600'"
@@ -86,94 +132,89 @@
               <button
                 type="button"
                 @click="activeTab = 'parts'"
-                class="px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5"
+                class="px-2 sm:px-4 py-1.5 sm:py-2 rounded-lg text-[11px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1"
                 :class="activeTab === 'parts'
                   ? (isDark ? 'bg-slate-800 text-white shadow-xs' : 'bg-white text-slate-800 shadow-xs')
                   : 'text-slate-400 hover:text-slate-600'"
               >
-                <span>Części i Wyceny</span>
+                <span class="truncate">Części</span>
                 <span v-if="usedPartsHistory.length > 0" class="text-[10px] font-mono opacity-75">({{ usedPartsHistory.length }})</span>
               </button>
             </div>
-
-            <button
-              type="button"
-              @click="$emit('close')"
-              class="w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer"
-              :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-rose-500 hover:bg-slate-100'"
-            >✕</button>
           </div>
         </div>
 
         <!-- ============================================================ -->
         <!-- ZAKŁADKA 1: PRZEGLĄD                                         -->
         <!-- ============================================================ -->
-        <div v-show="activeTab === 'overview'" class="flex-1 overflow-y-auto p-6 sm:p-8 ticket-custom-scrollbar">
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div v-show="activeTab === 'overview'" class="flex-1 overflow-y-auto p-4 sm:p-8 ticket-custom-scrollbar">
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
 
-            <!-- Lewa Kolumna (Karty KPI w czystym stylu Ekoen) -->
-            <div class="space-y-4 flex flex-col">
-              <!-- Ostatnia Usterka -->
-              <div
-                class="rounded-2xl p-5 shadow-2xs border flex items-center justify-between gap-3"
-                :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
-              >
-                <div>
-                  <h4 class="text-[10px] font-black uppercase tracking-widest text-slate-400">Ostatnia usterka</h4>
-                  <div class="text-2xl font-black tracking-tight mt-1" :class="hasActiveTicket ? 'text-rose-500' : (isDark ? 'text-white' : 'text-slate-800')">
-                    {{ lastTicketDisplay }}
-                  </div>
-                  <p class="text-[10.5px] font-bold mt-1" :class="hasActiveTicket ? 'text-rose-500' : 'text-slate-400'">
-                    {{ hasActiveTicket ? 'Zgłoszenie w trakcie realizacji' : 'Czas bezawaryjnej pracy' }}
-                  </p>
-                </div>
+            <!-- Lewa Kolumna (Na mobile 2 karty KPI obok siebie) -->
+            <div class="space-y-3.5 sm:space-y-4 flex flex-col">
+              <div class="grid grid-cols-2 lg:grid-cols-1 gap-3 sm:gap-4">
+                <!-- Ostatnia Usterka -->
                 <div
-                  class="w-11 h-11 rounded-xl flex items-center justify-center border shrink-0"
-                  :class="hasActiveTicket ? 'bg-rose-500/15 border-rose-500/30 text-rose-500' : 'bg-sky-500/15 border-sky-500/30 text-sky-500'"
+                  class="rounded-2xl p-4 sm:p-5 shadow-2xs border flex items-center justify-between gap-2.5"
+                  :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
                 >
-                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                </div>
-              </div>
-
-              <!-- Szacowane SLA -->
-              <div
-                class="rounded-2xl p-5 shadow-2xs border flex items-center justify-between gap-3"
-                :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
-              >
-                <div>
-                  <h4 class="text-[10px] font-black uppercase tracking-widest text-slate-400">Szacowane SLA</h4>
+                  <div class="min-w-0">
+                    <h4 class="text-[9.5px] sm:text-[10px] font-black uppercase tracking-widest text-slate-400 truncate">Ostatnia usterka</h4>
+                    <div class="text-lg sm:text-2xl font-black tracking-tight mt-1 truncate" :class="hasActiveTicket ? 'text-rose-500' : (isDark ? 'text-white' : 'text-slate-800')">
+                      {{ lastTicketDisplay }}
+                    </div>
+                    <p class="text-[10px] font-bold mt-0.5 truncate" :class="hasActiveTicket ? 'text-rose-500' : 'text-slate-400'">
+                      {{ hasActiveTicket ? 'W realizacji' : 'Bez awarii' }}
+                    </p>
+                  </div>
                   <div
-                    class="text-3xl font-black font-mono tracking-tight mt-1"
-                    :style="Number(estimatedSla) >= 95 ? { color: activeAccentHex } : { color: '#f59e0b' }"
+                    class="hidden sm:flex w-11 h-11 rounded-xl items-center justify-center border shrink-0"
+                    :class="hasActiveTicket ? 'bg-rose-500/15 border-rose-500/30 text-rose-500' : 'bg-sky-500/15 border-sky-500/30 text-sky-500'"
                   >
-                    {{ estimatedSla }}%
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
                   </div>
-                  <p class="text-[10.5px] font-bold text-slate-400 mt-1">
-                    Zgłoszeń łącznie: {{ stationTickets.length }}
-                  </p>
                 </div>
+
+                <!-- Szacowane SLA -->
                 <div
-                  class="w-11 h-11 rounded-xl flex items-center justify-center border shrink-0 text-white"
-                  :style="{ backgroundColor: activeAccentHex, borderColor: activeAccentHex }"
+                  class="rounded-2xl p-4 sm:p-5 shadow-2xs border flex items-center justify-between gap-2.5"
+                  :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
                 >
-                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                  <div class="min-w-0">
+                    <h4 class="text-[9.5px] sm:text-[10px] font-black uppercase tracking-widest text-slate-400 truncate">Szacowane SLA</h4>
+                    <div
+                      class="text-xl sm:text-3xl font-black font-mono tracking-tight mt-1"
+                      :style="Number(estimatedSla) >= 95 ? { color: activeAccentHex } : { color: '#f59e0b' }"
+                    >
+                      {{ estimatedSla }}%
+                    </div>
+                    <p class="text-[10px] font-bold text-slate-400 mt-0.5 truncate">
+                      Zgłoszeń: {{ stationTickets.length }}
+                    </p>
+                  </div>
+                  <div
+                    class="hidden sm:flex w-11 h-11 rounded-xl items-center justify-center border shrink-0 text-white"
+                    :style="{ backgroundColor: activeAccentHex, borderColor: activeAccentHex }"
+                  >
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                  </div>
                 </div>
               </div>
 
-              <!-- Informacje Sprzętowe -->
+              <!-- Informacje Sprzętowe i Wskazówki Dojazdu -->
               <div
-                class="rounded-2xl p-5 shadow-2xs border flex-1 space-y-3.5"
+                class="rounded-2xl p-4 sm:p-5 shadow-2xs border flex-1 space-y-3"
                 :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
               >
                 <h4 class="text-[10px] font-black uppercase tracking-widest text-slate-400">Informacje Sprzętowe</h4>
-                <div class="space-y-3 text-xs">
-                  <div class="flex justify-between items-center gap-2 border-b pb-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+                <div class="space-y-2.5 text-xs">
+                  <div class="flex justify-between items-center gap-2 border-b pb-2" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
                     <span class="font-bold uppercase tracking-wider text-slate-400 text-[10.5px]">Model</span>
                     <span class="font-black px-2.5 py-1 rounded-lg border truncate max-w-[190px]" :class="isDark ? 'bg-slate-950 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800'">
                       {{ stationModelName }}
                     </span>
                   </div>
-                  <div class="flex justify-between items-center gap-2 border-b pb-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+                  <div class="flex justify-between items-center gap-2 border-b pb-2" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
                     <span class="font-bold uppercase tracking-wider text-slate-400 text-[10.5px]">Przegląd UDT</span>
                     <span class="font-mono font-black px-2.5 py-1 rounded-lg border" :class="isDark ? 'bg-slate-950 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800'">
                       {{ stationRawObj?.inspection_date ? String(stationRawObj.inspection_date).slice(0, 10) : 'Brak danych' }}
@@ -187,6 +228,15 @@
                     >
                       {{ stationTechLabel }}
                     </span>
+                  </div>
+
+                  <div
+                    v-if="stationLogisticsNote"
+                    class="pt-2 border-t text-[11px] font-semibold leading-snug"
+                    :class="isDark ? 'border-slate-800 text-amber-200' : 'border-slate-100 text-amber-900'"
+                  >
+                    <span class="block text-[9.5px] font-black uppercase tracking-wider text-amber-500 mb-0.5">Wjazd / Info terenowe:</span>
+                    {{ stationLogisticsNote }}
                   </div>
                 </div>
               </div>
@@ -291,13 +341,13 @@
         <!-- ============================================================ -->
         <!-- ZAKŁADKA 2: PEŁNA HISTORIA ZGŁOSZEŃ                          -->
         <!-- ============================================================ -->
-        <div v-show="activeTab === 'history'" class="flex-1 overflow-y-auto p-6 sm:p-8 ticket-custom-scrollbar space-y-4">
-          <div class="flex items-center justify-between gap-3 flex-wrap">
+        <div v-show="activeTab === 'history'" class="flex-1 overflow-y-auto p-4 sm:p-8 ticket-custom-scrollbar space-y-3.5 sm:space-y-4">
+          <div class="flex items-center justify-between gap-3">
             <input
               v-model="historySearch"
-              type="text"
-              placeholder="Szukaj w historii po kodzie, opisie, diagnozie lub serwisancie..."
-              class="sam-input h-9 w-80 px-3.5 rounded-xl border text-xs font-bold focus:outline-none transition-colors"
+              type="search"
+              placeholder="Szukaj po kodzie, opisie, diagnozie lub serwisancie..."
+              class="sam-input h-10 sm:h-9 w-full sm:w-80 px-3.5 rounded-xl border text-xs font-bold focus:outline-none transition-colors"
               :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
             />
           </div>
@@ -306,7 +356,73 @@
             class="border rounded-2xl shadow-2xs overflow-hidden"
             :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
           >
-            <table class="w-full text-left border-collapse text-xs">
+            <div v-if="filteredHistoryTickets.length === 0" class="py-10 text-center text-slate-400 text-xs font-bold uppercase tracking-widest">
+              Brak zgłoszeń spełniających kryteria
+            </div>
+
+            <!-- KARTY HISTORII NA TELEFONIE (< 768px) -->
+            <div v-else class="md:hidden divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-100'">
+              <div
+                v-for="t in filteredHistoryTickets"
+                :key="'mh_' + t.code"
+                class="p-3.5 space-y-2"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    @click="jumpToHistoryTicket(t)"
+                    class="font-mono text-xs font-black hover:underline cursor-pointer"
+                    :style="{ color: activeAccentHex }"
+                  >
+                    #{{ t.code }} ↗
+                  </button>
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-[10px] font-mono font-bold text-slate-400">{{ formatDate(t.createdAt) }}</span>
+                    <span
+                      v-if="isClosed(t)"
+                      class="px-2 py-0.5 rounded text-[9px] font-black uppercase border"
+                      :class="isDark ? 'bg-slate-800 text-slate-400 border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-200'"
+                    >
+                      Zakończone
+                    </span>
+                    <span
+                      v-else
+                      class="px-2 py-0.5 rounded text-[9px] font-black uppercase border bg-rose-500/15 text-rose-500 border-rose-500/35"
+                    >
+                      {{ t.status || 'W toku' }}
+                    </span>
+                  </div>
+                </div>
+
+                <div class="text-xs font-extrabold leading-snug" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                  {{ t.title }}
+                </div>
+
+                <div
+                  v-if="t.diagnosis"
+                  class="p-2.5 rounded-xl border text-[11px] leading-snug whitespace-pre-line"
+                  :class="isDark ? 'bg-slate-950/70 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200/70 text-slate-600'"
+                >
+                  <span class="font-black uppercase text-[9.5px] mr-1" :style="{ color: activeAccentHex }">Diagnoza:</span>{{ t.diagnosis }}
+                </div>
+
+                <div class="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
+                  <span class="font-bold text-slate-400 truncate">Tech: <strong :class="isDark ? 'text-slate-200' : 'text-slate-700'">{{ t.techLabel }}</strong></span>
+                  <a
+                    v-if="t.reportUrl"
+                    :href="t.reportUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-500 border border-rose-500/30 text-[10px] font-black uppercase shrink-0"
+                  >
+                    Raport PDF ↗
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            <!-- TABELA HISTORII NA TABLECIE I KOMPUTERZE (>= 768px) -->
+            <table v-if="filteredHistoryTickets.length > 0" class="hidden md:table w-full text-left border-collapse text-xs">
               <thead
                 class="border-b text-[10px] font-black text-slate-400 uppercase tracking-widest"
                 :class="isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200'"
@@ -321,20 +437,18 @@
                 </tr>
               </thead>
               <tbody class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-100'">
-                <tr v-if="filteredHistoryTickets.length === 0">
-                  <td colspan="6" class="py-10 text-center text-slate-400 text-xs font-bold uppercase tracking-widest">
-                    Brak zgłoszeń spełniających kryteria
-                  </td>
-                </tr>
                 <tr
-                  v-else
                   v-for="t in filteredHistoryTickets"
                   :key="t.code"
                   class="transition-colors"
                   :class="isDark ? 'hover:bg-slate-800/60' : 'hover:bg-slate-50'"
                 >
                   <td class="py-3.5 px-5 text-[11px] font-mono font-bold text-slate-400 whitespace-nowrap">{{ formatDate(t.createdAt) }}</td>
-                  <td class="py-3.5 px-4 font-mono text-xs font-black whitespace-nowrap" :style="{ color: activeAccentHex }">#{{ t.code }}</td>
+                  <td class="py-3.5 px-4 font-mono text-xs font-black whitespace-nowrap">
+                    <button type="button" @click="jumpToHistoryTicket(t)" class="hover:underline cursor-pointer" :style="{ color: activeAccentHex }">
+                      #{{ t.code }}
+                    </button>
+                  </td>
                   <td class="py-3.5 px-4 max-w-md">
                     <div class="font-bold truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ t.title }}</div>
                     <div v-if="t.diagnosis" class="text-[10.5px] text-slate-400 truncate mt-0.5" :title="t.diagnosis">
@@ -380,51 +494,74 @@
         <!-- ============================================================ -->
         <!-- ZAKŁADKA 3: ZUŻYTE CZĘŚCI Z DIAGNOZ I MAGAZYNU + OFERTY OES  -->
         <!-- ============================================================ -->
-        <div v-show="activeTab === 'parts'" class="flex-1 overflow-y-auto p-6 sm:p-8 ticket-custom-scrollbar space-y-6">
+        <div v-show="activeTab === 'parts'" class="flex-1 overflow-y-auto p-4 sm:p-8 ticket-custom-scrollbar space-y-5">
           <!-- Części zamienne użyte na tej stacji -->
           <div
             class="border rounded-2xl shadow-2xs overflow-hidden"
             :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
           >
-            <div class="px-5 py-3.5 border-b flex items-center justify-between" :class="isDark ? 'border-slate-800 bg-slate-950/40' : 'border-slate-100 bg-slate-50/70'">
+            <div class="px-4 sm:px-5 py-3.5 border-b flex items-center justify-between gap-2 flex-wrap" :class="isDark ? 'border-slate-800 bg-slate-950/40' : 'border-slate-100 bg-slate-50/70'">
               <span class="text-xs font-black uppercase tracking-widest" :class="isDark ? 'text-white' : 'text-slate-800'">
-                Historia wymienionych części ({{ usedPartsHistory.length }})
+                Wymienione części ({{ usedPartsHistory.length }})
               </span>
               <span class="text-[11px] font-mono font-bold text-slate-400">
-                Łącznie sztuk: {{ usedPartsHistory.reduce((a, b) => a + b.qty, 0) }}
+                Sztuk: {{ usedPartsHistory.reduce((a, b) => a + b.qty, 0) }}
               </span>
             </div>
 
-            <div v-if="usedPartsHistory.length === 0" class="py-12 text-center text-xs font-bold text-slate-400">
+            <div v-if="usedPartsHistory.length === 0" class="py-10 px-4 text-center text-xs font-bold text-slate-400">
               Brak zarejestrowanego zużycia części zamiennych dla stacji {{ resolvedQpCode }}.
             </div>
 
-            <table v-else class="w-full text-left border-collapse text-xs">
-              <thead
-                class="border-b text-[10px] font-black text-slate-400 uppercase tracking-widest"
-                :class="isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200'"
-              >
-                <tr>
-                  <th class="py-3 px-5">Data</th>
-                  <th class="py-3 px-4">Zlecenie</th>
-                  <th class="py-3 px-4">Indeks / Nazwa części</th>
-                  <th class="py-3 px-4 text-center">Ilość</th>
-                  <th class="py-3 px-5">Źródło pobrania</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-100'">
-                <tr v-for="(pt, idx) in usedPartsHistory" :key="idx" :class="isDark ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50'">
-                  <td class="py-3 px-5 font-mono text-[11px] text-slate-400 whitespace-nowrap">{{ pt.date }}</td>
-                  <td class="py-3 px-4 font-mono font-black whitespace-nowrap" :style="{ color: activeAccentHex }">#{{ pt.ticketCode }}</td>
-                  <td class="py-3 px-4 font-bold" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
-                    <span v-if="pt.sku" class="font-mono text-[11px] text-slate-400 mr-1.5">[{{ pt.sku }}]</span>
+            <template v-else>
+              <!-- Karty mobilne części (< 768px) -->
+              <div class="md:hidden divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-100'">
+                <div v-for="(pt, idx) in usedPartsHistory" :key="'mp_' + idx" class="p-3.5 space-y-1.5">
+                  <div class="flex items-center justify-between gap-2 text-[11px]">
+                    <span class="font-mono font-black" :style="{ color: activeAccentHex }">#{{ pt.ticketCode }}</span>
+                    <span class="font-mono text-slate-400">{{ pt.date }}</span>
+                  </div>
+                  <div class="text-xs font-extrabold leading-snug" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                    <span v-if="pt.sku" class="font-mono text-[11px] text-slate-400 mr-1">[{{ pt.sku }}]</span>
                     <span>{{ pt.name }}</span>
-                  </td>
-                  <td class="py-3 px-4 text-center font-mono font-black">{{ pt.qty }} szt.</td>
-                  <td class="py-3 px-5 text-[11px] font-semibold text-slate-400">{{ pt.source }}</td>
-                </tr>
-              </tbody>
-            </table>
+                  </div>
+                  <div class="flex items-center justify-between text-[11px] pt-0.5">
+                    <span class="text-slate-400 font-semibold truncate">Źródło: {{ pt.source }}</span>
+                    <span class="px-2 py-0.5 rounded-md border font-mono font-black text-[10.5px]" :class="isDark ? 'bg-slate-950 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'">
+                      {{ pt.qty }} szt.
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tabela części na desktopie (>= 768px) -->
+              <table class="hidden md:table w-full text-left border-collapse text-xs">
+                <thead
+                  class="border-b text-[10px] font-black text-slate-400 uppercase tracking-widest"
+                  :class="isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200'"
+                >
+                  <tr>
+                    <th class="py-3 px-5">Data</th>
+                    <th class="py-3 px-4">Zlecenie</th>
+                    <th class="py-3 px-4">Indeks / Nazwa części</th>
+                    <th class="py-3 px-4 text-center">Ilość</th>
+                    <th class="py-3 px-5">Źródło pobrania</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-100'">
+                  <tr v-for="(pt, idx) in usedPartsHistory" :key="idx" :class="isDark ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50'">
+                    <td class="py-3 px-5 font-mono text-[11px] text-slate-400 whitespace-nowrap">{{ pt.date }}</td>
+                    <td class="py-3 px-4 font-mono font-black whitespace-nowrap" :style="{ color: activeAccentHex }">#{{ pt.ticketCode }}</td>
+                    <td class="py-3 px-4 font-bold" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                      <span v-if="pt.sku" class="font-mono text-[11px] text-slate-400 mr-1.5">[{{ pt.sku }}]</span>
+                      <span>{{ pt.name }}</span>
+                    </td>
+                    <td class="py-3 px-4 text-center font-mono font-black">{{ pt.qty }} szt.</td>
+                    <td class="py-3 px-5 text-[11px] font-semibold text-slate-400">{{ pt.source }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </template>
           </div>
 
           <!-- Powiązane Oferty Handlowe OES dla tej stacji -->
@@ -433,18 +570,18 @@
             class="border rounded-2xl shadow-2xs overflow-hidden"
             :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
           >
-            <div class="px-5 py-3.5 border-b flex items-center justify-between" :class="isDark ? 'border-slate-800 bg-slate-950/40' : 'border-slate-100 bg-slate-50/70'">
+            <div class="px-4 sm:px-5 py-3.5 border-b flex items-center justify-between" :class="isDark ? 'border-slate-800 bg-slate-950/40' : 'border-slate-100 bg-slate-50/70'">
               <span class="text-xs font-black uppercase tracking-widest" :class="isDark ? 'text-white' : 'text-slate-800'">
-                Oferty handlowe CPQ dla obiektu ({{ stationOffers.length }})
+                Oferty handlowe CPQ ({{ stationOffers.length }})
               </span>
             </div>
             <div class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-100'">
-              <div v-for="off in stationOffers" :key="off.id" class="px-5 py-3 flex items-center justify-between gap-3 text-xs">
+              <div v-for="off in stationOffers" :key="off.id" class="px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div class="min-w-0">
                   <span class="font-mono font-black mr-2" :style="{ color: activeAccentHex }">{{ off.offer_number }}</span>
                   <span class="font-bold" :class="isDark ? 'text-slate-200' : 'text-slate-700'">{{ off.project_name || off.description || 'Wycena serwisowa' }}</span>
                 </div>
-                <div class="flex items-center gap-3 shrink-0">
+                <div class="flex items-center gap-3 ml-auto shrink-0">
                   <span class="font-mono font-black">{{ off.amountStr }}</span>
                   <a v-if="off.pdf_url" :href="off.pdf_url" target="_blank" rel="noopener noreferrer" class="text-[10px] font-black text-rose-500 underline">PDF ↗</a>
                 </div>
@@ -476,7 +613,7 @@ const props = defineProps({
   stationQp: [String, Number]
 })
 
-const emit = defineEmits(['close'])
+const emit = defineEmits(['close', 'create-ticket'])
 
 const ticketsStore = useTicketsStore()
 const mapStore = useMapStore()
@@ -583,8 +720,46 @@ const stationTechLabel = computed(() =>
 const stationAddress = computed(() => {
   const r = stationRawObj.value
   if (!r) return 'Brak danych adresowych'
-  return [r.city, r.street_number || [r.street, r.street_number].filter(Boolean).join(' ')].filter(Boolean).join(', ') || 'Brak danych adresowych'
+  const streetFull = [r.street, r.street_number].map(x => String(x || '').trim()).filter(Boolean).join(' ')
+  return [r.city, streetFull].map(x => String(x || '').trim()).filter(Boolean).join(', ') || 'Brak danych adresowych'
 })
+
+const stationLogisticsNote = computed(() => {
+  const r = stationRawObj.value
+  return String(r?.logistics_info || r?.additional_info || r?.notes || '').trim()
+})
+
+const stationGpsUrl = computed(() => {
+  const r = stationRawObj.value
+  if (!r) return ''
+  const lat = parseFloat(String(r.gps_lat || '').replace(',', '.'))
+  const lng = parseFloat(String(r.gps_lng || '').replace(',', '.'))
+  if (!isNaN(lat) && !isNaN(lng)) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
+  }
+  const addr = [r.street, r.street_number, r.city, r.country].map(x => String(x || '').trim()).filter(Boolean).join(', ')
+  return addr ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr)}` : ''
+})
+
+const stationEosUrl = computed(() => {
+  const qp = resolvedQpCode.value
+  if (!qp || !/^QP-\d+/i.test(qp)) return ''
+  return `https://sm-eos.ocpps.ekoenergetyka.com.pl/management/chargepoint?chargePointId=${encodeURIComponent(qp)}`
+})
+
+const jumpToHistoryTicket = (t) => {
+  const code = String(t?.code || '').replace(/^#/, '').trim()
+  if (!code) return
+  const closed = isClosed(t)
+  const isEko = /^(EE_|EKO-|EKOEN|BEZ-QP-|GT-|(?:QP|ST)-\d+-\d{3})/i.test(code)
+  ticketsStore.requestTicketJump({
+    ticketCode: code,
+    qp: resolvedQpCode.value,
+    targetModule: closed ? 'historia' : (isEko ? 'ekoen' : 'axon')
+  })
+  emit('close')
+  window.dispatchEvent(new CustomEvent('ekoen:switch-view', { detail: 'tickets' }))
+}
 
 // Wszystkie zgłoszenia stacji (Axon Connect + EKOEN EE_XXX)
 const stationTickets = computed(() => {

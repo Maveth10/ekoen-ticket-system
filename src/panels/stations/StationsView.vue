@@ -10,127 +10,224 @@
     @scroll="handleScroll"
   >
 
-    <!-- 1. UNIWERSALNE KPI -->
-    <UniversalKpi
-      title="Baza Stacji"
-      :subtitle="store.activeModule === 'ekoen'
-        ? 'Infrastruktura własna, dzierżawiona, Huby + Satelity oraz warunki SLA.'
-        : 'Zarządzanie infrastrukturą ładowania i jej lokalizacją.'"
-      :views="[
-        { label: 'Ekoenergetyka', value: 'ekoenergetyka' },
-        { label: 'Ekoen', value: 'ekoen' }
-      ]"
-      :activeView="store.activeModule"
-      @switch-view="switchModule"
-      :activeTabs="store.activeTabs"
-      :tabs="store.kpiTabs"
-      :tabCounts="tabCounts"
-      @select-tab="setActiveTab"
-      @edit-tab="editTab"
-      @delete-tab="confirmDeleteTab"
-      @open-modal="openNewTabModal"
-      @reorder-tabs="handleReorderTabs"
-      @save-settings="saveUserConfig"
-    />
-
-    <!-- 2. UNIWERSALNA WYSZUKIWARKA -->
-    <UniversalSearch
-      :queries="store.searchQueriesMain"
-      :placeholder="store.activeModule === 'ekoen'
-        ? 'Szukaj Huba, QP satelity, formy własności, warunku umowy, miasta...'
-        : 'Szukaj QP, ID zgłoszenia, klienta, miasta, modelu, opiekuna...'"
-      @add-row="store.searchQueriesMain.push({ id: 'sq_' + Date.now(), logic: 'AND', text: '' })"
-      @remove-row="(id) => store.searchQueriesMain = store.searchQueriesMain.filter(q => q.id !== id)"
+    <!-- ===================================================================== -->
+    <!-- MOBILNY NAGŁÓWEK TERENOWY (< 1024px — GÓRA: TYLKO TYTUŁ + SZUKAJKA)  -->
+    <!-- ===================================================================== -->
+    <div
+      class="lg:hidden sticky top-0 z-40 backdrop-blur-xl border-b px-3.5 pt-3 pb-2.5 space-y-2 shrink-0 transition-colors"
+      :class="isDark ? 'bg-[#0b1120]/95 border-slate-800/90' : 'bg-[#f4f6f8]/95 border-slate-200/90'"
     >
-      <template #actions>
-        <!-- Przycisk Rozwiń / Zwiń wszystkie dla akordeonów Ekoen -->
-        <button
-          v-if="store.activeModule === 'ekoen' && ekoenGroups.length > 0"
-          type="button"
-          @click="toggleExpandAllHubs"
-          class="border hover:border-[var(--acc)] hover:text-[var(--acc)] font-extrabold px-3.5 rounded-xl text-xs h-[42px] mr-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
-          :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
-        >
-          {{ areAllHubsExpanded ? 'Zwiń wszystkie' : 'Rozwiń wszystkie' }}
-        </button>
-
-        <div
-          class="border rounded-xl px-3.5 sm:px-4 text-[11px] font-black tracking-wider uppercase shadow-sm flex items-center gap-2 h-[42px] mr-2"
-          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200/80 text-slate-500'"
-        >
-          <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-          <span class="hidden sm:inline">WIDOCZNYCH:</span>
-          <span class="text-[var(--acc)] font-black text-sm sm:ml-1">
-            {{ store.activeModule === 'ekoen' ? `${ekoenGroups.length} / ${activePool.length}` : `${filteredStations.length} / ${store.stations.length}` }}
+      <!-- Wiersz 1: Tytuł + Licznik + Przełącznik modułu + Dodawanie -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <h1 class="text-base font-black tracking-tight truncate" :class="isDark ? 'text-white' : 'text-slate-900'">
+            Baza Stacji
+          </h1>
+          <span
+            class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-black border shrink-0"
+            :class="isDark ? 'bg-slate-900 border-slate-800 text-[var(--acc)]' : 'bg-white border-slate-200 text-[var(--acc)]'"
+          >
+            {{ store.activeModule === 'ekoen' ? `${ekoenGroups.length}/${activePool.length}` : `${filteredStations.length}/${store.stations.length}` }}
           </span>
         </div>
 
-        <!-- Wybór kolumn (dla tabeli Ekoenergetyka na desktopie) -->
-        <div v-if="store.activeModule === 'ekoenergetyka'" class="relative hidden lg:block">
-          <button
-            @click.stop="isColDropdownOpen = !isColDropdownOpen"
-            class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-colors flex items-center gap-2 h-[42px] mr-2 cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)]"
-            :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-600'"
+        <div class="flex items-center gap-1.5 shrink-0">
+          <div
+            class="flex p-0.5 rounded-xl border"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-200/70 border-slate-200'"
           >
-            <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
-            <span>Kolumny</span>
+            <button
+              type="button"
+              @click="switchModule('ekoenergetyka')"
+              class="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
+              :class="store.activeModule === 'ekoenergetyka'
+                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                : 'text-slate-400'"
+            >
+              Ekoenergetyka
+            </button>
+            <button
+              type="button"
+              @click="switchModule('ekoen')"
+              class="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
+              :class="store.activeModule === 'ekoen'
+                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                : 'text-slate-400'"
+            >
+              Ekoen
+            </button>
+          </div>
+
+          <button
+            v-if="canManage && selectedIds.length > 0"
+            type="button"
+            @click="massDelete"
+            class="h-8 px-2.5 rounded-xl border text-[10px] font-black uppercase flex items-center gap-1 cursor-pointer"
+            :class="isDark ? 'bg-rose-500/20 border-rose-500/40 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-600'"
+          >
+            <span>Usuń ({{ selectedIds.length }})</span>
+          </button>
+
+          <button
+            v-if="canManage"
+            type="button"
+            @click.stop="openAddStationModal(null)"
+            class="h-8 w-8 sm:w-auto sm:px-3 rounded-xl bg-[var(--acc)] text-white text-[11px] font-black uppercase flex items-center justify-center gap-1 shadow-sm active:scale-95 transition-transform cursor-pointer"
+            :title="store.activeModule === 'ekoen' ? 'Nowy Hub / Stacja' : 'Nowa stacja'"
+          >
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span class="hidden sm:inline">{{ store.activeModule === 'ekoen' ? 'Hub' : 'Stacja' }}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Wiersz 2: Szukajka na górze -->
+      <div
+        class="relative w-full flex items-center rounded-xl border h-10 transition-colors focus-within:border-[var(--acc)]"
+        :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-2xs'"
+      >
+        <svg class="w-4 h-4 text-slate-400 ml-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input
+          v-model="mobileSearchText"
+          type="search"
+          inputmode="search"
+          :placeholder="store.activeModule === 'ekoen' ? 'Szukaj Huba, satelity QP, miasta...' : 'Szukaj QP (np. 20536), miasta, klienta...'"
+          class="w-full h-full pl-2.5 pr-8 bg-transparent border-none text-xs font-bold focus:outline-none"
+          :class="isDark ? 'text-slate-100 placeholder:text-slate-500' : 'text-slate-800 placeholder:text-slate-400'"
+        />
+        <button
+          v-if="mobileSearchText"
+          type="button"
+          @click="mobileSearchText = ''"
+          class="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 text-xs font-black cursor-pointer"
+        >✕</button>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- WIDOK DESKTOPOWY NAGŁÓWKA (>= 1024px — BEZ ZMIAN)                     -->
+    <!-- ===================================================================== -->
+    <div class="hidden lg:block shrink-0">
+      <!-- 1. UNIWERSALNE KPI -->
+      <UniversalKpi
+        title="Baza Stacji"
+        :subtitle="store.activeModule === 'ekoen'
+          ? 'Infrastruktura własna, dzierżawiona, Huby + Satelity oraz warunki SLA.'
+          : 'Zarządzanie infrastrukturą ładowania i jej lokalizacją.'"
+        :views="[
+          { label: 'Ekoenergetyka', value: 'ekoenergetyka' },
+          { label: 'Ekoen', value: 'ekoen' }
+        ]"
+        :activeView="store.activeModule"
+        @switch-view="switchModule"
+        :activeTabs="store.activeTabs"
+        :tabs="store.kpiTabs"
+        :tabCounts="tabCounts"
+        @select-tab="setActiveTab"
+        @edit-tab="editTab"
+        @delete-tab="confirmDeleteTab"
+        @open-modal="openNewTabModal"
+        @reorder-tabs="handleReorderTabs"
+        @save-settings="saveUserConfig"
+      />
+
+      <!-- 2. UNIWERSALNA WYSZUKIWARKA -->
+      <UniversalSearch
+        :queries="store.searchQueriesMain"
+        :placeholder="store.activeModule === 'ekoen'
+          ? 'Szukaj Huba, QP satelity, formy własności, warunku umowy, miasta...'
+          : 'Szukaj QP, ID zgłoszenia, klienta, miasta, modelu, opiekuna...'"
+        @add-row="store.searchQueriesMain.push({ id: 'sq_' + Date.now(), logic: 'AND', text: '' })"
+        @remove-row="(id) => store.searchQueriesMain = store.searchQueriesMain.filter(q => q.id !== id)"
+      >
+        <template #actions>
+          <button
+            v-if="store.activeModule === 'ekoen' && ekoenGroups.length > 0"
+            type="button"
+            @click="toggleExpandAllHubs"
+            class="border hover:border-[var(--acc)] hover:text-[var(--acc)] font-extrabold px-3.5 rounded-xl text-xs h-[42px] mr-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+            :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+          >
+            {{ areAllHubsExpanded ? 'Zwiń wszystkie' : 'Rozwiń wszystkie' }}
           </button>
 
           <div
-            v-show="isColDropdownOpen"
-            @click.stop
-            class="absolute right-0 top-full mt-2 w-56 border rounded-2xl shadow-xl z-[150] p-4"
-            :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
+            class="border rounded-xl px-3.5 sm:px-4 text-[11px] font-black tracking-wider uppercase shadow-sm flex items-center gap-2 h-[42px] mr-2"
+            :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200/80 text-slate-500'"
           >
-            <p
-              class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3 border-b pb-2 px-2"
-              :class="isDark ? 'border-slate-800' : 'border-slate-100'"
+            <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span class="hidden sm:inline">WIDOCZNYCH:</span>
+            <span class="text-[var(--acc)] font-black text-sm sm:ml-1">
+              {{ store.activeModule === 'ekoen' ? `${ekoenGroups.length} / ${activePool.length}` : `${filteredStations.length} / ${store.stations.length}` }}
+            </span>
+          </div>
+
+          <div v-if="store.activeModule === 'ekoenergetyka'" class="relative hidden lg:block">
+            <button
+              @click.stop="isColDropdownOpen = !isColDropdownOpen"
+              class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-colors flex items-center gap-2 h-[42px] mr-2 cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)]"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-600'"
             >
-              WIDOCZNE KOLUMNY
-            </p>
-            <div class="max-h-[320px] overflow-y-auto stations-custom-scrollbar pr-1">
-              <div
-                v-for="(col, idx) in columns"
-                :key="col.id"
-                v-show="!col.locked"
-                draggable="true"
-                @dragstart="draggedMenuColIdx = idx"
-                @dragover.prevent
-                @drop="onMenuColDrop(idx)"
-                @click.stop="col.visible = !col.visible; saveColumnsConfig()"
-                class="flex items-center gap-3 w-full cursor-pointer px-3 py-2.5 rounded-lg transition-all mb-1 group"
-                :class="col.visible
-                  ? 'bg-[var(--acc-soft)] text-[var(--acc)]'
-                  : (isDark ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-500 hover:bg-slate-50')"
+              <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+              <span>Kolumny</span>
+            </button>
+
+            <div
+              v-show="isColDropdownOpen"
+              @click.stop
+              class="absolute right-0 top-full mt-2 w-56 border rounded-2xl shadow-xl z-[150] p-4"
+              :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
+            >
+              <p
+                class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3 border-b pb-2 px-2"
+                :class="isDark ? 'border-slate-800' : 'border-slate-100'"
               >
-                <div class="w-1.5 h-6 rounded-full shrink-0 transition-all" :class="col.visible ? 'bg-[var(--acc)]' : 'bg-transparent'"></div>
-                <span class="text-[11px] font-black uppercase tracking-widest flex-1">{{ col.label }}</span>
+                WIDOCZNE KOLUMNY
+              </p>
+              <div class="max-h-[320px] overflow-y-auto stations-custom-scrollbar pr-1">
+                <div
+                  v-for="(col, idx) in columns"
+                  :key="col.id"
+                  v-show="!col.locked"
+                  draggable="true"
+                  @dragstart="draggedMenuColIdx = idx"
+                  @dragover.prevent
+                  @drop="onMenuColDrop(idx)"
+                  @click.stop="col.visible = !col.visible; saveColumnsConfig()"
+                  class="flex items-center gap-3 w-full cursor-pointer px-3 py-2.5 rounded-lg transition-all mb-1 group"
+                  :class="col.visible
+                    ? 'bg-[var(--acc-soft)] text-[var(--acc)]'
+                    : (isDark ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-500 hover:bg-slate-50')"
+                >
+                  <div class="w-1.5 h-6 rounded-full shrink-0 transition-all" :class="col.visible ? 'bg-[var(--acc)]' : 'bg-transparent'"></div>
+                  <span class="text-[11px] font-black uppercase tracking-widest flex-1">{{ col.label }}</span>
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <button
-          v-if="canManage && selectedIds.length > 0"
-          @click="massDelete"
-          class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2 cursor-pointer whitespace-nowrap"
-          :class="isDark ? 'bg-red-500/15 border-red-500/35 text-red-300 hover:bg-red-500/25' : 'bg-red-50 text-red-600 border-red-100 hover:bg-red-100'"
-        >
-          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
-          <span>Usuń ({{ selectedIds.length }})</span>
-        </button>
+          <button
+            v-if="canManage && selectedIds.length > 0"
+            @click="massDelete"
+            class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2 cursor-pointer whitespace-nowrap"
+            :class="isDark ? 'bg-red-500/15 border-red-500/35 text-red-300 hover:bg-red-500/25' : 'bg-red-50 text-red-600 border-red-100 hover:bg-red-100'"
+          >
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+            <span>Usuń ({{ selectedIds.length }})</span>
+          </button>
 
-        <button
-          v-if="canManage"
-          @click.stop="openAddStationModal(null)"
-          class="bg-[var(--acc)] text-white font-extrabold px-4 sm:px-5 py-2.5 rounded-xl text-[13px] hover:brightness-95 shadow-md transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
-          :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.25)}` }"
-        >
-          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          <span>{{ store.activeModule === 'ekoen' ? 'Nowy Hub / Stacja' : 'Nowa stacja' }}</span>
-        </button>
-      </template>
-    </UniversalSearch>
+          <button
+            v-if="canManage"
+            @click.stop="openAddStationModal(null)"
+            class="bg-[var(--acc)] text-white font-extrabold px-4 sm:px-5 py-2.5 rounded-xl text-[13px] hover:brightness-95 shadow-md transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
+            :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.25)}` }"
+          >
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>{{ store.activeModule === 'ekoen' ? 'Nowy Hub / Stacja' : 'Nowa stacja' }}</span>
+          </button>
+        </template>
+      </UniversalSearch>
+    </div>
 
     <!-- 3. GŁÓWNA TREŚĆ -->
     <div class="px-3.5 sm:px-6 lg:px-8 pt-4 pb-8 flex-1 flex flex-col relative shrink-0 w-full min-w-0">
@@ -164,16 +261,125 @@
         @drop-col="onHeaderDrop"
         @open-analytics="openAnalytics"
         @open-edit="openAddStationModal"
+        @create-ticket="openCreateTicketForStation"
+        @jump-ticket="handleJumpToTicketFromStation"
         @quick-save-ekoen="handleQuickSaveEkoen"
         @notify="showToast"
         @copy="(lbl) => showToast(`Skopiowano: ${lbl}`, 2000)"
       />
     </div>
 
-    <!-- TOAST -->
+    <!-- ===================================================================== -->
+    <!-- PRZEWIJALNA BELKA FILTRÓW KPI NA DOLE EKRANU MOBILNEGO (< 1024px)      -->
+    <!-- ===================================================================== -->
+    <div
+      class="lg:hidden sticky bottom-0 z-40 backdrop-blur-xl border-t px-2.5 py-2 shrink-0 flex items-center gap-1.5 overflow-x-auto stations-no-scrollbar"
+      :class="isDark ? 'bg-[#0b1120]/95 border-slate-800/90' : 'bg-white/95 border-slate-200/90 shadow-[0_-6px_20px_rgba(15,23,42,0.05)]'"
+    >
+      <!-- Przypięta pigułka "Moje stacje" (dla opiekuna) -->
+      <button
+        v-if="myTechTab && store.activeModule === 'ekoenergetyka'"
+        type="button"
+        @click="toggleMobileTechFilter(myTechTab.id)"
+        class="h-8 px-3 rounded-xl border text-[11px] font-black whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all active:scale-95 cursor-pointer"
+        :class="(store.activeTabs || []).includes(myTechTab.id)
+          ? 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-xs'
+          : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700')"
+      >
+        <span>★ Moje</span>
+        <span class="text-[10px] font-mono opacity-85">{{ tabCounts[myTechTab.id] || 0 }}</span>
+      </button>
+
+      <!-- Pigułki filtrów KPI (Wszystkie, Awarie, Brak GPS, Huby, Własne...) -->
+      <button
+        v-for="pill in mobilePrimaryPills"
+        :key="pill.id"
+        type="button"
+        @click="setActiveTab(pill.id)"
+        class="h-8 px-3 rounded-xl border text-[11px] font-extrabold whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all active:scale-95 cursor-pointer"
+        :class="(store.activeTabs || ['ALL']).includes(pill.id)
+          ? (pill.filter === 'AWARIE'
+            ? 'bg-rose-500 text-white border-rose-500 shadow-xs'
+            : 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-xs')
+          : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600')"
+      >
+        <span
+          v-if="pill.filter === 'AWARIE' && (tabCounts[pill.id] || 0) > 0 && !(store.activeTabs || []).includes(pill.id)"
+          class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse shrink-0"
+        ></span>
+        <span>{{ pill.mobileLabel }}</span>
+        <span class="text-[10px] font-mono font-black opacity-80">{{ tabCounts[pill.id] || 0 }}</span>
+      </button>
+
+      <!-- Wybór konkretnego opiekuna (w zakładce Ekoenergetyka) -->
+      <div v-if="store.activeModule === 'ekoenergetyka' && mobileTechTabs.length > 0" class="relative shrink-0" @click.stop>
+        <button
+          type="button"
+          @click="isMobileTechOpen = !isMobileTechOpen"
+          class="h-8 px-3 rounded-xl border text-[10.5px] font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+          :class="activeMobileTechTabs.length > 0
+            ? 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-xs'
+            : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700')"
+        >
+          <span class="max-w-[96px] truncate">
+            {{ activeMobileTechTabs.length === 1 ? activeMobileTechTabs[0].shortName : (activeMobileTechTabs.length > 1 ? `Opiekun (${activeMobileTechTabs.length})` : 'Opiekun') }}
+          </span>
+          <span class="text-[9px]">▲</span>
+        </button>
+
+        <div
+          v-if="isMobileTechOpen"
+          class="fixed bottom-[112px] right-3 w-64 rounded-2xl border shadow-2xl z-[160] p-2.5 animate-fadeIn"
+          :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+        >
+          <div class="px-2 pb-2 mb-1.5 border-b flex items-center justify-between" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+            <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Filtr opiekuna stacji</span>
+            <button
+              v-if="activeMobileTechTabs.length > 0"
+              type="button"
+              @click="clearMobileTechFilters"
+              class="text-[10px] font-black text-rose-500 cursor-pointer"
+            >
+              Wyczyść
+            </button>
+          </div>
+          <div class="max-h-60 overflow-y-auto stations-custom-scrollbar space-y-1">
+            <button
+              v-for="techTab in mobileTechTabs"
+              :key="techTab.id"
+              type="button"
+              @click="toggleMobileTechFilter(techTab.id)"
+              class="w-full px-2.5 py-2 rounded-xl text-left text-xs font-extrabold flex items-center justify-between gap-2 transition-colors cursor-pointer"
+              :class="(store.activeTabs || []).includes(techTab.id)
+                ? 'bg-[var(--acc-soft)] text-[var(--acc)]'
+                : (isDark ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-slate-50 text-slate-700')"
+            >
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: techTab.color || '#0ea5e9' }"></span>
+                <span class="truncate">{{ techTab.shortName }}</span>
+              </div>
+              <span class="text-[10px] font-mono font-black opacity-75 shrink-0">{{ tabCounts[techTab.id] || 0 }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Szybkie Rozwiń / Zwiń dla Hubów Ekoen -->
+      <button
+        v-if="store.activeModule === 'ekoen' && ekoenGroups.length > 0"
+        type="button"
+        @click="toggleExpandAllHubs"
+        class="h-8 px-3 rounded-xl border text-[10.5px] font-black uppercase tracking-wider shrink-0 cursor-pointer transition-colors whitespace-nowrap"
+        :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'"
+      >
+        {{ areAllHubsExpanded ? 'Zwiń ▲' : 'Rozwiń ▼' }}
+      </button>
+    </div>
+
+    <!-- TOAST (na mobile nad dolną belką filtrów i dokiem) -->
     <div
       v-show="toast.show"
-      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
+      class="fixed bottom-[114px] lg:bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
       :style="{
         backgroundColor: activeAccentHex,
         boxShadow: `0 10px 30px ${hexWithAlpha(activeAccentHex, 0.45)}`
@@ -198,6 +404,7 @@
       :show="showAnalyticsModal"
       :stationQp="analyticsQp"
       @close="showAnalyticsModal = false"
+      @create-ticket="openCreateTicketForStation"
     />
 
     <!-- Formularz dodawania / edycji stacji Ekoenergetyka -->
@@ -207,7 +414,16 @@
       @saved="handleStationFormSaved"
     />
 
-    <!-- Dedykowany kreator Etapu 2: Hub + Satelity + Własność + Umowy SLA (zakładka Ekoen) -->
+    <!-- Szybkie tworzenie zgłoszenia serwisowego prosto z karty stacji w terenie -->
+    <TicketsFormModal
+      :show="showQuickTicketModal"
+      :prefilledQp="quickTicketQp"
+      :canCreateMassAction="false"
+      @close="showQuickTicketModal = false"
+      @save="handleSaveQuickTicketFromStation"
+    />
+
+    <!-- Dedykowany kreator: Hub + Satelity + Własność + Umowy SLA (zakładka Ekoen) -->
     <EkoenInfraModal
       :show="showEkoenInfraModal"
       :unitData="ekoenUnitToEdit"
@@ -228,12 +444,13 @@ import {
   parseUnitContractTags
 } from '../../stores/useStationsStore'
 import { useMapStore } from '../../stores/useMapStore'
-import { useTicketsStore } from '../../stores/useTicketsStore'
+import { useTicketsStore, parseStationTicketCode } from '../../stores/useTicketsStore'
 import { useScheduleStore } from '../../stores/useScheduleStore'
 import { useClientsStore } from '../../stores/useClientsStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useSmartKpiFilters } from '../../composables/useSmartKpiFilters'
 import { isChannelBusy, useModalIntelligence } from '../../composables/useModalIntelligence'
+import { formatAccountName } from '../../composables/userFormat'
 
 import UniversalKpi from '../../common/UniversalKpi.vue'
 import UniversalSearch from '../../common/UniversalSearch.vue'
@@ -242,6 +459,7 @@ import ConfirmModal from '../../common/ConfirmModal.vue'
 import StationsList from './StationsList.vue'
 import StationAnalyticsModal from '../../modals/StationAnalyticsModal.vue'
 import StationFormModal from '../../modals/StationFormModal.vue'
+import TicketsFormModal from '../../modals/TicketsFormModal.vue'
 import EkoenInfraModal from '../../modals/EkoenInfraModal.vue'
 
 const store = useStationsStore()
@@ -254,11 +472,120 @@ const settingsStore = useSettingsStore()
 const {
   isDark,
   canManage,
+  myTechName,
   activeAccentHex,
   accentCssVars,
   effectWrapperClass,
   hexWithAlpha
 } = useModalIntelligence()
+
+const isMobileTechOpen = ref(false)
+const showQuickTicketModal = ref(false)
+const quickTicketQp = ref('')
+
+const mobileSearchText = computed({
+  get: () => store.searchQueriesMain?.[0]?.text || '',
+  set: (val) => {
+    if (!Array.isArray(store.searchQueriesMain) || store.searchQueriesMain.length === 0) {
+      store.searchQueriesMain = [{ id: 'sq_' + Date.now(), logic: 'AND', text: val }]
+    } else {
+      store.searchQueriesMain[0].text = val
+    }
+  }
+})
+
+const MOBILE_TAB_SHORT_LABELS = {
+  ALL: 'Wszystkie',
+  AWARIE: 'Awarie',
+  NO_GPS: 'Brak GPS',
+  MUTED: 'Wyciszone',
+  EKO_HUBS: 'Huby',
+  EKO_OWNED: 'Własne',
+  EKO_LEASED: 'Dzierżawa',
+  EKO_CLIENT_MAINT: 'Klienta'
+}
+
+const mobilePrimaryPills = computed(() =>
+  (store.kpiTabs || [])
+    .filter(t => t && t.id !== 'GROUP_TECHS' && !String(t.id).startsWith('TECH_') && !t.isHidden)
+    .map(t => ({
+      ...t,
+      mobileLabel: MOBILE_TAB_SHORT_LABELS[t.filter] || t.name
+    }))
+)
+
+const mobileTechTabs = computed(() =>
+  (store.kpiTabs || [])
+    .filter(t => t && String(t.id).startsWith('TECH_'))
+    .map(t => ({
+      ...t,
+      shortName: formatAccountName(t.name)
+    }))
+)
+
+const activeMobileTechTabs = computed(() => {
+  const act = store.activeTabs || []
+  return mobileTechTabs.value.filter(t => act.includes(t.id))
+})
+
+const myTechTab = computed(() => {
+  const meLow = String(myTechName.value || '').trim().toLowerCase()
+  if (!meLow) return null
+  return mobileTechTabs.value.find(t => t.shortName.toLowerCase() === meLow) || null
+})
+
+const toggleMobileTechFilter = (tabId) => {
+  const tabRef = (store.kpiTabs || []).find(t => t.id === tabId)
+  if (tabRef && tabRef.isHidden) tabRef.isHidden = false
+  setActiveTab(tabId)
+}
+
+const clearMobileTechFilters = () => {
+  const nonTech = (store.activeTabs || []).filter(id => !String(id).startsWith('TECH_'))
+  store.activeTabs = nonTech.length > 0 ? nonTech : ['ALL']
+  isMobileTechOpen.value = false
+  currentPage.value = 1
+  saveUserConfig()
+}
+
+const openCreateTicketForStation = (qpRaw) => {
+  const cleanQp = String(qpRaw || '').split('-').slice(0, 2).join('-').trim().toUpperCase()
+  quickTicketQp.value = cleanQp === '-' ? '' : cleanQp
+  showAnalyticsModal.value = false
+  showQuickTicketModal.value = true
+}
+
+const handleSaveQuickTicketFromStation = (ticketPayload) => {
+  const payload = { ...(ticketPayload || {}) }
+  if (!String(payload.id || '').trim()) {
+    payload.id = typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `eko_${Date.now()}_${Math.floor(Math.random() * 1000)}`
+  }
+  const curNum = String(payload.ticket_number || payload.ekoen_code || '').trim()
+  if (!parseStationTicketCode(curNum)) {
+    const generatedCode = ticketsStore.computeNextStationTicketNumber(payload.qp_id || payload.station_id)
+    payload.ticket_number = generatedCode
+    payload.ekoen_code = generatedCode
+  }
+  ticketsStore.saveTicketToBase(payload)
+  showQuickTicketModal.value = false
+  showToast(`Utworzono zgłoszenie ${payload.ticket_number}!`, 3000)
+}
+
+const handleJumpToTicketFromStation = (ticketObj) => {
+  const code = String(ticketObj?.display_id || ticketObj?.raw_id || '').replace(/^#/, '').trim()
+  const qp = String(ticketObj?.qp_match || '').trim().toUpperCase()
+  if (!code && !qp) return
+
+  const isEko = Boolean(parseStationTicketCode(code)) || /^(EE_|EKO-|EKOEN|BEZ-QP-|GT-)/i.test(code)
+  ticketsStore.requestTicketJump({
+    ticketCode: code,
+    qp,
+    targetModule: isEko ? 'ekoen' : 'axon'
+  })
+  window.dispatchEvent(new CustomEvent('ekoen:switch-view', { detail: 'tickets' }))
+}
 
 const currentPage = ref(1)
 const selectedIds = ref([])
@@ -749,6 +1076,7 @@ const onHeaderDrop = (targetIdx) => {
 
 const closeAllDropdowns = () => {
   isColDropdownOpen.value = false
+  isMobileTechOpen.value = false
 }
 
 const setActiveTab = (filterId) => {
@@ -928,6 +1256,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.stations-no-scrollbar::-webkit-scrollbar { display: none; }
+.stations-no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 .stations-custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
 .stations-custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .stations-custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 10px; }

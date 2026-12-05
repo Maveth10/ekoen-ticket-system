@@ -2,12 +2,12 @@
   <Teleport to="body">
     <div
       v-if="isModalVisible"
-      class="fixed inset-0 z-[10000] bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4 font-sans select-none animate-fadeIn"
+      class="fixed inset-0 z-[12000] bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 font-sans select-none animate-fadeIn"
       :style="accentVars"
       @click.self="close"
     >
       <div
-        class="rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden border flex flex-col max-h-[92vh] transition-colors"
+        class="rounded-t-3xl sm:rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden border flex flex-col max-h-[93dvh] sm:max-h-[92vh] transition-colors"
         :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
         @click="activeDropdown = null"
       >
@@ -15,22 +15,22 @@
         <!-- NAGŁÓWEK                                                     -->
         <!-- ============================================================ -->
         <div
-          class="px-6 py-4 border-b flex justify-between items-center shrink-0"
+          class="px-4 sm:px-6 py-3.5 sm:py-4 border-b flex justify-between items-center gap-3 shrink-0"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
         >
-          <div class="flex items-center gap-3">
+          <div class="flex items-center gap-3 min-w-0">
             <div
               class="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
               :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
             >
               <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
             </div>
-            <div>
-              <h3 class="text-sm font-black uppercase tracking-widest" :class="isDark ? 'text-white' : 'text-slate-800'">
-                {{ isEdit ? 'Edycja Parametrów Stacji QP' : 'Rejestracja Nowej Stacji w Sieci' }}
+            <div class="min-w-0">
+              <h3 class="text-xs sm:text-sm font-black uppercase tracking-widest truncate" :class="isDark ? 'text-white' : 'text-slate-800'">
+                {{ isEdit ? 'Edycja Parametrów Stacji QP' : 'Rejestracja Nowej Stacji' }}
               </h3>
-              <p class="text-[11px] font-semibold text-slate-400 mt-0.5">
-                Infrastruktura ładowania Ekoenergetyka • Synchronizacja z Mapą i Bazą Stacji
+              <p class="text-[10.5px] sm:text-[11px] font-semibold text-slate-400 mt-0.5 truncate">
+                Infrastruktura Ekoenergetyka • Synchronizacja z Mapą
               </p>
             </div>
           </div>
@@ -38,7 +38,7 @@
           <button
             type="button"
             @click="close"
-            class="w-8 h-8 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            class="w-9 h-9 sm:w-8 sm:h-8 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0"
             :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-100'"
           >✕</button>
         </div>
@@ -49,7 +49,7 @@
         <form
           id="mas-station-form"
           @submit.prevent="handleSubmit"
-          class="overflow-y-auto p-6 flex-1 custom-scrollbar space-y-5"
+          class="overflow-y-auto p-4 sm:p-6 flex-1 custom-scrollbar space-y-4 sm:space-y-5"
           :class="isDark ? 'bg-[#0b1120]/60' : 'bg-[#f8fafc]'"
         >
           <!-- Datalist modeli ładowarek Ekoenergetyka -->
@@ -158,30 +158,42 @@
             class="p-4 rounded-2xl border space-y-4"
             :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
           >
-            <div class="flex items-center justify-between gap-2 flex-wrap border-b pb-2" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+            <div class="flex items-center justify-between gap-2 flex-wrap border-b pb-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
               <h4 class="text-[10px] font-black uppercase tracking-widest" :style="{ color: activeAccentHex }">
                 Geolokalizacja i Adres
               </h4>
 
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  :disabled="isGeoBusy"
+                  @click="useDeviceGpsLocation"
+                  class="px-2.5 py-1.5 rounded-lg text-white text-[10px] font-black uppercase tracking-wider transition-all active:scale-95 cursor-pointer disabled:opacity-50 flex items-center gap-1 shadow-2xs"
+                  :style="{ backgroundColor: activeAccentHex }"
+                  title="Pobierz aktualne współrzędne GPS z telefonu / urządzenia i uzupełnij adres"
+                >
+                  <span>Mój GPS</span>
+                </button>
+
                 <button
                   v-if="form.gps_lat && form.gps_lng"
                   type="button"
                   :disabled="isGeoBusy"
                   @click="reverseGeocodeFromCoords"
-                  class="px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50"
+                  class="px-2.5 py-1.5 rounded-lg border text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50"
                   :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'"
                 >
                   {{ isGeoBusy ? 'Pobieranie...' : 'Adres z GPS ↙' }}
                 </button>
+
                 <button
                   type="button"
                   :disabled="isGeoBusy || !form.city.trim()"
                   @click="forwardGeocodeFromAddress"
-                  class="px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-40"
+                  class="px-2.5 py-1.5 rounded-lg border text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-40"
                   :style="{ borderColor: `${activeAccentHex}45`, backgroundColor: `${activeAccentHex}12`, color: activeAccentHex }"
                 >
-                  {{ isGeoBusy ? 'Szukanie...' : 'Wyznacz GPS z adresu ↗' }}
+                  {{ isGeoBusy ? 'Szukanie...' : 'GPS z adresu ↗' }}
                 </button>
               </div>
             </div>
@@ -379,28 +391,30 @@
         </form>
 
         <!-- ============================================================ -->
-        <!-- STOPKA W STANDARDZIE EKOEN                                   -->
+        <!-- STOPKA W STANDARDZIE EKOEN (RESPONSYWNA NA 360px+)           -->
         <!-- ============================================================ -->
         <div
-          class="px-6 py-4 border-t shrink-0 flex items-center justify-between gap-3"
+          class="px-4 sm:px-6 py-3.5 sm:py-4 border-t shrink-0 flex items-center justify-between gap-2"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
+          style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));"
         >
           <button
             v-if="isEdit"
             type="button"
             :disabled="isSubmitting"
             @click="showDeleteConfirm = true"
-            class="px-3.5 py-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer"
+            class="px-3 sm:px-3.5 py-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+            title="Usuń stację"
           >
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
-            <span>Usuń stację</span>
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+            <span class="hidden sm:inline">Usuń stację</span>
           </button>
 
-          <div class="flex items-center gap-2.5 ml-auto">
+          <div class="flex items-center gap-2 ml-auto">
             <button
               type="button"
               @click="close"
-              class="px-5 py-2.5 rounded-xl border text-xs font-extrabold uppercase tracking-wider transition-colors cursor-pointer"
+              class="px-4 sm:px-5 py-2.5 rounded-xl border text-xs font-extrabold uppercase tracking-wider transition-colors cursor-pointer"
               :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'"
             >
               Anuluj
@@ -410,10 +424,10 @@
               type="submit"
               form="mas-station-form"
               :disabled="isSubmitting || !form.public_id.trim() || !form.city.trim()"
-              class="px-7 py-2.5 rounded-xl text-white font-black text-xs uppercase tracking-widest shadow-md transition-all cursor-pointer disabled:opacity-45 hover:brightness-95"
+              class="px-4 sm:px-7 py-2.5 rounded-xl text-white font-black text-xs uppercase tracking-widest shadow-md transition-all cursor-pointer disabled:opacity-45 hover:brightness-95"
               :style="{ backgroundColor: activeAccentHex }"
             >
-              {{ isSubmitting ? 'Geokodowanie...' : (isEdit ? 'Zapisz modyfikacje' : 'Zarejestruj stację') }}
+              {{ isSubmitting ? 'Geokodowanie...' : (isEdit ? 'Zapisz' : 'Zarejestruj') }}
             </button>
           </div>
         </div>
@@ -558,9 +572,20 @@ const setInspectionPlusYear = () => {
   form.inspection_date = d.toISOString().slice(0, 10)
 }
 
-// Wklejenie pary "51.9356, 15.5062" prosto z Google Maps do pierwszego pola
+// Wklejenie pary "51.9356, 15.5062" lub pełnego linku z Google Maps prosto do pola LAT
 const onCoordsPaste = (e) => {
-  const txt = e.clipboardData?.getData('text') || ''
+  const txt = String(e.clipboardData?.getData('text') || '').trim()
+  if (!txt) return
+
+  const urlMatch = txt.match(/(?:@|[?&](?:q|query|ll|destination)=)(-?\d{1,2}\.\d{3,})[,;%2C\s]+(-?\d{1,3}\.\d{3,})/i)
+  if (urlMatch) {
+    e.preventDefault()
+    form.gps_lat = Number(urlMatch[1]).toFixed(6)
+    form.gps_lng = Number(urlMatch[2]).toFixed(6)
+    if (!form.city) reverseGeocodeFromCoords()
+    return
+  }
+
   const parts = txt.split(/[,;\s]+/).map(s => s.trim()).filter(Boolean)
   if (parts.length === 2 && !isNaN(parseFloat(parts[0])) && !isNaN(parseFloat(parts[1]))) {
     e.preventDefault()
@@ -568,6 +593,36 @@ const onCoordsPaste = (e) => {
     form.gps_lng = parts[1]
     if (!form.city) reverseGeocodeFromCoords()
   }
+}
+
+// Pobranie aktualnych współrzędnych GPS bezpośrednio z telefonu / urządzenia w terenie
+function useDeviceGpsLocation() {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    geoStatusError.value = true
+    geoStatusNote.value = 'To urządzenie nie udostępnia modułu GPS — wpisz miasto i kliknij „GPS z adresu ↗”.'
+    return
+  }
+
+  isGeoBusy.value = true
+  geoStatusError.value = false
+  geoStatusNote.value = 'Pobieranie pozycji GPS z urządzenia...'
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      form.gps_lat = Number(pos.coords.latitude).toFixed(6)
+      form.gps_lng = Number(pos.coords.longitude).toFixed(6)
+      isGeoBusy.value = false
+      reverseGeocodeFromCoords()
+    },
+    (err) => {
+      isGeoBusy.value = false
+      geoStatusError.value = true
+      geoStatusNote.value = err?.code === 1
+        ? 'Odmowa dostępu do lokalizacji (lub blokada ramki przeglądarki) — wklej pinezkę/link z Google Maps w pole LAT.'
+        : 'Nie udało się odczytać sygnału GPS — wpisz miasto i kliknij „GPS z adresu ↗”.'
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+  )
 }
 
 // Reverse Geocoding (Współrzędne z kliknięcia na mapie -> Adres i Województwo)

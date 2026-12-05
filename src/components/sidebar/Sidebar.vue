@@ -450,7 +450,7 @@ const props = defineProps({
   currentView: String
 })
 
-const emit = defineEmits(['switch-view', 'open-settings', 'logout'])
+const emit = defineEmits(['switch-view', 'open-settings', 'toggle-ui', 'logout'])
 
 // Dynamiczny kolor tylko dla Poziomu 0 (DEV)
 const activeAccentHex = computed(() => {

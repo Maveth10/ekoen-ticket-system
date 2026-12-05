@@ -3,7 +3,7 @@ import { ref, shallowRef, computed, watch } from 'vue'
 import { useAuthStore } from './useAuthStore'
 import { useSettingsStore } from './useSettingsStore'
 import { useMapStore } from './useMapStore'
-import { useTicketsStore } from './useTicketsStore'
+import { useTicketsStore, parseStationTicketCode } from './useTicketsStore'
 import { enqueueSyncTask, isChannelBusy } from '../composables/useModalIntelligence'
 import { useTicketAutoStatus } from '../composables/useTicketAutoStatus'
 
@@ -885,7 +885,10 @@ export const useStationsStore = defineStore('stations', () => {
       if (isClosedTicketRecord(t)) return
 
       const codeCandidate = String(t.ekoen_code || t.ticket_number || t.id || '').toUpperCase().trim()
-      const isEkoen = /^(EE_|EKO-|EKOEN)/.test(codeCandidate) || (!t.ticket_code && Boolean(t.station_id || t.subject))
+      const isEkoen =
+        Boolean(parseStationTicketCode(codeCandidate)) ||
+        /^(EE_|EKO-|EKOEN|BEZ-QP-|GT-)/.test(codeCandidate) ||
+        (!t.ticket_code && Boolean(t.station_id || t.subject))
       if (activeModule.value === 'ekoenergetyka' && isEkoen) return
 
       const rawQpField = String(t.qp_id || t.station_id || t.t_qp || t.qp || '').trim()

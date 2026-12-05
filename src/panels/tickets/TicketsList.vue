@@ -59,8 +59,8 @@
         </div>
       </div>
 
-    <!-- WIDOK MOBILNY I TABLETOWY (< 1024px) -->
-    <div class="lg:hidden flex flex-col gap-3">
+      <div
+        v-for="(t, idx) in tickets"
       <div v-if="tickets.length === 0" class="bg-white border border-slate-200 rounded-2xl p-8 text-center text-xs font-bold text-slate-400">
         Brak zgłoszeń pasujących do wybranych filtrów.
       </div>
@@ -880,127 +880,8 @@
                     </button>
                   </div>
                 </div>
-            <td
-              v-for="col in visibleColumns"
-              :key="col.id"
-              class="py-3 px-3 border-r last:border-r-0 align-top"
-              :class="isDark ? 'border-slate-800/90' : 'border-slate-200/70'"
-            >
-              
-              <!-- AKCJE -->
-              <div v-if="col.id === 'actions'" class="flex items-center justify-center h-[48px]">
-                <div @click.stop="$emit('toggle-select', t.id)" class="w-1.5 h-6 rounded-full cursor-pointer transition-all" :class="selectedIds.includes(t.id) ? 'bg-[#58b347] shadow-[0_0_8px_rgba(88,179,71,0.6)] scale-y-110' : 'bg-slate-200 group-hover:bg-slate-300'"></div>
-              </div>
 
-              <!-- ID I STATUS -->
-              <div v-else-if="col.id === 'code'" class="h-[148px] overflow-hidden flex flex-col pt-1">
-                <!-- GÓRNA LINIA: ID + POWIĄZANE ZGŁOSZENIE EKOEN (W ZAKŁADCE AXON) -->
-                <div class="flex items-center gap-1.5 flex-wrap mb-1.5">
-                  <span
-                    @click.stop="handleCodeClick(t, idx)"
-                    class="font-black tracking-wider text-[13px] cursor-pointer transition-colors text-slate-800 inline-flex items-center gap-1 group/code"
-                    :class="canAdminEdit && resolveRowModule(t) === 'ekoen' ? 'hover:text-[#58b347]' : 'hover:opacity-70'"
-                    :title="canAdminEdit && resolveRowModule(t) === 'ekoen' ? 'Kliknij, aby edytować zlecenie (Admin+)' : 'Kliknij, aby skopiować ID'"
-                  >
-                    <span>{{ getTicketIdDisplay(t, idx) }}</span>
-                    <span v-if="canAdminEdit && resolveRowModule(t) === 'ekoen'" class="text-[10px] text-[#58b347] opacity-0 group-hover/code:opacity-100 transition-opacity">✎</span>
-                  </span>
-                  <span
-                    v-if="t.linked_ekoen_id && store.activeModule !== 'ekoen'"
-                    @click.stop="$emit('copy', t.linked_ekoen_id)"
-                    class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-black tracking-wider uppercase border cursor-pointer transition-colors"
-                    :class="isDark
-                      ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40 hover:bg-cyan-500/25'
-                      : 'bg-cyan-50 text-cyan-900 border-cyan-300 hover:bg-cyan-100'"
-                    :title="`Powiązane zgłoszenie Ekoen: ${t.linked_ekoen_id} (kliknij, aby skopiować)`"
-                  >
-                    {{ t.linked_ekoen_id }}
-                  </span>
-                </div>
-
-                <div v-if="store.activeModule !== 'ekoen'" @click.stop="$emit('copy', t.status)" class="text-[10px] font-bold text-slate-500 tracking-wider text-left mb-0.5 uppercase cursor-pointer hover:text-slate-800 transition-colors w-fit" title="Kopiuj status">{{ t.status || 'BRAK STATUSU' }}</div>
-                <div @click.stop="$emit('copy', t.category || t.priority)" class="text-[10px] font-bold text-blue-600 tracking-wider text-left uppercase cursor-pointer hover:text-blue-800 transition-colors w-fit" title="Kopiuj kategorię">{{ t.category || t.priority || 'INNE' }}</div>
-
-                <!-- LINK AXON CONNECT (W ZAKŁADCE AXON / HISTORIA) -->
-                <a 
-                  v-if="getAxonUrl(t)" 
-                  :href="getAxonUrl(t)" 
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                  @click.stop
-                  class="mt-auto mb-1 inline-flex items-center gap-1.5 bg-slate-50 hover:bg-slate-800 text-slate-600 hover:text-white px-2.5 py-1 rounded-lg border border-slate-200 hover:border-slate-800 transition-all active:scale-95 w-fit group"
-                  title="Otwórz zlecenie w Axon Connect"
-                >
-                  <span class="text-[9px] font-black tracking-[0.14em] uppercase leading-none">AXON</span>
-                  <svg class="w-2.5 h-2.5 opacity-50 group-hover:opacity-100 transition-opacity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M7 17L17 7M17 7H7M17 7v10"/></svg>
-                </a>
-
-                <!-- PRZEKAZANIE DO AXON CONNECT (TYLKO W ZAKŁADCE EKOEN) -->
-                <div v-else-if="store.activeModule === 'ekoen'" class="mt-auto mb-1 w-full">
-                  <!-- STAN 1: Pole do wpisania ID z Axona (po kliknięciu przekaż lub podczas edycji) -->
-                  <div v-if="editingAxonLinkId === t.id || (isForwardedToAxon(t) && !t.axon_ticket_id)" class="flex flex-col gap-1 w-full" @click.stop>
-                    <div class="flex items-center justify-between">
-                      <span class="text-[8px] font-black uppercase tracking-wider text-amber-700">Wpisz ID z Axon</span>
-                      <button type="button" @click.stop="cancelAxonForward(t, idx)" class="text-[10px] font-black text-slate-400 hover:text-red-500 leading-none px-1" title="Anuluj przekazanie do Axon">✕</button>
-                    </div>
-                    <div class="flex items-center gap-1">
-                      <input
-                        type="text"
-                        :value="getDraftAxonId(t)"
-                        @input="setDraftAxonId(t.id, $event.target.value)"
-                        @keydown.enter.prevent="saveAxonIdForEkoen(t, idx)"
-                        placeholder="ID np. 584"
-                        class="w-full min-w-0 text-[10px] font-mono font-bold text-slate-900 bg-amber-50/70 border border-amber-300 rounded-lg px-2 py-1 outline-none focus:border-[#58b347] focus:bg-white"
-                      />
-                      <button
-                        type="button"
-                        @click.stop="saveAxonIdForEkoen(t, idx)"
-                        class="px-2 py-1 rounded-lg bg-[#58b347] hover:bg-[#499b3a] text-white text-[10px] font-black shrink-0 shadow-sm cursor-pointer"
-                        title="Zapisz powiązane ID Axon"
-                      >
-                        ✓
-                      </button>
-                    </div>
-                  </div>
-
-                  <!-- STAN 2: Uzupełnione ID z Axona (link + edycja) -->
-                  <div v-else-if="t.axon_ticket_id" class="flex items-center gap-1">
-                    <a
-                      :href="`https://axon-connect.ekoenergetyka.com.pl/partner/service-jobs/${encodeURIComponent(t.axon_ticket_id)}`"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      @click.stop
-                      class="inline-flex items-center gap-1 bg-slate-50 hover:bg-slate-800 text-slate-800 hover:text-white px-2 py-1 rounded-lg border border-slate-200 hover:border-slate-800 transition-all text-[9px] font-black tracking-wider uppercase truncate"
-                      :title="`Otwórz powiązane zlecenie Axon #${t.axon_ticket_id}`"
-                    >
-                      <span>AC #{{ t.axon_ticket_id }}</span>
-                      <svg class="w-2.5 h-2.5 shrink-0 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M7 17L17 7M17 7H7M17 7v10"/></svg>
-                    </a>
-                    <button
-                      type="button"
-                      @click.stop="startEditAxonId(t)"
-                      class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0 cursor-pointer"
-                      title="Zmień lub usuń ID Axon"
-                    >
-                      <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-                    </button>
-                  </div>
-
-                  <!-- STAN 3: Domyślny przycisk przekazania -->
-                  <button
-                    v-else
-                    type="button"
-                    @click.stop="initiateAxonForward(t, idx)"
-                    class="inline-flex items-center gap-1 bg-slate-50 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 px-2.5 py-1 rounded-lg border border-slate-200 hover:border-indigo-300 transition-all active:scale-95 text-[9px] font-black tracking-wider uppercase w-fit cursor-pointer"
-                    title="Przekaż zgłoszenie do Axon Connect"
-                  >
-                    <span>Przekaż do AC</span>
-                    <svg class="w-2.5 h-2.5 shrink-0 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-                  </button>
-                </div>
-              </div>
-
-              <!-- STACJA -->
+                <!-- STACJA -->
               <div v-else-if="col.id === 'station'" class="h-[148px] overflow-hidden flex flex-col pt-1">
                 <div @click.stop="$emit('open-analytics', t.qp_id || t.station_id)" class="font-black text-[13px] text-slate-800 cursor-pointer hover:text-[#58b347] transition-colors mb-1.5" :title="`Otwórz analitykę stacji: ${t.qp_id_full || t.station_id || t.qp_id || '-'}`">
                   {{ getShortQp(t.qp_id || t.station_id) }}

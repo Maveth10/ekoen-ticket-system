@@ -1,7 +1,7 @@
 <template>
   <div
     id="app-root"
-    :style="accentCssVars"
+    :style="[accentCssVars, { height: '100dvh' }]"
     class="font-sans h-screen w-screen overflow-hidden flex flex-row relative transition-colors duration-300"
     :class="isDark ? 'bg-[#0b1120] text-slate-100' : 'bg-[#f4f6f8] text-slate-800'"
   >
@@ -200,8 +200,8 @@
       <template v-if="['DEV', 'ADMIN', 'MANAGER', 'DISPATCHER', 'TECHNICIAN', 'HOTLINE', 'AUDITOR', 'SUBCONTRACTOR', 'EMPLOYEE'].includes(userRole)">
         <div class="flex h-full w-full relative">
 
-          <!-- TRYB KLASYCZNY: Zawsze widoczny Sidebar z lewej -->
-          <template v-if="uiMode === 'classic'">
+          <!-- 1. PC — TRYB KLASYCZNY: Pasek boczny (tylko ekrany >= 1024px) -->
+          <template v-if="!isMobileViewport && uiMode === 'classic'">
             <div
               class="h-full shrink-0 border-r z-30 transition-all duration-300 ease-in-out"
               :class="[
@@ -210,25 +210,33 @@
               ]"
             ></div>
             <div class="fixed top-0 left-0 h-full z-40" @mouseenter="isSidebarHovered = true" @mouseleave="isSidebarHovered = false">
-              <Sidebar :currentView="currentActiveView" @switch-view="changeView" @logout="handleLogout" />
+              <Sidebar
+                :currentView="currentActiveView"
+                @switch-view="changeView"
+                @toggle-ui="setUiMode"
+                @logout="handleLogout"
+              />
             </div>
           </template>
 
-          <!-- TRYB MODERN: Fizycznie wysuwany Dashboard (Bento Box) z języczkiem -->
-          <template v-if="uiMode === 'modern'">
+          <!-- 2. BENTO BOX: Automatyczne na telefonie/tablecie (< 1024px) oraz wybieralne na PC (uiMode === 'modern') -->
+          <template v-if="isMobileViewport || uiMode === 'modern'">
             <div
-              v-if="isDraggingTab && tabDragX > 0"
+              v-if="!isMobileViewport && isDraggingTab && tabDragX > 0"
               class="fixed inset-0 z-[90] bg-slate-900/35 pointer-events-none"
               :style="{ opacity: Math.min(1, tabDragX / 300) }"
             ></div>
 
             <div
               class="fixed inset-0 z-[95] shadow-2xl will-change-transform"
-              :class="isDraggingTab ? '' : 'transition-transform duration-300 cubic-bezier(0.16, 1, 0.3, 1)'"
+              :class="[
+                isDraggingTab ? '' : 'transition-transform duration-300 cubic-bezier(0.16, 1, 0.3, 1)',
+                isMobileViewport && currentActiveView !== 'dashboard' ? 'pointer-events-none' : ''
+              ]"
               :style="{
                 transform: currentActiveView === 'dashboard'
                   ? 'translate3d(0, 0, 0)'
-                  : `translate3d(calc(-100% + ${tabDragX}px), 0, 0)`
+                  : `translate3d(calc(-100% + ${isMobileViewport ? 0 : tabDragX}px), 0, 0)`
               }"
             >
               <CompactView
@@ -239,11 +247,12 @@
                 @logout="handleLogout"
               />
 
+              <!-- Języczek wysuwania Bento wyłącznie na komputerze -->
               <div
-                v-if="currentActiveView !== 'dashboard'"
+                v-if="!isMobileViewport && currentActiveView !== 'dashboard'"
                 @pointerdown="onTabPointerDown"
                 class="absolute left-full top-1/2 -translate-y-1/2 flex items-center cursor-grab active:cursor-grabbing select-none group touch-none"
-                title="Kliknij lub przeciągnij, aby wysunąć Pulpit"
+                title="Kliknij lub przeciągnij, aby wysunąć Pulpit Bento"
               >
                 <div
                   class="hover:bg-[var(--acc)] hover:text-white border border-l-0 hover:border-[var(--acc)] shadow-lg rounded-r-2xl py-4 pl-2 pr-2.5 flex flex-col items-center gap-2 transition-all duration-200 group-hover:pl-3.5 backdrop-blur-md"
@@ -281,17 +290,57 @@
               <StationsView v-else-if="currentActiveView === 'stations'" />
               <MapView
                 v-else-if="currentActiveView === 'map'"
-                :isSidebarExpanded="uiMode === 'classic' && isSidebarHovered"
+                :isSidebarExpanded="!isMobileViewport && uiMode === 'classic' && isSidebarHovered"
                 @switch-view="changeView"
               />
               <OffersView v-else-if="currentActiveView === 'offers' && authStore.offerPermissions.canViewPanel" />
               <SettingsView v-else-if="currentActiveView === 'settings'" @toggle-ui="setUiMode" />
+              <div v-else-if="currentActiveView === 'dashboard'" class="h-full w-full"></div>
 
               <div v-else class="flex flex-col items-center justify-center h-full text-slate-400">
                 <svg class="w-16 h-16 mb-4 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
                 <h2 class="text-xl font-black uppercase tracking-widest opacity-60">Moduł w budowie</h2>
               </div>
             </div>
+
+            <!-- DOLNY DOK NAWIGACJI MOBILNEJ POD KCIUK (< 1024px, gdy otwarty jest moduł) -->
+            <nav
+              v-if="isMobileViewport && currentActiveView !== 'dashboard'"
+              class="shrink-0 border-t backdrop-blur-xl z-[85] select-none"
+              :class="isDark ? 'bg-slate-900/95 border-slate-800 text-slate-200' : 'bg-white/95 border-slate-200 text-slate-700 shadow-[0_-8px_24px_rgba(15,23,42,0.06)]'"
+              style="padding-bottom: env(safe-area-inset-bottom, 0px);"
+            >
+              <div class="grid h-[62px] max-w-xl mx-auto px-2" :style="{ gridTemplateColumns: `repeat(${mobileDockItems.length}, minmax(0, 1fr))` }">
+                <button
+                  v-for="item in mobileDockItems"
+                  :key="item.id"
+                  type="button"
+                  @click="changeView(item.id)"
+                  class="relative flex flex-col items-center justify-center gap-1 rounded-2xl my-1 mx-0.5 transition-all active:scale-95 cursor-pointer"
+                  :class="item.isBento
+                    ? 'text-[var(--acc)] font-black'
+                    : (currentActiveView === item.id
+                      ? 'bg-[var(--acc-soft)] text-[var(--acc)] font-black'
+                      : (isDark ? 'text-slate-400 hover:text-slate-200 font-bold' : 'text-slate-500 hover:text-slate-800 font-bold'))"
+                >
+                  <div
+                    class="w-7 h-7 rounded-xl flex items-center justify-center relative transition-transform"
+                    :class="item.isBento ? 'bg-[var(--acc)] text-white shadow-sm' : ''"
+                  >
+                    <span class="w-4 h-4" v-html="item.icon"></span>
+                    <span
+                      v-if="item.badge > 0"
+                      class="absolute -top-1 -right-1.5 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-500 text-white text-[8.5px] font-mono font-black flex items-center justify-center"
+                    >
+                      {{ item.badge > 99 ? '99' : item.badge }}
+                    </span>
+                  </div>
+                  <span class="text-[9.5px] uppercase tracking-wider leading-none truncate max-w-full px-1">
+                    {{ item.label }}
+                  </span>
+                </button>
+              </div>
+            </nav>
           </main>
         </div>
       </template>
@@ -432,12 +481,15 @@
       <!-- SZYBKI WYZWALACZ DEV SPOTLIGHT 360° (1-KLIK W ROGU EKRANU — TYLKO DEV) -->
       <Teleport to="body">
         <button
-          v-if="(authStore.isDev || userRole === 'DEV') && !showDevSpotlight && !settingsStore.feedbackPopup"
+          v-if="(authStore.isDev || userRole === 'DEV') && !showDevSpotlight && !settingsStore.feedbackPopup && !(isMobileViewport && currentActiveView === 'dashboard')"
           type="button"
           :style="accentCssVars"
           @click="showDevSpotlight = true"
-          class="fixed bottom-4 right-4 z-[2050] h-9 px-3.5 rounded-full border shadow-lg backdrop-blur-xl flex items-center gap-2 text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-all hover:scale-[1.03] hover:border-[var(--acc)]"
-          :class="isDark ? 'bg-slate-900/90 border-slate-700 text-slate-200' : 'bg-white/95 border-slate-200 text-slate-700'"
+          class="fixed z-[2050] h-9 px-3.5 rounded-full border shadow-lg backdrop-blur-xl flex items-center gap-2 text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-all hover:scale-[1.03] hover:border-[var(--acc)]"
+          :class="[
+            isDark ? 'bg-slate-900/90 border-slate-700 text-slate-200' : 'bg-white/95 border-slate-200 text-slate-700',
+            isMobileViewport && currentActiveView !== 'dashboard' ? 'bottom-[74px] right-3' : 'bottom-4 right-4'
+          ]"
           title="Otwórz Globalny Rentgen DEV 360° (dwukrotny Shift lub Ctrl+/)"
         >
           <span class="w-2 h-2 rounded-full bg-[var(--acc)]"></span>
@@ -464,7 +516,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useAuthStore } from './stores/useAuthStore'
 import { useOffersStore } from './stores/useOffersStore'
 import { useTicketsStore } from './stores/useTicketsStore'
@@ -501,33 +553,88 @@ settingsStore.loadSettings()
 
 const { isDark, activeAccentHex, accentCssVars, hexWithAlpha } = useModalIntelligence()
 
-const isModernBlockedForViewport = () => {
-  if (typeof window === 'undefined') return false
-  const isTouchOrSmall = window.innerWidth < 1024 || Boolean(window.matchMedia?.('(pointer: coarse)')?.matches)
-  if (!isTouchOrSmall) return false
-  try {
-    const ext = JSON.parse(localStorage.getItem('EKOEN_EXTENDED_SETTINGS') || '{}')
-    return ext.blockModernOnMobile !== false
-  } catch (_) {
-    return true
+const isMobileViewport = ref(typeof window !== 'undefined' ? window.innerWidth < 1024 : false)
+
+const handleAppViewportResize = () => {
+  if (typeof window === 'undefined') return
+  const nextMobile = window.innerWidth < 1024
+  const wasMobile = isMobileViewport.value
+  isMobileViewport.value = nextMobile
+
+  // Przy rozszerzeniu okna na PC w trybie klasycznym wyjdź z ekranu Bento na domyślny moduł
+  if (wasMobile && !nextMobile && uiMode.value === 'classic' && currentActiveView.value === 'dashboard') {
+    currentActiveView.value = resolveDesktopClassicHome()
   }
+}
+
+const resolveDesktopClassicHome = () => {
+  const def = settingsStore.defaultPage
+  if (!def || def === 'dashboard') return 'map'
+  if (def === 'warehouse') return 'storage'
+  if (def === 'crm') return 'clients'
+  return def
 }
 
 const setUiMode = (mode) => {
-  const safeMode = (mode === 'modern' && isModernBlockedForViewport()) ? 'classic' : mode
-  uiMode.value = safeMode
-  settingsStore.syncModuleState('uiMode', safeMode, 'ekoen_ui_mode')
+  const cleanMode = mode === 'modern' ? 'modern' : 'classic'
+  uiMode.value = cleanMode
+  settingsStore.syncModuleState('uiMode', cleanMode, 'ekoen_ui_mode')
 
-  if (safeMode === 'classic' && currentActiveView.value === 'dashboard') {
-    currentActiveView.value = settingsStore.defaultPage && settingsStore.defaultPage !== 'dashboard'
-      ? settingsStore.defaultPage
-      : 'map'
+  if (!isMobileViewport.value) {
+    if (cleanMode === 'modern') {
+      currentActiveView.value = 'dashboard'
+    } else if (currentActiveView.value === 'dashboard') {
+      currentActiveView.value = resolveDesktopClassicHome()
+    }
   }
 }
 
-if (uiMode.value === 'modern' && isModernBlockedForViewport()) {
-  setUiMode('classic')
-}
+const mobileDockItems = computed(() => {
+  const canAccess = (key) => (authStore.hasPanelAccess ? authStore.hasPanelAccess(key) : true)
+  const items = [
+    {
+      id: 'dashboard',
+      label: 'Bento',
+      isBento: true,
+      badge: settingsStore.totalFeedbackUnread || 0,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>'
+    }
+  ]
+
+  if (canAccess('tickets')) {
+    items.push({
+      id: 'tickets',
+      label: 'Zgłoszenia',
+      badge: 0,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 10 22 10"/><line x1="9" x2="15" y1="15" y2="15"/></svg>'
+    })
+  }
+  if (canAccess('schedule')) {
+    items.push({
+      id: 'schedule',
+      label: 'Grafik',
+      badge: 0,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>'
+    })
+  }
+  if (canAccess('map')) {
+    items.push({
+      id: 'map',
+      label: 'Mapa',
+      badge: 0,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>'
+    })
+  }
+  if (canAccess('storage')) {
+    items.push({
+      id: 'storage',
+      label: 'Magazyn',
+      badge: 0,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>'
+    })
+  }
+  return items
+})
 
 // --- LOGIKA JĘZYCZKA BENTO ---
 const isDraggingTab = ref(false)
@@ -566,7 +673,7 @@ const onTabPointerUp = () => {
 
 // --- STANY NAWIGACJI ---
 const isSidebarHovered = ref(false)
-const currentActiveView = ref(uiMode.value === 'modern' ? 'dashboard' : 'map')
+const currentActiveView = ref((isMobileViewport.value || uiMode.value === 'modern') ? 'dashboard' : 'map')
 
 const enforceDefaultGreenForNonDev = () => {
   if (!authStore.isDev) {
@@ -581,17 +688,11 @@ const enforceDefaultGreenForNonDev = () => {
 enforceDefaultGreenForNonDev()
 
 const resolveHomeView = () => {
-  if (uiMode.value === 'modern') return 'dashboard'
-  const def = settingsStore.defaultPage
-  if (!def || def === 'dashboard') return 'map'
-  if (def === 'warehouse') return 'storage'
-  if (def === 'crm') return 'clients'
-  return def
+  if (isMobileViewport.value || uiMode.value === 'modern') return 'dashboard'
+  return resolveDesktopClassicHome()
 }
 
-if (uiMode.value === 'classic') {
-  currentActiveView.value = resolveHomeView()
-}
+currentActiveView.value = resolveHomeView()
 
 // --- STRAŻNIK HISTORII SPA (PRZYCISK WSTECZ WRACA NA BENTO / STRONĘ GŁÓWNĄ) ---
 let isHandlingPopState = false
@@ -915,6 +1016,7 @@ const handleSpotlightNavigate = ({ view, query }) => {
 
 onMounted(() => {
   installGasTrashActorProxy()
+  window.addEventListener('resize', handleAppViewportResize)
   window.addEventListener('ekoen:open-logistics', handleOpenLogisticsJump)
   window.addEventListener('ekoen:switch-view', handleGlobalSwitchView)
   window.addEventListener('ekoen:auth-expired', handleLogout)
@@ -929,11 +1031,13 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', handleAppViewportResize)
   window.removeEventListener('ekoen:open-logistics', handleOpenLogisticsJump)
   window.removeEventListener('ekoen:switch-view', handleGlobalSwitchView)
   window.removeEventListener('ekoen:auth-expired', handleLogout)
   window.removeEventListener('popstate', handleBrowserPopState)
   window.removeEventListener('keydown', handleDevSpotlightKeydown, true)
+  window.removeEventListener('keyup', handleDevSpotlightKeyup, true)
   window.removeEventListener('keydown', handleGlobalAltKeydown, true)
 })
 
@@ -1073,6 +1177,7 @@ function grantAccess(userData) {
   }
 
   isAuthenticated.value = true
+  currentActiveView.value = resolveHomeView()
   armSpaHistoryGuard()
 }
 
@@ -1092,7 +1197,7 @@ function handleLogout() {
   isAuthenticated.value = false
   formPassword.value = ''
 
-  if (uiMode.value === 'modern') currentActiveView.value = 'dashboard'
+  currentActiveView.value = resolveHomeView()
 }
 </script>
 
