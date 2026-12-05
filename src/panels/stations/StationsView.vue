@@ -550,20 +550,40 @@ const openCreateTicketForStation = (qpRaw) => {
 
 const handleSaveQuickTicketFromStation = (ticketPayload) => {
   const payload = { ...(ticketPayload || {}) }
+  const actionMode = String(payload.__actionMode || 'CREATE').toUpperCase()
+  const sourceType = String(payload.__sourceType || 'EKOEN').toUpperCase()
+  const dispCode = payload.__displayCode || payload.ekoen_code || payload.ticket_code || payload.ticket_number || ''
+
+  if (payload.__handledGt) {
+    showQuickTicketModal.value = false
+    showToast(actionMode === 'REOPEN' ? `Ożywiono pozycję #${dispCode}!` : `Zapisano zmiany w #${dispCode}!`, 3000)
+    return
+  }
+
   if (!String(payload.id || '').trim()) {
     payload.id = typeof crypto !== 'undefined' && crypto.randomUUID
       ? crypto.randomUUID()
       : `eko_${Date.now()}_${Math.floor(Math.random() * 1000)}`
   }
-  const curNum = String(payload.ticket_number || payload.ekoen_code || '').trim()
-  if (!parseStationTicketCode(curNum)) {
-    const generatedCode = ticketsStore.computeNextStationTicketNumber(payload.qp_id || payload.station_id)
-    payload.ticket_number = generatedCode
-    payload.ekoen_code = generatedCode
+
+  if (sourceType !== 'AXON' && actionMode === 'CREATE') {
+    const curNum = String(payload.ticket_number || payload.ekoen_code || '').trim()
+    if (!parseStationTicketCode(curNum)) {
+      const generatedCode = ticketsStore.computeNextStationTicketNumber(payload.qp_id || payload.station_id)
+      payload.ticket_number = generatedCode
+      payload.ekoen_code = generatedCode
+    }
   }
+
+  const finalCode = dispCode || payload.ekoen_code || payload.ticket_code || payload.ticket_number || payload.id
   ticketsStore.saveTicketToBase(payload)
   showQuickTicketModal.value = false
-  showToast(`Utworzono zgłoszenie ${payload.ticket_number}!`, 3000)
+  showToast(
+    actionMode === 'REOPEN'
+      ? `Ponownie otwarto zgłoszenie #${finalCode}!`
+      : (actionMode === 'EDIT' ? `Zapisano zmiany w #${finalCode}!` : `Utworzono zgłoszenie #${finalCode}!`),
+    3000
+  )
 }
 
 const handleJumpToTicketFromStation = (ticketObj) => {

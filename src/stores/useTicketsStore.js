@@ -472,6 +472,67 @@ export const useTicketsStore = defineStore('tickets', {
       }
     },
 
+    async ensureAllTicketPoolsLoaded() {
+      ;['axon', 'ekoen', 'historia'].forEach((mod) => {
+        if (!Array.isArray(this.moduleMemory[mod])) {
+          try {
+            const raw = localStorage.getItem(`CACHE_TICKETS_${mod}`)
+            if (raw) {
+              const parsed = JSON.parse(raw)
+              const arr = Array.isArray(parsed) ? parsed : parsed?.tickets
+              if (Array.isArray(arr) && arr.length > 0) {
+                this.moduleMemory[mod] = this.normalizeAndHealTickets(arr, mod)
+              }
+            }
+          } catch (_) {}
+        }
+      })
+
+      if (!isGasAvailable()) return
+
+      try {
+        const tasks = []
+        if (!Array.isArray(this.moduleMemory.axon) || this.moduleMemory.axon.length === 0) {
+          tasks.push(
+            runGasCall('getAxonDataForFrontend')
+              .then((res) => {
+                const list = Array.isArray(res) ? res : (res?.tickets || [])
+                const norm = this.applySessionLinks(this.applyCachedOffers(this.applyCachedAttentions(this.processPingPongStatuses(this.normalizeAndHealTickets(list.filter(Boolean), 'axon')))))
+                this.persistModuleCache('axon', norm)
+              })
+              .catch(() => {})
+          )
+        }
+        if (!Array.isArray(this.moduleMemory.ekoen) || this.moduleMemory.ekoen.length === 0) {
+          tasks.push(
+            runGasCall('getTicketsData')
+              .then((res) => {
+                const list = Array.isArray(res) ? res : (res?.tickets || [])
+                const norm = this.applySessionLinks(this.applyCachedOffers(this.applyCachedAttentions(this.normalizeAndHealTickets(list.filter(Boolean), 'ekoen'))))
+                this.persistModuleCache('ekoen', norm)
+              })
+              .catch(() => {})
+          )
+        }
+        if (!Array.isArray(this.moduleMemory.historia) || this.moduleMemory.historia.length === 0) {
+          tasks.push(
+            Promise.all([
+              runGasCall('getTicketsFromSheet').catch(() => []),
+              runGasCall('getTicketsData').catch(() => [])
+            ])
+              .then(([axRes, ekRes]) => {
+                const axList = Array.isArray(axRes) ? axRes : []
+                const ekList = Array.isArray(ekRes) ? ekRes : (ekRes?.tickets || [])
+                const norm = this.normalizeAndHealTickets([...axList, ...ekList].filter(Boolean), 'historia')
+                this.persistModuleCache('historia', norm)
+              })
+              .catch(() => {})
+          )
+        }
+        if (tasks.length > 0) await Promise.all(tasks)
+      } catch (_) {}
+    },
+
     findTicketIndexByKey(list, rawKey) {
       const k = String(rawKey || '').replace(/^#/, '').trim().toLowerCase()
       if (!k || !Array.isArray(list)) return -1
@@ -485,71 +546,110 @@ export const useTicketsStore = defineStore('tickets', {
     saveTicketToBase(ticket) {
       if (!ticket) return
 
-      const codeCandidate = String(ticket.ticket_number || ticket.ekoen_code || '').trim()
-      const isEkoenTicket =
-        ticket.module === 'ekoen' ||
-        isEkoCodeString(codeCandidate) ||
-        Boolean(ticket.ekoen_code) ||
-        (!hasValidIdentifier(ticket.ticket_code) &&
-          (this.activeModule === 'ekoen' || Boolean(ticket.station_id || ticket.subject || !hasValidIdentifier(ticket.id))))
+      const explicitSource = String(ticket.__sourceType || '').toUpperCase()
+      const actionMode = String(ticket.__actionMode || '').toUpperCase()
+      const isEditOrReopen = actionMode === 'EDIT' || actionMode === 'REOPEN'
 
+      const codeCandidate = String(ticket.ticket_number || ticket.ekoen_code || '').trim()
+      const isEkoenTicket = explicitSource === 'AXON' || ticket.module === 'axon'
+        ? false
+        : (
+            explicitSource === 'EKOEN' ||
+            ticket.module === 'ekoen' ||
+            isEkoCodeString(codeCandidate) ||
+            Boolean(ticket.ekoen_code) ||
+            (!hasValidIdentifier(ticket.ticket_code) &&
+              (this.activeModule === 'ekoen' || Boolean(ticket.station_id || ticket.subject || !hasValidIdentifier(ticket.id))))
+          )
+
+      const targetModuleKey = isEkoenTicket ? 'ekoen' : 'axon'
       const lookupKey = ticket.id || ticket.ticket_code || ticket.ticket_number || ticket.ekoen_code || ''
       const existingIdx = lookupKey ? this.findTicketIndexByKey(this.tickets, lookupKey) : -1
       const nowIso = ticket.created_at || new Date().toISOString()
-      const ticketYear = extractTicketYear(nowIso)
 
-      let optimisticRecord = { ...ticket }
+      const rawAttachments = Array.isArray(ticket.attachments) ? ticket.attachments : []
+      const cleanInput = { ...ticket }
+      delete cleanInput.__sourceType
+      delete cleanInput.__actionMode
+      delete cleanInput.__displayCode
+      delete cleanInput.__handledGt
+      delete cleanInput.attachments
 
-      // 1. Natychmiastowa aktualizacja UI (0 ms)
+      let optimisticRecord = { ...cleanInput }
+
+      // 1. Natychmiastowa aktualizacja UI (0 ms) bez nadpisywania istniejących numerów
       if (existingIdx > -1) {
         const prev = this.tickets[existingIdx]
-        const merged = { ...prev, ...ticket }
+        const merged = { ...prev, ...cleanInput }
         if (!hasValidIdentifier(merged.id)) {
           merged.id = generateTicketUuid()
         }
         if (isEkoenTicket) {
           const curNum = String(merged.ticket_number || merged.ekoen_code || '').trim()
-          if (!parseStationTicketCode(curNum)) {
+          if (!curNum && !isEditOrReopen) {
             const fixedCode = this.computeNextStationTicketNumber(merged.qp_id || merged.station_id)
             merged.ticket_number = fixedCode
             merged.ekoen_code = fixedCode
+          } else if (curNum) {
+            merged.ticket_number = merged.ticket_number || curNum
+            merged.ekoen_code = merged.ekoen_code || curNum
           }
         }
         optimisticRecord = merged
         this.tickets.splice(existingIdx, 1, optimisticRecord)
       } else {
-        const stableId = hasValidIdentifier(ticket.id) && !String(ticket.id).startsWith('TMP_TK_')
-          ? String(ticket.id).trim()
+        const stableId = hasValidIdentifier(cleanInput.id) && !String(cleanInput.id).startsWith('TMP_TK_')
+          ? String(cleanInput.id).trim()
           : generateTicketUuid()
-  
+
         let nextEkoNum = ''
         if (isEkoenTicket) {
-          const incomingNum = String(ticket.ticket_number || ticket.ekoen_code || '').trim()
-          nextEkoNum = parseStationTicketCode(incomingNum)
-            ? incomingNum.toUpperCase()
-            : this.computeNextStationTicketNumber(ticket.qp_id || ticket.station_id)
+          const incomingNum = String(cleanInput.ticket_number || cleanInput.ekoen_code || '').trim()
+          if (incomingNum && (isEditOrReopen || parseStationTicketCode(incomingNum) || isEkoCodeString(incomingNum))) {
+            nextEkoNum = incomingNum
+          } else {
+            nextEkoNum = this.computeNextStationTicketNumber(cleanInput.qp_id || cleanInput.station_id)
+          }
         }
 
         optimisticRecord = {
-          ...ticket,
+          ...cleanInput,
           id: stableId,
-          ticket_number: isEkoenTicket ? nextEkoNum : (ticket.ticket_number || ''),
-          ekoen_code: isEkoenTicket ? nextEkoNum : (ticket.ekoen_code || ''),
-          subject: ticket.subject || ticket.title || '',
-          title: ticket.title || ticket.subject || '',
+          ticket_code: !isEkoenTicket ? (cleanInput.ticket_code || stableId) : (cleanInput.ticket_code || ''),
+          ticket_number: isEkoenTicket ? nextEkoNum : (cleanInput.ticket_number || ''),
+          ekoen_code: isEkoenTicket ? nextEkoNum : (cleanInput.ekoen_code || ''),
+          subject: cleanInput.subject || cleanInput.title || '',
+          title: cleanInput.title || cleanInput.subject || '',
           created_at: nowIso
         }
 
-        if ((isEkoenTicket && this.activeModule === 'ekoen') || (!isEkoenTicket && this.activeModule === 'axon') || this.activeModule === 'historia') {
+        if (this.activeModule === targetModuleKey || this.activeModule === 'historia') {
           this.tickets.unshift(optimisticRecord)
-        }
-        if (isEkoenTicket && Array.isArray(this.moduleMemory.ekoen) && this.activeModule !== 'ekoen') {
-          this.moduleMemory.ekoen.unshift(optimisticRecord)
-          this.persistModuleCache('ekoen', this.moduleMemory.ekoen)
         }
       }
 
+      // Synchronizacja pamięci wszystkich zakładek (szczególnie ważne przy OŻYWIENIU z Historii!)
+      const upsertInPool = (modName) => {
+        if (!Array.isArray(this.moduleMemory[modName])) return
+        const pIdx = this.findTicketIndexByKey(this.moduleMemory[modName], lookupKey || optimisticRecord.id)
+        const nextArr = [...this.moduleMemory[modName]]
+        if (pIdx > -1) nextArr.splice(pIdx, 1, { ...nextArr[pIdx], ...optimisticRecord })
+        else nextArr.unshift(optimisticRecord)
+        this.persistModuleCache(modName, nextArr)
+      }
+
       this.persistModuleCache(this.activeModule, this.tickets)
+      if (this.activeModule !== targetModuleKey) {
+        upsertInPool(targetModuleKey)
+      }
+      if (Array.isArray(this.moduleMemory.historia) && this.activeModule !== 'historia') {
+        const hIdx = this.findTicketIndexByKey(this.moduleMemory.historia, lookupKey || optimisticRecord.id)
+        if (hIdx > -1) {
+          const nextHist = [...this.moduleMemory.historia]
+          nextHist.splice(hIdx, 1, { ...nextHist[hIdx], ...optimisticRecord })
+          this.persistModuleCache('historia', nextHist)
+        }
+      }
 
       // Synchronizacja ze stacją na Mapie oraz listą zleceń w Harmonogramie (0 ms)
       try {
@@ -562,9 +662,9 @@ export const useTicketsStore = defineStore('tickets', {
 
         const mapStore = useMapStore()
         const qp = String(optimisticRecord.qp_id || optimisticRecord.station_id || '').toUpperCase().trim()
-        if (qp && Array.isArray(mapStore.stations) && existingIdx === -1) {
+        if (qp && Array.isArray(mapStore.stations)) {
           const stHit = mapStore.stations.find(s => String(s.public_id || '').toUpperCase().startsWith(qp))
-          if (stHit && !stHit.active_ticket_id) {
+          if (stHit && (!stHit.active_ticket_id || actionMode === 'REOPEN')) {
             stHit.active_ticket_id = optimisticRecord.ekoen_code || optimisticRecord.ticket_code || optimisticRecord.id
             stHit.ticket_status = optimisticRecord.ticket_status || 'Nowe'
           }
@@ -573,8 +673,11 @@ export const useTicketsStore = defineStore('tickets', {
 
       if (!isGasAvailable()) return
 
-      // 2. Zapis w kolejce FIFO w tle (z kluczem anty-duplikacyjnym dla Diagnozy i synchronizacją numeru z serwera)
+      // 2. Zapis w kolejce FIFO w tle
       const payloadForGas = JSON.parse(JSON.stringify(optimisticRecord))
+      if (rawAttachments.length > 0) {
+        payloadForGas.attachments = rawAttachments
+      }
       if (payloadForGas.from_diagnose && !payloadForGas.diagnose_op_id) {
         payloadForGas.diagnose_op_id = `DIAG_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
       }
@@ -583,12 +686,30 @@ export const useTicketsStore = defineStore('tickets', {
       activeWriteCount++
       enqueueSyncTask('tickets', async () => {
         const res = await runGasCall(isEkoenTicket ? 'createEkoenTicketInBase' : 'saveAxonTicketToBase', payloadForGas)
-        if (isEkoenTicket && res && typeof res === 'object' && res.ticket_number) {
+        if (isEkoenTicket && !isEditOrReopen && res && typeof res === 'object' && res.ticket_number) {
           const hitIdx = this.findTicketIndexByKey(this.tickets, payloadForGas.id)
           if (hitIdx > -1 && this.tickets[hitIdx].ticket_number !== res.ticket_number) {
             this.tickets[hitIdx].ticket_number = res.ticket_number
             this.tickets[hitIdx].ekoen_code = res.ticket_number
             this.persistModuleCache(this.activeModule, this.tickets)
+          }
+        }
+
+        // Dla zlecenia Axon z nowo dodanymi załącznikami wgraj je do Teczki Sprawy
+        if (!isEkoenTicket && rawAttachments.length > 0 && google.script?.run?.uploadFileToCaseFolder) {
+          const shortQp = normalizeStationBaseQp(optimisticRecord.qp_id || optimisticRecord.station_id)
+          for (const att of rawAttachments) {
+            await runGasCall('uploadFileToCaseFolder', {
+              ticketId: optimisticRecord.ticket_code || optimisticRecord.id,
+              internalId: optimisticRecord.id,
+              qpId: shortQp === 'BEZ-QP' ? '' : shortQp,
+              attachmentsUrl: optimisticRecord.attachments_url || '',
+              module: 'axon',
+              categoryTag: '[DIAGNOZA]',
+              fileName: att.name,
+              mimeType: att.mimeType || 'application/octet-stream',
+              base64Data: att.data?.startsWith('data:') ? att.data : `data:${att.mimeType || 'application/octet-stream'};base64,${att.data}`
+            }).catch(() => {})
           }
         }
         return res

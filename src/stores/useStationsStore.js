@@ -811,6 +811,12 @@ export const useStationsStore = defineStore('stations', () => {
 
   const isClosedTicketRecord = (t) => {
     if (!t) return true
+    if (t.is_reopened === 'TAK' || t.is_reopened === true) {
+      const opLow = String(t.ticket_status || '').toLowerCase()
+      if (!opLow.includes('wykonano') && !opLow.includes('rozliczone')) {
+        return false
+      }
+    }
 
     // Daty zamknięcia / zakończenia / anulowania z Axon Connect
     const dateFields = [t.closed_at, t.cancelled_at, t.completed_at, t.zamknieto, t.anulowano, t.zakonczono]

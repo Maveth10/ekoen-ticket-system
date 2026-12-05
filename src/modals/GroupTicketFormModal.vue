@@ -3,41 +3,75 @@
     <div
       v-if="show"
       :style="accentCssVars"
-      class="fixed inset-0 z-[35000] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 font-sans animate-fadeIn"
-      @mousedown.self="emit('close')"
+      class="fixed inset-0 z-[35000] bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5 font-sans animate-fadeIn"
+      @click.self="emit('close')"
     >
       <div
-        class="w-full max-w-[1160px] rounded-3xl border shadow-2xl overflow-hidden flex flex-col transition-colors"
+        class="w-full max-w-[1160px] h-[94dvh] sm:h-[min(90vh,860px)] rounded-t-3xl sm:rounded-3xl border shadow-2xl overflow-hidden flex flex-col transition-colors"
         :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
-        style="height: min(90vh, 860px);"
       >
         <!-- PASEK GÓRNY MODALA -->
         <div
-          class="px-6 py-4 border-b flex items-center justify-between shrink-0"
+          class="px-4 sm:px-6 py-3.5 sm:py-4 border-b flex items-center justify-between gap-3 shrink-0"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'"
         >
-          <div>
-            <h3 class="text-base font-black uppercase tracking-wider">
+          <div class="min-w-0">
+            <h3 class="text-xs sm:text-base font-black uppercase tracking-wider truncate">
               {{ editGroup ? `Edycja Akcji Grupowej ${editGroup.gt_number}` : 'Nowa Akcja Grupowa (GT-XXX)' }}
             </h3>
-            <p class="text-xs text-slate-400 font-medium mt-0.5">
+            <p class="hidden sm:block text-xs text-slate-400 font-medium mt-0.5 truncate">
               Wybierz klienta, model stacji lub adresy, wskaż zespół techników i określ planowany czas wykonania.
             </p>
           </div>
           <button
             type="button"
             @click="emit('close')"
-            class="w-9 h-9 rounded-xl border flex items-center justify-center text-slate-400 hover:text-rose-500 cursor-pointer transition-colors"
+            class="w-9 h-9 rounded-xl border flex items-center justify-center text-slate-400 hover:text-rose-500 cursor-pointer transition-colors shrink-0"
             :class="isDark ? 'border-slate-700 bg-[#0b1120]' : 'border-slate-200 bg-white'"
           >✕</button>
         </div>
 
+        <!-- MOBILNY PRZEŁĄCZNIK 2 SEKCJI (< 1024px) -->
+        <div
+          class="lg:hidden px-4 py-2 border-b shrink-0"
+          :class="isDark ? 'bg-slate-900/95 border-slate-800' : 'bg-slate-50 border-slate-200'"
+        >
+          <div
+            class="grid grid-cols-2 p-1 rounded-xl border gap-1"
+            :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-200/70 border-slate-200'"
+          >
+            <button
+              type="button"
+              @click="mobileGtTab = 'PARAMS'"
+              class="py-1.5 px-2.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer truncate"
+              :class="mobileGtTab === 'PARAMS'
+                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                : 'text-slate-400'"
+            >
+              1. Parametry i Zespół
+            </button>
+            <button
+              type="button"
+              @click="mobileGtTab = 'STATIONS'"
+              class="py-1.5 px-2.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
+              :class="mobileGtTab === 'STATIONS'
+                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                : 'text-slate-400'"
+            >
+              <span class="truncate">{{ editGroup ? 'Dopisz stacje' : '2. Wybór stacji' }}</span>
+              <span class="px-1.5 py-0.2 rounded-full bg-[var(--acc)] text-white text-[9.5px] font-mono">
+                {{ selectedStationsMap.size }}
+              </span>
+            </button>
+          </div>
+        </div>
+
         <!-- WNĘTRZE FORMULARZA: LEWO (PARAMETRY, ZESPÓŁ, MIESIĄCE) | PRAWO (DOBÓR STACJI) -->
         <form @submit.prevent="handleSubmit" class="flex-1 flex flex-col min-h-0 overflow-hidden">
-          <div class="flex-1 overflow-y-auto p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 min-h-0">
+          <div class="flex-1 overflow-y-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 min-h-0">
 
             <!-- LEWA KOLUMNA (5/12) -->
-            <div class="lg:col-span-5 space-y-4">
+            <div class="lg:col-span-5 space-y-4" :class="mobileGtTab !== 'PARAMS' ? 'hidden lg:block' : ''">
               <div
                 class="p-4 rounded-2xl border space-y-3.5"
                 :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50/80 border-slate-200'"
@@ -199,7 +233,7 @@
             </div>
 
             <!-- PRAWA KOLUMNA (7/12): WYBÓR STACJI Z BAZY LUB WKLEJANIE LISTY -->
-            <div class="lg:col-span-7 flex flex-col gap-3 min-h-0">
+            <div class="lg:col-span-7 flex-col gap-3 min-h-0" :class="mobileGtTab !== 'STATIONS' ? 'hidden lg:flex' : 'flex'">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-1.5">
                   <button
@@ -322,16 +356,17 @@
 
           <!-- PASEK DOLNY MODALA -->
           <div
-            class="px-6 py-4 border-t flex items-center justify-between gap-3 shrink-0"
+            class="px-4 sm:px-6 py-3.5 sm:py-4 border-t flex items-center justify-between gap-2.5 shrink-0"
             :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'"
+            style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));"
           >
-            <span class="text-xs font-bold text-slate-400">
+            <span class="hidden sm:inline text-xs font-bold text-slate-400">
               {{ editGroup
                 ? `Zapiszesz parametry akcji ${editGroup.gt_number}${selectedStationsMap.size ? ` + dopiszesz ${selectedStationsMap.size} stacji` : ''}`
                 : `Zostanie utworzona główna akcja GT oraz ${selectedStationsMap.size} zleceń podrzędnych`
               }}
             </span>
-            <div class="flex items-center gap-2.5">
+            <div class="flex items-center gap-2.5 w-full sm:w-auto justify-end ml-auto">
               <button
                 type="button"
                 @click="emit('close')"
@@ -343,7 +378,7 @@
               <button
                 type="submit"
                 :disabled="isSubmitting || (!editGroup && selectedStationsMap.size === 0)"
-                class="px-6 py-2.5 rounded-xl bg-[var(--acc)] hover:brightness-95 disabled:opacity-45 text-white text-xs font-black uppercase tracking-wider cursor-pointer shadow-md"
+                class="flex-1 sm:flex-initial px-5 sm:px-6 py-2.5 rounded-xl bg-[var(--acc)] hover:brightness-95 disabled:opacity-45 text-white text-xs font-black uppercase tracking-wider cursor-pointer shadow-md"
               >
                 {{ isSubmitting ? 'Zapisywanie...' : (editGroup ? 'Zapisz zmiany' : `Utwórz Akcję GT (${selectedStationsMap.size})`) }}
               </button>
@@ -376,6 +411,7 @@ const gtStore = useGroupTicketsStore()
 const { isDark, accentCssVars } = useModalIntelligence()
 
 const isSubmitting = ref(false)
+const mobileGtTab = ref('PARAMS')
 const pickerTab = ref('BASE')
 const pasteRawText = ref('')
 const selectedStationsMap = ref(new Map())
@@ -459,6 +495,7 @@ const filteredStations = computed(() => {
 
 watch(() => props.show, (open) => {
   if (!open) return
+  mobileGtTab.value = 'PARAMS'
   selectedStationsMap.value = new Map()
   pasteRawText.value = ''
   pickerTab.value = 'BASE'

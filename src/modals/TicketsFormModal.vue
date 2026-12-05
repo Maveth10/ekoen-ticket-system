@@ -4,11 +4,11 @@
       v-if="show"
       @click.self="$emit('close')"
       @paste="handleClipboardPaste"
-      class="fixed inset-0 z-[2300] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-3 sm:p-4 animate-fadeIn font-sans"
+      class="fixed inset-0 z-[35000] flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-sm p-0 sm:p-4 animate-fadeIn font-sans"
       :style="accentVars"
     >
       <div
-        class="rounded-3xl shadow-2xl w-full max-w-[1320px] overflow-hidden border flex flex-col max-h-[94vh] relative transition-colors"
+        class="rounded-t-3xl sm:rounded-3xl shadow-2xl w-full max-w-[1320px] overflow-hidden border flex flex-col h-[94dvh] sm:h-auto max-h-[94dvh] relative transition-colors"
         :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-100' : 'bg-[#f4f6f8] border-slate-200 text-slate-800'"
         @click="closeDropdowns"
       >
@@ -16,10 +16,10 @@
         <!-- NAGŁÓWEK MODALA                                              -->
         <!-- ============================================================ -->
         <div
-          class="px-6 sm:px-8 py-4 border-b flex justify-between items-center gap-3 flex-wrap shrink-0"
+          class="px-4 sm:px-8 py-3.5 sm:py-4 border-b flex justify-between items-center gap-3 flex-wrap shrink-0"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
         >
-          <div class="flex items-center gap-3.5 min-w-0">
+          <div class="flex items-center gap-3 min-w-0">
             <div
               class="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
               :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
@@ -27,65 +27,82 @@
               <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
             </div>
             <div class="min-w-0">
-              <div class="flex items-center gap-2.5 flex-wrap">
-                <h3 class="text-sm font-black uppercase tracking-widest" :class="isDark ? 'text-white' : 'text-slate-800'">
-                  {{ editTicket
-                    ? `Edycja Zgłoszenia #${editTicket.ekoen_code || editTicket.ticket_number || editTicket.id}`
+              <div class="flex items-center gap-2 flex-wrap">
+                <h3 class="text-xs sm:text-sm font-black uppercase tracking-widest truncate" :class="isDark ? 'text-white' : 'text-slate-800'">
+                  {{ internalTarget
+                    ? (internalTarget.mode === 'REOPEN'
+                      ? `Ponowne Otwarcie #${internalTarget.code}`
+                      : `Edycja Zgłoszenia #${internalTarget.code}`)
                     : (creationMode === 'MASS' ? 'Nowa Masowa Akcja Serwisowa (GT)' : 'Nowe Zgłoszenie Serwisowe')
                   }}
                 </h3>
+
                 <span
-                  v-if="editTicket"
-                  class="px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase border"
-                  :style="{ backgroundColor: `${activeAccentHex}16`, borderColor: `${activeAccentHex}40`, color: activeAccentHex }"
+                  v-if="internalTarget"
+                  class="px-2 py-0.5 rounded-lg text-[10px] font-black uppercase border shrink-0"
+                  :class="internalTarget.mode === 'REOPEN'
+                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-500'
+                    : ''"
+                  :style="internalTarget.mode !== 'REOPEN' ? { backgroundColor: `${activeAccentHex}16`, borderColor: `${activeAccentHex}40`, color: activeAccentHex } : {}"
                 >
-                  Edycja Admin+
+                  {{ internalTarget.mode === 'REOPEN' ? `↺ Ożywienie • ${internalTarget.sourceLabel}` : `✎ Edycja • ${internalTarget.sourceLabel}` }}
                 </span>
                 <span
                   v-else-if="creationMode === 'SINGLE' && detectedModelLabel"
-                  class="px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold border"
+                  class="px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold border shrink-0"
                   :style="{ backgroundColor: `${activeAccentHex}14`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
                 >
                   {{ detectedModelLabel }}
                 </span>
               </div>
-              <p class="text-[11px] font-semibold text-slate-400 mt-0.5 truncate">
-                {{ creationMode === 'MASS'
+              <p class="hidden sm:block text-[11px] font-semibold text-slate-400 mt-0.5 truncate">
+                {{ creationMode === 'MASS' && !internalTarget
                   ? 'Wybierz klienta, stacje z bazy lub listy QP, zespół techników i horyzont realizacji w miesiącach'
-                  : 'Automatyczne pobieranie danych stacji QP, kontaktu CRM i historii serwisowej (wspiera Ctrl+V dla zdjęć)'
+                  : 'Automatyczna weryfikacja duplikatów w Axon, Ekoen i Akcjach GT oraz ożywianie dawnych zgłoszeń'
                 }}
               </p>
             </div>
           </div>
 
-          <div class="flex items-center gap-3 ml-auto">
-            <!-- Przełącznik Pojedyncze zlecenie / Masowa akcja (GT) dla Admin i wyżej -->
+          <div class="flex items-center gap-2 sm:gap-3 ml-auto">
+            <!-- Powrót do czystego formularza nowego zgłoszenia, jeśli przełączono z poziomu historii/alertu -->
+            <button
+              v-if="internalTarget && !editTicket"
+              type="button"
+              @click="resetToNewCreationKeepStation"
+              class="px-3 py-1.5 rounded-xl border text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+              :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200 hover:border-[var(--tfm-accent)]' : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200/70'"
+            >
+              ← Nowe zgłoszenie
+            </button>
+
+            <!-- Przełącznik Pojedyncze zlecenie / Masowa akcja (GT) -->
             <div
-              v-if="!editTicket && canCreateMassAction"
+              v-if="!internalTarget && !editTicket && canCreateMassAction"
               class="p-1 rounded-2xl border flex items-center gap-1"
               :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-100 border-slate-200'"
             >
               <button
                 type="button"
                 @click="switchCreationMode('SINGLE')"
-                class="px-3.5 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                class="px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer"
                 :class="creationMode === 'SINGLE'
                   ? 'text-white shadow-xs'
                   : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')"
                 :style="creationMode === 'SINGLE' ? { backgroundColor: activeAccentHex } : {}"
               >
-                Pojedyncze zlecenie
+                Pojedyncze
               </button>
               <button
                 type="button"
                 @click="switchCreationMode('MASS')"
-                class="px-3.5 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                class="px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer"
                 :class="creationMode === 'MASS'
                   ? 'text-white shadow-xs'
                   : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')"
                 :style="creationMode === 'MASS' ? { backgroundColor: activeAccentHex } : {}"
               >
-                Masowa akcja (GT)
+                Akcja (GT)
               </button>
             </div>
 
@@ -99,9 +116,143 @@
         </div>
 
         <!-- ============================================================ -->
+        <!-- KOMUNIKAT DECYZYJNY: AKTYWNE ZGŁOSZENIE NA STACJI (AXON/EKO/GT) -->
+        <!-- ============================================================ -->
+        <div
+          v-if="showActiveConflictPrompt && activeStationTickets.length > 0 && !internalTarget"
+          class="absolute inset-0 z-[70] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
+          @click.self="confirmCreateNewDespiteActive"
+        >
+          <div
+            class="w-full max-w-xl rounded-3xl border shadow-2xl overflow-hidden flex flex-col max-h-[82vh]"
+            :class="isDark ? 'bg-slate-900 border-amber-500/40 text-slate-100' : 'bg-white border-amber-300 text-slate-800'"
+          >
+            <div
+              class="px-5 py-4 border-b flex items-start gap-3"
+              :class="isDark ? 'bg-amber-500/10 border-slate-800' : 'bg-amber-50/90 border-amber-200/80'"
+            >
+              <div class="w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0 font-black text-base shadow-sm">
+                !
+              </div>
+              <div class="min-w-0 flex-1">
+                <h4 class="text-xs sm:text-sm font-black uppercase tracking-wider" :class="isDark ? 'text-amber-300' : 'text-amber-950'">
+                  Stacja {{ normalizedCurrentQp }} ma już aktywne zgłoszenie ({{ activeStationTickets.length }})
+                </h4>
+                <p class="text-[11px] font-semibold mt-0.5 leading-snug" :class="isDark ? 'text-slate-300' : 'text-amber-900/80'">
+                  Wybierz edycję aktualnego zlecenia (wczyta dane bez nadawania nowego numeru) lub utwórz mimo to zupełnie nowe zgłoszenie.
+                </p>
+              </div>
+            </div>
+
+            <div class="p-4 overflow-y-auto ticket-custom-scrollbar space-y-2.5 flex-1">
+              <div
+                v-for="actTk in activeStationTickets"
+                :key="'conf_' + actTk.uid"
+                class="p-3.5 rounded-2xl border flex items-center justify-between gap-3 transition-colors"
+                :class="isDark ? 'bg-[#0b1120] border-slate-800 hover:border-slate-700' : 'bg-slate-50/90 border-slate-200 hover:bg-white'"
+              >
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="px-2 py-0.5 rounded text-[9px] font-black uppercase border" :class="getSourcePillClass(actTk.sourceType)">
+                      {{ actTk.sourceLabel }}
+                    </span>
+                    <span class="font-mono font-black text-xs" :style="{ color: activeAccentHex }">
+                      #{{ actTk.code }}
+                    </span>
+                    <span
+                      class="px-2 py-0.5 rounded text-[9px] font-black uppercase border"
+                      :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
+                    >
+                      {{ actTk.statusLabel }}
+                    </span>
+                    <span v-if="actTk.techLabel" class="text-[10px] font-bold text-slate-400 truncate">
+                      • {{ actTk.techLabel }}
+                    </span>
+                  </div>
+                  <div class="text-xs font-extrabold truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                    {{ actTk.title || 'Zgłoszenie serwisowe' }}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  @click="loadHistoryTicketIntoForm(actTk, 'EDIT')"
+                  class="px-3.5 py-2 rounded-xl text-white text-[10.5px] font-black uppercase tracking-wider shrink-0 cursor-pointer hover:brightness-95 shadow-xs"
+                  :style="{ backgroundColor: activeAccentHex }"
+                >
+                  ✎ Edytuj
+                </button>
+              </div>
+            </div>
+
+            <div
+              class="px-5 py-3.5 border-t flex flex-wrap items-center justify-end gap-2.5"
+              :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'"
+            >
+              <button
+                type="button"
+                @click="confirmCreateNewDespiteActive"
+                class="px-4 py-2.5 rounded-xl border text-[11px] font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
+                :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'"
+              >
+                + Utwórz mimo to nowe
+              </button>
+              <button
+                type="button"
+                @click="loadHistoryTicketIntoForm(activeStationTickets[0], 'EDIT')"
+                class="px-5 py-2.5 rounded-xl text-white text-[11px] font-black uppercase tracking-wider cursor-pointer hover:brightness-95 shadow-md"
+                :style="{ backgroundColor: activeAccentHex }"
+              >
+                ✎ Edytuj aktualne (#{{ activeStationTickets[0].code }})
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- MOBILNY PRZEŁĄCZNIK FORMULARZ / HISTORIA STACJI (< 1280px) -->
+        <div
+          v-if="creationMode === 'SINGLE' || internalTarget"
+          class="xl:hidden px-4 py-2 border-b shrink-0"
+          :class="isDark ? 'bg-slate-900/95 border-slate-800' : 'bg-slate-50 border-slate-200'"
+        >
+          <div
+            class="grid grid-cols-2 p-1 rounded-xl border gap-1"
+            :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-200/70 border-slate-200'"
+          >
+            <button
+              type="button"
+              @click="mobileSingleTab = 'FORM'"
+              class="py-1.5 px-3 rounded-lg text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer"
+              :class="mobileSingleTab === 'FORM'
+                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                : 'text-slate-400'"
+            >
+              Formularz zlecenia
+            </button>
+            <button
+              type="button"
+              @click="mobileSingleTab = 'HISTORY'"
+              class="py-1.5 px-3 rounded-lg text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
+              :class="mobileSingleTab === 'HISTORY'
+                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                : 'text-slate-400'"
+            >
+              <span>Historia / Ożyw</span>
+              <span
+                v-if="stationHistory.length > 0"
+                class="px-1.5 py-0.2 rounded-full text-[10px] font-mono text-white"
+                :style="{ backgroundColor: activeStationTickets.length > 0 ? '#f59e0b' : activeAccentHex }"
+              >
+                {{ stationHistory.length }}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <!-- ============================================================ -->
         <!-- CIAŁO MODALA: TRYB MASOWEJ AKCJI (GT)                        -->
         <!-- ============================================================ -->
-        <div v-if="creationMode === 'MASS' && !editTicket" class="flex-1 overflow-y-auto ticket-custom-scrollbar p-5 sm:p-6">
+        <div v-if="creationMode === 'MASS' && !internalTarget && !editTicket" class="flex-1 overflow-y-auto ticket-custom-scrollbar p-4 sm:p-6">
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
 
             <!-- LEWA KOLUMNA (5/12): PARAMETRY AKCJI, MIESIĄCE I ZESPÓŁ TECHNIKÓW -->
@@ -404,13 +555,105 @@
         </div>
 
         <!-- ============================================================ -->
-        <!-- CIAŁO MODALA: POJEDYNCZE ZGŁOSZENIE (TWORZENIE / EDYCJA)     -->
+        <!-- CIAŁO MODALA: POJEDYNCZE ZGŁOSZENIE / EDYCJA / OŻYWIENIE     -->
         <!-- ============================================================ -->
-        <div v-else class="flex-1 overflow-y-auto ticket-custom-scrollbar p-5 sm:p-6">
+        <div v-else class="flex-1 overflow-y-auto ticket-custom-scrollbar p-4 sm:p-6">
           <div class="grid grid-cols-1 xl:grid-cols-5 gap-5 items-start h-full">
 
             <!-- LEWA KOLUMNA: FORMULARZ ZGŁOSZENIA -->
-            <div class="xl:col-span-3 space-y-4 flex flex-col">
+            <div
+              class="xl:col-span-3 space-y-4 flex-col"
+              :class="mobileSingleTab !== 'FORM' ? 'hidden xl:flex' : 'flex'"
+            >
+              <!-- Baner aktywnego trybu Edycji lub Ponownego Otwarcia (Ożywienia) -->
+              <div
+                v-if="internalTarget"
+                class="rounded-2xl border p-4 space-y-2.5 animate-fadeIn"
+                :class="internalTarget.mode === 'REOPEN'
+                  ? (isDark ? 'bg-amber-500/10 border-amber-500/40 text-amber-100' : 'bg-amber-50/90 border-amber-300 text-amber-950')
+                  : (isDark ? 'bg-emerald-950/30 border-[#58b347]/45 text-emerald-100' : 'bg-[#f0f7f1] border-[#58b347]/40 text-[#1c4516]')"
+              >
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="px-2 py-0.5 rounded text-[9.5px] font-black uppercase border" :class="getSourcePillClass(internalTarget.sourceType)">
+                      {{ internalTarget.sourceLabel }}
+                    </span>
+                    <span class="text-xs font-black">
+                      {{ internalTarget.mode === 'REOPEN'
+                        ? `Ponowne otwarcie zlecenia #${internalTarget.code} (przywrócenie do aktywnych bez nowego numeru)`
+                        : `Edycja aktywnego zlecenia #${internalTarget.code} (bez nadawania nowego numeru)`
+                      }}
+                    </span>
+                  </div>
+
+                  <button
+                    v-if="!editTicket"
+                    type="button"
+                    @click="resetToNewCreationKeepStation"
+                    class="text-[10px] font-black uppercase underline cursor-pointer opacity-80 hover:opacity-100"
+                  >
+                    Anuluj i twórz nowe
+                  </button>
+                </div>
+
+                <!-- Dodatkowe pole powodu ponownego otwarcia -->
+                <div v-if="internalTarget.mode === 'REOPEN'" class="pt-1">
+                  <label class="block text-[9.5px] font-black uppercase tracking-wider opacity-80 mb-1">
+                    Powód ponownego otwarcia / nowe objawy (zostanie dopisany z datą):
+                  </label>
+                  <input
+                    v-model="reopenReasonNote"
+                    type="text"
+                    placeholder="np. Nawrót usterki po 2 dniach, ponowny błąd złącza CCS2..."
+                    class="w-full h-9 px-3 rounded-xl border text-xs font-bold outline-none"
+                    :class="isDark ? 'bg-slate-950 border-amber-500/40 text-slate-100' : 'bg-white border-amber-300 text-slate-800'"
+                  />
+                </div>
+
+                <div
+                  v-if="internalTarget.sourceType === 'GT' && internalTarget.gtGroup?.description"
+                  class="text-[11px] opacity-85 pt-1 border-t border-current/15"
+                >
+                  <strong>Wytyczne akcji {{ internalTarget.gtGroup.gt_number }}:</strong> {{ internalTarget.gtGroup.description }}
+                </div>
+              </div>
+
+              <!-- Dyskretny pasek informacyjny po wybraniu "Utwórz mimo to nowe" -->
+              <div
+                v-else-if="activeStationTickets.length > 0"
+                class="rounded-2xl border px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap text-xs"
+                :class="isDark ? 'bg-amber-500/10 border-amber-500/35 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-900'"
+              >
+                <span class="font-bold">
+                  Stacja ma już {{ activeStationTickets.length }} aktywne zgł. (#{{ activeStationTickets[0].code }}) — tworzysz nowe.
+                </span>
+                <button
+                  type="button"
+                  @click="showActiveConflictPrompt = true"
+                  class="px-2.5 py-1 rounded-lg bg-amber-500 text-white text-[10px] font-black uppercase tracking-wider cursor-pointer"
+                >
+                  Przełącz na edycję
+                </button>
+              </div>
+
+              <!-- Podpowiedź, gdy stacja nie ma aktywnych, ale ma zamknięte zlecenia Ekoen / GT możliwe do ożywienia -->
+              <div
+                v-else-if="reopenableClosedTickets.length > 0"
+                class="rounded-2xl border px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap text-xs"
+                :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+              >
+                <span class="font-semibold">
+                  Stacja posiada zamknięte zlecenia Ekoen/GT (<strong>{{ reopenableClosedTickets.length }}</strong>) — możesz ożywić ostatnie (#{{ reopenableClosedTickets[0].code }}).
+                </span>
+                <button
+                  type="button"
+                  @click="loadHistoryTicketIntoForm(reopenableClosedTickets[0], 'REOPEN')"
+                  class="px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+                  :style="{ backgroundColor: `${activeAccentHex}15`, borderColor: `${activeAccentHex}45`, color: activeAccentHex }"
+                >
+                  ↺ Otwórz ponownie #{{ reopenableClosedTickets[0].code }}
+                </button>
+              </div>
 
               <!-- Kategoria -->
               <div
@@ -465,6 +708,7 @@
                         v-model="form.qpId"
                         @focus="showQpDropdown = true"
                         @input="onQpInput"
+                        @blur="onQpBlur"
                         placeholder="Wpisz QP (np. QP-20536), miasto lub klienta..."
                         class="tfm-input w-full border rounded-xl pl-10 pr-8 py-2.5 text-xs font-black font-mono focus:outline-none transition-colors"
                         :class="[
@@ -755,29 +999,32 @@
 
             </div>
 
-            <!-- PRAWA KOLUMNA: PEŁNA HISTORIA STACJI (AXON + EKOEN) -->
+            <!-- PRAWA KOLUMNA: PEŁNA HISTORIA STACJI (AXON + EKOEN + GRUPOWE GT) -->
             <div
-              class="xl:col-span-2 flex flex-col h-[560px] xl:h-full border rounded-2xl shadow-2xs overflow-hidden"
-              :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+              class="xl:col-span-2 flex-col h-[560px] xl:h-full border rounded-2xl shadow-2xs overflow-hidden"
+              :class="[
+                isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80',
+                mobileSingleTab !== 'HISTORY' ? 'hidden xl:flex' : 'flex'
+              ]"
             >
               <div
-                class="p-4 border-b shrink-0 flex items-center justify-between"
+                class="p-4 border-b shrink-0 flex items-center justify-between gap-2"
                 :class="isDark ? 'bg-slate-950/50 border-slate-800' : 'bg-slate-50 border-slate-100'"
               >
                 <h4 class="text-[10px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-2">
                   <svg class="w-4 h-4" :style="{ color: activeAccentHex }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
-                  <span>Historia zgłoszeń stacji</span>
+                  <span>Historia zgłoszeń stacji (Axon • Ekoen • GT)</span>
                 </h4>
                 <span v-if="stationHistory.length > 0" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-black" :style="{ backgroundColor: `${activeAccentHex}18`, color: activeAccentHex }">
                   {{ stationHistory.length }}
                 </span>
               </div>
 
-              <div class="flex-1 overflow-y-auto p-4 flex flex-col gap-2.5 ticket-custom-scrollbar">
+              <div class="flex-1 overflow-y-auto p-3.5 sm:p-4 flex flex-col gap-2.5 ticket-custom-scrollbar">
                 <div v-if="!form.qpId.trim()" class="flex flex-col items-center justify-center text-center py-16 opacity-60">
                   <svg class="w-11 h-11 text-slate-400 mb-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                   <span class="text-[11px] font-black uppercase tracking-widest text-slate-400">
-                    Wybierz stację QP po lewej,<br />aby sprawdzić wcześniejsze awarie
+                    Wybierz stację QP,<br />aby sprawdzić aktywne i zamknięte zlecenia
                   </span>
                 </div>
 
@@ -788,20 +1035,33 @@
                 <div
                   v-else
                   v-for="ht in stationHistory"
-                  :key="ht.code"
-                  @click="expandedHistCode = expandedHistCode === ht.code ? '' : ht.code"
-                  class="border rounded-2xl p-3.5 transition-all cursor-pointer"
-                  :class="isDark ? 'bg-slate-950/50 border-slate-800 hover:border-slate-700' : 'bg-slate-50/70 border-slate-200/90 hover:bg-white'"
+                  :key="ht.uid"
+                  @click="expandedHistCode = expandedHistCode === ht.uid ? '' : ht.uid"
+                  class="border rounded-2xl p-3.5 transition-all cursor-pointer space-y-2"
+                  :class="[
+                    internalTarget?.uid === ht.uid
+                      ? (isDark ? 'bg-emerald-950/35 border-[#58b347] ring-1 ring-[#58b347]/50' : 'bg-[#f0f7f1] border-[#58b347] ring-1 ring-[#58b347]/40')
+                      : (isDark ? 'bg-slate-950/50 border-slate-800 hover:border-slate-700' : 'bg-slate-50/70 border-slate-200/90 hover:bg-white'),
+                    !ht.isClosed ? 'border-l-4 !border-l-amber-500' : ''
+                  ]"
                 >
-                  <div class="flex items-center justify-between gap-2 mb-1">
-                    <span class="text-[10.5px] font-mono font-black" :style="{ color: activeAccentHex }">#{{ ht.code }}</span>
-                    <div class="flex items-center gap-1.5">
+                  <div class="flex items-center justify-between gap-1.5 flex-wrap">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                      <span class="px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase border shrink-0" :class="getSourcePillClass(ht.sourceType)">
+                        {{ ht.sourceLabel }}
+                      </span>
+                      <span class="text-[11px] font-mono font-black truncate" :style="{ color: activeAccentHex }">#{{ ht.code }}</span>
+                    </div>
+
+                    <div class="flex items-center gap-1.5 shrink-0">
                       <span v-if="ht.dateShort" class="text-[9.5px] font-mono font-semibold text-slate-400">{{ ht.dateShort }}</span>
                       <span
                         class="px-2 py-0.5 rounded text-[8.5px] font-black uppercase border"
-                        :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+                        :class="ht.isClosed
+                          ? (isDark ? 'bg-slate-800 border-slate-700 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500')
+                          : (isDark ? 'bg-amber-500/20 border-amber-500/40 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-800')"
                       >
-                        {{ ht.status || 'Zgłoszenie' }}
+                        {{ ht.statusLabel }}
                       </span>
                     </div>
                   </div>
@@ -810,9 +1070,50 @@
                     {{ ht.title || 'Zgłoszenie serwisowe' }}
                   </div>
 
+                  <!-- Dolny pasek karty historii: Technik + przycisk Edytuj / Otwórz ponownie -->
+                  <div class="flex items-center justify-between gap-2 pt-1" @click.stop>
+                    <span class="text-[10px] font-semibold text-slate-400 truncate">
+                      {{ ht.techLabel ? `Tech: ${ht.techLabel}` : 'Brak przypisanego technika' }}
+                    </span>
+
+                    <span
+                      v-if="internalTarget?.uid === ht.uid"
+                      class="px-2.5 py-1 rounded-lg bg-[#58b347] text-white text-[9.5px] font-black uppercase tracking-wider shrink-0"
+                    >
+                      {{ internalTarget.mode === 'REOPEN' ? '✓ Ożywiane' : '✓ W edycji' }}
+                    </span>
+                    <button
+                      v-else-if="!ht.isClosed"
+                      type="button"
+                      @click="loadHistoryTicketIntoForm(ht, 'EDIT')"
+                      class="px-2.5 py-1 rounded-lg border text-[9.5px] font-black uppercase tracking-wider shrink-0 cursor-pointer transition-colors"
+                      :style="{ backgroundColor: `${activeAccentHex}15`, borderColor: `${activeAccentHex}45`, color: activeAccentHex }"
+                      title="Wczytaj to aktywne zlecenie do edycji bez nadawania nowego numeru"
+                    >
+                      ✎ Edytuj aktualne
+                    </button>
+                    <button
+                      v-else-if="ht.sourceType !== 'AXON'"
+                      type="button"
+                      @click="loadHistoryTicketIntoForm(ht, 'REOPEN')"
+                      class="px-2.5 py-1 rounded-lg border border-amber-400/60 bg-amber-500/15 hover:bg-amber-500 hover:text-white text-amber-600 dark:text-amber-300 text-[9.5px] font-black uppercase tracking-wider shrink-0 cursor-pointer transition-colors"
+                      title="Ożyw to zamknięte zlecenie bez tworzenia nowego numeru"
+                    >
+                      ↺ Otwórz ponownie
+                    </button>
+                    <span
+                      v-else
+                      class="px-2 py-0.5 rounded-lg border text-[9px] font-bold uppercase tracking-wider shrink-0 select-none"
+                      :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-500' : 'bg-slate-100 border-slate-200 text-slate-400'"
+                      title="Zlecenia Axon Connect są otwierane i zamykane wyłącznie po stronie zewnętrznego systemu"
+                    >
+                      Zamknięte w AC
+                    </span>
+                  </div>
+
                   <div
-                    v-if="expandedHistCode === ht.code && (ht.diagnosis || ht.description || ht.partsStr)"
-                    class="mt-2.5 pt-2.5 border-t space-y-1.5 text-[11px]"
+                    v-if="expandedHistCode === ht.uid && (ht.diagnosis || ht.description || ht.partsStr)"
+                    class="pt-2 border-t space-y-1.5 text-[11px]"
                     :class="isDark ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-600'"
                   >
                     <div v-if="ht.description"><strong class="text-slate-400">Opis:</strong> {{ ht.description }}</div>
@@ -830,42 +1131,54 @@
         <!-- STOPKA MODALA                                                -->
         <!-- ============================================================ -->
         <div
-          class="px-6 sm:px-8 py-4 border-t shrink-0 flex items-center justify-between flex-wrap gap-3"
+          class="px-4 sm:px-8 py-3.5 sm:py-4 border-t shrink-0 flex items-center justify-between flex-wrap gap-2.5"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));"
         >
-          <div class="text-xs font-bold">
+          <div class="hidden sm:block text-xs font-bold">
             <span v-if="validationMessage" class="text-rose-500">{{ validationMessage }}</span>
+            <span v-else-if="internalTarget?.mode === 'REOPEN'" class="text-amber-500">
+              Zlecenie #{{ internalTarget.code }} zostanie ponownie otwarte i przywrócone na listę aktywnych
+            </span>
+            <span v-else-if="internalTarget?.mode === 'EDIT'" :style="{ color: activeAccentHex }">
+              Edycja zlecenia #{{ internalTarget.code }} — numer pozostaje bez zmian
+            </span>
             <span v-else-if="creationMode === 'MASS' && !editTicket" class="text-slate-400">
               Utworzy główną akcję GT-XXX oraz {{ massSelectedStationsMap.size }} zleceń podrzędnych wewnątrz zakładki Ekoen
             </span>
             <span v-else class="text-slate-400">* Pola wymagane (Numer QP oraz Tytuł zgłoszenia)</span>
           </div>
+          <div v-if="validationMessage" class="sm:hidden w-full text-[11px] font-bold text-rose-500">
+            {{ validationMessage }}
+          </div>
 
-          <div class="flex gap-3 ml-auto">
+          <div class="flex gap-2.5 ml-auto w-full sm:w-auto justify-end">
             <button
               type="button"
               @click="$emit('close')"
-              class="border font-extrabold py-2.5 px-6 rounded-xl text-xs uppercase tracking-widest transition-colors cursor-pointer"
+              class="border font-extrabold py-2.5 px-4 sm:px-6 rounded-xl text-xs uppercase tracking-widest transition-colors cursor-pointer"
               :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'"
             >
               Anuluj
             </button>
             <button
               type="button"
-              :disabled="isSubmittingMass || (creationMode === 'MASS' && !editTicket && massSelectedStationsMap.size === 0)"
+              :disabled="isSubmittingMass || (creationMode === 'MASS' && !internalTarget && !editTicket && massSelectedStationsMap.size === 0)"
               @click="submit"
-              class="flex items-center gap-2 px-7 py-2.5 rounded-xl text-white text-xs font-black uppercase tracking-widest shadow-md transition-all cursor-pointer hover:brightness-95 disabled:opacity-45"
-              :style="{ backgroundColor: activeAccentHex }"
+              class="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 sm:px-7 py-2.5 rounded-xl text-white text-xs font-black uppercase tracking-widest shadow-md transition-all cursor-pointer hover:brightness-95 disabled:opacity-45"
+              :style="{ backgroundColor: internalTarget?.mode === 'REOPEN' ? '#d97706' : activeAccentHex }"
             >
               <span>
-                {{ editTicket
-                  ? 'Zapisz zmiany'
+                {{ internalTarget
+                  ? (internalTarget.mode === 'REOPEN'
+                    ? `↺ Otwórz ponownie #${internalTarget.code}`
+                    : `Zapisz zmiany (#${internalTarget.code})`)
                   : (creationMode === 'MASS'
                     ? (isSubmittingMass ? 'Tworzenie akcji...' : `Utwórz Akcję GT (${massSelectedStationsMap.size})`)
                     : 'Utwórz Zgłoszenie')
                 }}
               </span>
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
             </button>
           </div>
         </div>
@@ -922,7 +1235,8 @@ const TITLE_TEMPLATES_BY_CAT = {
 }
 
 import { reactive } from 'vue'
-import { useGroupTicketsStore } from '../stores/useGroupTicketsStore'
+import { parseStationTicketCode } from '../stores/useTicketsStore'
+import { useGroupTicketsStore, isGroupActionClosed, isMaluchDone } from '../stores/useGroupTicketsStore'
 import { useStationsStore } from '../stores/useStationsStore'
 
 const props = defineProps({
@@ -1199,23 +1513,297 @@ const parseAndAddMassPastedStations = () => {
   massPickerTab.value = 'BASE'
 }
 
-// --- LOGIKA POJEDYNCZEGO ZGŁOSZENIA ---
+// --- LOGIKA POJEDYNCZEGO ZGŁOSZENIA, WYKRYWANIA DUPLIKATÓW I OŻYWIANIA ---
+const mobileSingleTab = ref('FORM')
+const internalTarget = ref(null) // { mode: 'EDIT' | 'REOPEN', uid, code, sourceType, sourceLabel, raw, gtGroup }
+const showActiveConflictPrompt = ref(false)
+const confirmedCreateNewForQp = ref('')
+const reopenReasonNote = ref('')
+
 const qpSuggestions = computed(() => suggestStations(form.value.qpId, '', 10))
 const clientSuggestionsList = computed(() => suggestClients(form.value.client, 8))
 const activeTitleTemplates = computed(() => TITLE_TEMPLATES_BY_CAT[form.value.category] || TITLE_TEMPLATES_BY_CAT.AWARIA)
 const normalizedCurrentQp = computed(() => normalizeShortQp(form.value.qpId))
 
+const isEkoTicketCodeLike = (val) => {
+  const s = String(val || '').trim()
+  return Boolean(parseStationTicketCode(s)) || /^(EKO-\d{4}-\d+|EKO-|EE_\d+|EKOEN|BEZ-QP-|GT-)/i.test(s)
+}
+
+const detectRawSourceType = (r) => {
+  if (!r) return 'EKOEN'
+  if (r.gt_id || r.item_code || String(r.id || '').startsWith('GTI_')) return 'GT'
+  const isEko =
+    Boolean(r.ekoen_code) ||
+    isEkoTicketCodeLike(r.ticket_number) ||
+    (!r.ticket_code && Boolean(r.station_id || r.subject))
+  return isEko ? 'EKOEN' : 'AXON'
+}
+
+const isRegularRecordClosedOrDone = (r) => {
+  if (!r) return true
+  if (r.is_reopened === 'TAK' || r.is_reopened === true) {
+    const opLow = String(r.ticket_status || '').toLowerCase()
+    if (!opLow.includes('wykonano') && !opLow.includes('rozliczone')) return false
+  }
+  if ([r.closed_at, r.cancelled_at, r.completed_at, r.zamknieto, r.zakonczono].some(d => d && String(d).trim() !== '' && String(d).trim() !== '-')) {
+    return true
+  }
+  const sysLow = String(r.status || '').toLowerCase()
+  if (
+    sysLow.includes('zakończ') || sysLow.includes('zrealizowan') || sysLow.includes('close') ||
+    sysLow.includes('done') || sysLow.includes('zrobione') || sysLow.includes('zamknięt') ||
+    sysLow.includes('anulowan') || sysLow.includes('cancel')
+  ) {
+    return true
+  }
+  const workLow = `${r.ticket_status || ''} ${r.work_status || ''} ${r.settlement_status || ''}`.toLowerCase()
+  if (workLow.includes('wykonano')) return true
+  if (workLow.includes('rozliczone') && !workLow.includes('nierozliczone') && !workLow.includes('wstępn') && !workLow.includes('wstepn')) {
+    return true
+  }
+  return false
+}
+
+const getSourcePillClass = (srcType) => {
+  if (srcType === 'GT') {
+    return isDark.value
+      ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
+      : 'bg-[#dff1dc] border-[#58b347]/50 text-[#1c4516]'
+  }
+  if (srcType === 'AXON') {
+    return isDark.value
+      ? 'bg-sky-500/20 border-sky-500/40 text-sky-300'
+      : 'bg-sky-50 border-sky-200 text-sky-800'
+  }
+  return isDark.value
+    ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+    : 'bg-[#f0f7f1] border-[#58b347]/40 text-[#2c6623]'
+}
+
+// Pełna historia stacji łącząca Axon Connect + Ekoen + Archiwum + Akcje Grupowe (GT)
 const stationHistory = computed(() => {
   const qNorm = normalizedCurrentQp.value
   if (!qNorm || qNorm.length < 4) return []
 
-  return unifiedTickets.value.list
-    .filter(t => t.qp === qNorm)
-    .map(t => ({
-      ...t,
-      dateShort: String(t.raw?.created_at || '').slice(0, 10)
-    }))
+  const byUid = new Map()
+  const seenRawIds = new Set()
+
+  const registerRegular = (rawObj) => {
+    if (!rawObj) return
+    const rawQpField = String(rawObj.qp_id || rawObj.station_id || rawObj.qp || rawObj.t_qp || '').trim()
+    if (!rawQpField) return
+    const matchesQp = rawQpField
+      .split(/[\n,;/]+/)
+      .some(tok => normalizeShortQp(tok) === qNorm)
+    if (!matchesQp) return
+
+    const src = detectRawSourceType(rawObj)
+    const code = String(
+      src === 'EKOEN'
+        ? (rawObj.ekoen_code || rawObj.ticket_number || rawObj.id || '')
+        : (rawObj.ticket_code || rawObj.t_code || rawObj.ticket_number || rawObj.id || '')
+    ).replace(/^#/, '').trim()
+    if (!code) return
+
+    const uid = `${src}:${code.toUpperCase()}`
+    const rawIdKey = rawObj.id ? `${src}_ID:${String(rawObj.id).toLowerCase()}` : ''
+    if (byUid.has(uid) || (rawIdKey && seenRawIds.has(rawIdKey))) return
+
+    if (rawIdKey) seenRawIds.add(rawIdKey)
+    const closed = isRegularRecordClosedOrDone(rawObj)
+    const statusLabel = closed
+      ? (String(rawObj.ticket_status || '').toLowerCase().includes('wykonano') ? 'WYKONANO' : (rawObj.status || 'ZAKOŃCZONE'))
+      : (rawObj.ticket_status || rawObj.status || 'NOWE')
+
+    byUid.set(uid, {
+      uid,
+      code,
+      qp: qNorm,
+      sourceType: src,
+      sourceLabel: src === 'AXON' ? 'AXON' : 'EKOEN',
+      isClosed: closed,
+      statusLabel: String(statusLabel).toUpperCase(),
+      techLabel: resolveTechName(rawObj.technician_id || rawObj.technician),
+      dateShort: String(rawObj.created_at || rawObj.date_created || '').slice(0, 10),
+      sortTs: new Date(rawObj.reopened_at || rawObj.created_at || rawObj.date_created || 0).getTime() || 0,
+      title: rawObj.title || rawObj.subject || '',
+      description: rawObj.description || '',
+      diagnosis: rawObj.raw_diagnoza || '',
+      partsStr: rawObj.parts_str || '',
+      raw: rawObj,
+      gtGroup: null
+    })
+  }
+
+  // 1. Najświeższe pule z pamięci RAM i Cache (aktywne + historia)
+  ;(ticketsStore.tickets || []).forEach(registerRegular)
+  ;(ticketsStore.moduleMemory?.ekoen || []).forEach(registerRegular)
+  ;(ticketsStore.moduleMemory?.axon || []).forEach(registerRegular)
+  ;(ticketsStore.moduleMemory?.historia || []).forEach(registerRegular)
+  ;(unifiedTickets.value?.list || []).forEach(ut => {
+    if (ut?.qp === qNorm && ut.raw) registerRegular(ut.raw)
+  })
+
+  // 2. Stacje wewnątrz Akcji Grupowych (GT-XXX)
+  ;(gtStore.groups || []).forEach((grp) => {
+    const grpClosed = isGroupActionClosed(grp)
+    ;(grp.items || []).forEach((it) => {
+      if (normalizeShortQp(it.station_qp) !== qNorm) return
+      const code = String(it.item_code || `${grp.gt_number}/${it.station_qp}`).trim()
+      const uid = `GT:${String(it.id || code).toUpperCase()}`
+      if (byUid.has(uid)) return
+
+      const closed = grpClosed || isMaluchDone(it)
+      const statusLabel = grpClosed
+        ? (grp.status || 'ZAKOŃCZONA')
+        : (it.ticket_status || 'Oczekuje na realizację')
+
+      byUid.set(uid, {
+        uid,
+        code,
+        qp: qNorm,
+        sourceType: 'GT',
+        sourceLabel: 'AKCJA GT',
+        isClosed: closed,
+        statusLabel: String(statusLabel).toUpperCase(),
+        techLabel: resolveTechName(it.technician_id),
+        dateShort: String(it.updated_at || grp.created_at || '').slice(0, 10),
+        sortTs: new Date(it.updated_at || grp.created_at || 0).getTime() || 0,
+        title: `[${grp.gt_number}] ${grp.title || 'Akcja grupowa'}`,
+        description: it.notes || grp.description || '',
+        diagnosis: it.raw_diagnoza || '',
+        partsStr: it.parts_str || '',
+        raw: it,
+        gtGroup: grp
+      })
+    })
+  })
+
+  return Array.from(byUid.values()).sort((a, b) => {
+    if (a.isClosed !== b.isClosed) return a.isClosed ? 1 : -1
+    return b.sortTs - a.sortTs
+  })
 })
+
+const activeStationTickets = computed(() => stationHistory.value.filter(h => !h.isClosed))
+const reopenableClosedTickets = computed(() =>
+  stationHistory.value.filter(h => h.isClosed && h.sourceType !== 'AXON')
+)
+
+const maybeTriggerActiveConflictPrompt = () => {
+  if (creationMode.value !== 'SINGLE' || internalTarget.value || props.editTicket) return
+  const qNorm = normalizedCurrentQp.value
+  if (!qNorm || qNorm.length < 4) return
+  if (confirmedCreateNewForQp.value === qNorm) return
+  if (activeStationTickets.value.length > 0) {
+    showActiveConflictPrompt.value = true
+  }
+}
+
+// Jeśli ciche dociągnięcie z chmury znalazło aktywne zlecenie chwilę po wybraniu QP, pokaż komunikat
+watch(
+  () => [normalizedCurrentQp.value, activeStationTickets.value.length],
+  ([qNorm, actCount]) => {
+    if (props.show && qNorm && actCount > 0 && !internalTarget.value && !props.editTicket && confirmedCreateNewForQp.value !== qNorm) {
+      showActiveConflictPrompt.value = true
+    }
+  }
+)
+
+const confirmCreateNewDespiteActive = () => {
+  confirmedCreateNewForQp.value = normalizedCurrentQp.value
+  showActiveConflictPrompt.value = false
+}
+
+const mapRawCategoryToFormId = (rawCatStr) => {
+  const up = String(rawCatStr || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+  if (up.includes('URUCHOM') || up.includes('COMMISS')) return 'URUCHOMIENIE'
+  if (up.includes('PRZEGL') || up.includes('UDT') || up.includes('INSPECT')) return 'PRZEGLAD'
+  if (up.includes('JAKOS') || up.includes('REWORK') || up.includes('SW') || up.includes('AKTUALIZ')) return 'JAKOSC'
+  if (up.includes('OFERT')) return 'OFERTA'
+  return 'AWARIA'
+}
+
+const loadHistoryTicketIntoForm = (ht, mode = 'EDIT') => {
+  if (!ht) return
+  if (mode === 'REOPEN' && ht.sourceType === 'AXON') {
+    validationMessage.value = 'Zlecenia Axon Connect są otwierane i zamykane wyłącznie po stronie zewnętrznego systemu.'
+    return
+  }
+  showActiveConflictPrompt.value = false
+  showQpDropdown.value = false
+  showClientDropdown.value = false
+  validationError.value = ''
+  validationMessage.value = ''
+  reopenReasonNote.value = ''
+  mobileSingleTab.value = 'FORM'
+  creationMode.value = 'SINGLE'
+
+  internalTarget.value = {
+    mode,
+    uid: ht.uid,
+    code: ht.code,
+    sourceType: ht.sourceType,
+    sourceLabel: ht.sourceLabel,
+    raw: ht.raw,
+    gtGroup: ht.gtGroup || null
+  }
+
+  const r = ht.raw || {}
+  const grp = ht.gtGroup || null
+  const qpVal = normalizeShortQp(r.qp_id || r.station_id || r.station_qp || ht.qp) || form.value.qpId
+  const stRef = qpVal ? findStationByQp(qpVal) : null
+
+  const rawClient = String(r.client || r.client_name || grp?.client_name || stRef?.clientName || '').trim()
+  const isInt = /WEWN[ĘE]TRZN/i.test(rawClient)
+  const rawTitle = ht.sourceType === 'GT'
+    ? (grp?.title || ht.title || '')
+    : (r.title || r.subject || ht.title || '')
+
+  const evseMatch = String(rawTitle).match(/^\[(CCS1|CCS2|AC|SAT|PANTO)\]\s*/i)
+  const detectedEvse = evseMatch ? evseMatch[1].toUpperCase() : 'ALL'
+
+  const mdl = r.manufacturer || r.product || r.model || (stRef?.model && stRef.model !== '-' ? `EKOENERGETYKA • ${stRef.model}` : 'EKOENERGETYKA')
+
+  form.value.category = mapRawCategoryToFormId(r.category || r.priority || grp?.action_type)
+  form.value.qpId = qpVal
+  form.value.evse = detectedEvse
+  form.value.manufacturer = mdl
+  form.value.technician = resolveTechName(r.technician_id || r.technician) || resolveTechName(stRef?.techName)
+  form.value.city = r.city || stRef?.city || ''
+  form.value.street = r.street || r.address || stRef?.street || ''
+  form.value.zip = r.zip || r.postcode || stRef?.raw?.postcode || ''
+  form.value.isInternal = isInt
+  form.value.client = isInt ? '' : rawClient
+  form.value.contact_name = r.contact_person || r.contact_name || ''
+  form.value.contact_phone = r.contact_phone || ''
+  form.value.contact_email = r.contact_email || ''
+  form.value.title = rawTitle
+  form.value.description = ht.sourceType === 'GT' ? (r.notes || '') : (r.description || '')
+
+  if (!form.value.contact_phone && !form.value.contact_email && rawClient && !isInt) {
+    fillClientContactFromCrm(rawClient)
+  }
+}
+
+const resetToNewCreationKeepStation = () => {
+  const savedQp = form.value.qpId
+  internalTarget.value = null
+  reopenReasonNote.value = ''
+  validationError.value = ''
+  validationMessage.value = ''
+  form.value = defaultForm()
+  if (savedQp) {
+    form.value.qpId = savedQp
+    confirmedCreateNewForQp.value = normalizeShortQp(savedQp)
+    const matched = findStationByQp(savedQp)
+    if (matched) applyStation(matched, true)
+  }
+}
 
 const fillClientContactFromCrm = (clientName) => {
   const cHit = findClientByName(clientName)
@@ -1225,20 +1813,27 @@ const fillClientContactFromCrm = (clientName) => {
   if (cHit.email) form.value.contact_email = cHit.email
 }
 
-const applyStation = (st) => {
+const applyStation = (st, skipConflictCheck = false) => {
+  const prevQp = normalizedCurrentQp.value
   form.value.qpId = st.qp
   form.value.city = st.city || ''
   form.value.street = st.street || ''
   form.value.zip = st.raw?.postcode || st.raw?.zip || ''
-  form.value.technician = resolveTechName(st.techName)
+  if (!internalTarget.value) {
+    form.value.technician = resolveTechName(st.techName)
+  }
 
   const mdl = (st.model && st.model !== '-') ? st.model : ''
   detectedModelLabel.value = mdl
   form.value.manufacturer = mdl ? `EKOENERGETYKA • ${mdl}` : 'EKOENERGETYKA'
 
-  if (st.clientName) {
+  if (st.clientName && !internalTarget.value) {
     form.value.client = st.clientName
     fillClientContactFromCrm(st.clientName)
+  }
+
+  if (prevQp !== st.qp) {
+    confirmedCreateNewForQp.value = ''
   }
 
   stationAutoFilled.value = true
@@ -1247,11 +1842,15 @@ const applyStation = (st) => {
     validationError.value = ''
     validationMessage.value = ''
   }
+  if (!skipConflictCheck) {
+    nextTick(() => maybeTriggerActiveConflictPrompt())
+  }
 }
 
 const onQpInput = () => {
   showQpDropdown.value = true
   stationAutoFilled.value = false
+  confirmedCreateNewForQp.value = ''
   if (validationError.value === 'qp') {
     validationError.value = ''
     validationMessage.value = ''
@@ -1263,10 +1862,22 @@ const onQpInput = () => {
   }
 }
 
+const onQpBlur = () => {
+  setTimeout(() => {
+    showQpDropdown.value = false
+    if (form.value.qpId.trim()) {
+      maybeTriggerActiveConflictPrompt()
+    }
+  }, 160)
+}
+
 const clearStationSelection = () => {
   form.value.qpId = ''
   detectedModelLabel.value = ''
   stationAutoFilled.value = false
+  confirmedCreateNewForQp.value = ''
+  showActiveConflictPrompt.value = false
+  if (!props.editTicket) internalTarget.value = null
   showQpDropdown.value = true
   nextTick(() => qpInputRef.value?.focus())
 }
@@ -1343,8 +1954,17 @@ const removeFile = (idx) => {
 watch(() => props.show, (isOpen) => {
   if (!isOpen) return
   ensureReferenceData()
+  ticketsStore.ensureAllTicketPoolsLoaded?.()
+  gtStore.fetchGroupTickets?.(true)
+
   form.value = defaultForm()
   creationMode.value = 'SINGLE'
+  mobileSingleTab.value = 'FORM'
+  internalTarget.value = null
+  showActiveConflictPrompt.value = false
+  confirmedCreateNewForQp.value = ''
+  reopenReasonNote.value = ''
+
   massPickerTab.value = 'BASE'
   massPasteRawText.value = ''
   massSelectedStationsMap.value = new Map()
@@ -1362,25 +1982,24 @@ watch(() => props.show, (isOpen) => {
 
   if (props.editTicket) {
     const et = props.editTicket
-    const rawCat = String(et.category || et.priority || 'AWARIA').toUpperCase()
-    const validCat = CATEGORIES.some(c => c.id === rawCat) ? rawCat : 'AWARIA'
-    const clientStr = String(et.client || et.contact_name || '').trim()
-    const isInt = clientStr.toUpperCase().includes('WEWNĘTRZN') || clientStr.toUpperCase().includes('WEWNETRZN')
+    const src = detectRawSourceType(et)
+    const code = String(
+      src === 'GT'
+        ? (et.item_code || et.id)
+        : (src === 'EKOEN' ? (et.ekoen_code || et.ticket_number || et.id) : (et.ticket_code || et.id))
+    ).replace(/^#/, '').trim()
 
-    form.value.category = validCat
-    form.value.qpId = normalizeShortQp(et.qp_id || et.station_id) || String(et.qp_id || et.station_id || '')
-    form.value.manufacturer = et.manufacturer || et.product || 'EKOENERGETYKA'
-    form.value.technician = resolveTechName(et.technician_id)
-    form.value.city = et.city || ''
-    form.value.street = et.street || et.address || ''
-    form.value.zip = et.zip || et.postcode || ''
-    form.value.isInternal = isInt
-    form.value.client = isInt ? '' : clientStr
-    form.value.contact_name = et.contact_person || et.contact_name || ''
-    form.value.contact_phone = et.contact_phone || ''
-    form.value.contact_email = et.contact_email || ''
-    form.value.title = et.title || et.subject || ''
-    form.value.description = et.description || ''
+    loadHistoryTicketIntoForm({
+      uid: `${src}:${code.toUpperCase()}`,
+      code,
+      qp: normalizeShortQp(et.qp_id || et.station_id),
+      sourceType: src,
+      sourceLabel: src === 'GT' ? 'AKCJA GT' : src,
+      title: et.title || et.subject || '',
+      description: et.description || '',
+      raw: et,
+      gtGroup: et.__gtGroup || (et.gt_id ? (gtStore.groups || []).find(g => g.id === et.gt_id) : null)
+    }, 'EDIT')
     return
   }
 
@@ -1390,6 +2009,8 @@ watch(() => props.show, (isOpen) => {
     const matched = findStationByQp(cleanPre)
     if (matched) {
       applyStation(matched)
+    } else {
+      nextTick(() => maybeTriggerActiveConflictPrompt())
     }
   } else {
     nextTick(() => qpInputRef.value?.focus())
@@ -1398,7 +2019,7 @@ watch(() => props.show, (isOpen) => {
 
 const submit = async () => {
   // 1. ZAPIS MASOWEJ AKCJI SERWISOWEJ (GT)
-  if (creationMode.value === 'MASS' && !props.editTicket) {
+  if (creationMode.value === 'MASS' && !internalTarget.value && !props.editTicket) {
     if (massSelectedStationsMap.value.size === 0) {
       validationMessage.value = 'Zaznacz co najmniej jedną stację dla akcji masowej.'
       return
@@ -1436,17 +2057,26 @@ const submit = async () => {
     return
   }
 
-  // 2. ZAPIS POJEDYNCZEGO ZGŁOSZENIA (NOWE LUB EDYCJA)
-  const cleanQp = form.value.qpId.trim().toUpperCase()
+  // 2. WALIDACJA PÓL POJEDYNCZEGO ZGŁOSZENIA
+  const cleanQp = normalizeShortQp(form.value.qpId) || form.value.qpId.trim().toUpperCase()
   const cleanTitle = form.value.title.trim()
 
   if (!cleanQp) {
+    mobileSingleTab.value = 'FORM'
     validationError.value = 'qp'
     validationMessage.value = 'Wybierz lub wpisz numer stacji (QP).'
-    qpInputRef.value?.focus()
+    nextTick(() => qpInputRef.value?.focus())
     return
   }
-  if (!cleanTitle) {
+
+  // Ochrona przed pominięciem ostrzeżenia o aktywnym zgłoszeniu
+  if (!internalTarget.value && activeStationTickets.value.length > 0 && confirmedCreateNewForQp.value !== cleanQp) {
+    showActiveConflictPrompt.value = true
+    return
+  }
+
+  if (!cleanTitle && internalTarget.value?.sourceType !== 'GT') {
+    mobileSingleTab.value = 'FORM'
     validationError.value = 'title'
     validationMessage.value = 'Wpisz tytuł zgłoszenia.'
     return
@@ -1457,9 +2087,147 @@ const submit = async () => {
     ? `[${form.value.evse}] ${cleanTitle}`
     : cleanTitle
 
-  const isEditing = Boolean(props.editTicket)
+  const nowDatePl = new Date().toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  const cleanReason = reopenReasonNote.value.trim()
+
+  // 3A. EDYCJA LUB PONOWNE OTWARCIE (OŻYWIENIE) STACJI W AKCJI GRUPOWEJ (GT)
+  if (internalTarget.value && internalTarget.value.sourceType === 'GT') {
+    const tgt = internalTarget.value
+    const grp = tgt.gtGroup
+    const rawIt = tgt.raw || {}
+    const isReopen = tgt.mode === 'REOPEN'
+
+    if (isReopen && grp && isGroupActionClosed(grp)) {
+      await gtStore.updateGroupHeader({ id: grp.id, status: 'W REALIZACJI' })
+    }
+
+    const baseNote = form.value.description.trim()
+    const stamp = `[Ponownie otwarte ${nowDatePl}]${cleanReason ? ' ' + cleanReason : ''}`
+    const nextNotes = isReopen
+      ? [stamp, baseNote].filter(Boolean).join(' — ')
+      : baseNote
+
+    await gtStore.updateSingleMaluch(grp?.id || rawIt.gt_id, rawIt.id, {
+      station_qp: cleanQp,
+      client_name: finalClient,
+      city: form.value.city.trim(),
+      street: form.value.street.trim(),
+      model: form.value.manufacturer.replace(/^EKOENERGETYKA\s*•\s*/i, '').trim() || rawIt.model || '',
+      technician_id: form.value.technician || '',
+      ticket_status: isReopen ? 'Oczekuje na realizację' : (rawIt.ticket_status || 'Oczekuje na realizację'),
+      notes: nextNotes,
+      ...(isReopen ? { completed_at: '' } : {})
+    })
+
+    if (attachments.value.length > 0 && typeof google !== 'undefined' && google.script?.run?.uploadFileToCaseFolder) {
+      for (const att of attachments.value) {
+        google.script.run.uploadFileToCaseFolder({
+          ticketId: tgt.code,
+          internalId: rawIt.id,
+          qpId: cleanQp,
+          attachmentsUrl: rawIt.attachments_url || grp?.folder_url || '',
+          module: 'ekoen',
+          categoryTag: '[DIAGNOZA]',
+          fileName: att.name,
+          mimeType: att.mimeType || 'application/octet-stream',
+          base64Data: `data:${att.mimeType || 'application/octet-stream'};base64,${att.data}`
+        })
+      }
+    }
+
+    emit('save', {
+      id: rawIt.id,
+      ticket_number: tgt.code,
+      __displayCode: tgt.code,
+      __actionMode: tgt.mode,
+      __sourceType: 'GT',
+      __handledGt: true
+    })
+    return
+  }
+
+  // 3B. EDYCJA LUB PONOWNE OTWARCIE (OŻYWIENIE) ISTNIEJĄCEGO ZLECENIA AXON / EKOEN
+  if (internalTarget.value) {
+    const tgt = internalTarget.value
+    const orig = { ...(tgt.raw || {}) }
+    const isReopen = tgt.mode === 'REOPEN'
+    const isAxon = tgt.sourceType === 'AXON'
+
+    if (isReopen && isAxon) {
+      validationMessage.value = 'Zleceń Axon Connect nie można ponownie otwierać ręcznie — utwórz nowe zgłoszenie wewnętrzne Ekoen.'
+      return
+    }
+
+    let finalDesc = form.value.description.trim()
+    if (isReopen) {
+      const stamp = cleanReason
+        ? `[Ponownie otwarte ${nowDatePl}]: ${cleanReason}`
+        : `[Ponownie otwarte ${nowDatePl}]`
+      if (!finalDesc.includes(stamp)) {
+        finalDesc = [stamp, finalDesc].filter(Boolean).join('\n\n')
+      }
+    }
+
+    const nextOpStatus = form.value.technician ? 'Oczekuje na realizację' : 'Nowe'
+
+    const payload = {
+      ...orig,
+      category: form.value.category,
+      priority: isAxon ? (orig.priority || form.value.category) : form.value.category,
+      qpId: cleanQp,
+      qp_id: cleanQp,
+      station_id: cleanQp,
+      manufacturer: form.value.manufacturer,
+      product: form.value.manufacturer,
+      technician: form.value.technician,
+      technician_id: form.value.technician,
+      city: form.value.city.trim(),
+      street: form.value.street.trim(),
+      address: form.value.street.trim(),
+      zip: form.value.zip.trim(),
+      postcode: form.value.zip.trim(),
+      client: finalClient,
+      contact_name: form.value.isInternal ? finalClient : (form.value.contact_name.trim() || finalClient),
+      contact_person: form.value.isInternal ? '' : form.value.contact_name.trim(),
+      contact_phone: form.value.isInternal ? '' : form.value.contact_phone.trim(),
+      contact_email: form.value.isInternal ? '' : form.value.contact_email.trim(),
+      title: finalTitle,
+      subject: finalTitle,
+      description: finalDesc,
+      module: isAxon ? 'axon' : 'ekoen',
+      ticket_code: isAxon ? String(orig.ticket_code || tgt.code).trim() : (orig.ticket_code || ''),
+      ticket_number: !isAxon ? String(orig.ticket_number || orig.ekoen_code || tgt.code).trim() : (orig.ticket_number || ''),
+      ekoen_code: !isAxon ? String(orig.ekoen_code || orig.ticket_number || tgt.code).trim() : (orig.ekoen_code || ''),
+      ...(isReopen ? {
+        status: 'OTWARTE',
+        axon_status: orig.axon_status && /close|zamk|cancel|anul/i.test(orig.axon_status) ? 'REOPENED' : (orig.axon_status || ''),
+        ticket_status: nextOpStatus,
+        work_status: nextOpStatus,
+        settlement_status: '',
+        closed_at: '',
+        date_closed: '',
+        completed_at: '',
+        cancelled_at: '',
+        zamknieto: '',
+        zakonczono: '',
+        is_reopened: 'TAK',
+        reopened_at: new Date().toISOString()
+      } : {
+        status: orig.status || 'OTWARTE',
+        ticket_status: orig.ticket_status || 'Nowe'
+      }),
+      attachments: attachments.value,
+      __actionMode: tgt.mode,
+      __sourceType: tgt.sourceType,
+      __displayCode: tgt.code
+    }
+
+    emit('save', payload)
+    return
+  }
+
+  // 3C. UTWORZENIE ZUPEŁNIE NOWEGO ZGŁOSZENIA SERWISOWEGO EKOEN
   const payload = {
-    ...(isEditing ? props.editTicket : {}),
     ...form.value,
     qpId: cleanQp,
     qp_id: cleanQp,
@@ -1469,13 +2237,16 @@ const submit = async () => {
     technician_id: form.value.technician,
     client: finalClient,
     contact_name: form.value.isInternal ? finalClient : (form.value.contact_name.trim() || finalClient),
-    status: isEditing ? (props.editTicket.status || 'NOWE') : 'NOWE',
-    ticket_status: isEditing ? (props.editTicket.ticket_status || 'Nowe') : 'Nowe',
-    created_at: isEditing ? (props.editTicket.created_at || new Date().toISOString()) : new Date().toISOString(),
-    attachments: attachments.value
+    contact_person: form.value.isInternal ? '' : form.value.contact_name.trim(),
+    status: 'NOWE',
+    ticket_status: form.value.technician ? 'Oczekuje na realizację' : 'Nowe',
+    created_at: new Date().toISOString(),
+    attachments: attachments.value,
+    __actionMode: 'CREATE',
+    __sourceType: 'EKOEN'
   }
 
-  if (!isEditing && Array.isArray(storageStore.openTickets)) {
+  if (Array.isArray(storageStore.openTickets)) {
     const tempCode = ticketsStore.computeNextStationTicketNumber(cleanQp)
     storageStore.openTickets.unshift({
       id: tempCode,
@@ -1491,6 +2262,10 @@ const submit = async () => {
 
 const handleKeydown = (e) => {
   if (!props.show || e.key !== 'Escape') return
+  if (showActiveConflictPrompt.value) {
+    showActiveConflictPrompt.value = false
+    return
+  }
   if (showQpDropdown.value || showClientDropdown.value) {
     closeDropdowns()
     return

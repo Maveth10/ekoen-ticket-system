@@ -3,14 +3,14 @@
     <div
       v-if="show"
       @click.self="$emit('cancel')"
-      class="fixed inset-0 z-[22000] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-4 animate-fadeIn pointer-events-auto font-sans"
+      class="fixed inset-0 z-[45000] flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-sm p-0 sm:p-4 animate-fadeIn pointer-events-auto font-sans"
     >
       <div
-        class="rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden border flex flex-col transition-colors"
+        class="rounded-t-3xl sm:rounded-3xl shadow-2xl w-full sm:max-w-sm overflow-hidden border flex flex-col transition-colors"
         :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
       >
         <div
-          class="px-6 py-4 border-b flex items-center gap-3"
+          class="px-5 sm:px-6 py-4 border-b flex items-center gap-3"
           :class="isDark ? 'border-slate-800 bg-slate-950/40' : 'border-slate-100 bg-white'"
         >
           <div
@@ -28,7 +28,7 @@
         </div>
 
         <div
-          class="p-6 text-sm font-medium leading-relaxed"
+          class="p-5 sm:p-6 text-sm font-medium leading-relaxed"
           :class="isDark ? 'text-slate-300 bg-slate-900' : 'text-slate-600 bg-slate-50/50'"
         >
           <p>{{ message }}</p>
@@ -37,11 +37,12 @@
         <div
           class="p-4 border-t flex justify-end gap-2.5"
           :class="isDark ? 'border-slate-800 bg-slate-950/50' : 'border-slate-100 bg-white'"
+          style="padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));"
         >
           <button
             type="button"
             @click="$emit('cancel')"
-            class="flex-1 border font-extrabold py-2.5 px-5 rounded-xl text-xs uppercase tracking-widest transition-colors cursor-pointer"
+            class="flex-1 h-11 sm:h-auto border font-extrabold py-2.5 px-5 rounded-xl text-xs uppercase tracking-widest transition-colors active:scale-95 cursor-pointer"
             :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
           >
             {{ cancelText }}
@@ -49,7 +50,7 @@
           <button
             type="button"
             @click="$emit('confirm')"
-            class="flex-1 text-white font-black py-2.5 px-5 rounded-xl text-xs uppercase tracking-widest transition-all shadow-sm cursor-pointer hover:brightness-95"
+            class="flex-1 h-11 sm:h-auto text-white font-black py-2.5 px-5 rounded-xl text-xs uppercase tracking-widest transition-all shadow-sm active:scale-95 cursor-pointer hover:brightness-95"
             :class="variant === 'primary' ? '' : 'bg-[#ef4444] hover:bg-red-600'"
             :style="variant === 'primary' ? { backgroundColor: activeAccentHex } : {}"
           >
@@ -94,6 +95,18 @@ const handleKeydown = (e) => {
   else if (e.key === 'Enter') emit('confirm')
 }
 
-onMounted(() => window.addEventListener('keydown', handleKeydown))
-onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
+const handleMobileBack = (e) => {
+  if (!props.show) return
+  e.preventDefault()
+  emit('cancel')
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
+  window.addEventListener('ekoen:mobile-back', handleMobileBack)
+})
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown)
+  window.removeEventListener('ekoen:mobile-back', handleMobileBack)
+})
 </script>

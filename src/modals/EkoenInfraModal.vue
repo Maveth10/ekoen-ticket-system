@@ -1,85 +1,154 @@
 <template>
-  <div
-    v-if="show"
-    :style="accentCssVars"
-    class="fixed inset-0 z-[26000] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-2 sm:p-4 md:p-6 animate-fadeIn"
-    @click.self="$emit('close')"
-  >
+  <Teleport to="body">
     <div
-      class="w-full max-w-5xl max-h-[93vh] border rounded-2xl sm:rounded-[28px] shadow-2xl flex flex-col overflow-hidden"
-      :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+      v-if="show"
+      :style="accentCssVars"
+      class="fixed inset-0 z-[36000] flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-sm p-0 sm:p-4 md:p-6 animate-fadeIn font-sans"
+      @click.self="$emit('close')"
     >
-
-      <!-- NAGŁÓWEK MODALA + PRZEŁĄCZNIK STACJA / HUB -->
       <div
-        class="px-4 sm:px-6 py-4 border-b flex flex-wrap items-center justify-between gap-3 shrink-0"
-        :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
-      >
-        <div class="flex items-center gap-3 min-w-0">
-          <div class="w-10 h-10 rounded-2xl border border-[var(--acc-border)] bg-[var(--acc-soft)] text-[var(--acc)] flex items-center justify-center font-black text-xs shrink-0">
-            {{ form.unit_type === 'HUB' ? 'HUB' : 'EV' }}
-          </div>
-          <div class="min-w-0">
-            <h3 class="text-sm sm:text-base font-black uppercase tracking-wider truncate">
-              {{ isEditing ? `Edycja: ${form.name || form.public_id || 'Obiekt Ekoen'}` : 'Nowy obiekt infrastruktury Ekoen' }}
-            </h3>
-            <p class="text-[11px] font-semibold text-slate-400 truncate">
-              Stacje własne, wynajmowane, dzierżawione, układy Hub + Satelity oraz warunki umów SLA
-            </p>
-          </div>
-        </div>
-
-        <div class="flex items-center gap-2 ml-auto">
-          <div
-            class="flex p-1 rounded-xl border"
-            :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-100 border-slate-200'"
-          >
-            <button
-              type="button"
-              @click="switchUnitType('SINGLE')"
-              class="px-3 py-1.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
-              :class="form.unit_type === 'SINGLE'
-                ? 'bg-[var(--acc)] text-white shadow-xs'
-                : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')"
-            >
-              Pojedyncza stacja
-            </button>
-            <button
-              type="button"
-              @click="switchUnitType('HUB')"
-              class="px-3 py-1.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
-              :class="form.unit_type === 'HUB'
-                ? 'bg-[var(--acc)] text-white shadow-xs'
-                : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')"
-            >
-              HUB + Satelity ({{ satellites.length }})
-            </button>
-          </div>
-
-          <button
-            type="button"
-            @click="$emit('close')"
-            class="w-9 h-9 rounded-xl border flex items-center justify-center transition-colors shrink-0 cursor-pointer hover:text-red-500"
-            :class="isDark ? 'border-slate-700 bg-slate-800 text-slate-400' : 'border-slate-200 bg-slate-50 text-slate-400 hover:bg-red-50'"
-          >
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
-        </div>
-      </div>
-
-      <!-- TREŚĆ FORMULARZA -->
-      <form
-        id="ekoen-infra-form"
-        @submit.prevent="handleSubmit"
-        class="flex-1 overflow-y-auto modal-scrollbar p-4 sm:p-6 space-y-5"
-        :class="isDark ? 'bg-[#0b1120]' : 'bg-[#f4f6f8]'"
+        class="w-full max-w-5xl h-[94dvh] sm:h-auto max-h-[94dvh] sm:max-h-[93vh] border rounded-t-3xl sm:rounded-[28px] shadow-2xl flex flex-col overflow-hidden"
+        :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
       >
 
-        <!-- SEKCJA 1: IDENTYFIKACJA, LOKALIZACJA I PARAMETRY BAZOWE -->
+        <!-- NAGŁÓWEK MODALA + PRZEŁĄCZNIK STACJA / HUB -->
         <div
-          class="border rounded-2xl p-4 sm:p-5 shadow-2xs space-y-4"
+          class="px-4 sm:px-6 py-3.5 sm:py-4 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 shrink-0"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
         >
+          <div class="flex items-center justify-between gap-3 min-w-0 w-full sm:w-auto">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-10 h-10 rounded-2xl border border-[var(--acc-border)] bg-[var(--acc-soft)] text-[var(--acc)] flex items-center justify-center font-black text-xs shrink-0">
+                {{ form.unit_type === 'HUB' ? 'HUB' : 'EV' }}
+              </div>
+              <div class="min-w-0">
+                <h3 class="text-xs sm:text-base font-black uppercase tracking-wider truncate">
+                  {{ isEditing ? `Edycja: ${form.name || form.public_id || 'Obiekt Ekoen'}` : 'Nowy obiekt Ekoen' }}
+                </h3>
+                <p class="hidden sm:block text-[11px] font-semibold text-slate-400 truncate">
+                  Stacje własne, wynajmowane, dzierżawione, układy Hub + Satelity oraz warunki umów SLA
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              @click="$emit('close')"
+              class="sm:hidden w-9 h-9 rounded-xl border flex items-center justify-center transition-colors shrink-0 cursor-pointer hover:text-red-500"
+              :class="isDark ? 'border-slate-700 bg-slate-800 text-slate-400' : 'border-slate-200 bg-slate-50 text-slate-400'"
+            >
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2 w-full sm:w-auto sm:ml-auto">
+            <div
+              class="grid grid-cols-2 sm:flex p-1 rounded-xl border w-full sm:w-auto"
+              :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-100 border-slate-200'"
+            >
+              <button
+                type="button"
+                @click="switchUnitType('SINGLE')"
+                class="px-2.5 sm:px-3 py-1.5 rounded-lg text-[10px] sm:text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer truncate"
+                :class="form.unit_type === 'SINGLE'
+                  ? 'bg-[var(--acc)] text-white shadow-xs'
+                  : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')"
+              >
+                Pojedyncza stacja
+              </button>
+              <button
+                type="button"
+                @click="switchUnitType('HUB')"
+                class="px-2.5 sm:px-3 py-1.5 rounded-lg text-[10px] sm:text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer truncate"
+                :class="form.unit_type === 'HUB'
+                  ? 'bg-[var(--acc)] text-white shadow-xs'
+                  : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')"
+              >
+                HUB + Satelity ({{ satellites.length }})
+              </button>
+            </div>
+
+            <button
+              type="button"
+              @click="$emit('close')"
+              class="hidden sm:flex w-9 h-9 rounded-xl border items-center justify-center transition-colors shrink-0 cursor-pointer hover:text-red-500"
+              :class="isDark ? 'border-slate-700 bg-slate-800 text-slate-400' : 'border-slate-200 bg-slate-50 text-slate-400 hover:bg-red-50'"
+            >
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- MOBILNY PRZEŁĄCZNIK SEKCJI (< 640px — BRAK DŁUGIEGO PRZEWIJANIA) -->
+        <div
+          class="sm:hidden px-3.5 py-2 border-b shrink-0"
+          :class="isDark ? 'bg-slate-900/95 border-slate-800' : 'bg-slate-50 border-slate-200'"
+        >
+          <div
+            class="grid p-1 rounded-xl border gap-1"
+            :class="[
+              isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-200/70 border-slate-200',
+              form.unit_type === 'HUB' ? 'grid-cols-3' : 'grid-cols-2'
+            ]"
+          >
+            <button
+              type="button"
+              @click="mobileInfraSection = 'BASIC'"
+              class="py-1.5 px-2 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer truncate"
+              :class="mobileInfraSection === 'BASIC'
+                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                : 'text-slate-400'"
+            >
+              Obiekt i GPS
+            </button>
+            <button
+              type="button"
+              @click="mobileInfraSection = 'SLA'"
+              class="py-1.5 px-2 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer truncate"
+              :class="mobileInfraSection === 'SLA'
+                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                : 'text-slate-400'"
+            >
+              Umowa i SLA
+            </button>
+            <button
+              v-if="form.unit_type === 'HUB'"
+              type="button"
+              @click="mobileInfraSection = 'SATS'"
+              class="py-1.5 px-2 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer truncate"
+              :class="mobileInfraSection === 'SATS'
+                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                : 'text-slate-400'"
+            >
+              Satelity ({{ satellites.length }})
+            </button>
+          </div>
+        </div>
+
+        <!-- TREŚĆ FORMULARZA -->
+        <form
+          id="ekoen-infra-form"
+          novalidate
+          @submit.prevent="handleSubmit"
+          class="flex-1 overflow-y-auto modal-scrollbar p-3.5 sm:p-6 space-y-4 sm:space-y-5"
+          :class="isDark ? 'bg-[#0b1120]' : 'bg-[#f4f6f8]'"
+        >
+          <div
+            v-if="validationErrorMsg"
+            class="px-3.5 py-2.5 rounded-xl border border-rose-500/35 bg-rose-500/10 text-rose-500 text-xs font-bold flex items-center justify-between gap-2"
+          >
+            <span>{{ validationErrorMsg }}</span>
+            <button type="button" @click="validationErrorMsg = ''" class="font-black cursor-pointer">✕</button>
+          </div>
+
+          <!-- SEKCJA 1: IDENTYFIKACJA, LOKALIZACJA I PARAMETRY BAZOWE -->
+          <div
+            class="border rounded-2xl p-4 sm:p-5 shadow-2xs space-y-4"
+            :class="[
+              isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200',
+              mobileInfraSection !== 'BASIC' ? 'hidden sm:block' : ''
+            ]"
+          >
           <div class="border-b pb-2.5 flex items-center justify-between" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
             <span class="text-[11px] font-black uppercase tracking-widest text-slate-400">
               1. {{ form.unit_type === 'HUB' ? 'Dane Huba / Jednostki Centralnej (Power Unit)' : 'Dane Stacji i Lokalizacja' }}
@@ -149,9 +218,19 @@
             </div>
 
             <div>
-              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Współrzędne GPS (Lat / Lng)</label>
+              <div class="flex items-center justify-between gap-1 mb-1">
+                <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400">Współrzędne GPS</label>
+                <button
+                  type="button"
+                  :disabled="isGpsBusy"
+                  @click="fillDeviceGps"
+                  class="px-2 py-0.5 rounded-md bg-[var(--acc)] text-white text-[9px] font-black uppercase tracking-wider active:scale-95 transition-transform cursor-pointer disabled:opacity-50"
+                >
+                  {{ isGpsBusy ? 'GPS...' : 'Mój GPS' }}
+                </button>
+              </div>
               <div class="grid grid-cols-2 gap-2">
-                <input v-model="form.gps_lat" type="text" placeholder="52.2297" :class="inputClass" class="font-mono text-[11px]" />
+                <input v-model="form.gps_lat" @paste="onGpsCoordsPaste" type="text" placeholder="52.2297" :class="inputClass" class="font-mono text-[11px]" />
                 <input v-model="form.gps_lng" type="text" placeholder="21.0122" :class="inputClass" class="font-mono text-[11px]" />
               </div>
             </div>
@@ -171,7 +250,10 @@
         <!-- SEKCJA 2: FORMA WŁASNOŚCI, ZALEŻNOŚCI OBIEKTOWE I WARUNKI UMOWY / SLA -->
         <div
           class="border rounded-2xl p-4 sm:p-5 shadow-2xs space-y-4"
-          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          :class="[
+            isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200',
+            mobileInfraSection !== 'SLA' ? 'hidden sm:block' : ''
+          ]"
         >
           <div class="border-b pb-2.5 flex flex-wrap items-center justify-between gap-2" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
             <div>
@@ -304,7 +386,10 @@
         <div
           v-if="form.unit_type === 'HUB'"
           class="border rounded-2xl p-4 sm:p-5 shadow-2xs space-y-4"
-          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          :class="[
+            isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200',
+            mobileInfraSection !== 'SATS' ? 'hidden sm:block' : ''
+          ]"
         >
           <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-3" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
             <div>
@@ -348,28 +433,28 @@
                 ? (sIdx % 2 === 0 ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-800 border-slate-700')
                 : (sIdx % 2 === 0 ? 'bg-white border-slate-200' : 'bg-slate-200/65 border-slate-300/90')"
             >
-              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-                <div class="sm:col-span-2">
+              <div class="grid grid-cols-2 sm:grid-cols-12 gap-2.5 items-end">
+                <div class="col-span-1 sm:col-span-2">
                   <label class="block text-[9.5px] font-black uppercase text-slate-400 mb-1">Numer QP *</label>
                   <input v-model="sat.public_id" type="text" placeholder="np. QP-24512" :class="subInputClass" class="font-mono font-black uppercase" />
                 </div>
 
-                <div class="sm:col-span-3">
+                <div class="col-span-1 sm:col-span-3">
                   <label class="block text-[9.5px] font-black uppercase text-slate-400 mb-1">Stanowisko / Nazwa</label>
                   <input v-model="sat.name" type="text" :placeholder="`Satelita #${sIdx + 1}`" :class="subInputClass" class="font-bold" />
                 </div>
 
-                <div class="sm:col-span-3">
+                <div class="col-span-1 sm:col-span-3">
                   <label class="block text-[9.5px] font-black uppercase text-slate-400 mb-1">Model satelity</label>
                   <input v-model="sat.model" list="eko-infra-models-list" type="text" placeholder="np. SAT 400 / SAT 600" :class="subInputClass" class="font-bold" />
                 </div>
 
-                <div class="sm:col-span-2">
+                <div class="col-span-1 sm:col-span-2">
                   <label class="block text-[9.5px] font-black uppercase text-slate-400 mb-1">Złącza / Moc</label>
                   <input v-model="sat.connectors" type="text" placeholder="np. 1x CCS 400kW" :class="subInputClass" class="font-semibold" />
                 </div>
 
-                <div class="sm:col-span-2 flex items-end gap-1.5">
+                <div class="col-span-2 sm:col-span-2 flex items-end gap-1.5">
                   <div class="flex-1 min-w-0">
                     <label class="block text-[9.5px] font-black uppercase text-slate-400 mb-1">Badanie UDT</label>
                     <input v-model="sat.inspection_date" type="date" :class="subInputClass" class="font-bold" />
@@ -384,62 +469,66 @@
                 </div>
               </div>
 
-              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
                 <div class="sm:col-span-4">
                   <input v-model="sat.serial_number" type="text" placeholder="Nr seryjny satelity (S/N)..." class="w-full h-8 px-3 rounded-lg border text-[11px] font-mono outline-none focus:border-[var(--acc)]" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-700'" />
                 </div>
                 <div class="sm:col-span-8">
-                  <input v-model="sat.notes" type="text" placeholder="Opcjonalna uwaga dla tego punktu (np. pantograf autobusowy / indywidualny warunek)..." class="w-full h-8 px-3 rounded-lg border text-[11px] outline-none focus:border-[var(--acc)]" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'" />
+                  <input v-model="sat.notes" type="text" placeholder="Opcjonalna uwaga dla tego punktu..." class="w-full h-8 px-3 rounded-lg border text-[11px] outline-none focus:border-[var(--acc)]" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'" />
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-      </form>
+        </form>
 
-      <!-- STOPKA MODALA -->
-      <div
-        class="px-4 sm:px-6 py-3.5 border-t flex flex-wrap items-center justify-between gap-2 shrink-0"
-        :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
-      >
-        <button
-          v-if="isEditing && props.unitData?.id"
-          type="button"
-          @click="$emit('delete', props.unitData.id)"
-          class="h-10 px-4 rounded-xl border text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
-          :class="isDark ? 'border-red-500/35 bg-red-500/15 text-red-300 hover:bg-red-500/25' : 'border-red-200 bg-red-50 hover:bg-red-100 text-red-600'"
+        <!-- STOPKA MODALA -->
+        <div
+          class="px-4 sm:px-6 py-3.5 border-t flex items-center justify-between gap-2 shrink-0"
+          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));"
         >
-          Usuń obiekt
-        </button>
-        <div v-else></div>
-
-        <div class="flex items-center gap-2 ml-auto">
           <button
+            v-if="isEditing && props.unitData?.id"
             type="button"
-            @click="$emit('close')"
-            class="h-10 px-4 rounded-xl border text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
-            :class="isDark ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-300' : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600'"
+            @click="$emit('delete', props.unitData.id)"
+            class="h-10 px-3 sm:px-4 rounded-xl border text-xs font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
+            :class="isDark ? 'border-red-500/35 bg-red-500/15 text-red-300 hover:bg-red-500/25' : 'border-red-200 bg-red-50 hover:bg-red-100 text-red-600'"
+            title="Usuń obiekt"
           >
-            Anuluj
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+            <span class="hidden sm:inline">Usuń obiekt</span>
           </button>
-          <button
-            type="submit"
-            form="ekoen-infra-form"
-            class="h-10 px-6 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer transition-all"
-            :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.30)}` }"
-          >
-            {{ isEditing ? 'Zapisz zmiany' : (form.unit_type === 'HUB' ? 'Dodaj Hub Ekoen' : 'Dodaj stację Ekoen') }}
-          </button>
-        </div>
-      </div>
+          <div v-else></div>
 
+          <div class="flex items-center gap-2 ml-auto">
+            <button
+              type="button"
+              @click="$emit('close')"
+              class="h-10 px-4 rounded-xl border text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
+              :class="isDark ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-300' : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600'"
+            >
+              Anuluj
+            </button>
+            <button
+              type="submit"
+              form="ekoen-infra-form"
+              class="h-10 px-5 sm:px-6 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer transition-all"
+              :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.30)}` }"
+            >
+              {{ isEditing ? 'Zapisz' : (form.unit_type === 'HUB' ? 'Dodaj Hub' : 'Dodaj stację') }}
+            </button>
+          </div>
+        </div>
+
+      </div>
     </div>
-  </div>
+  </Teleport>
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useStationsStore } from '../stores/useStationsStore'
 import { useTechniciansStore } from '../stores/useTechniciansStore'
 import { useModalIntelligence } from '../composables/useModalIntelligence'
@@ -543,6 +632,9 @@ const form = ref(makeEmptyForm())
 const contractTags = ref([])
 const customTagInput = ref('')
 const satellites = ref([])
+const mobileInfraSection = ref('BASIC')
+const isGpsBusy = ref(false)
+const validationErrorMsg = ref('')
 
 let satSeq = 1
 const makeSatUid = () => `sat_${Date.now()}_${satSeq++}`
@@ -564,6 +656,8 @@ const parseJsonSafe = (raw, fallback = []) => {
 watch(() => props.show, (visible) => {
   if (!visible) return
   ensureReferenceData()
+  mobileInfraSection.value = 'BASIC'
+  validationErrorMsg.value = ''
   customTagInput.value = ''
 
   const u = props.unitData
@@ -621,9 +715,50 @@ watch(() => props.show, (visible) => {
 
 const switchUnitType = (nextType) => {
   form.value.unit_type = nextType
+  if (nextType === 'SINGLE' && mobileInfraSection.value === 'SATS') {
+    mobileInfraSection.value = 'BASIC'
+  }
   if (nextType === 'HUB' && satellites.value.length === 0) {
     addSatelliteRow()
   }
+}
+
+const onGpsCoordsPaste = (e) => {
+  const txt = String(e.clipboardData?.getData('text') || '').trim()
+  if (!txt) return
+  const urlMatch = txt.match(/(?:@|[?&](?:q|query|ll|destination)=)(-?\d{1,2}\.\d{3,})[,;%2C\s]+(-?\d{1,3}\.\d{3,})/i)
+  if (urlMatch) {
+    e.preventDefault()
+    form.value.gps_lat = Number(urlMatch[1]).toFixed(6)
+    form.value.gps_lng = Number(urlMatch[2]).toFixed(6)
+    return
+  }
+  const parts = txt.split(/[,;\s]+/).map(s => s.trim()).filter(Boolean)
+  if (parts.length === 2 && !isNaN(parseFloat(parts[0])) && !isNaN(parseFloat(parts[1]))) {
+    e.preventDefault()
+    form.value.gps_lat = parts[0]
+    form.value.gps_lng = parts[1]
+  }
+}
+
+const fillDeviceGps = () => {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    validationErrorMsg.value = 'Brak dostępu do modułu GPS na tym urządzeniu.'
+    return
+  }
+  isGpsBusy.value = true
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      form.value.gps_lat = Number(pos.coords.latitude).toFixed(6)
+      form.value.gps_lng = Number(pos.coords.longitude).toFixed(6)
+      isGpsBusy.value = false
+    },
+    () => {
+      isGpsBusy.value = false
+      validationErrorMsg.value = 'Nie udało się odczytać pozycji GPS — wklej pinezkę z Google Maps.'
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+  )
 }
 
 const toggleContractTag = (tag) => {
@@ -662,7 +797,12 @@ const addBatchSatellites = (count = 4) => {
 const handleSubmit = () => {
   const cleanQp = String(form.value.public_id || '').trim().toUpperCase()
   const cleanName = String(form.value.name || '').trim()
-  if (!cleanQp || !cleanName) return
+  if (!cleanQp || !cleanName) {
+    mobileInfraSection.value = 'BASIC'
+    validationErrorMsg.value = 'Uzupełnij kod QP oraz nazwę obiektu w sekcji 1.'
+    return
+  }
+  validationErrorMsg.value = ''
 
   const matchedClient = findClientByName(form.value.client_name)
   const cleanSats = form.value.unit_type === 'HUB'
@@ -697,6 +837,15 @@ const handleSubmit = () => {
 
   emit('save', payload)
 }
+
+const handleInfraMobileBack = (e) => {
+  if (!props.show) return
+  e.preventDefault()
+  emit('close')
+}
+
+onMounted(() => window.addEventListener('ekoen:mobile-back', handleInfraMobileBack))
+onUnmounted(() => window.removeEventListener('ekoen:mobile-back', handleInfraMobileBack))
 </script>
 
 <style scoped>

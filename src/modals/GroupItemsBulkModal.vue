@@ -3,29 +3,33 @@
     <div
       v-if="show && group"
       :style="accentCssVars"
-      class="fixed inset-0 z-[35500] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 font-sans animate-fadeIn"
-      @mousedown.self="emit('close')"
+      class="fixed inset-0 z-[35500] bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 font-sans animate-fadeIn"
+      @click.self="emit('close')"
     >
       <div
-        class="w-full max-w-[540px] rounded-3xl border shadow-2xl overflow-hidden flex flex-col transition-colors"
+        class="w-full max-w-[540px] max-h-[92dvh] rounded-t-3xl sm:rounded-3xl border shadow-2xl overflow-hidden flex flex-col transition-colors"
         :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
       >
         <div
-          class="px-6 py-4 border-b flex items-center justify-between"
+          class="px-4 sm:px-6 py-3.5 sm:py-4 border-b flex items-center justify-between gap-3 shrink-0"
           :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-200'"
         >
-          <div>
-            <h3 class="text-sm font-black uppercase tracking-wider">
+          <div class="min-w-0">
+            <h3 class="text-xs sm:text-sm font-black uppercase tracking-wider truncate">
               Edycja masowa stacji — {{ group.gt_number }}
             </h3>
-            <p class="text-[11px] text-slate-400 font-semibold mt-0.5">
-              Wprowadź zmiany jednocześnie dla wybranych stacji lub całej akcji.
+            <p class="text-[10.5px] sm:text-[11px] text-slate-400 font-semibold mt-0.5 truncate">
+              Wprowadź zmiany dla wybranych stacji lub całej akcji.
             </p>
           </div>
-          <button type="button" @click="emit('close')" class="w-8 h-8 rounded-xl border flex items-center justify-center text-slate-400 hover:text-rose-500 cursor-pointer" :class="isDark ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'">✕</button>
+          <button type="button" @click="emit('close')" class="w-9 h-9 sm:w-8 sm:h-8 rounded-xl border flex items-center justify-center text-slate-400 hover:text-rose-500 cursor-pointer shrink-0" :class="isDark ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'">✕</button>
         </div>
 
-        <form @submit.prevent="submitBulk" class="p-6 space-y-4">
+        <form
+          @submit.prevent="submitBulk"
+          class="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1"
+          style="padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));"
+        >
           <!-- Zakres masowej operacji -->
           <div class="grid grid-cols-2 gap-2">
             <button
@@ -117,7 +121,7 @@
             <button type="button" @click="emit('close')" class="px-4 py-2.5 rounded-xl border text-xs font-extrabold uppercase cursor-pointer" :class="isDark ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'">
               Anuluj
             </button>
-            <button type="submit" class="px-5 py-2.5 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider cursor-pointer shadow-sm">
+            <button type="submit" class="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider cursor-pointer shadow-sm">
               Zapisz dla {{ applyToAll ? (group.items || []).length : selectedItemIds.length }} stacji
             </button>
           </div>

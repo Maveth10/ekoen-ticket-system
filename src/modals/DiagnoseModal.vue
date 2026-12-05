@@ -3,15 +3,15 @@
     <div
       v-if="show"
       @click.self="$emit('close')"
-      class="fixed inset-0 z-[2400] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-3 md:p-4 animate-fadeIn pt-16 md:pt-20 font-sans"
+      class="fixed inset-0 z-[35200] flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-sm p-0 sm:p-4 animate-fadeIn sm:pt-20 font-sans"
       :style="accentVars"
     >
       <div class="relative w-full max-w-[1440px]" @click="closeSearchDropdown">
 
         <!-- ============================================================== -->
-        <!-- KONTENER NA ZAKŁADKI WIZYT (WIZYTA I, II, III...)               -->
+        <!-- KONTENER NA ZAKŁADKI WIZYT DESKTOP (>= 640px)                   -->
         <!-- ============================================================== -->
-        <div class="absolute bottom-[calc(100%-1px)] left-6 md:left-8 flex items-end gap-1.5 overflow-x-auto overflow-y-hidden z-[30] pointer-events-auto max-w-[calc(100%-3rem)] ticket-custom-scrollbar">
+        <div class="hidden sm:flex absolute bottom-[calc(100%-1px)] left-6 md:left-8 items-end gap-1.5 overflow-x-auto overflow-y-hidden z-[30] pointer-events-auto max-w-[calc(100%-3rem)] ticket-custom-scrollbar">
           <div
             v-for="(v, idx) in visits"
             :key="v.id"
@@ -62,46 +62,46 @@
         </div>
 
         <!-- ============================================================== -->
-        <!-- GŁÓWNY KONTENER MODALA                                         -->
+        <!-- GŁÓWNY KONTENER MODALA (BOTTOM SHEET NA MOBILE)                 -->
         <!-- ============================================================== -->
         <div
-          class="rounded-[24px] w-full overflow-hidden flex flex-col max-h-[86vh] relative z-20 shadow-[0_20px_60px_rgba(0,0,0,0.25)] border transition-colors"
+          class="rounded-t-3xl sm:rounded-[24px] w-full overflow-hidden flex flex-col h-[94dvh] sm:h-auto max-h-[94dvh] sm:max-h-[86vh] relative z-20 shadow-[0_20px_60px_rgba(0,0,0,0.25)] border transition-colors"
           :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
         >
           <!-- Nagłówek Modala z automatycznym kontekstem stacji Ekoenergetyka -->
           <div
-            class="px-6 md:px-8 py-4 flex justify-between items-start gap-4 shrink-0 relative z-30 border-b"
+            class="px-4 sm:px-6 md:px-8 py-3.5 sm:py-4 flex justify-between items-start gap-3 shrink-0 relative z-30 border-b"
             :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
           >
-            <div class="flex items-start gap-3.5 min-w-0">
+            <div class="flex items-start gap-3 min-w-0">
               <div
-                class="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 mt-0.5"
+                class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center border shrink-0 mt-0.5"
                 :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
               >
                 <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
               </div>
 
               <div class="min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <h3 class="text-base font-black tracking-tight uppercase" :class="isDark ? 'text-white' : 'text-slate-800'">
+                <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                  <h3 class="text-sm sm:text-base font-black tracking-tight uppercase" :class="isDark ? 'text-white' : 'text-slate-800'">
                     Diagnoza i Części
                   </h3>
                   <span
-                    class="px-2 py-0.5 rounded-lg text-[11px] font-mono font-black border"
+                    class="px-2 py-0.5 rounded-lg text-[10.5px] sm:text-[11px] font-mono font-black border"
                     :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 text-slate-700'"
                   >
                     #{{ currentTicketCode }}
                   </span>
                   <span
                     v-if="stationContext.qp"
-                    class="px-2 py-0.5 rounded-lg text-[11px] font-mono font-black border"
+                    class="px-2 py-0.5 rounded-lg text-[10.5px] sm:text-[11px] font-mono font-black border"
                     :style="{ backgroundColor: `${activeAccentHex}15`, borderColor: `${activeAccentHex}38`, color: activeAccentHex }"
                   >
                     {{ stationContext.qp }}
                   </span>
                   <span
                     v-if="stationContext.model"
-                    class="px-2 py-0.5 rounded-lg text-[10.5px] font-extrabold border"
+                    class="hidden sm:inline-block px-2 py-0.5 rounded-lg text-[10.5px] font-extrabold border"
                     :class="isDark ? 'bg-slate-800/80 border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'"
                   >
                     {{ stationContext.model }}
@@ -109,23 +109,23 @@
                 </div>
 
                 <div class="flex items-center gap-2 flex-wrap mt-1 text-[11px] font-semibold text-slate-400">
-                  <span v-if="stationContext.client || stationContext.location" class="truncate max-w-xl">
+                  <span v-if="stationContext.client || stationContext.location" class="truncate max-w-[230px] sm:max-w-xl">
                     {{ [stationContext.client, stationContext.location].filter(Boolean).join(' • ') }}
                   </span>
                   <button
                     v-if="ticketFaultSummary"
                     type="button"
                     @click="showOriginalIssue = !showOriginalIssue"
-                    class="text-[10px] font-black uppercase tracking-wider underline cursor-pointer ml-1"
+                    class="text-[10px] font-black uppercase tracking-wider underline cursor-pointer"
                     :style="{ color: activeAccentHex }"
                   >
-                    {{ showOriginalIssue ? 'Ukryj treść zgłoszenia' : 'Pokaż treść zgłoszenia' }}
+                    {{ showOriginalIssue ? 'Ukryj opis' : 'Treść zgłoszenia' }}
                   </button>
                 </div>
 
                 <div
                   v-if="showOriginalIssue && ticketFaultSummary"
-                  class="mt-2.5 p-3 rounded-xl border text-xs font-medium leading-relaxed max-w-3xl max-h-24 overflow-y-auto ticket-custom-scrollbar"
+                  class="mt-2 p-2.5 sm:p-3 rounded-xl border text-xs font-medium leading-relaxed max-w-3xl max-h-24 overflow-y-auto ticket-custom-scrollbar"
                   :class="isDark ? 'bg-slate-950/70 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200/80 text-slate-600'"
                 >
                   {{ ticketFaultSummary }}
@@ -143,17 +143,104 @@
             </button>
           </div>
 
-          <!-- Ciało Modala (Grid 3-kolumnowy) -->
+          <!-- MOBILNY PASEK WIZYT (<640px) ORAZ PRZEŁĄCZNIK 3 SEKCJI (<1024px) -->
           <div
-            class="flex-1 overflow-y-auto ticket-custom-scrollbar p-5 md:p-6"
+            class="lg:hidden px-3.5 py-2.5 border-b shrink-0 space-y-2"
+            :class="isDark ? 'bg-slate-900/95 border-slate-800' : 'bg-slate-50 border-slate-200'"
+          >
+            <!-- Pigułki Wizyt na telefonie (< 640px) -->
+            <div class="sm:hidden flex items-center gap-1.5 overflow-x-auto diag-no-scrollbar pb-0.5">
+              <div
+                v-for="(v, idx) in visits"
+                :key="'mv_' + v.id"
+                @click="switchVisit(v.id)"
+                class="h-8 px-3 rounded-xl border text-[10.5px] font-black uppercase tracking-wider flex items-center gap-1.5 shrink-0 cursor-pointer transition-all"
+                :class="v.id === activeVisitId
+                  ? 'text-white shadow-xs'
+                  : (isDark ? 'bg-[#0b1120] border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-600')"
+                :style="v.id === activeVisitId ? { backgroundColor: activeAccentHex, borderColor: activeAccentHex } : {}"
+              >
+                <span>Wizyta {{ v.label }}</span>
+                <span v-if="v.parts && v.parts.length > 0" class="px-1.5 py-0.2 rounded-full text-[9.5px] font-mono bg-black/15">
+                  {{ v.parts.reduce((a, b) => a + (Number(b.qty) || 0), 0) }}
+                </span>
+                <button
+                  v-if="v.id === activeVisitId && idx > 0 && !visitHasLockedForeignParts(v)"
+                  type="button"
+                  @click.stop="promptDeleteVisit(v.id)"
+                  class="ml-0.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] flex items-center justify-center"
+                >✕</button>
+              </div>
+
+              <button
+                type="button"
+                @click="addVisit"
+                class="h-8 px-3 rounded-xl border border-dashed text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer"
+                :style="{ borderColor: activeAccentHex, color: activeAccentHex }"
+              >
+                + Wizyta
+              </button>
+            </div>
+
+            <!-- Przełącznik 3 kolumn pod kciuk (< 1024px) -->
+            <div
+              class="grid grid-cols-3 p-1 rounded-xl border gap-1"
+              :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-200/70 border-slate-200'"
+            >
+              <button
+                type="button"
+                @click="mobileDiagTab = 'DIAG'"
+                class="py-1.5 px-2 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer truncate"
+                :class="mobileDiagTab === 'DIAG'
+                  ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                  : 'text-slate-400'"
+              >
+                Diagnoza
+              </button>
+              <button
+                type="button"
+                @click="mobileDiagTab = 'PARTS'"
+                class="py-1.5 px-2 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1"
+                :class="mobileDiagTab === 'PARTS'
+                  ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                  : 'text-slate-400'"
+              >
+                <span class="truncate">Zużyte</span>
+                <span
+                  v-if="activeVisitPartsQty > 0"
+                  class="px-1.5 py-0.2 rounded-full text-[9.5px] font-mono text-white shrink-0"
+                  :style="{ backgroundColor: activeAccentHex }"
+                >
+                  {{ activeVisitPartsQty }}
+                </span>
+              </button>
+              <button
+                type="button"
+                @click="mobileDiagTab = 'CATALOG'"
+                class="py-1.5 px-2 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer truncate"
+                :class="mobileDiagTab === 'CATALOG'
+                  ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                  : 'text-slate-400'"
+              >
+                Katalog
+              </button>
+            </div>
+          </div>
+
+          <!-- Ciało Modala (Sekcje mobilne <1024px / Grid 3-kolumnowy >=1024px) -->
+          <div
+            class="flex-1 overflow-y-auto ticket-custom-scrollbar p-3.5 sm:p-5 md:p-6"
             :class="isDark ? 'bg-[#0b1120]' : 'bg-[#f4f6f8]'"
           >
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start h-full">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5 items-start h-full">
 
               <!-- ======================================================== -->
               <!-- KOLUMNA 1: Diagnoza Usterki + Szybkie frazy + Notatki    -->
               <!-- ======================================================== -->
-              <div class="flex flex-col gap-4">
+              <div
+                class="flex-col gap-4"
+                :class="mobileDiagTab !== 'DIAG' ? 'hidden lg:flex' : 'flex'"
+              >
                 <div
                   class="border rounded-2xl shadow-2xs overflow-hidden"
                   :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
@@ -228,7 +315,10 @@
               <!-- ======================================================== -->
               <!-- KOLUMNA 2: Pobranie z Magazynu + Zużyte Części           -->
               <!-- ======================================================== -->
-              <div class="flex flex-col gap-4 h-full">
+              <div
+                class="flex-col gap-4 h-full"
+                :class="mobileDiagTab !== 'PARTS' ? 'hidden lg:flex' : 'flex'"
+              >
                 <div
                   class="border rounded-2xl p-5 shadow-2xs h-full flex flex-col"
                   :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
@@ -429,8 +519,11 @@
               <!-- KOLUMNA 3: Katalog Części Stacji z szybkim filtrem       -->
               <!-- ======================================================== -->
               <div
-                class="flex flex-col h-full border rounded-2xl shadow-2xs overflow-hidden flex-1"
-                :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+                class="flex-col h-full border rounded-2xl shadow-2xs overflow-hidden flex-1"
+                :class="[
+                  isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80',
+                  mobileDiagTab !== 'CATALOG' ? 'hidden lg:flex' : 'flex'
+                ]"
               >
                 <div
                   class="p-4 border-b shrink-0 space-y-2.5"
@@ -519,28 +612,30 @@
             </div>
           </div>
 
-          <!-- Stopka Modala -->
+          <!-- Stopka Modala (kompaktowa na 360px+ z obsługą safe-area) -->
           <div
-            class="px-6 md:px-8 py-4 border-t shrink-0 flex items-center justify-between flex-wrap gap-3 relative z-20"
+            class="px-3.5 sm:px-6 md:px-8 py-3.5 sm:py-4 border-t shrink-0 flex items-center justify-between gap-2 relative z-20"
             :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+            style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));"
           >
             <button
               type="button"
               @click="proceedToSettlement"
-              class="border font-black py-2.5 px-5 rounded-xl text-xs uppercase tracking-widest transition-all shadow-2xs flex items-center gap-2 group cursor-pointer"
+              class="border font-black py-2.5 px-3 sm:px-5 rounded-xl text-[11px] sm:text-xs uppercase tracking-wider sm:tracking-widest transition-all shadow-2xs flex items-center gap-1.5 group cursor-pointer shrink-0"
               :class="isDark
                 ? 'bg-amber-500/15 text-amber-300 border-amber-500/35 hover:bg-amber-500 hover:text-white'
                 : 'bg-amber-50 text-amber-600 border-amber-200 hover:bg-amber-500 hover:text-white'"
             >
-              <svg class="w-4 h-4 group-hover:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12h4l2-9 5 18 3-10 4 3"/><path d="M22 12h-2"/></svg>
-              <span>Wstępne Rozliczenie</span>
+              <svg class="w-4 h-4 shrink-0 group-hover:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12h4l2-9 5 18 3-10 4 3"/><path d="M22 12h-2"/></svg>
+              <span class="sm:hidden">Rozlicz</span>
+              <span class="hidden sm:inline">Wstępne Rozliczenie</span>
             </button>
 
-            <div class="flex gap-3 ml-auto">
+            <div class="flex gap-2 sm:gap-3 ml-auto">
               <button
                 type="button"
                 @click="$emit('close')"
-                class="border font-extrabold py-2.5 px-6 rounded-xl text-xs uppercase tracking-widest transition-colors cursor-pointer"
+                class="border font-extrabold py-2.5 px-3.5 sm:px-6 rounded-xl text-[11px] sm:text-xs uppercase tracking-wider sm:tracking-widest transition-colors cursor-pointer"
                 :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'"
               >
                 Anuluj
@@ -548,11 +643,12 @@
               <button
                 type="button"
                 @click="save"
-                class="text-white font-black py-2.5 px-7 rounded-xl text-xs uppercase tracking-widest transition-all shadow-md flex items-center gap-2 cursor-pointer hover:brightness-95"
+                class="text-white font-black py-2.5 px-4 sm:px-7 rounded-xl text-[11px] sm:text-xs uppercase tracking-wider sm:tracking-widest transition-all shadow-md flex items-center gap-1.5 sm:gap-2 cursor-pointer hover:brightness-95"
                 :style="{ backgroundColor: activeAccentHex }"
               >
-                <span>Zapisz Diagnozę</span>
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+                <span class="sm:hidden">Zapisz</span>
+                <span class="hidden sm:inline">Zapisz Diagnozę</span>
+                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
               </button>
             </div>
           </div>
@@ -641,6 +737,7 @@ const accentVars = computed(() => ({
 const visits = ref([])
 const initialPartsSnapshot = ref([])
 const activeVisitId = ref(null)
+const mobileDiagTab = ref('DIAG')
 const warehouseType = ref('terenowy')
 const selectedTechName = ref('')
 const techMissingWarning = ref(false)
@@ -783,6 +880,10 @@ const availableTechNames = computed(() => {
 
 const activeVisit = computed(() =>
   visits.value.find(v => v.id === activeVisitId.value) || { diag: '', notes: '', parts: [] }
+)
+
+const activeVisitPartsQty = computed(() =>
+  (activeVisit.value.parts || []).reduce((sum, p) => sum + (Number(p.qty) || 0), 0)
 )
 
 const appendDiagSnippet = (text) => {
@@ -976,6 +1077,7 @@ watch(() => [props.show, props.ticketId], ([isOpen]) => {
     storageStore.fetchStorageData(true)
   }
 
+  mobileDiagTab.value = 'DIAG'
   techMissingWarning.value = false
   partSearchQuery.value = ''
   catalogQuickFilter.value = ''
@@ -1325,6 +1427,8 @@ const proceedToSettlement = () => {
 </script>
 
 <style scoped>
+.diag-no-scrollbar::-webkit-scrollbar { display: none; }
+.diag-no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 .diag-input:focus {
   border-color: var(--diag-accent);
 }

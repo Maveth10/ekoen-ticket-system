@@ -4,11 +4,11 @@
       v-if="show"
       @click.self="emit('close')"
       @paste="handleClipboardPaste"
-      class="fixed inset-0 z-[2450] bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-2 md:p-4 font-sans animate-fadeIn"
+      class="fixed inset-0 z-[36500] bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-2 md:p-4 font-sans animate-fadeIn"
       :style="accentVars"
     >
       <div
-        class="rounded-3xl shadow-2xl border w-full h-full max-w-[1640px] max-h-[96vh] flex flex-col overflow-hidden transition-colors"
+        class="rounded-t-3xl sm:rounded-3xl shadow-2xl border w-full h-[95dvh] sm:h-full max-w-[1640px] max-h-[95dvh] sm:max-h-[96vh] flex flex-col overflow-hidden transition-colors"
         :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-100' : 'bg-[#f4f6f8] border-slate-200 text-slate-800'"
         @click="closeAllAutocompletes"
       >
@@ -16,42 +16,42 @@
         <!-- NAGŁÓWEK MODALA (SPÓJNY STANDARD EKOEN LIGHT / DARK)         -->
         <!-- ============================================================ -->
         <div
-          class="px-6 py-4 border-b flex items-center justify-between gap-4 shrink-0"
+          class="px-4 sm:px-6 py-3 sm:py-4 border-b flex items-center justify-between gap-3 shrink-0"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
         >
-          <div class="flex items-center gap-3.5 min-w-0">
+          <div class="flex items-center gap-3 min-w-0">
             <div
-              class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border"
+              class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 border"
               :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
             >
               <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>
             </div>
 
             <div class="min-w-0">
-              <div class="flex items-center gap-2 flex-wrap">
-                <h3 class="text-sm font-black uppercase tracking-widest truncate" :class="isDark ? 'text-white' : 'text-slate-800'">
-                  Generator Raportów i Protokołów PDF
+              <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                <h3 class="text-xs sm:text-sm font-black uppercase tracking-widest truncate" :class="isDark ? 'text-white' : 'text-slate-800'">
+                  Generator Raportów PDF
                 </h3>
                 <span
-                  class="px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider border"
+                  class="hidden sm:inline-block px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider border"
                   :style="{ backgroundColor: `${activeAccentHex}14`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
                 >
                   {{ form.docType === 'INTERNAL' || module === 'ekoen' ? 'Zlecenie własne EKOEN' : 'Zlecenie producenta / Axon EEP' }}
                 </span>
                 <span
                   v-if="form.ekoId"
-                  class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold border"
+                  class="hidden md:inline-block px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold border"
                   :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'"
                 >
                   Teczka: {{ form.ekoId }}
                 </span>
               </div>
 
-              <p class="text-[11px] text-slate-400 font-semibold truncate mt-0.5">
+              <p class="text-[10.5px] sm:text-[11px] text-slate-400 font-semibold truncate mt-0.5">
                 Stacja: <span class="font-mono font-black" :style="{ color: activeAccentHex }">{{ form.qpNumber || '-' }}</span>
                 • Zlecenie: <span class="font-mono font-bold" :class="isDark ? 'text-slate-200' : 'text-slate-700'">{{ activeOrderRef || '-' }}</span>
-                <span v-if="actionsEurSummary.totalEur > 0 && form.docType !== 'INTERNAL'" class="ml-2 text-amber-500">
-                  • Czynności z cennika: <span class="font-mono font-black">{{ actionsEurSummary.totalEur.toFixed(2) }} €</span>
+                <span v-if="actionsEurSummary.totalEur > 0 && form.docType !== 'INTERNAL'" class="ml-1.5 text-amber-500">
+                  • <span class="font-mono font-black">{{ actionsEurSummary.totalEur.toFixed(2) }} €</span>
                 </span>
               </p>
             </div>
@@ -65,13 +65,63 @@
           >✕</button>
         </div>
 
+        <!-- MOBILNY PRZEŁĄCZNIK 3 KROKÓW (< 1024px — PEŁNA WYSOKOŚĆ KAŻDEJ SEKCJI) -->
+        <div
+          class="lg:hidden px-3.5 py-2 border-b shrink-0"
+          :class="isDark ? 'bg-slate-900/95 border-slate-800' : 'bg-slate-50 border-slate-200'"
+        >
+          <div
+            class="grid grid-cols-3 p-1 rounded-xl border gap-1"
+            :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-200/70 border-slate-200'"
+          >
+            <button
+              type="button"
+              @click="activeCreatorStep = 'REPORT'"
+              class="py-1.5 px-2 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer truncate"
+              :class="activeCreatorStep === 'REPORT'
+                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                : 'text-slate-400'"
+            >
+              1. Raport
+            </button>
+
+            <button
+              type="button"
+              @click="activeCreatorStep = 'SETTLEMENT'"
+              class="py-1.5 px-1.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1 truncate"
+              :class="activeCreatorStep === 'SETTLEMENT'
+                ? (isDark ? 'bg-slate-800 shadow-2xs' : 'bg-white shadow-2xs')
+                : 'text-slate-400'"
+              :style="activeCreatorStep === 'SETTLEMENT' ? { color: activeAccentHex } : {}"
+            >
+              <span class="truncate">2. Rozlicz.</span>
+              <span v-if="settlementSavedDone" class="text-[9.5px]">✓</span>
+            </button>
+
+            <button
+              type="button"
+              @click="openMobilePreviewStep"
+              class="py-1.5 px-2 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1 truncate"
+              :class="activeCreatorStep === 'PREVIEW'
+                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                : 'text-slate-400'"
+            >
+              <span class="truncate">3. Podgląd</span>
+              <span v-if="previewBase64 || localPreviewHtmlDoc" class="w-1.5 h-1.5 rounded-full shrink-0" :style="{ backgroundColor: activeAccentHex }"></span>
+            </button>
+          </div>
+        </div>
+
         <!-- ============================================================ -->
-        <!-- CIAŁO 2-KOLUMNOWE                                            -->
+        <!-- CIAŁO (1 AKTYWNY EKRAN NA MOBILE <1024px / 2 KOLUMNY >=1024px)-->
         <!-- ============================================================ -->
-        <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 p-4 overflow-hidden min-h-0">
+        <div class="flex-1 flex flex-col lg:grid lg:grid-cols-12 gap-3 sm:gap-4 p-3 sm:p-4 overflow-hidden min-h-0">
 
           <!-- LEWA KOLUMNA: FORMULARZ KREATORA + ROZLICZENIE -->
-          <div class="lg:col-span-7 overflow-y-auto report-scrollbar space-y-4 pr-1">
+          <div
+            class="flex-1 min-h-0 lg:col-span-7 overflow-y-auto report-scrollbar space-y-3.5 sm:space-y-4 sm:pr-1"
+            :class="activeCreatorStep === 'PREVIEW' ? 'hidden lg:block' : ''"
+          >
 
             <!-- Datalisty słownikowe Ekoenergetyka i Klienci -->
             <datalist id="rgmEkoModelsList">
@@ -81,16 +131,16 @@
               <option v-for="c in clientNamesSuggestions" :key="c" :value="c" />
             </datalist>
 
-            <!-- LEKKI PRZEŁĄCZNIK KROKÓW: 1. DOKUMENT PDF vs 2. ROZLICZENIE WIZYTY -->
+            <!-- PRZEŁĄCZNIK KROKÓW DESKTOP (>= 1024px): 1. DOKUMENT PDF vs 2. ROZLICZENIE WIZYTY -->
             <div
-              class="rounded-2xl border p-1.5 shadow-2xs grid grid-cols-2 gap-1.5 sticky top-0 z-30 backdrop-blur-xl transition-colors"
+              class="hidden lg:grid rounded-2xl border p-1.5 shadow-2xs grid-cols-2 gap-1.5 sticky top-0 z-30 backdrop-blur-xl transition-colors"
               :class="isDark ? 'bg-slate-900/95 border-slate-800' : 'bg-slate-100/95 border-slate-200/90'"
             >
               <button
                 type="button"
                 @click="activeCreatorStep = 'REPORT'"
                 class="py-2.5 px-3 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer"
-                :class="activeCreatorStep === 'REPORT'
+                :class="activeCreatorStep !== 'SETTLEMENT'
                   ? (isDark ? 'bg-slate-800 text-white shadow-xs' : 'bg-white text-slate-800 shadow-xs')
                   : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800')"
               >
@@ -125,7 +175,7 @@
               <button type="button" @click="validationBanner = ''" class="font-black cursor-pointer">✕</button>
             </div>
 
-            <template v-if="activeCreatorStep === 'REPORT'">
+            <template v-if="activeCreatorStep !== 'SETTLEMENT'">
               <!-- WYBÓR RODZAJU DOKUMENTU I JĘZYKA SZABLONU (PL / EN) -->
               <div
                 class="rounded-2xl border p-4 shadow-2xs space-y-3"
@@ -164,22 +214,22 @@
                   </div>
 
                   <!-- Wyszukiwarka zleceń i stacji z natychmiastową listą podpowiedzi -->
-                  <div class="flex items-center gap-1.5 relative" @click.stop>
+                  <div class="flex items-center gap-1.5 relative w-full sm:w-auto" @click.stop>
                     <input
                       v-model="orderSearchInput"
                       @focus="showOrderSuggestions = true"
                       @input="showOrderSuggestions = true"
                       @keydown.enter.prevent="handleFetchOrder"
-                      type="text"
-                      placeholder="Nr zlecenia AC / EE_XXX / QP..."
-                      class="rgm-input h-8 w-56 px-3 rounded-xl border text-xs font-bold font-mono focus:outline-none transition-colors"
+                      type="search"
+                      placeholder="Nr zlecenia AC / QP..."
+                      class="rgm-input h-9 sm:h-8 flex-1 min-w-0 sm:w-56 px-3 rounded-xl border text-xs font-bold font-mono focus:outline-none transition-colors"
                       :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
                     />
                     <button
                       type="button"
                       :disabled="store.isFetchingOrder"
                       @click="handleFetchOrder"
-                      class="h-8 px-3 rounded-xl text-white text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-50 hover:brightness-95 transition-all"
+                      class="h-9 sm:h-8 px-3 rounded-xl text-white text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer disabled:opacity-50 hover:brightness-95 transition-all"
                       :style="{ backgroundColor: activeAccentHex }"
                     >
                       {{ store.isFetchingOrder ? 'Pobieranie...' : 'Pobierz z bazy' }}
@@ -188,7 +238,7 @@
                     <!-- Natychmiastowe podpowiedzi z pamięci RAM (0 ms) -->
                     <div
                       v-if="showOrderSuggestions && quickOrderMatches.length > 0"
-                      class="absolute right-0 top-full mt-1.5 w-84 rounded-2xl border shadow-2xl z-50 max-h-56 overflow-y-auto report-scrollbar divide-y"
+                      class="absolute left-0 sm:left-auto right-0 top-full mt-1.5 sm:w-80 rounded-2xl border shadow-2xl z-50 max-h-56 overflow-y-auto report-scrollbar divide-y"
                       :class="isDark ? 'bg-slate-900 border-slate-700 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'"
                     >
                       <button
@@ -471,6 +521,8 @@
                       v-model="form.techPin"
                       @input="onPinInput"
                       type="password"
+                      inputmode="numeric"
+                      pattern="[0-9]*"
                       maxlength="4"
                       placeholder="••••"
                       class="rgm-input w-full h-9 px-3 rounded-xl border text-center font-black tracking-widest text-sm focus:outline-none"
@@ -584,16 +636,22 @@
                     </button>
                   </div>
 
-                  <div class="space-y-2">
-                    <div v-for="(part, pIdx) in form.parts" :key="part.uid" class="grid grid-cols-12 gap-2 items-center relative" @click.stop>
-                      <div :class="form.docType === 'INTERNAL' ? 'col-span-7' : 'col-span-5'" class="relative">
+                  <div class="space-y-2.5 sm:space-y-2">
+                    <div
+                      v-for="(part, pIdx) in form.parts"
+                      :key="part.uid"
+                      class="grid grid-cols-12 gap-2 items-center relative max-sm:p-2.5 max-sm:rounded-xl max-sm:border"
+                      :class="isDark ? 'max-sm:bg-slate-950/50 max-sm:border-slate-800' : 'max-sm:bg-slate-50/70 max-sm:border-slate-200/80'"
+                      @click.stop
+                    >
+                      <div :class="form.docType === 'INTERNAL' ? 'col-span-10 sm:col-span-7' : 'col-span-10 sm:col-span-5'" class="relative">
                         <input
                           v-model="part.name"
                           @focus="activePartUid = part.uid"
                           @input="activePartUid = part.uid"
                           type="text"
                           placeholder="Szukaj części z magazynu lub katalogu..."
-                          class="rgm-input w-full h-8 px-2.5 rounded-lg border text-xs font-bold focus:outline-none"
+                          class="rgm-input w-full h-9 sm:h-8 px-2.5 rounded-lg border text-xs font-bold focus:outline-none"
                           :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
                         />
                         <div
@@ -624,32 +682,37 @@
                         </div>
                       </div>
 
-                      <div class="col-span-2">
+                      <div class="col-span-2 sm:col-span-1 sm:order-last text-right">
+                        <button type="button" @click="removePartRow(pIdx)" class="w-8 h-8 sm:w-7 sm:h-7 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 font-black text-xs cursor-pointer">✕</button>
+                      </div>
+
+                      <div class="col-span-3 sm:col-span-2">
                         <input
                           v-model="part.qty"
                           type="number"
+                          inputmode="decimal"
                           min="1"
                           step="any"
                           placeholder="Ilość"
-                          class="rgm-input w-full h-8 px-2 rounded-lg border text-xs font-black text-center focus:outline-none"
+                          class="rgm-input w-full h-9 sm:h-8 px-2 rounded-lg border text-xs font-black text-center focus:outline-none"
                           :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
                         />
                       </div>
 
-                      <div class="col-span-2">
+                      <div :class="form.docType === 'INTERNAL' ? 'col-span-9 sm:col-span-2' : 'col-span-5 sm:col-span-2'">
                         <input
                           v-model="part.index"
                           type="text"
                           placeholder="SKU"
-                          class="rgm-input w-full h-8 px-2 rounded-lg border text-[11px] font-mono font-bold focus:outline-none"
+                          class="rgm-input w-full h-9 sm:h-8 px-2 rounded-lg border text-[11px] font-mono font-bold focus:outline-none"
                           :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-300' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-700'"
                         />
                       </div>
 
-                      <div v-if="form.docType !== 'INTERNAL'" class="col-span-2">
+                      <div v-if="form.docType !== 'INTERNAL'" class="col-span-4 sm:col-span-2">
                         <select
                           v-model="part.type"
-                          class="rgm-input w-full h-8 px-1.5 rounded-lg border text-[11px] font-black focus:outline-none"
+                          class="rgm-input w-full h-9 sm:h-8 px-1.5 rounded-lg border text-[11px] font-black focus:outline-none"
                           :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
                         >
                           <option value="MK1">MK1</option>
@@ -657,10 +720,6 @@
                           <option value="MW3">MW3</option>
                           <option value="MP4">MP4</option>
                         </select>
-                      </div>
-
-                      <div class="col-span-1 text-right">
-                        <button type="button" @click="removePartRow(pIdx)" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 font-black text-xs cursor-pointer">✕</button>
                       </div>
                     </div>
                   </div>
@@ -706,13 +765,19 @@
                     </div>
                   </div>
 
-                  <div class="space-y-2">
-                    <div v-for="(act, aIdx) in form.actionRows" :key="act.uid" class="grid grid-cols-12 gap-2 items-center relative" @click.stop>
-                      <div :class="act.listKey === 'MANUAL' ? 'col-span-3' : 'col-span-4'">
+                  <div class="space-y-2.5 sm:space-y-2">
+                    <div
+                      v-for="(act, aIdx) in form.actionRows"
+                      :key="act.uid"
+                      class="grid grid-cols-12 gap-2 items-center relative max-sm:p-2.5 max-sm:rounded-xl max-sm:border"
+                      :class="isDark ? 'max-sm:bg-slate-950/50 max-sm:border-slate-800' : 'max-sm:bg-slate-50/70 max-sm:border-slate-200/80'"
+                      @click.stop
+                    >
+                      <div :class="act.listKey === 'MANUAL' ? 'col-span-7 sm:col-span-3 sm:order-1' : 'col-span-7 sm:col-span-4 sm:order-1'">
                         <select
                           v-model="act.listKey"
                           @change="onActionListKeyChange(act)"
-                          class="rgm-input w-full h-8 px-2 rounded-lg border text-[11px] font-bold focus:outline-none"
+                          class="rgm-input w-full h-9 sm:h-8 px-2 rounded-lg border text-[11px] font-bold focus:outline-none"
                           :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
                         >
                           <option v-for="plKey in availablePriceListKeys" :key="plKey" :value="plKey">{{ plKey }}</option>
@@ -720,14 +785,30 @@
                         </select>
                       </div>
 
-                      <div :class="act.listKey === 'MANUAL' ? 'col-span-5 relative' : 'col-span-6 relative'">
+                      <div class="col-span-3 sm:col-span-1 sm:order-4">
+                        <input
+                          v-model.number="act.qty"
+                          type="number"
+                          inputmode="numeric"
+                          min="1"
+                          class="rgm-input w-full h-9 sm:h-8 px-1 rounded-lg border text-xs font-black text-center focus:outline-none"
+                          :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                          title="Ilość"
+                        />
+                      </div>
+
+                      <div class="col-span-2 sm:col-span-1 sm:order-5 text-right">
+                        <button type="button" @click="removeActionRow(aIdx)" class="w-8 h-8 sm:w-7 sm:h-7 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 font-black text-xs cursor-pointer">✕</button>
+                      </div>
+
+                      <div :class="act.listKey === 'MANUAL' ? 'col-span-8 sm:col-span-5 sm:order-2 relative' : 'col-span-12 sm:col-span-6 sm:order-2 relative'">
                         <input
                           v-model="act.displayText"
                           @focus="act.listKey !== 'MANUAL' ? (activeActionUid = act.uid) : null"
                           @input="onActionTextInput(act)"
                           type="text"
-                          :placeholder="act.listKey === 'MANUAL' ? 'Wpisz usługę (trafi do Cennik Dodatkowy)...' : 'Wybierz z cennika lub szukaj...'"
-                          class="rgm-input w-full h-8 px-2.5 rounded-lg border text-xs font-bold focus:outline-none"
+                          :placeholder="act.listKey === 'MANUAL' ? 'Wpisz usługę (Cennik Dodatkowy)...' : 'Wybierz z cennika lub szukaj...'"
+                          class="rgm-input w-full h-9 sm:h-8 px-2.5 rounded-lg border text-xs font-bold focus:outline-none"
                           :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
                         />
                         <div
@@ -753,33 +834,19 @@
                         </div>
                       </div>
 
-                      <div v-if="act.listKey === 'MANUAL'" class="col-span-2 relative">
+                      <div v-if="act.listKey === 'MANUAL'" class="col-span-4 sm:col-span-2 sm:order-3 relative">
                         <input
                           v-model.number="act.itemPrice"
                           type="number"
+                          inputmode="decimal"
                           min="0"
                           step="0.01"
                           placeholder="Kwota"
                           title="Cena jednostkowa EUR (zapisze się w arkuszu Cennik Dodatkowy)"
-                          class="rgm-input w-full h-8 pl-2 pr-5 rounded-lg border text-xs font-mono font-black text-right focus:outline-none"
+                          class="rgm-input w-full h-9 sm:h-8 pl-2 pr-5 rounded-lg border text-xs font-mono font-black text-right focus:outline-none"
                           :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-emerald-50/40 border-emerald-300 text-slate-800'"
                         />
                         <span class="absolute right-1.5 top-1/2 -translate-y-1/2 text-[10px] font-black pointer-events-none" :style="{ color: activeAccentHex }">€</span>
-                      </div>
-
-                      <div class="col-span-1">
-                        <input
-                          v-model.number="act.qty"
-                          type="number"
-                          min="1"
-                          class="rgm-input w-full h-8 px-1 rounded-lg border text-xs font-black text-center focus:outline-none"
-                          :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
-                          title="Ilość"
-                        />
-                      </div>
-
-                      <div class="col-span-1 text-right">
-                        <button type="button" @click="removeActionRow(aIdx)" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 font-black text-xs cursor-pointer">✕</button>
                       </div>
                     </div>
                   </div>
@@ -804,36 +871,41 @@
                     </button>
                   </div>
 
-                  <div class="space-y-1.5">
-                    <div v-for="(wt, wIdx) in form.workTimes" :key="wt.uid" class="grid grid-cols-12 gap-2 items-center">
+                  <div class="space-y-2 sm:space-y-1.5">
+                    <div
+                      v-for="(wt, wIdx) in form.workTimes"
+                      :key="wt.uid"
+                      class="grid grid-cols-12 gap-2 items-center max-sm:p-2.5 max-sm:rounded-xl max-sm:border"
+                      :class="isDark ? 'max-sm:bg-slate-950/50 max-sm:border-slate-800' : 'max-sm:bg-slate-50/70 max-sm:border-slate-200/80'"
+                    >
                       <input
                         v-model="wt.name"
                         type="text"
                         placeholder="Serwisant"
-                        class="rgm-input col-span-4 sm:col-span-5 h-8 px-2.5 rounded-lg border text-xs font-bold focus:outline-none"
+                        class="rgm-input col-span-10 sm:col-span-4 sm:order-1 h-9 sm:h-8 px-2.5 rounded-lg border text-xs font-bold focus:outline-none"
                         :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
                       />
+                      <div class="col-span-2 sm:col-span-1 sm:order-5 text-right">
+                        <button type="button" @click="removeWorkRow(wIdx)" class="w-8 h-8 sm:w-7 sm:h-7 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 font-black text-xs cursor-pointer">✕</button>
+                      </div>
                       <input
                         v-model="wt.date"
                         type="date"
-                        class="rgm-input col-span-3 h-8 px-2 rounded-lg border text-xs font-bold focus:outline-none"
+                        class="rgm-input col-span-6 sm:col-span-3 sm:order-2 h-9 sm:h-8 px-2 rounded-lg border text-xs font-bold focus:outline-none"
                         :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
                       />
                       <input
                         v-model="wt.start"
                         type="time"
-                        class="rgm-input col-span-2 h-8 px-1.5 rounded-lg border text-xs font-bold text-center focus:outline-none"
+                        class="rgm-input col-span-3 sm:col-span-2 sm:order-3 h-9 sm:h-8 px-1.5 rounded-lg border text-xs font-bold text-center focus:outline-none"
                         :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
                       />
                       <input
                         v-model="wt.end"
                         type="time"
-                        class="rgm-input col-span-2 sm:col-span-1 h-8 px-1 rounded-lg border text-xs font-bold text-center focus:outline-none"
+                        class="rgm-input col-span-3 sm:col-span-2 sm:order-4 h-9 sm:h-8 px-1.5 rounded-lg border text-xs font-bold text-center focus:outline-none"
                         :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
                       />
-                      <div class="col-span-1 text-right">
-                        <button type="button" @click="removeWorkRow(wIdx)" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 font-black text-xs cursor-pointer">✕</button>
-                      </div>
                     </div>
                   </div>
 
@@ -1173,27 +1245,53 @@
                   </button>
                 </div>
 
-                <div class="space-y-2">
-                  <div v-for="(act, aIdx) in form.actionRows" :key="act.uid" class="grid grid-cols-12 gap-2 items-center relative" @click.stop>
-                    <div :class="act.listKey === 'MANUAL' ? 'col-span-3' : 'col-span-4'">
+                <div class="space-y-2.5 sm:space-y-2">
+                  <div
+                    v-for="(act, aIdx) in form.actionRows"
+                    :key="act.uid"
+                    class="grid grid-cols-12 gap-2 items-center relative max-sm:p-2.5 max-sm:rounded-xl max-sm:border"
+                    :class="isDark ? 'max-sm:bg-slate-950/50 max-sm:border-slate-800' : 'max-sm:bg-slate-50/70 max-sm:border-slate-200/80'"
+                    @click.stop
+                  >
+                    <div :class="act.listKey === 'MANUAL' ? 'col-span-6 sm:col-span-3 sm:order-1' : 'col-span-6 sm:col-span-4 sm:order-1'">
                       <select
                         v-model="act.listKey"
                         @change="onActionListKeyChange(act)"
-                        class="rgm-input w-full h-8 px-2 rounded-lg border text-[11px] font-bold focus:outline-none"
+                        class="rgm-input w-full h-9 sm:h-8 px-2 rounded-lg border text-[11px] font-bold focus:outline-none"
                         :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
                       >
                         <option v-for="plKey in availablePriceListKeys" :key="plKey" :value="plKey">{{ plKey }}</option>
                         <option value="MANUAL">Wpis ręczny (€)</option>
                       </select>
                     </div>
-                    <div :class="act.listKey === 'MANUAL' ? 'col-span-4 relative' : 'col-span-5 relative'">
+
+                    <div class="col-span-2 sm:col-span-1 sm:order-4">
+                      <input
+                        v-model.number="act.qty"
+                        type="number"
+                        inputmode="numeric"
+                        min="1"
+                        class="rgm-input w-full h-9 sm:h-8 px-1 rounded-lg border text-xs font-black text-center focus:outline-none"
+                        :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                      />
+                    </div>
+
+                    <div class="col-span-2 sm:col-span-1 sm:order-5 text-right font-mono font-black text-[11px]" :style="{ color: activeAccentHex }">
+                      {{ ((Number(act.itemPrice) || 0) * (Math.max(1, Number(act.qty) || 1))).toFixed(0) }}€
+                    </div>
+
+                    <div class="col-span-2 sm:col-span-1 sm:order-6 text-right">
+                      <button type="button" @click="removeActionRow(aIdx)" class="w-8 h-8 sm:w-7 sm:h-7 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 font-black text-xs cursor-pointer">✕</button>
+                    </div>
+
+                    <div :class="act.listKey === 'MANUAL' ? 'col-span-8 sm:col-span-4 sm:order-2 relative' : 'col-span-12 sm:col-span-5 sm:order-2 relative'">
                       <input
                         v-model="act.displayText"
                         @focus="act.listKey !== 'MANUAL' ? (activeActionUid = act.uid) : null"
                         @input="onActionTextInput(act)"
                         type="text"
                         :placeholder="act.listKey === 'MANUAL' ? 'Nazwa usługi (Cennik Dodatkowy)...' : 'Wybierz pozycję cennikową...'"
-                        class="rgm-input w-full h-8 px-2.5 rounded-lg border text-xs font-bold focus:outline-none"
+                        class="rgm-input w-full h-9 sm:h-8 px-2.5 rounded-lg border text-xs font-bold focus:outline-none"
                         :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
                       />
                       <div
@@ -1216,33 +1314,20 @@
                         </div>
                       </div>
                     </div>
-                    <div v-if="act.listKey === 'MANUAL'" class="col-span-2 relative">
+
+                    <div v-if="act.listKey === 'MANUAL'" class="col-span-4 sm:col-span-2 sm:order-3 relative">
                       <input
                         v-model.number="act.itemPrice"
                         type="number"
+                        inputmode="decimal"
                         min="0"
                         step="0.01"
                         placeholder="Kwota"
                         title="Cena jednostkowa EUR"
-                        class="rgm-input w-full h-8 pl-2 pr-5 rounded-lg border text-xs font-mono font-black text-right focus:outline-none"
+                        class="rgm-input w-full h-9 sm:h-8 pl-2 pr-5 rounded-lg border text-xs font-mono font-black text-right focus:outline-none"
                         :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-emerald-50/40 border-emerald-300 text-slate-800'"
                       />
                       <span class="absolute right-1.5 top-1/2 -translate-y-1/2 text-[10px] font-black pointer-events-none" :style="{ color: activeAccentHex }">€</span>
-                    </div>
-                    <div class="col-span-1">
-                      <input
-                        v-model.number="act.qty"
-                        type="number"
-                        min="1"
-                        class="rgm-input w-full h-8 px-1 rounded-lg border text-xs font-black text-center focus:outline-none"
-                        :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
-                      />
-                    </div>
-                    <div class="col-span-1 text-right font-mono font-black text-[11px]" :style="{ color: activeAccentHex }">
-                      {{ ((Number(act.itemPrice) || 0) * (Math.max(1, Number(act.qty) || 1))).toFixed(0) }}€
-                    </div>
-                    <div class="col-span-1 text-right">
-                      <button type="button" @click="removeActionRow(aIdx)" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 font-black text-xs cursor-pointer">✕</button>
                     </div>
                   </div>
                 </div>
@@ -1555,26 +1640,40 @@
           <!-- PRAWA KOLUMNA: PODGLĄD PDF NA ŻYWO                           -->
           <!-- ============================================================ -->
           <div
-            class="lg:col-span-5 flex flex-col rounded-2xl border shadow-2xs overflow-hidden min-h-[380px]"
-            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
+            class="flex-1 min-h-0 lg:col-span-5 flex-col rounded-2xl border shadow-2xs overflow-hidden lg:min-h-[380px]"
+            :class="[
+              isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90',
+              activeCreatorStep === 'PREVIEW' ? 'flex' : 'hidden lg:flex'
+            ]"
           >
             <div
-              class="px-4 py-3 border-b flex items-center justify-between gap-2 shrink-0"
+              class="px-3.5 sm:px-4 py-3 border-b flex items-center justify-between gap-2 flex-wrap shrink-0"
               :class="isDark ? 'border-slate-800 bg-slate-950/40' : 'border-slate-100 bg-slate-50/70'"
             >
-              <span class="text-[11px] font-black uppercase tracking-widest" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
-                Weryfikacja dokumentu PDF
+              <span class="text-[10.5px] sm:text-[11px] font-black uppercase tracking-widest" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                Podgląd PDF
               </span>
-              <button
-                type="button"
-                :disabled="store.isGeneratingPreview"
-                @click="handleGeneratePreview"
-                class="px-3.5 py-1.5 rounded-xl border-2 text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-all"
-                :style="{ borderColor: activeAccentHex, color: activeAccentHex }"
-              >
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-                <span>{{ store.isGeneratingPreview ? 'Renderowanie...' : 'Generuj podgląd PDF' }}</span>
-              </button>
+              <div class="flex items-center gap-1.5 ml-auto">
+                <button
+                  v-if="previewBase64"
+                  type="button"
+                  @click="triggerBrowserDownload(previewBase64, previewFileName)"
+                  class="lg:hidden px-2.5 py-1.5 rounded-xl text-white text-[10px] font-black uppercase tracking-wider cursor-pointer"
+                  :style="{ backgroundColor: activeAccentHex }"
+                >
+                  Pobierz ↗
+                </button>
+                <button
+                  type="button"
+                  :disabled="store.isGeneratingPreview"
+                  @click="handleGeneratePreview"
+                  class="px-3 py-1.5 rounded-xl border-2 text-[10.5px] sm:text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-all"
+                  :style="{ borderColor: activeAccentHex, color: activeAccentHex }"
+                >
+                  <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <span>{{ store.isGeneratingPreview ? 'Renderowanie...' : 'Generuj podgląd' }}</span>
+                </button>
+              </div>
             </div>
 
             <div
@@ -1602,9 +1701,9 @@
                 class="w-full h-full border-0 bg-white"
               ></iframe>
 
-              <div v-else class="text-center px-8 py-6 max-w-sm space-y-2">
+              <div v-else class="text-center px-6 sm:px-8 py-6 max-w-sm space-y-2">
                 <svg class="w-12 h-12 text-slate-400/50 mx-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                <div class="text-xs font-extrabold text-slate-500">Kliknij „Generuj podgląd PDF”</div>
+                <div class="text-xs font-extrabold text-slate-500">Kliknij „Generuj podgląd”</div>
                 <p class="text-[11px] text-slate-400 leading-relaxed">
                   Podgląd powstaje bezpiecznie w pamięci bez zaśmiecania Teczki Sprawy. Dopiero zatwierdzenie odkłada oficjalny plik na Dysku Google i pobiera kopię.
                 </p>
@@ -1616,24 +1715,26 @@
         </div>
 
         <!-- ============================================================ -->
-        <!-- STOPKA AKCJI                                                 -->
+        <!-- STOPKA AKCJI (KOMPAKTOWA NA MOBILE + SAFE-AREA)              -->
         <!-- ============================================================ -->
         <div
-          class="px-6 py-4 border-t flex items-center justify-between flex-wrap gap-3 shrink-0"
+          class="px-4 sm:px-6 py-3 sm:py-4 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 shrink-0"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));"
         >
-          <label class="flex items-center gap-2.5 text-xs font-extrabold cursor-pointer select-none" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+          <label class="flex items-center gap-2 text-[11px] sm:text-xs font-extrabold cursor-pointer select-none min-w-0" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
             <input
               type="checkbox"
               v-model="alsoSaveSettlementOnCommit"
               :disabled="settlementSavedDone"
-              class="w-4 h-4 rounded"
+              class="w-4 h-4 rounded shrink-0"
               :style="{ accentColor: activeAccentHex }"
             />
-            <span>
-              Zapisz jednocześnie rozliczenie wizyty w <span class="font-mono" :style="{ color: activeAccentHex }">sys_billings</span>
+            <span class="truncate">
+              <span class="sm:hidden">Zapisz też rozliczenie</span>
+              <span class="hidden sm:inline">Zapisz jednocześnie rozliczenie wizyty w <span class="font-mono" :style="{ color: activeAccentHex }">sys_billings</span></span>
               <span
-                class="ml-1.5 px-2 py-0.5 rounded font-mono text-[11px] border"
+                class="ml-1.5 px-2 py-0.5 rounded font-mono text-[10px] sm:text-[11px] border"
                 :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 text-slate-800'"
               >
                 {{ settlementPreviewBadge }}
@@ -1641,11 +1742,11 @@
             </span>
           </label>
 
-          <div class="flex items-center gap-2.5 flex-wrap ml-auto">
+          <div class="flex items-center gap-2 w-full sm:w-auto sm:ml-auto justify-end">
             <button
               type="button"
               @click="emit('close')"
-              class="px-5 py-2.5 rounded-xl border text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
+              class="px-4 sm:px-5 py-2.5 rounded-xl border text-[11px] sm:text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
               :class="isDark ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-300' : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600'"
             >
               Anuluj
@@ -1655,11 +1756,14 @@
               type="button"
               :disabled="store.isCommitting || store.isGeneratingPreview || store.isSavingSettlement"
               @click="handleCommitAndSave"
-              class="px-6 py-2.5 rounded-xl text-white text-xs font-black uppercase tracking-wider shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50 hover:brightness-95 transition-all"
+              class="flex-1 sm:flex-initial px-4 sm:px-6 py-2.5 rounded-xl text-white text-[11px] sm:text-xs font-black uppercase tracking-wider shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 hover:brightness-95 transition-all"
               :style="{ backgroundColor: activeAccentHex }"
             >
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6 9 17l-5-5"/></svg>
-              <span>
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6 9 17l-5-5"/></svg>
+              <span class="sm:hidden">
+                {{ store.isCommitting ? 'Zapisywanie...' : (alsoSaveSettlementOnCommit && !settlementSavedDone ? 'Zatwierdź PDF + Rozlicz' : 'Zatwierdź PDF') }}
+              </span>
+              <span class="hidden sm:inline">
                 {{ store.isCommitting
                   ? 'Zapisywanie...'
                   : (alsoSaveSettlementOnCommit && !settlementSavedDone ? 'Zatwierdź PDF + Zapisz Rozliczenie' : 'Zatwierdź sam Raport PDF') }}
@@ -3649,6 +3753,13 @@ const handleCommitAndSave = async () => {
   }
 }
 
+const openMobilePreviewStep = () => {
+  activeCreatorStep.value = 'PREVIEW'
+  if (!previewBase64.value && !localPreviewHtmlDoc.value && !store.isGeneratingPreview && form.value.qpNumber.trim() && form.value.technician) {
+    handleGeneratePreview()
+  }
+}
+
 const onKeydown = (e) => {
   if (!props.show || e.key !== 'Escape') return
   if (activePartUid.value || activeActionUid.value || showOrderSuggestions.value || showQpDropdown.value) {
@@ -3658,8 +3769,24 @@ const onKeydown = (e) => {
   emit('close')
 }
 
-onMounted(() => window.addEventListener('keydown', onKeydown))
-onUnmounted(() => window.removeEventListener('keydown', onKeydown))
+const handleReportMobileBack = (e) => {
+  if (!props.show) return
+  e.preventDefault()
+  if (activeCreatorStep.value !== 'REPORT') {
+    activeCreatorStep.value = 'REPORT'
+    return
+  }
+  emit('close')
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  window.addEventListener('ekoen:mobile-back', handleReportMobileBack)
+})
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('ekoen:mobile-back', handleReportMobileBack)
+})
 </script>
 
 <style scoped>

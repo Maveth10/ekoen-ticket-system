@@ -238,7 +238,54 @@
         </button>
       </div>
 
-      <div class="overflow-x-auto">
+      <!-- Karty mobilne PE (< 768px) -->
+      <div class="md:hidden space-y-2">
+        <div
+          v-for="(row, idx) in measurements.peRows"
+          :key="'mpe_' + idx"
+          class="p-3 rounded-xl border space-y-2"
+          :class="isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50/80 border-slate-200'"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10.5px] font-mono font-black" :style="{ color: activeAccentHex }">Punkt PE #{{ idx + 1 }}</span>
+            <button
+              v-if="measurements.peRows.length > 1"
+              type="button"
+              @click="measurements.peRows.splice(idx, 1)"
+              class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-500 font-black text-xs cursor-pointer"
+            >✕</button>
+          </div>
+          <div class="grid grid-cols-1 gap-1.5">
+            <input
+              v-model="row.p1"
+              list="rmsPePointsList"
+              type="text"
+              placeholder="Punkt pomiarowy nr 1"
+              class="rms-input w-full h-9 px-2.5 rounded-lg border text-xs font-semibold focus:outline-none"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+            />
+            <input
+              v-model="row.p2"
+              list="rmsPePointsList"
+              type="text"
+              placeholder="Punkt pomiarowy nr 2"
+              class="rms-input w-full h-9 px-2.5 rounded-lg border text-xs font-semibold focus:outline-none"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+            />
+            <input
+              v-model="row.val"
+              type="text"
+              placeholder="Ocena (<1Ω / nieprzerwany)"
+              class="rms-input w-full h-9 px-2.5 rounded-lg border text-xs font-bold text-center focus:outline-none"
+              :style="{ backgroundColor: `${activeAccentHex}12`, color: activeAccentHex }"
+              :class="isDark ? 'border-slate-700' : 'border-slate-200'"
+            />
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabela PE na tabletach i komputerach (>= 768px) -->
+      <div class="hidden md:block overflow-x-auto">
         <table class="w-full min-w-[560px] border-collapse text-xs">
           <thead>
             <tr
@@ -496,7 +543,84 @@
         </button>
       </div>
 
-      <div class="overflow-x-auto">
+      <!-- Karty mobilne RCD (< 768px) -->
+      <div class="md:hidden space-y-2.5">
+        <div
+          v-for="(r, idx) in measurements.rcdRows"
+          :key="'mrcd_' + idx"
+          class="p-3 rounded-xl border space-y-2"
+          :class="isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50/80 border-slate-200'"
+        >
+          <div class="flex items-center gap-2">
+            <span class="font-mono font-black text-xs shrink-0" :style="{ color: activeAccentHex }">{{ idx + 1 }}.</span>
+            <input
+              v-model="r.name"
+              list="rmsRcdNamesList"
+              type="text"
+              placeholder="Rodzaj zabezpieczenia / Obwód"
+              class="rms-input flex-1 min-w-0 h-9 px-2.5 rounded-lg border text-xs font-semibold focus:outline-none"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+            />
+            <button
+              v-if="measurements.rcdRows.length > 1"
+              type="button"
+              @click="measurements.rcdRows.splice(idx, 1)"
+              class="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-500 font-black text-xs shrink-0 cursor-pointer"
+            >✕</button>
+          </div>
+
+          <div class="grid grid-cols-4 gap-1.5">
+            <div>
+              <label class="block text-[8.5px] font-black uppercase text-slate-400 text-center mb-0.5">ΔIn [A]</label>
+              <input v-model="r.din" type="text" inputmode="decimal" class="rms-input w-full h-8 px-1 rounded-md border text-xs font-mono text-center focus:outline-none" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200'" />
+            </div>
+            <div>
+              <label class="block text-[8.5px] font-black uppercase text-slate-400 text-center mb-0.5">IΔ [mA]</label>
+              <input v-model="r.prad" type="text" inputmode="decimal" class="rms-input w-full h-8 px-1 rounded-md border text-xs font-mono text-center focus:outline-none" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200'" />
+            </div>
+            <div>
+              <label class="block text-[8.5px] font-black uppercase text-slate-400 text-center mb-0.5">tA [ms]</label>
+              <input v-model="r.czas" type="text" inputmode="decimal" class="rms-input w-full h-8 px-1 rounded-md border text-xs font-mono text-center focus:outline-none" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200'" />
+            </div>
+            <div>
+              <label class="block text-[8.5px] font-black uppercase text-slate-400 text-center mb-0.5">Ub [V]</label>
+              <input v-model="r.ub" type="text" inputmode="decimal" class="rms-input w-full h-8 px-1 rounded-md border text-xs font-mono text-center focus:outline-none" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200'" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5">
+            <div>
+              <label class="block text-[8.5px] font-black uppercase text-slate-400 text-center mb-0.5">Re [Ω]</label>
+              <input v-model="r.re" type="text" inputmode="decimal" class="rms-input w-full h-8 px-1 rounded-md border text-xs font-mono text-center focus:outline-none" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200'" />
+            </div>
+            <div>
+              <label class="block text-[8.5px] font-black uppercase text-slate-400 text-center mb-0.5">Przycisk TEST</label>
+              <select
+                v-model="r.test"
+                class="w-full h-8 px-1 rounded-md border text-[11px] font-black text-center cursor-pointer"
+                :class="[isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200', r.test === 'NIE' ? 'text-rose-500' : 'text-emerald-500']"
+              >
+                <option value="TAK">TAK</option>
+                <option value="NIE">NIE</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[8.5px] font-black uppercase text-slate-400 text-center mb-0.5">Ocena</label>
+              <select
+                v-model="r.ocena"
+                class="w-full h-8 px-1 rounded-md border text-[11px] font-black text-center cursor-pointer"
+                :class="[isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200', r.ocena === 'NIE' ? 'text-rose-500' : 'text-emerald-500']"
+              >
+                <option value="TAK">TAK</option>
+                <option value="NIE">NIE</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabela RCD na tabletach i komputerach (>= 768px) -->
+      <div class="hidden md:block overflow-x-auto">
         <table class="w-full min-w-[680px] border-collapse text-xs">
           <thead>
             <tr
@@ -618,7 +742,89 @@
         </button>
       </div>
 
-      <div class="overflow-x-auto">
+      <!-- Karty mobilne SWZ (< 768px) z auto-przeliczaniem IA, Ik i Zdop -->
+      <div class="md:hidden space-y-2.5">
+        <div
+          v-for="(s, idx) in measurements.swzRows"
+          :key="'mswz_' + idx"
+          class="p-3 rounded-xl border space-y-2"
+          :class="isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50/80 border-slate-200'"
+        >
+          <div class="flex items-center gap-2">
+            <span class="font-mono font-black text-xs shrink-0" :style="{ color: activeAccentHex }">{{ idx + 1 }}.</span>
+            <input
+              v-model="s.obiekt"
+              list="rmsSwzObjectsList"
+              type="text"
+              placeholder="Obiekt pomiarowy"
+              class="rms-input flex-1 min-w-0 h-9 px-2.5 rounded-lg border text-xs font-semibold focus:outline-none"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+            />
+            <button
+              v-if="measurements.swzRows.length > 1"
+              type="button"
+              @click="measurements.swzRows.splice(idx, 1)"
+              class="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-500 font-black text-xs shrink-0 cursor-pointer"
+            >✕</button>
+          </div>
+
+          <div class="grid grid-cols-4 gap-1.5">
+            <div>
+              <label class="block text-[8.5px] font-black uppercase text-slate-400 text-center mb-0.5">Zab.</label>
+              <input v-model="s.typ" @input="recalcSwzProtection(s)" type="text" class="rms-input w-full h-8 px-1 rounded-md border text-xs font-mono uppercase text-center focus:outline-none" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200'" />
+            </div>
+            <div>
+              <label class="block text-[8.5px] font-black uppercase text-slate-400 text-center mb-0.5">In [A]</label>
+              <input v-model="s.inVal" @input="recalcSwzProtection(s)" type="text" inputmode="decimal" class="rms-input w-full h-8 px-1 rounded-md border text-xs font-mono text-center focus:outline-none" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200'" />
+            </div>
+            <div>
+              <label class="block text-[8.5px] font-black uppercase text-slate-400 text-center mb-0.5">tA [s]</label>
+              <input v-model="s.ta" type="text" inputmode="decimal" class="rms-input w-full h-8 px-1 rounded-md border text-xs font-mono text-center focus:outline-none" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200'" />
+            </div>
+            <div>
+              <label class="block text-[8.5px] font-black uppercase text-slate-400 text-center mb-0.5">IA [A]</label>
+              <input v-model="s.ia" @input="recalcSwzZdopFromIa(s)" type="text" inputmode="decimal" class="rms-input w-full h-8 px-1 rounded-md border text-xs font-mono text-center focus:outline-none" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200'" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-4 gap-1.5">
+            <div>
+              <label class="block text-[8.5px] font-black uppercase text-center mb-0.5" :style="{ color: activeAccentHex }">Zpom [Ω]</label>
+              <input
+                v-model="s.zpom"
+                @input="recalcSwzIk(s)"
+                type="text"
+                inputmode="decimal"
+                class="rms-input w-full h-8 px-1 rounded-md border text-xs font-mono font-bold text-center focus:outline-none"
+                :style="{ borderColor: `${activeAccentHex}55`, backgroundColor: `${activeAccentHex}10` }"
+                :class="isDark ? 'text-slate-100' : 'text-slate-900'"
+              />
+            </div>
+            <div>
+              <label class="block text-[8.5px] font-black uppercase text-slate-400 text-center mb-0.5">Ik [A]</label>
+              <input v-model="s.ik" type="text" inputmode="numeric" class="w-full h-8 px-1 rounded-md border text-xs font-mono font-black text-center focus:outline-none" :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-700'" />
+            </div>
+            <div>
+              <label class="block text-[8.5px] font-black uppercase text-slate-400 text-center mb-0.5">Zdop [Ω]</label>
+              <input v-model="s.zdop" @input="evaluateSwzPass(s)" type="text" inputmode="decimal" class="rms-input w-full h-8 px-1 rounded-md border text-xs font-mono text-center focus:outline-none" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200'" />
+            </div>
+            <div>
+              <label class="block text-[8.5px] font-black uppercase text-slate-400 text-center mb-0.5">Ocena</label>
+              <select
+                v-model="s.ocena"
+                class="w-full h-8 px-1 rounded-md border text-[11px] font-black text-center cursor-pointer"
+                :class="[isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200', s.ocena === 'NIE' ? 'text-rose-500' : 'text-emerald-500']"
+              >
+                <option value="TAK">TAK</option>
+                <option value="NIE">NIE</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabela SWZ na tabletach i komputerach (>= 768px) -->
+      <div class="hidden md:block overflow-x-auto">
         <table class="w-full min-w-[720px] border-collapse text-xs">
           <thead>
             <tr

@@ -118,8 +118,7 @@
                       <span
                         v-if="gtStore.getTechLongTermSummary(tech.name)"
                         :title="gtStore.getTechLongTermSummary(tech.name).tooltip"
-                        class="text-[8.5px] font-mono font-black px-1.5 py-0.5 rounded border"
-                        :class="isDark ? 'bg-violet-500/20 text-violet-300 border-violet-500/35' : 'bg-violet-50 text-violet-700 border-violet-200'"
+                        class="text-[8.5px] font-mono font-black px-1.5 py-0.5 rounded border bg-[var(--acc-soft)] text-[var(--acc)] border-[var(--acc-border)]"
                       >
                         {{ gtStore.getTechLongTermSummary(tech.name).badgeLabel }}
                       </span>
@@ -170,12 +169,11 @@
     <!-- 2B. PASEK DŁUGOTERMINOWEGO OBŁOŻENIA AKCJAMI GRUPOWYMI (GT) -->
     <div v-if="visibleGtCampaignsInSchedule.length > 0" class="px-3.5 sm:px-6 lg:px-8 pt-1.5 pb-0.5 shrink-0 z-20">
       <div
-        class="rounded-2xl border px-3.5 py-2 flex items-center justify-between gap-2 flex-wrap text-xs"
-        :class="isDark ? 'bg-slate-900/90 border-violet-500/30' : 'bg-violet-50/60 border-violet-200'"
+        class="rounded-2xl border border-[var(--acc-border)] bg-[var(--acc-soft)] px-3.5 py-2 flex items-center justify-between gap-2 flex-wrap text-xs"
       >
         <div class="flex items-center gap-2 flex-wrap min-w-0">
-          <span class="px-2 py-0.5 rounded-md text-[9.5px] font-mono font-black uppercase bg-violet-600 text-white shrink-0">
-            Akcje długoterminowe GT
+          <span class="px-2 py-0.5 rounded-md text-[9.5px] font-mono font-black uppercase bg-[var(--acc)] text-white shrink-0">
+            Akcje grupowe GT
           </span>
           <button
             v-for="camp in visibleGtCampaignsInSchedule"
@@ -183,11 +181,11 @@
             type="button"
             @click="jumpFromScheduleToGt(camp.id)"
             class="px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 hover:border-[var(--acc)] transition-colors cursor-pointer"
-            :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-white border-violet-200 text-slate-700'"
+            :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-white border-[#58b347]/35 text-slate-700'"
           >
             <strong class="font-mono text-[var(--acc)]">{{ camp.gt_number }}</strong>
             <span class="truncate max-w-[180px]">{{ camp.title }}</span>
-            <span class="font-mono text-[10px] text-violet-500 font-black">• {{ camp.planned_months }} mies. (do {{ camp.end_date || '-' }})</span>
+            <span class="font-mono text-[10px] text-[var(--acc)] font-black">• {{ camp.planned_months }} mies. (do {{ camp.end_date || '-' }})</span>
           </button>
         </div>
       </div>

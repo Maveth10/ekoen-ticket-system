@@ -7,240 +7,879 @@
   <!-- RESPONSYWNA LISTA ZGŁOSZEŃ (KARTY MOBILNE <1024px + TABELA DESKTOPOWA >=1024px) -->
   <div v-else class="px-4 sm:px-6 lg:px-8 pt-2 pb-16 flex-1 flex flex-col relative shrink-0 min-h-0 w-full">
 
-    <!-- WIDOK MOBILNY I TABLETOWY (< 1024px) -->
+    <!-- WIDOK MOBILNY I TABLETOWY (< 1024px — KARTY TERENOWE POD KCIUK) -->
     <div class="lg:hidden flex flex-col gap-3">
-      <div v-if="tickets.length === 0 && (!groupTickets || groupTickets.length === 0)" class="bg-white border border-slate-200 rounded-2xl p-8 text-center text-xs font-bold text-slate-400">
+      <div
+        v-if="tickets.length === 0 && (!groupTickets || groupTickets.length === 0)"
+        class="border rounded-2xl p-8 text-center text-xs font-bold text-slate-400"
+        :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+      >
         Brak zgłoszeń pasujących do wybranych filtrów.
       </div>
 
-      <!-- Karty mobilne Akcji Grupowych (GT) -->
+      <!-- ================================================================ -->
+      <!-- 1. KARTY MOBILNE AKCJI GRUPOWYCH (GT-XXX) W KOLORYSTYCE EKOEN    -->
+      <!-- ================================================================ -->
       <div
         v-for="grp in groupTickets"
         :key="'mob_gt_' + grp.id"
-        class="border border-l-4 border-l-[#58b347] rounded-2xl p-4 shadow-2xs space-y-3"
-        :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-[#f8fcf7] border-slate-200'"
-      >
-        <div class="flex items-start justify-between gap-2">
-          <div>
-            <div class="flex items-center gap-2 flex-wrap">
-              <span class="px-2 py-0.5 rounded bg-[#58b347] text-white text-[10px] font-mono font-black">{{ grp.gt_number }}</span>
-              <span class="text-[10px] font-black uppercase text-blue-600">{{ grp.action_type || 'PRZEGLĄD' }}</span>
-              <span class="text-[10px] font-mono font-bold text-slate-400">{{ getGtStats(grp).done }}/{{ getGtStats(grp).total }} st. ({{ getGtStats(grp).pct }}%)</span>
-            </div>
-            <div class="text-xs font-black mt-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ grp.title }}</div>
-            <div class="text-[11px] font-semibold text-slate-400">{{ grp.client_name || 'EKOEN' }}</div>
-          </div>
-          <button
-            type="button"
-            @click="toggleExpandGt(grp.id)"
-            class="px-3 py-1.5 rounded-xl border text-[10px] font-black uppercase cursor-pointer shrink-0"
-            :class="isGtExpanded(grp.id) ? 'bg-[#58b347] text-white border-[#58b347]' : 'bg-white border-slate-200 text-slate-700'"
-          >
-            {{ isGtExpanded(grp.id) ? 'Zwiń ▲' : `Stacje (${getGtStats(grp).total}) ▼` }}
-          </button>
-        </div>
-
-        <div v-if="isGtExpanded(grp.id)" class="pt-2 border-t border-slate-200/70 space-y-2">
-          <div
-            v-for="it in getVisibleGtSubItems(grp)"
-            :key="'mob_gti_' + it.id"
-            class="p-2.5 rounded-xl border flex items-center justify-between gap-2 text-xs"
-            :class="isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200'"
-          >
-            <div class="min-w-0">
-              <div class="font-mono font-black text-[#58b347]">{{ it.station_qp }} <span class="text-[10px] text-slate-400">({{ it.item_code }})</span></div>
-              <div class="text-[10.5px] text-slate-500 truncate">{{ [it.city, it.street].filter(Boolean).join(', ') || '-' }}</div>
-            </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" @click="$emit('open-diagnose', mapGtItemToRow(grp, it))" class="px-2 py-1 rounded-lg border border-slate-200 text-[9.5px] font-black uppercase">Diagnoza</button>
-              <button v-if="canAdminEdit" type="button" @click="$emit('detach-gt-item', { group: grp, item: it })" class="px-2 py-1 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 text-[9.5px] font-black uppercase">Odepnij</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div
-        v-for="(t, idx) in tickets"
-      <div v-if="tickets.length === 0" class="bg-white border border-slate-200 rounded-2xl p-8 text-center text-xs font-bold text-slate-400">
-        Brak zgłoszeń pasujących do wybranych filtrów.
-      </div>
-
-      <div
-        v-for="(t, idx) in tickets"
-        :key="'mob_' + t.id"
-        class="border rounded-2xl p-4 shadow-2xs space-y-3 transition-colors"
+        class="border border-l-[6px] !border-l-[#58b347] rounded-2xl overflow-hidden shadow-sm transition-all"
         :class="isDark
-          ? (idx % 2 === 0 ? 'bg-slate-900 border-slate-800' : 'bg-slate-800 border-slate-700')
-          : (idx % 2 === 0 ? 'bg-white border-slate-200/90' : 'bg-slate-200/75 border-slate-300/85')"
+          ? 'bg-gradient-to-br from-[#142e19] via-[#102317] to-slate-900 border-[#58b347]/40'
+          : 'bg-gradient-to-br from-[#daf0d5] via-[#eaf6e8] to-[#f5fbf4] border-[#58b347]/45'"
       >
-        <!-- Górny pasek karty: QP + Kod + Linki EOS / AC -->
-        <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0">
-            <div class="flex items-center gap-2 flex-wrap">
+        <!-- Nagłówek karty GT -->
+        <div class="p-4 space-y-3 cursor-pointer" @click="toggleExpandGt(grp.id)">
+          <div class="flex items-start justify-between gap-2.5">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 flex-wrap mb-1">
+                <span class="px-2 py-0.5 rounded-md bg-[#2c6623] text-white text-[9px] font-black uppercase tracking-wider">
+                  AKCJA GRUPOWA
+                </span>
+                <span
+                  @click.stop="canAdminEdit ? $emit('open-gt-edit', grp) : $emit('copy', grp.gt_number)"
+                  class="font-mono font-black text-sm"
+                  :class="isDark ? 'text-emerald-300' : 'text-[#1c4516]'"
+                >
+                  {{ grp.gt_number }}{{ canAdminEdit ? ' ✎' : '' }}
+                </span>
+                <span class="text-[10px] font-extrabold uppercase" :class="isDark ? 'text-emerald-400/85' : 'text-[#2c6623]'">
+                  • {{ grp.action_type || 'PRZEGLĄD' }}
+                </span>
+              </div>
+
+              <div class="text-sm font-black leading-snug" :class="isDark ? 'text-white' : 'text-[#1c4516]'">
+                {{ grp.title }}
+              </div>
+              <div class="text-[11px] font-bold mt-0.5" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                {{ grp.client_name || 'EKOEN' }}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              @click.stop="toggleExpandGt(grp.id)"
+              class="px-3 py-2 rounded-xl border text-[10px] font-black uppercase tracking-wider shrink-0 active:scale-95 transition-all cursor-pointer shadow-2xs"
+              :class="isGtExpanded(grp.id)
+                ? 'bg-[#2c6623] text-white border-[#2c6623]'
+                : (isDark ? 'bg-slate-900/90 border-[#58b347]/45 text-emerald-300' : 'bg-white/95 border-[#58b347]/55 text-[#23531c]')"
+            >
+              {{ isGtExpanded(grp.id) ? 'Zwiń ▲' : `Stacje (${getGtStats(grp).total}) ▼` }}
+            </button>
+          </div>
+
+          <!-- Postęp realizacji i czas trwania w barwach EKOEN -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap text-[11px] font-black">
+              <span :class="isDark ? 'text-slate-100' : 'text-[#1c4516]'">
+                {{ getGtStats(grp).done }} / {{ getGtStats(grp).total }} stacji ({{ getGtStats(grp).pct }}%)
+                <span v-if="getGtStats(grp).isFiltered" class="text-[#58b347]">• z {{ getGtStats(grp).fullTotal }}</span>
+              </span>
+
+              <span
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-mono font-black"
+                :class="isDark ? 'bg-[#0b1120]/90 text-emerald-300 border-[#58b347]/45' : 'bg-white/95 text-[#23531c] border-[#58b347]/50'"
+              >
+                <svg class="w-3 h-3 text-[#58b347] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+                <span>{{ grp.planned_months }} mies. • {{ formatGtShortDate(grp.start_date) }}–{{ formatGtShortDate(grp.end_date) }}</span>
+              </span>
+            </div>
+
+            <div class="w-full h-2 rounded-full overflow-hidden border" :class="isDark ? 'bg-slate-950/80 border-emerald-500/25' : 'bg-white/85 border-[#58b347]/30'">
+              <div class="h-full bg-[#58b347] transition-all duration-300" :style="{ width: `${getGtStats(grp).pct}%` }"></div>
+            </div>
+          </div>
+
+          <!-- Zespół techników w akcji -->
+          <div v-if="getGtTeam(grp).length > 0" class="flex items-center gap-1 flex-wrap">
+            <span
+              v-for="tName in getGtTeam(grp)"
+              :key="tName"
+              class="px-2 py-0.5 rounded-full text-[9.5px] font-extrabold border truncate max-w-[150px]"
+              :style="getTechPillStyle(tName)"
+            >
+              {{ tName }}
+            </span>
+          </div>
+
+          <!-- Szybkie akcje nagłówka GT pod kciuk -->
+          <div class="flex items-center gap-1.5 flex-wrap pt-0.5" @click.stop>
+            <button
+              type="button"
+              :disabled="generatingGtSummaryId === grp.id"
+              @click="handleBuildGtSummary(grp)"
+              class="h-8 px-3 rounded-xl bg-[#2c6623] text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+            >
+              <span>{{ generatingGtSummaryId === grp.id ? 'Generuję...' : `Zbiorczy (${getGtStats(grp).pdfs} PDF) ↗` }}</span>
+            </button>
+
+            <a
+              v-if="grp.folder_url"
+              :href="grp.folder_url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="h-8 px-3 rounded-xl border border-amber-300 bg-amber-50 text-amber-800 text-[10px] font-black uppercase tracking-wider flex items-center gap-1 active:scale-95 transition-all"
+            >
+              <span>Teczka GT ↗</span>
+            </a>
+
+            <button
+              v-if="canAdminEdit"
+              type="button"
+              @click="openGtBulkFromRow(grp)"
+              class="h-8 px-3 rounded-xl border text-[10px] font-black uppercase tracking-wider active:scale-95 transition-all cursor-pointer"
+              :class="getGtSelectedIds(grp.id).length > 0
+                ? 'bg-[#58b347] text-white border-[#58b347]'
+                : (isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-[#58b347]/45 text-[#23531c]')"
+            >
+              ✎ Masowa{{ getGtSelectedIds(grp.id).length ? ` (${getGtSelectedIds(grp.id).length})` : '' }}
+            </button>
+
+            <button
+              v-if="canAdminEdit"
+              type="button"
+              @click="$emit('open-gt-edit', grp)"
+              class="h-8 px-2.5 rounded-xl border text-[10px] font-black uppercase tracking-wider active:scale-95 transition-all cursor-pointer"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
+            >
+              + Stacje
+            </button>
+
+            <span
+              v-if="getGtStats(grp).attn > 0"
+              @click="expandGtWithSubFilter(grp.id, 'ATTN')"
+              class="h-8 px-2.5 rounded-xl border border-rose-300 bg-rose-50 text-rose-700 text-[10px] font-black uppercase flex items-center gap-1 ml-auto cursor-pointer"
+            >
+              ★ {{ getGtStats(grp).attn }}
+            </span>
+          </div>
+        </div>
+
+        <!-- Rozwinięte wnętrze akcji GT na telefonie / tablecie -->
+        <div
+          v-if="isGtExpanded(grp.id)"
+          class="p-3.5 sm:p-4 border-t space-y-3"
+          :class="isDark ? 'bg-[#0b1510]/95 border-[#58b347]/30' : 'bg-[#eef7ed] border-[#58b347]/35'"
+        >
+          <div
+            v-if="grp.description"
+            class="p-3 rounded-xl border text-xs whitespace-pre-wrap leading-relaxed"
+            :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-[#58b347]/25 text-slate-700'"
+          >
+            <span class="block text-[9.5px] font-black uppercase tracking-wider text-[#58b347] mb-0.5">Wytyczne akcji:</span>
+            {{ grp.description }}
+          </div>
+
+          <!-- Pigułki pod-filtrów + wyszukiwarka wewnątrz GT -->
+          <div class="space-y-2">
+            <div class="flex items-center gap-1.5 overflow-x-auto tickets-no-scrollbar pb-0.5">
+              <button
+                v-for="pill in getGtSubPills(grp)"
+                :key="pill.id"
+                type="button"
+                @click="setGtSubFilter(grp.id, pill.id)"
+                class="h-7 px-2.5 rounded-lg border text-[10px] font-black uppercase tracking-wider whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                :class="getGtSubFilter(grp.id) === pill.id
+                  ? 'bg-[#58b347] text-white border-[#58b347]'
+                  : (isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600')"
+              >
+                {{ pill.label }} ({{ pill.count }})
+              </button>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <input
+                type="search"
+                :value="gtSearchByGroup[grp.id] || ''"
+                @input="gtSearchByGroup[grp.id] = $event.target.value"
+                :placeholder="`Szukaj QP lub miasta w ${grp.gt_number}...`"
+                class="flex-1 h-9 px-3 rounded-xl border text-xs font-bold outline-none focus:border-[#58b347]"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+              />
+              <button
+                v-if="canAdminEdit"
+                type="button"
+                @click="toggleSelectAllGtSubItems(grp)"
+                class="h-9 px-3 rounded-xl border text-[10px] font-black uppercase shrink-0 cursor-pointer"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-700'"
+              >
+                {{ areAllVisibleGtSelected(grp) ? 'Odznacz' : 'Zaznacz' }}
+              </button>
+            </div>
+          </div>
+
+          <div v-if="getVisibleGtSubItems(grp).length === 0" class="py-6 text-center text-xs font-bold text-slate-400">
+            Brak stacji spełniających wybrany pod-filtr.
+          </div>
+
+          <!-- Karty stacji podrzędnych GT-XXX/001 -->
+          <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            <div
+              v-for="it in getVisibleGtSubItems(grp)"
+              :key="'mob_gti_' + it.id"
+              class="rounded-2xl border p-3.5 space-y-2.5 shadow-2xs"
+              :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+            >
+              <template v-for="stRow in [mapGtItemToRow(grp, it)]" :key="stRow.id">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0 flex-wrap">
+                    <input
+                      v-if="canAdminEdit"
+                      type="checkbox"
+                      :checked="isGtItemSelected(grp.id, it.id)"
+                      @change="toggleGtItemSelect(grp.id, it.id)"
+                      class="w-4 h-4 rounded accent-[#58b347] cursor-pointer shrink-0"
+                    />
+                    <button
+                      type="button"
+                      @click="$emit('open-analytics', stRow.qp_id)"
+                      class="text-sm font-mono font-black text-[#58b347] hover:underline cursor-pointer"
+                    >
+                      {{ stRow.qp_id }}
+                    </button>
+                    <span
+                      @click="$emit('copy', it.item_code)"
+                      class="px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold cursor-pointer"
+                      :class="isDark ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'"
+                    >
+                      {{ it.item_code }}
+                    </span>
+                    <span v-if="it.model && it.model !== '-'" class="text-[10px] font-bold text-slate-400 truncate">
+                      {{ it.model }}
+                    </span>
+                  </div>
+
+                  <div class="flex items-center gap-1 shrink-0">
+                    <a
+                      v-if="getEosUrl(stRow)"
+                      :href="getEosUrl(stRow)"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="h-7 px-2 rounded-lg bg-slate-900 text-white text-[9.5px] font-black flex items-center"
+                    >E<span class="text-[#58b347]">{}</span>S ↗</a>
+
+                    <button
+                      v-if="canManageAttention || getAttentionState(stRow)"
+                      type="button"
+                      @click="toggleMobileAttentionEditor(stRow)"
+                      class="w-7 h-7 rounded-lg border flex items-center justify-center text-xs font-black cursor-pointer"
+                      :class="getAttentionState(stRow) === 'ACTIVE'
+                        ? 'bg-rose-500/15 border-rose-500/40 text-rose-500'
+                        : (isDark ? 'bg-slate-800 border-slate-700 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-400')"
+                    >★</button>
+                  </div>
+                </div>
+
+                <div class="text-xs font-semibold leading-snug" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                  {{ [it.city, it.street].filter(Boolean).join(', ') || 'Brak adresu' }}
+                </div>
+
+                <!-- Belka aktywnej uwagi na stacji GT -->
+                <div
+                  v-if="getAttentionState(stRow) === 'ACTIVE' || getAttentionState(stRow) === 'LATER'"
+                  class="p-2.5 rounded-xl border text-[11px] space-y-1.5"
+                  :class="getAttentionState(stRow) === 'ACTIVE'
+                    ? (isDark ? 'bg-rose-500/15 border-rose-500/40 text-rose-200' : 'bg-rose-50 border-rose-200 text-rose-900')
+                    : (isDark ? 'bg-amber-500/15 border-amber-500/35 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-900')"
+                >
+                  <div class="font-bold">{{ stRow.attention_note || 'Wymaga weryfikacji' }}</div>
+                  <div v-if="!canManageAttention" class="grid grid-cols-2 gap-1.5">
+                    <button type="button" @click="handleUserAttentionAction(stRow, 'LATER')" class="h-7 rounded-lg bg-amber-100 text-amber-900 text-[9.5px] font-black uppercase cursor-pointer">Na później</button>
+                    <button type="button" @click="handleUserAttentionAction(stRow, 'DONE')" class="h-7 rounded-lg bg-[#58b347] text-white text-[9.5px] font-black uppercase cursor-pointer">✓ Wykonano</button>
+                  </div>
+                </div>
+
+                <div v-if="mobileAttentionEditId === stRow.id && canManageAttention" class="p-2.5 rounded-xl border space-y-2" :class="isDark ? 'bg-slate-950 border-slate-800' : 'bg-slate-50 border-slate-200'">
+                  <input v-model="mobileAttentionDraft" type="text" placeholder="Wpisz powód uwagi..." class="w-full h-8 px-2.5 rounded-lg border text-xs font-medium outline-none" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'" />
+                  <div class="flex gap-1.5">
+                    <button v-if="getAttentionState(stRow)" type="button" @click="clearAttentionFlag(stRow); mobileAttentionEditId = null" class="px-2.5 h-7 rounded-lg border text-[9.5px] font-black uppercase text-slate-500 cursor-pointer">Usuń</button>
+                    <button type="button" @click="saveMobileAttentionFlag(stRow)" class="flex-1 h-7 rounded-lg bg-rose-600 text-white text-[9.5px] font-black uppercase cursor-pointer">Zapisz uwagę</button>
+                  </div>
+                </div>
+
+                <!-- Zużyte części i diagnoza stacji GT -->
+                <div
+                  v-if="getCombinedPartsText(stRow) || stRow.raw_diagnoza || stRow.notes"
+                  @click="$emit('open-diagnose', stRow)"
+                  class="p-2.5 rounded-xl border text-[11px] space-y-1 cursor-pointer"
+                  :class="isDark ? 'bg-emerald-950/25 border-emerald-500/30 text-slate-200' : 'bg-[#f0f7f1] border-[#58b347]/30 text-slate-700'"
+                >
+                  <div v-if="getCombinedPartsText(stRow)" class="font-mono font-bold text-[#58b347] whitespace-pre-line">
+                    {{ getCombinedPartsText(stRow) }}
+                  </div>
+                  <div v-if="stRow.raw_diagnoza" class="line-clamp-2">{{ stRow.raw_diagnoza }}</div>
+                  <div v-if="stRow.notes" class="text-[10px] text-slate-400 line-clamp-1">Notatka: {{ stRow.notes }}</div>
+                </div>
+
+                <!-- Szybka zmiana Technika i Statusu na stacji GT -->
+                <div class="grid grid-cols-2 gap-1.5">
+                  <select
+                    :value="getTechDisplayName(stRow.technician_id)"
+                    @change="$emit('change-tech', stRow, $event.target.value)"
+                    class="h-9 px-2 rounded-xl border text-[11px] font-extrabold outline-none"
+                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                  >
+                    <option value="">-- Brak technika --</option>
+                    <option v-for="tech in availableScheduleTechs" :key="tech.id || tech.name || tech" :value="tech.name || tech">
+                      {{ tech.name || tech }}
+                    </option>
+                  </select>
+
+                  <select
+                    :value="rowStatus(stRow).operationalStatus"
+                    @change="$emit('change-status', stRow, $event.target.value)"
+                    class="h-9 px-2 rounded-xl border text-[11px] font-extrabold outline-none"
+                    :class="getStatusColorClass(rowStatus(stRow).effectiveStatus)"
+                  >
+                    <option value="Oczekuje na części" class="bg-white text-slate-800">Oczekuje na części</option>
+                    <option value="Oczekuje na realizację" class="bg-white text-slate-800">Oczekuje na realizację</option>
+                    <option value="Wykonano" class="bg-white text-slate-800">Wykonano</option>
+                  </select>
+                </div>
+
+                <!-- Pasek akcji terenowych stacji GT: GPS | Diagnoza | Części | Aparat -->
+                <div class="grid grid-cols-4 gap-1.5 pt-2 border-t" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+                  <a
+                    v-if="getTicketGpsUrl(stRow)"
+                    :href="getTicketGpsUrl(stRow)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="h-8 px-1.5 rounded-xl border text-[9.5px] font-black uppercase flex items-center justify-center gap-1 active:scale-95 transition-transform"
+                    :class="isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'"
+                  >
+                    <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+                    <span>GPS</span>
+                  </a>
+                  <span v-else class="h-8 rounded-xl border text-[9px] font-bold uppercase flex items-center justify-center opacity-40" :class="isDark ? 'border-slate-800 text-slate-500' : 'border-slate-200 text-slate-400'">GPS -</span>
+
+                  <button
+                    type="button"
+                    @click="$emit('open-diagnose', stRow)"
+                    class="h-8 px-1.5 rounded-xl border text-[9.5px] font-black uppercase truncate cursor-pointer active:scale-95 transition-transform"
+                    :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
+                  >
+                    Diagnoza
+                  </button>
+
+                  <button
+                    type="button"
+                    @click="$emit('open-storage-op', stRow)"
+                    class="h-8 px-1.5 rounded-xl border text-[9.5px] font-black uppercase truncate cursor-pointer active:scale-95 transition-transform"
+                    :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
+                  >
+                    + Części
+                  </button>
+
+                  <button
+                    type="button"
+                    @click="$emit('quick-photo', stRow, true)"
+                    class="h-8 px-1.5 rounded-xl border text-[9.5px] font-black uppercase flex items-center justify-center gap-1 cursor-pointer active:scale-95 transition-transform"
+                    :class="isDark ? 'bg-amber-500/15 border-amber-500/35 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-800'"
+                    title="Zrób zdjęcie aparatem prosto do Teczki Sprawy"
+                  >
+                    <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                    <span>Foto</span>
+                  </button>
+                </div>
+
+                <!-- Drugi rząd stacji GT: Raport PDF + Teczka + Grafik + Odepnij / Usuń -->
+                <div class="flex items-center gap-1.5">
+                  <a
+                    v-if="stRow.report_url"
+                    :href="stRow.report_url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="flex-1 h-8 px-2.5 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 text-[9.5px] font-black uppercase flex items-center justify-center truncate"
+                  >
+                    Raport PDF ↗
+                  </a>
+                  <button
+                    type="button"
+                    @click="openReportGenerator(stRow, 0)"
+                    class="h-8 px-2.5 rounded-xl border text-[9.5px] font-black uppercase cursor-pointer active:scale-95 transition-transform"
+                    :class="stRow.report_url ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'flex-1 bg-[#58b347] border-[#58b347] text-white'"
+                  >
+                    {{ stRow.report_url ? '+' : '+ Raport PDF' }}
+                  </button>
+
+                  <button
+                    type="button"
+                    @click="$emit('open-attachments', stRow)"
+                    class="h-8 w-8 rounded-xl border border-amber-200 bg-amber-50 text-amber-700 flex items-center justify-center shrink-0 cursor-pointer"
+                    title="Teczka Sprawy"
+                  >
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                  </button>
+
+                  <button
+                    type="button"
+                    @click="$emit('open-schedule-modal', stRow)"
+                    class="h-8 px-2.5 rounded-xl border text-[9.5px] font-black uppercase shrink-0 cursor-pointer"
+                    :class="getTicketScheduleEvent(stRow) ? 'border-sky-300 bg-sky-50 text-sky-800' : (isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600')"
+                  >
+                    {{ getTicketScheduleEvent(stRow) ? formatScheduleDate(getTicketScheduleEvent(stRow).start_time) : 'Grafik' }}
+                  </button>
+
+                  <template v-if="canAdminEdit">
+                    <button
+                      type="button"
+                      @click="$emit('detach-gt-item', { group: grp, item: it })"
+                      class="h-8 px-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-800 text-[9px] font-black uppercase shrink-0 cursor-pointer"
+                      title="Odepnij z akcji GT"
+                    >↗</button>
+                    <button
+                      type="button"
+                      @click="$emit('remove-gt-item', { group: grp, item: it })"
+                      class="h-8 w-7 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 text-[9.5px] font-black flex items-center justify-center shrink-0 cursor-pointer"
+                      title="Usuń stację z akcji GT"
+                    >✕</button>
+                  </template>
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <!-- Doładowanie kolejnych stacji przy dużych kampaniach -->
+          <div
+            v-if="getFilteredGtSubItems(grp).length > getVisibleGtSubItems(grp).length"
+            class="pt-1 flex items-center justify-center gap-3"
+          >
+            <button
+              type="button"
+              @click="showMoreGtItems(grp.id, 40)"
+              class="px-4 py-2 rounded-xl border border-[#58b347]/50 bg-white text-[#23531c] text-[10px] font-black uppercase tracking-wider shadow-2xs cursor-pointer"
+            >
+              Pokaż kolejne ({{ getFilteredGtSubItems(grp).length - getVisibleGtSubItems(grp).length }}) ▼
+            </button>
+            <button
+              type="button"
+              @click="showMoreGtItems(grp.id, 9999)"
+              class="text-[10.5px] font-extrabold text-[#58b347] underline cursor-pointer"
+            >
+              Wszystkie
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================================================================ -->
+      <!-- 2. KARTY TERENOWE POJEDYNCZYCH ZLECEŃ (AXON / EKOEN / HISTORIA)  -->
+      <!-- ================================================================ -->
+      <div v-if="tickets.length > 0" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div
+          v-for="(t, idx) in tickets"
+          :key="'mob_' + t.id"
+          class="border rounded-2xl p-4 shadow-2xs flex flex-col justify-between gap-3 transition-colors"
+          :class="[
+            isDark
+              ? (idx % 2 === 0 ? 'bg-slate-900 border-slate-800' : 'bg-slate-800/90 border-slate-700')
+              : (idx % 2 === 0 ? 'bg-white border-slate-200/90' : 'bg-slate-100/90 border-slate-300/80'),
+            getAttentionState(t) === 'ACTIVE' ? 'border-l-4 !border-l-rose-500' : ''
+          ]"
+        >
+          <div class="space-y-2.5">
+            <!-- Górny pasek karty: Zaznaczenie + QP + Kod + EOS / AC / Uwaga -->
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-start gap-2 min-w-0">
+                <button
+                  v-if="canAdminEdit"
+                  type="button"
+                  @click.stop="$emit('toggle-select', t.id)"
+                  class="w-3.5 h-7 flex items-center justify-center shrink-0 cursor-pointer"
+                  title="Zaznacz zgłoszenie"
+                >
+                  <span
+                    class="w-1.5 h-6 rounded-full transition-all"
+                    :class="selectedIds.includes(t.id) ? 'bg-[#58b347] scale-y-110' : (isDark ? 'bg-slate-700' : 'bg-slate-300')"
+                  ></span>
+                </button>
+
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      @click="$emit('open-analytics', t.qp_id || t.station_id)"
+                      class="text-base font-black font-mono text-[#58b347] hover:underline cursor-pointer"
+                    >
+                      {{ getShortQp(t.qp_id || t.station_id) }}
+                    </button>
+
+                    <span
+                      @click="handleCodeClick(t, idx)"
+                      class="px-2 py-0.5 rounded-md border text-[10.5px] font-mono font-black cursor-pointer"
+                      :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 text-slate-700'"
+                    >
+                      #{{ getTicketIdDisplay(t, idx) }}{{ (canAdminEdit && resolveRowModule(t) === 'ekoen') ? ' ✎' : '' }}
+                    </span>
+
+                    <span class="text-[10px] font-extrabold uppercase text-sky-500">
+                      {{ t.category || t.priority || 'SERWIS' }}
+                    </span>
+                  </div>
+
+                  <div class="text-xs font-extrabold mt-1 truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                    {{ t.client || 'EKOEN' }}
+                    <span v-if="t.product || t.manufacturer" class="font-semibold text-slate-400"> • {{ t.product || t.manufacturer }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Prawy górny róg: EOS / AC / Gwiazdka uwagi -->
+              <div class="flex items-center gap-1 shrink-0">
+                <a
+                  v-if="getEosUrl(t)"
+                  :href="getEosUrl(t)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="h-7 px-2 rounded-lg bg-slate-900 text-white text-[9.5px] font-black flex items-center"
+                >E<span class="text-[#58b347]">{}</span>S ↗</a>
+
+                <a
+                  v-if="getAxonUrl(t)"
+                  :href="getAxonUrl(t)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="h-7 px-2 rounded-lg border text-[9.5px] font-black flex items-center"
+                  :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'"
+                >AC ↗</a>
+                <a
+                  v-else-if="t.axon_ticket_id"
+                  :href="`https://axon-connect.ekoenergetyka.com.pl/partner/service-jobs/${encodeURIComponent(t.axon_ticket_id)}`"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="h-7 px-2 rounded-lg border text-[9.5px] font-black flex items-center"
+                  :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'"
+                >AC #{{ t.axon_ticket_id }} ↗</a>
+
+                <button
+                  v-if="canManageAttention || getAttentionState(t)"
+                  type="button"
+                  @click="toggleMobileAttentionEditor(t)"
+                  class="w-7 h-7 rounded-lg border flex items-center justify-center text-xs font-black cursor-pointer"
+                  :class="getAttentionState(t) === 'ACTIVE'
+                    ? 'bg-rose-500/15 border-rose-500/40 text-rose-500'
+                    : (getAttentionState(t) === 'LATER'
+                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-500'
+                      : (isDark ? 'bg-slate-950 border-slate-700 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-400'))"
+                  title="Flaga: Wymaga uwagi"
+                >★</button>
+              </div>
+            </div>
+
+            <!-- Lokalizacja + szybki telefon do kontaktu na stacji -->
+            <div class="flex items-center justify-between gap-2 flex-wrap text-xs">
+              <span
+                @click="$emit('copy', [t.city, t.postcode, t.address || t.street].filter(Boolean).join(', '))"
+                class="font-semibold leading-snug cursor-pointer"
+                :class="isDark ? 'text-slate-300' : 'text-slate-600'"
+              >
+                {{ [t.city, t.address || t.street].filter(Boolean).join(', ') || 'Brak adresu stacji' }}
+              </span>
+
+              <a
+                v-if="getCleanTelHref(t.contact_phone)"
+                :href="getCleanTelHref(t.contact_phone)"
+                class="h-7 px-2.5 rounded-lg bg-[#58b347] text-white text-[10px] font-black flex items-center gap-1 shadow-2xs active:scale-95 transition-transform shrink-0"
+              >
+                <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                <span class="truncate max-w-[140px]">{{ t.contact_person || t.contact_phone }}</span>
+              </a>
+            </div>
+
+            <!-- Aktywna belka Wymaga Uwagi -->
+            <div
+              v-if="getAttentionState(t) === 'ACTIVE' || getAttentionState(t) === 'LATER'"
+              class="p-2.5 rounded-xl border text-[11px] space-y-1.5"
+              :class="getAttentionState(t) === 'ACTIVE'
+                ? (isDark ? 'bg-rose-500/15 border-rose-500/40 text-rose-200' : 'bg-rose-50 border-rose-200 text-rose-900')
+                : (isDark ? 'bg-amber-500/15 border-amber-500/35 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-900')"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[9.5px] font-black uppercase tracking-wider">
+                  {{ getAttentionState(t) === 'ACTIVE' ? '★ Wymaga uwagi!' : 'Odłożone na później' }}
+                </span>
+                <span v-if="t.attention_by" class="text-[9.5px] opacity-75">{{ t.attention_by }}</span>
+              </div>
+              <div class="font-bold leading-snug">{{ t.attention_note || 'Prośba o pilną weryfikację zgłoszenia.' }}</div>
+
+              <div v-if="!canManageAttention" class="grid grid-cols-2 gap-1.5 pt-0.5">
+                <button
+                  type="button"
+                  @click="handleUserAttentionAction(t, 'LATER')"
+                  class="h-7 rounded-lg bg-amber-100 text-amber-900 text-[9.5px] font-black uppercase cursor-pointer"
+                >
+                  Na później
+                </button>
+                <button
+                  type="button"
+                  @click="handleUserAttentionAction(t, 'DONE')"
+                  class="h-7 rounded-lg bg-[#58b347] text-white text-[9.5px] font-black uppercase cursor-pointer"
+                >
+                  ✓ Wykonano
+                </button>
+              </div>
+            </div>
+
+            <!-- Edytor uwagi dla Koordynatora / Admina na karcie mobilnej -->
+            <div
+              v-if="mobileAttentionEditId === t.id && canManageAttention"
+              class="p-2.5 rounded-xl border space-y-2 animate-fadeIn"
+              :class="isDark ? 'bg-slate-950 border-slate-800' : 'bg-slate-50 border-slate-200'"
+            >
+              <div class="flex flex-wrap gap-1">
+                <button
+                  v-for="rsn in quickAttentionReasons"
+                  :key="rsn"
+                  type="button"
+                  @click="mobileAttentionDraft = rsn"
+                  class="px-2 py-0.5 rounded-md border text-[9.5px] font-bold cursor-pointer"
+                  :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+                >
+                  {{ rsn }}
+                </button>
+              </div>
+              <input
+                v-model="mobileAttentionDraft"
+                type="text"
+                placeholder="Wpisz powód uwagi..."
+                class="w-full h-8 px-2.5 rounded-lg border text-xs font-medium outline-none"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+              />
+              <div class="flex gap-1.5">
+                <button
+                  v-if="getAttentionState(t)"
+                  type="button"
+                  @click="clearAttentionFlag(t); mobileAttentionEditId = null"
+                  class="px-3 h-7 rounded-lg border text-[9.5px] font-black uppercase text-slate-500 cursor-pointer"
+                >
+                  Usuń
+                </button>
+                <button
+                  type="button"
+                  @click="saveMobileAttentionFlag(t)"
+                  class="flex-1 h-7 rounded-lg bg-rose-600 text-white text-[9.5px] font-black uppercase cursor-pointer"
+                >
+                  Zapisz uwagę
+                </button>
+              </div>
+            </div>
+
+            <!-- Tytuł i treść zgłoszenia (klik rozwija pełny opis na telefonie) -->
+            <div
+              @click="toggleMobileDescExpand(t.id)"
+              class="p-2.5 rounded-xl border text-xs cursor-pointer"
+              :class="isDark ? 'bg-slate-950/60 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200/70 text-slate-600'"
+            >
+              <div v-if="t.title || t.subject" class="font-black mb-0.5" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                {{ t.title || t.subject }}
+              </div>
+              <div
+                class="text-[11px] whitespace-pre-line break-words leading-relaxed"
+                :class="expandedMobileDescIds[t.id] ? '' : 'line-clamp-3'"
+              >
+                {{ t.description || '-' }}
+              </div>
+            </div>
+
+            <!-- Zużyte części, Kompletacje z listem przewozowym i Diagnoza -->
+            <div
+              v-if="getCombinedPartsText(t) || t.raw_diagnoza || getParsedPartsBlocks(t.raw_info, t.req_status).length > 0"
+              class="space-y-1.5"
+            >
+              <div
+                v-if="getCombinedPartsText(t) || t.raw_diagnoza"
+                @click="$emit('open-diagnose', t.id || t.ticket_code || t.ticket_number)"
+                class="p-2.5 rounded-xl border text-[11px] space-y-1 cursor-pointer"
+                :class="isDark ? 'bg-emerald-950/25 border-emerald-500/30 text-slate-200' : 'bg-[#f0f7f1] border-[#58b347]/30 text-slate-700'"
+              >
+                <div v-if="getCombinedPartsText(t)" class="font-mono font-bold text-[#58b347] whitespace-pre-line">
+                  <span class="text-[9.5px] font-black uppercase mr-1">Zużyto:</span>{{ getCombinedPartsText(t) }}
+                </div>
+                <div v-if="t.raw_diagnoza" class="line-clamp-3 whitespace-pre-line">
+                  <span class="text-[9.5px] font-black uppercase text-slate-400 mr-1">Diagnoza:</span>{{ t.raw_diagnoza }}
+                </div>
+              </div>
+
+              <!-- Kompletacje z kopiowaniem numeru listu przewozowego -->
+              <div
+                v-for="(blk, bIdx) in getParsedPartsBlocks(t.raw_info, t.req_status)"
+                :key="'mblk_' + bIdx"
+                class="p-2.5 rounded-xl border text-[10.5px] space-y-1"
+                :class="isDark ? 'bg-slate-950/70 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-700'"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span v-if="blk.status" class="px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase border truncate" :class="blk.statusColor">
+                    {{ blk.status }}
+                  </span>
+                  <button
+                    v-if="blk.trackingCopyVal"
+                    type="button"
+                    @click.stop="copyTrackingNumber(blk.trackingCopyVal)"
+                    class="font-mono font-black text-[10px] text-sky-600 underline truncate cursor-pointer"
+                  >
+                    {{ blk.trackingLabel }}
+                  </button>
+                </div>
+                <div v-if="blk.lines[0]" class="font-bold truncate">{{ blk.lines[0].text }}</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-2 pt-1">
+            <!-- Natywne selekty Technika i Statusu pod kciuk -->
+            <div class="grid grid-cols-2 gap-2">
+              <select
+                :value="getTechDisplayName(t.technician_id)"
+                @change="$emit('change-tech', t, $event.target.value)"
+                :style="getTechPillStyle(t.technician_id)"
+                class="h-9 px-2.5 rounded-xl border text-[11px] font-extrabold uppercase outline-none"
+              >
+                <option value="" class="bg-white text-slate-800">-- Brak technika --</option>
+                <option v-for="tech in availableScheduleTechs" :key="tech.id || tech.name || tech" :value="tech.name || tech" class="bg-white text-slate-800">
+                  {{ tech.name || tech }}
+                </option>
+              </select>
+
+              <select
+                :value="rowStatus(t).isAuto ? rowStatus(t).effectiveStatus : rowStatus(t).operationalStatus"
+                @change="$emit('change-status', t, $event.target.value)"
+                class="h-9 px-2.5 rounded-xl border text-[11px] font-extrabold outline-none"
+                :class="getStatusColorClass(rowStatus(t).effectiveStatus)"
+              >
+                <option v-if="rowStatus(t).isAuto" :value="rowStatus(t).effectiveStatus" disabled>
+                  {{ rowStatus(t).effectiveStatus }} (Auto)
+                </option>
+                <option value="Oczekuje na części" class="bg-white text-slate-800">Oczekuje na części</option>
+                <option value="Oczekuje na realizację" class="bg-white text-slate-800">Oczekuje na realizację</option>
+                <option value="Wykonano" class="bg-white text-slate-800">Wykonano</option>
+              </select>
+            </div>
+
+            <!-- Rząd 1 akcji terenowych: GPS | Diagnoza | + Części | Aparat -->
+            <div class="grid grid-cols-4 gap-1.5 pt-2 border-t" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+              <a
+                v-if="getTicketGpsUrl(t)"
+                :href="getTicketGpsUrl(t)"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="h-9 px-2 rounded-xl border text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1 active:scale-95 transition-transform"
+                :class="isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'"
+              >
+                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+                <span>GPS</span>
+              </a>
+              <span
+                v-else
+                class="h-9 px-2 rounded-xl border text-[9.5px] font-bold uppercase flex items-center justify-center opacity-40"
+                :class="isDark ? 'border-slate-800 text-slate-500' : 'border-slate-200 text-slate-400'"
+              >
+                Brak GPS
+              </span>
+
               <button
                 type="button"
-                @click="$emit('open-analytics', t.qp_id || t.station_id)"
-                class="text-sm font-black font-mono text-[#58b347] hover:underline cursor-pointer"
+                @click="$emit('open-diagnose', t.id || t.ticket_code || t.ticket_number)"
+                class="h-9 px-2 rounded-xl border text-[10px] font-black uppercase tracking-wider truncate active:scale-95 transition-transform cursor-pointer"
+                :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
               >
-                {{ getShortQp(t.qp_id || t.station_id) }}
+                Diagnoza
               </button>
-              <span
-                @click="$emit('copy', getTicketIdDisplay(t, idx))"
-                class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10.5px] font-mono font-black text-slate-700 cursor-pointer"
+
+              <button
+                type="button"
+                @click="$emit('open-storage-op', t)"
+                class="h-9 px-2 rounded-xl border text-[10px] font-black uppercase tracking-wider truncate active:scale-95 transition-transform cursor-pointer"
+                :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
               >
-                #{{ getTicketIdDisplay(t, idx) }}
-              </span>
-              <span class="text-[10px] font-extrabold uppercase text-sky-600">
-                {{ t.category || t.priority || 'SERWIS' }}
-              </span>
+                + Części
+              </button>
+
+              <button
+                type="button"
+                @click="$emit('quick-photo', t, true)"
+                class="h-9 px-2 rounded-xl border text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1 active:scale-95 transition-transform cursor-pointer"
+                :class="isDark ? 'bg-amber-500/15 border-amber-500/35 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-800'"
+                title="Zrób zdjęcie aparatem prosto do Teczki Sprawy"
+              >
+                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span>Foto</span>
+              </button>
             </div>
-            <div class="text-xs font-extrabold text-slate-800 mt-1 truncate">
-              {{ t.client || 'EKOEN' }}
-              <span v-if="t.city" class="font-semibold text-slate-400"> • {{ t.city }}</span>
+
+            <!-- Rząd 2 dokumentów i rozliczeń: Grafik | Raport PDF + Teczka | Oferta | Rozliczenie -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 items-center">
+              <button
+                type="button"
+                @click="$emit('open-schedule-modal', t)"
+                class="h-8 px-2.5 rounded-xl border text-[10px] font-black uppercase tracking-wider truncate cursor-pointer"
+                :class="getTicketScheduleEvent(t)
+                  ? 'border-sky-300 bg-sky-50 text-sky-800'
+                  : (isDark ? 'bg-slate-950 border-slate-800 text-slate-300' : 'border-slate-200 bg-white text-slate-600')"
+              >
+                {{ getTicketScheduleEvent(t) ? `Grafik: ${formatScheduleDate(getTicketScheduleEvent(t).start_time)}` : '+ Zaplanuj' }}
+              </button>
+
+              <div class="flex items-center gap-1">
+                <a
+                  v-if="rowReport(t, idx).hasExistingReport"
+                  :href="rowReport(t, idx).url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="flex-1 h-8 px-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 text-[10px] font-black uppercase flex items-center justify-center truncate"
+                >
+                  {{ rowReport(t, idx).label }} ↗
+                </a>
+                <button
+                  type="button"
+                  @click="openReportGenerator(t, idx)"
+                  class="h-8 px-2.5 rounded-xl border text-[10px] font-black uppercase cursor-pointer"
+                  :class="rowReport(t, idx).hasExistingReport
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                    : 'flex-1 bg-[#58b347] border-[#58b347] text-white'"
+                >
+                  {{ rowReport(t, idx).hasExistingReport ? '+' : '+ Raport PDF' }}
+                </button>
+                <button
+                  type="button"
+                  @click="$emit('open-attachments', t)"
+                  class="h-8 w-8 rounded-xl border border-amber-200 bg-amber-50 text-amber-700 flex items-center justify-center shrink-0 cursor-pointer"
+                  title="Teczka Sprawy"
+                >
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                </button>
+              </div>
+
+              <TicketOfferAction
+                :ticket="t"
+                :module="resolveRowModule(t)"
+                :displayCode="getTicketIdDisplay(t, idx)"
+                fullWidth
+                @open-offer-editor="$emit('open-offer-editor', $event)"
+                @jump-to-offer="$emit('jump-to-offer', $event)"
+              />
+
+              <div class="flex items-center gap-1">
+                <button
+                  type="button"
+                  @click="openRowSettlement(t, idx)"
+                  class="flex-1 min-w-0 h-8 px-2.5 rounded-xl border text-[10px] font-black uppercase tracking-wider flex items-center justify-between gap-1 cursor-pointer transition-colors"
+                  :class="rowSettlement(t).badgeClass"
+                  :title="rowSettlement(t).title"
+                >
+                  <span class="truncate">{{ rowSettlement(t).label }}</span>
+                  <span>{{ rowSettlement(t).hasSettlement ? '✎' : '+' }}</span>
+                </button>
+                <button
+                  type="button"
+                  @click="jumpToRowBilling(t, idx)"
+                  class="h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                  :class="rowSettlement(t).jumpBtnClass"
+                  title="Otwórz w module Rozliczenia i Biling"
+                >
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M7 17L17 7M17 7H7M17 7v10"/></svg>
+                </button>
+              </div>
             </div>
-          </div>
-
-          <div class="flex items-center gap-1.5 shrink-0">
-            <a
-              v-if="getEosUrl(t)"
-              :href="getEosUrl(t)"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[9.5px] font-black text-slate-600"
-            >EOS ↗</a>
-            <a
-              v-if="getAxonUrl(t)"
-              :href="getAxonUrl(t)"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[9.5px] font-black text-slate-600"
-            >AC ↗</a>
-          </div>
-        </div>
-
-        <!-- Tytuł i skrót opisu -->
-        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-          <div v-if="t.title || t.subject" class="font-black text-slate-800 mb-0.5">{{ t.title || t.subject }}</div>
-          <div class="text-[11px] text-slate-600 line-clamp-3 whitespace-pre-line">{{ t.description || '-' }}</div>
-        </div>
-
-        <!-- Zużyte części / Diagnoza (widoczne w 0 ms) -->
-        <div
-          v-if="getCombinedPartsText(t) || t.raw_diagnoza"
-          @click="$emit('open-storage-op', t)"
-          class="p-2.5 rounded-xl border border-[#58b347]/30 bg-[#f0f7f1] text-[11px] space-y-1 cursor-pointer"
-        >
-          <div v-if="getCombinedPartsText(t)" class="font-bold text-slate-800 whitespace-pre-line">
-            <span class="text-[9.5px] font-black uppercase text-[#58b347] mr-1">Części:</span>{{ getCombinedPartsText(t) }}
-          </div>
-          <div v-if="t.raw_diagnoza" class="text-slate-600 line-clamp-2">
-            <span class="text-[9.5px] font-black uppercase text-slate-500 mr-1">Diagnoza:</span>{{ t.raw_diagnoza }}
-          </div>
-        </div>
-
-        <!-- Szybka zmiana Technika i Statusu (natywne pod dotyk) -->
-        <div class="grid grid-cols-2 gap-2">
-          <select
-            :value="getTechDisplayName(t.technician_id)"
-            @change="$emit('change-tech', t, $event.target.value)"
-            class="h-9 px-2.5 rounded-xl border border-slate-200 bg-slate-50 text-[11px] font-extrabold text-slate-800 outline-none"
-          >
-            <option value="">-- Brak technika --</option>
-            <option v-for="tech in availableScheduleTechs" :key="tech.id || tech.name || tech" :value="tech.name || tech">
-              {{ tech.name || tech }}
-            </option>
-          </select>
-
-          <select
-            :value="rowStatus(t).isAuto ? rowStatus(t).effectiveStatus : rowStatus(t).operationalStatus"
-            @change="$emit('change-status', t, $event.target.value)"
-            class="h-9 px-2.5 rounded-xl border border-slate-200 bg-slate-50 text-[11px] font-extrabold text-slate-800 outline-none"
-          >
-            <option v-if="rowStatus(t).isAuto" :value="rowStatus(t).effectiveStatus" disabled>
-              {{ rowStatus(t).effectiveStatus }} (Auto)
-            </option>
-            <option value="Oczekuje na części">Oczekuje na części</option>
-            <option value="Oczekuje na realizację">Oczekuje na realizację</option>
-            <option value="Wykonano">Wykonano</option>
-          </select>
-        </div>
-
-        <!-- Dolny pasek akcji mobilnych -->
-        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 border-t border-slate-100 items-center">
-          <button
-            type="button"
-            @click="$emit('open-diagnose', t.id || t.ticket_code || t.ticket_number)"
-            class="h-8 px-2.5 rounded-xl border border-slate-200 bg-white text-[10px] font-black uppercase tracking-wider text-slate-700 cursor-pointer"
-          >
-            Diagnoza / Części
-          </button>
-
-          <button
-            type="button"
-            @click="$emit('open-schedule-modal', t)"
-            class="h-8 px-2.5 rounded-xl border text-[10px] font-black uppercase tracking-wider truncate cursor-pointer"
-            :class="getTicketScheduleEvent(t) ? 'border-sky-200 bg-sky-50 text-sky-700' : 'border-slate-200 bg-white text-slate-600'"
-          >
-            {{ getTicketScheduleEvent(t) ? `Grafik: ${formatScheduleDate(getTicketScheduleEvent(t).start_time)}` : '+ Zaplanuj' }}
-          </button>
-
-          <div class="flex items-center gap-1">
-            <a
-              v-if="rowReport(t, idx).hasExistingReport"
-              :href="rowReport(t, idx).url"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="flex-1 h-8 px-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 text-[10px] font-black uppercase flex items-center justify-center truncate"
-            >
-              {{ rowReport(t, idx).label }} ↗
-            </a>
-            <button
-              type="button"
-              @click="openReportGenerator(t, idx)"
-              class="h-8 px-2.5 rounded-xl border text-[10px] font-black uppercase cursor-pointer"
-              :class="rowReport(t, idx).hasExistingReport ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'flex-1 border-slate-200 bg-white text-slate-700'"
-            >
-              {{ rowReport(t, idx).hasExistingReport ? '+' : '+ Raport PDF' }}
-            </button>
-            <button
-              type="button"
-              @click="$emit('open-attachments', t)"
-              class="h-8 w-8 rounded-xl border border-amber-200 bg-amber-50 text-amber-700 flex items-center justify-center shrink-0 cursor-pointer"
-              title="Teczka Sprawy"
-            >
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-            </button>
-          </div>
-
-          <TicketOfferAction
-            :ticket="t"
-            :module="resolveRowModule(t)"
-            :displayCode="getTicketIdDisplay(t, idx)"
-            fullWidth
-            @open-offer-editor="$emit('open-offer-editor', $event)"
-            @jump-to-offer="$emit('jump-to-offer', $event)"
-          />
-
-          <div class="col-span-2 sm:col-span-1 flex items-center gap-1">
-            <button
-              type="button"
-              @click="openRowSettlement(t, idx)"
-              class="flex-1 min-w-0 h-8 px-2.5 rounded-xl border text-[10px] font-black uppercase tracking-wider flex items-center justify-between gap-1 cursor-pointer transition-colors"
-              :class="rowSettlement(t).badgeClass"
-              :title="rowSettlement(t).title"
-            >
-              <span class="truncate">{{ rowSettlement(t).label }}</span>
-              <span>{{ rowSettlement(t).hasSettlement ? '✎' : '+' }}</span>
-            </button>
-            <button
-              type="button"
-              @click="jumpToRowBilling(t, idx)"
-              class="h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-colors"
-              :class="rowSettlement(t).jumpBtnClass"
-              title="Otwórz w module Rozliczenia i Biling"
-            >
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M7 17L17 7M17 7H7M17 7v10"/></svg>
-            </button>
           </div>
         </div>
       </div>
@@ -296,26 +935,30 @@
             <tr
               v-if="__rowKind === 'GT_MASTER'"
               @click="toggleExpandGt(grp.id)"
-              class="transition-colors border-b border-l-4 !border-l-[#58b347] cursor-pointer"
+              class="transition-all border-y-2 border-l-[6px] !border-l-[#58b347] cursor-pointer"
               :class="isDark
-                ? (isGtExpanded(grp.id) ? 'bg-emerald-950/25 border-slate-800' : 'bg-slate-900/95 hover:bg-emerald-950/20 border-slate-800')
-                : (isGtExpanded(grp.id) ? 'bg-[#f0f7f1] border-slate-200' : 'bg-[#f8fcf7] hover:bg-[#eaf5e9]/90 border-slate-200/90')"
+                ? (isGtExpanded(grp.id)
+                  ? 'bg-gradient-to-r from-[#18381f] via-[#132b1b] to-[#0f1f18] border-y-[#58b347]/55'
+                  : 'bg-gradient-to-r from-[#142e19] via-[#102418] to-slate-900 hover:from-[#19381f] hover:via-[#142d1d] border-y-[#58b347]/40')
+                : (isGtExpanded(grp.id)
+                  ? 'bg-gradient-to-r from-[#cfeac9] via-[#dff2dc] to-[#e9f7e7] border-y-[#58b347]/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)]'
+                  : 'bg-gradient-to-r from-[#daf0d5] via-[#e7f5e4] to-[#f0faf0] hover:from-[#cfeac9] hover:via-[#dff2dc] hover:to-[#e9f7e7] border-y-[#58b347]/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)]')"
             >
               <td
                 v-for="col in visibleColumns"
                 :key="'gtm_' + grp.id + '_' + col.id"
                 class="py-3 px-3 border-r last:border-r-0 align-top"
-                :class="isDark ? 'border-slate-800/90' : 'border-slate-200/70'"
+                :class="isDark ? 'border-[#58b347]/20' : 'border-[#58b347]/25'"
               >
                 <!-- 1. AKCJE (STRZAŁKA ROZWIJANIA AKORDEONU) -->
                 <div v-if="col.id === 'actions'" class="flex items-center justify-center h-[148px]">
                   <button
                     type="button"
                     @click.stop="toggleExpandGt(grp.id)"
-                    class="w-7 h-7 rounded-xl border flex items-center justify-center transition-all cursor-pointer"
+                    class="w-7 h-7 rounded-xl border flex items-center justify-center transition-all cursor-pointer shadow-2xs"
                     :class="isGtExpanded(grp.id)
-                      ? 'bg-[#58b347] text-white border-[#58b347] shadow-xs'
-                      : (isDark ? 'bg-slate-800 border-slate-700 text-slate-300 hover:border-[#58b347]' : 'bg-white border-slate-200 text-slate-500 hover:border-[#58b347] hover:text-[#58b347]')"
+                      ? 'bg-[#2c6623] text-white border-[#2c6623]'
+                      : (isDark ? 'bg-slate-900/90 border-[#58b347]/45 text-emerald-400 hover:bg-[#58b347] hover:text-white' : 'bg-white/95 border-[#58b347]/55 text-[#2c6623] hover:bg-[#58b347] hover:text-white')"
                     :title="isGtExpanded(grp.id) ? 'Zwiń listę stacji akcji grupowej' : 'Rozwiń stacje objęte akcją grupową'"
                   >
                     <svg class="w-3.5 h-3.5 transition-transform duration-200" :class="isGtExpanded(grp.id) ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><path d="m6 9 6 6 6-6"/></svg>
@@ -324,14 +967,17 @@
 
                 <!-- 2. ZGŁOSZENIE I STATUS (GT-XXX + PRZYCISK ROZWIŃ STACJE) -->
                 <div v-else-if="col.id === 'code'" class="h-[148px] overflow-hidden flex flex-col pt-1">
-                  <div class="flex items-center gap-1.5 flex-wrap mb-1">
-                    <span class="px-1.5 py-0.5 rounded bg-[#58b347] text-white text-[8.5px] font-black uppercase tracking-wider">
-                      AKCJA GT
+                  <div class="mb-1">
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#2c6623] text-white text-[8.5px] font-black uppercase tracking-widest shadow-2xs">
+                      AKCJA GRUPOWA
                     </span>
+                  </div>
+
+                  <div class="flex items-center gap-1.5 flex-wrap mb-0.5">
                     <span
                       @click.stop="canAdminEdit ? $emit('open-gt-edit', grp) : $emit('copy', grp.gt_number)"
-                      class="font-black tracking-wider text-[13px] cursor-pointer hover:text-[#58b347] transition-colors inline-flex items-center gap-1 group/gtc"
-                      :class="isDark ? 'text-slate-100' : 'text-slate-800'"
+                      class="font-mono font-black tracking-wider text-[14px] cursor-pointer hover:text-[#58b347] transition-colors inline-flex items-center gap-1 group/gtc"
+                      :class="isDark ? 'text-emerald-300' : 'text-[#1c4516]'"
                       :title="canAdminEdit ? 'Kliknij, aby edytować akcję grupową (Admin+)' : 'Kliknij, aby skopiować kod GT'"
                     >
                       <span>{{ grp.gt_number }}</span>
@@ -339,44 +985,50 @@
                     </span>
                   </div>
 
-                  <div class="text-[10px] font-bold text-blue-600 tracking-wider uppercase mb-1">
+                  <div class="text-[10px] font-extrabold tracking-wider uppercase mb-1" :class="isDark ? 'text-emerald-400/85' : 'text-[#2c6623]'">
                     {{ grp.action_type || 'PRZEGLĄD' }}
                   </div>
 
                   <button
                     type="button"
                     @click.stop="toggleExpandGt(grp.id)"
-                    class="mt-auto mb-1 inline-flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border text-[9px] font-black tracking-wider uppercase w-full transition-all cursor-pointer"
+                    class="mt-auto mb-1 inline-flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border text-[9px] font-black tracking-wider uppercase w-full transition-all cursor-pointer shadow-2xs"
                     :class="isGtExpanded(grp.id)
-                      ? 'bg-[#58b347] text-white border-[#58b347] shadow-xs'
-                      : (isDark ? 'bg-slate-800 border-slate-700 text-emerald-400 hover:border-[#58b347]' : 'bg-white border-[#58b347]/40 text-[#2c6623] hover:bg-[#eaf5e9]')"
+                      ? 'bg-[#2c6623] text-white border-[#2c6623]'
+                      : (isDark ? 'bg-slate-900/90 border-[#58b347]/45 text-emerald-300 hover:bg-[#58b347] hover:text-white' : 'bg-white/95 border-[#58b347]/55 text-[#23531c] hover:bg-[#58b347] hover:text-white')"
                   >
                     <span class="truncate">{{ isGtExpanded(grp.id) ? 'Zwiń stacje' : `Stacje (${getGtStats(grp).total})` }}</span>
                     <span>{{ isGtExpanded(grp.id) ? '▲' : '▼' }}</span>
                   </button>
                 </div>
 
-                <!-- 3. STACJE W AKCJI, POSTĘP I HORYZONT CZASOWY -->
+                <!-- 3. STACJE W AKCJI, POSTĘP I HORYZONT CZASOWY W KOLORYSTYCE EKOEN -->
                 <div v-else-if="col.id === 'station'" class="h-[148px] overflow-hidden flex flex-col pt-1">
-                  <div class="font-black text-[13px] mb-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                  <div class="font-black text-[13px] mb-1" :class="isDark ? 'text-slate-100' : 'text-[#1c4516]'">
                     {{ getGtStats(grp).done }} / {{ getGtStats(grp).total }} stacji
                     <span v-if="getGtStats(grp).isFiltered" class="text-[10px] font-bold text-[#58b347]">(z {{ getGtStats(grp).fullTotal }})</span>
                   </div>
 
-                  <div class="w-full h-1.5 rounded-full overflow-hidden mb-1.5" :class="isDark ? 'bg-slate-800' : 'bg-slate-200'">
+                  <div
+                    class="w-full h-2 rounded-full overflow-hidden mb-1.5 border"
+                    :class="isDark ? 'bg-slate-950/80 border-emerald-500/25' : 'bg-white/85 border-[#58b347]/30'"
+                  >
                     <div class="h-full bg-[#58b347] transition-all duration-300" :style="{ width: `${getGtStats(grp).pct}%` }"></div>
                   </div>
 
-                  <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                    Postęp realizacji: <span class="text-[#58b347] font-black">{{ getGtStats(grp).pct }}%</span>
+                  <div class="text-[10px] font-bold uppercase tracking-wider" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                    Postęp realizacji: <span class="font-black" :class="isDark ? 'text-emerald-400' : 'text-[#2c6623]'">{{ getGtStats(grp).pct }}%</span>
                   </div>
 
                   <div
-                    class="mt-auto mb-1 inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[9px] font-mono font-extrabold w-fit max-w-full truncate"
-                    :class="isDark ? 'bg-violet-500/15 text-violet-300 border-violet-500/35' : 'bg-violet-50 text-violet-800 border-violet-200'"
-                    :title="`Planowany horyzont wykonania: ${grp.planned_months} mies. (${grp.start_date || '-'} -> ${grp.end_date || '-'})`"
+                    class="mt-auto mb-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[9.5px] font-mono font-black w-fit max-w-full truncate shadow-2xs"
+                    :class="isDark
+                      ? 'bg-[#0b1120]/90 text-emerald-300 border-[#58b347]/45'
+                      : 'bg-white/95 text-[#23531c] border-[#58b347]/50'"
+                    :title="`Planowany czas realizacji: ${grp.planned_months} mies. (${grp.start_date || '-'} -> ${grp.end_date || '-'})`"
                   >
-                    <span>⏳ {{ grp.planned_months }}m • {{ formatGtShortDate(grp.start_date) }}→{{ formatGtShortDate(grp.end_date) }}</span>
+                    <svg class="w-3 h-3 text-[#58b347] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+                    <span class="truncate">{{ grp.planned_months }} mies. • {{ formatGtShortDate(grp.start_date) }}–{{ formatGtShortDate(grp.end_date) }}</span>
                   </div>
                 </div>
 
@@ -633,8 +1285,8 @@
             <!-- ============================================================== -->
             <tr
               v-else-if="__rowKind === 'GT_SUBBAR'"
-              class="border-b border-l-4 !border-l-[#58b347]"
-              :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-[#f0f7f1]/75 border-slate-200'"
+              class="border-b border-l-[6px] !border-l-[#58b347]"
+              :class="isDark ? 'bg-[#0f2416] border-[#58b347]/30' : 'bg-[#e2f2df] border-[#58b347]/35'"
             >
               <td :colspan="visibleColumns.length" class="px-4 py-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -692,22 +1344,22 @@
             <!-- ============================================================== -->
             <tr
               v-else-if="__rowKind === 'GT_MORE'"
-              class="border-b border-l-4 !border-l-[#58b347]"
-              :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-[#f8fcf7] border-slate-200'"
+              class="border-b border-l-[6px] !border-l-[#58b347]"
+              :class="isDark ? 'bg-[#0f2416] border-[#58b347]/30' : 'bg-[#e7f5e5] border-[#58b347]/35'"
             >
               <td :colspan="visibleColumns.length" class="px-4 py-2 text-center">
                 <div class="inline-flex items-center gap-3">
                   <button
                     type="button"
                     @click="showMoreGtItems(grp.id, 40)"
-                    class="px-3.5 py-1 rounded-xl border border-[#58b347]/40 bg-white hover:bg-[#f0f7f1] text-[#2c6623] text-[10px] font-black uppercase tracking-wider cursor-pointer"
+                    class="px-3.5 py-1 rounded-xl border border-[#58b347]/50 bg-white hover:bg-[#f0f7f1] text-[#2c6623] text-[10px] font-black uppercase tracking-wider cursor-pointer shadow-2xs"
                   >
                     Pokaż kolejne stacje w {{ grp.gt_number }} (pozostało: {{ remainingCount }}) ▼
                   </button>
                   <button
                     type="button"
                     @click="showMoreGtItems(grp.id, 9999)"
-                    class="text-[10px] font-extrabold text-slate-400 hover:text-[#58b347] cursor-pointer"
+                    class="text-[10px] font-extrabold text-[#2c6623] hover:underline cursor-pointer"
                   >
                     Pokaż wszystkie
                   </button>
@@ -723,11 +1375,11 @@
               class="transition-colors border-b hover:bg-[#eaf5e9]/80"
               :class="[
                 isDark ? 'border-slate-800' : 'border-slate-200/90',
-                t.__isGtItem ? 'border-l-4 !border-l-[#58b347]/80' : '',
+                t.__isGtItem ? 'border-l-[6px] !border-l-[#58b347]/75' : '',
                 (t.__isGtItem ? isGtItemSelected(t.__gtId, t.id) : selectedIds.includes(t.id))
-                  ? (isDark ? 'bg-emerald-950/30' : 'bg-[#f0f7f1]')
+                  ? (isDark ? 'bg-emerald-950/40' : 'bg-[#dff1dc]')
                   : (t.__isGtItem
-                    ? (isDark ? (idx % 2 === 0 ? 'bg-slate-900/90' : 'bg-slate-800/70') : (idx % 2 === 0 ? 'bg-[#fbfdfb]' : 'bg-slate-100/80'))
+                    ? (isDark ? (idx % 2 === 0 ? 'bg-[#0d1c14]' : 'bg-[#12261b]') : (idx % 2 === 0 ? 'bg-[#f3faf2]' : 'bg-[#e7f4e5]'))
                     : (isDark
                       ? (idx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800/85')
                       : (idx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65')))
@@ -1595,7 +2247,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits([
-  'sort', 'toggle-select-all', 'toggle-select', 'copy', 'edit-ticket',
+  'sort', 'toggle-select-all', 'toggle-select', 'copy', 'edit-ticket', 'quick-photo',
   'open-gt-edit', 'open-gt-bulk', 'delete-gt', 'detach-gt-item', 'remove-gt-item', 'notify',
   'open-attachments', 'open-diagnose', 'open-storage-op', 'open-analytics', 'open-schedule-modal',
   'toggle-drop', 'change-status', 'drag-start', 'drop-col',
@@ -1637,7 +2289,53 @@ const storageStore = useStorageStore()
 const reportsStore = useReportsStore()
 const authStore = useAuthStore()
 const { isDark } = useTheme()
-const { isTechnician, myTechId, myTechName, isMyTechRecord } = useModalIntelligence()
+const { isTechnician, myTechId, myTechName, isMyTechRecord, findStationByQp } = useModalIntelligence()
+
+const expandedMobileDescIds = reactive({})
+const mobileAttentionEditId = ref(null)
+const mobileAttentionDraft = ref('')
+
+const toggleMobileDescExpand = (ticketId) => {
+  if (!ticketId) return
+  expandedMobileDescIds[ticketId] = !expandedMobileDescIds[ticketId]
+}
+
+const toggleMobileAttentionEditor = (t) => {
+  if (!canManageAttention.value || !t?.id) return
+  if (mobileAttentionEditId.value === t.id) {
+    mobileAttentionEditId.value = null
+    return
+  }
+  mobileAttentionDraft.value = t.attention_note || ''
+  mobileAttentionEditId.value = t.id
+}
+
+const saveMobileAttentionFlag = (t) => {
+  persistAttention(t, 'ACTIVE', mobileAttentionDraft.value.trim() || 'Wymaga weryfikacji')
+  mobileAttentionEditId.value = null
+}
+
+const getTicketGpsUrl = (t) => {
+  if (!t) return ''
+  const shortQp = getShortQp(t.qp_id || t.station_id)
+  const st = (shortQp && shortQp !== '-') ? findStationByQp(shortQp) : null
+  const rawSt = st?.raw || null
+  const lat = parseFloat(String(t.gps_lat || rawSt?.gps_lat || '').replace(',', '.'))
+  const lng = parseFloat(String(t.gps_lng || rawSt?.gps_lng || '').replace(',', '.'))
+  if (!isNaN(lat) && !isNaN(lng)) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
+  }
+  const addr = [t.address || t.street || st?.street, t.city || st?.city]
+    .map(x => String(x || '').trim())
+    .filter(Boolean)
+    .join(', ')
+  return addr ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr)}` : ''
+}
+
+const getCleanTelHref = (rawPhone) => {
+  const cleaned = String(rawPhone || '').replace(/[^\d+]/g, '')
+  return cleaned.length >= 5 ? `tel:${cleaned}` : ''
+}
 
 const { getAutoTicketStatusInfo } = useTicketAutoStatus(computed(() => props.reportsIndex))
 
@@ -2509,9 +3207,9 @@ const changeGtMasterStatus = (grp, nextStat) => {
 
 const getGtMasterStatusClass = (stat) => {
   const up = String(stat || '').toUpperCase()
-  if (up === 'ZAKOŃCZONA' || up === 'ZAKONCZONA') return 'bg-emerald-50 text-emerald-700 border-emerald-300'
-  if (up === 'WSTRZYMANA') return 'bg-amber-50 text-amber-700 border-amber-300'
-  return 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+  if (up === 'ZAKOŃCZONA' || up === 'ZAKONCZONA') return 'bg-slate-100 text-slate-700 border-slate-300'
+  if (up === 'WSTRZYMANA') return 'bg-amber-50 text-amber-800 border-amber-300'
+  return 'bg-[#58b347] text-white border-[#499b3a] hover:bg-[#499b3a]'
 }
 
 const buildGtOfferStub = (grp) => ({
@@ -2910,3 +3608,8 @@ const getParsedPartsBlocks = (rawInfo, reqStatus) => {
   return blocks
 }
 </script>
+
+<style scoped>
+.tickets-no-scrollbar::-webkit-scrollbar { display: none; }
+.tickets-no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+</style>
