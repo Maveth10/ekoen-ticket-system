@@ -14,7 +14,8 @@ const ICONS = {
   noContact: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><line x1="18" y1="8" x2="23" y2="13"></line><line x1="23" y1="8" x2="18" y2="13"></line></svg>',
   hasStation: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>',
   noStation: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64A9 9 0 0 1 20.77 15"/><path d="M6.16 6.16a9 9 0 1 0 12.68 12.68"/><path d="M12 2v4"/><path d="M2 2l20 20"/></svg>',
-  activeTickets: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
+  activeTickets: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+  noNip: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="13" y2="13"/></svg>'
 }
 
 const CACHE_KEY = 'CACHE_CLIENTS_DATA'
@@ -48,12 +49,25 @@ const runGasCall = (fnName, ...args) =>
     fnRef(...args)
   })
 
-const generateUUID = () =>
+  const generateUUID = () =>
   'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
     const r = (Math.random() * 16) | 0
     const v = c === 'x' ? r : (r & 0x3) | 0x8
     return v.toString(16)
   })
+
+export const cleanNipString = (raw) => {
+  const s = String(raw ?? '').replace(/^NIP\s*:?\s*/i, '').trim().toUpperCase()
+  if (!s || s === '-' || s === 'BRAK' || s === 'NULL' || s === 'UNDEFINED') return ''
+  return s.replace(/\s+/g, '')
+}
+
+export const extractLegacyNipFromNotes = (notesStr) => {
+  const txt = String(notesStr || '')
+  if (!txt) return ''
+  const m = txt.match(/(?:^|[\s,;•|])NIP\s*:?\s*((?:[A-Z]{2}\s*)?(?:\d[\s-]*){10})(?=$|[\s,;•|])/i)
+  return m && m[1] ? cleanNipString(m[1]) : ''
+}
 
 export const useClientsStore = defineStore('clients', () => {
   const authStore = useAuthStore()
@@ -78,6 +92,7 @@ export const useClientsStore = defineStore('clients', () => {
     { id: 'ALL', name: 'WSZYSCY', filter: 'ALL', color: getStoreAccentHex(), icon: ICONS.users, customQueries: [] },
     { id: 'ACTIVE_TICKETS', name: 'AKTYWNE ZGŁOSZENIA', filter: 'ACTIVE_TICKETS', color: '#ef4444', icon: ICONS.activeTickets, customQueries: [] },
     { id: 'VIP', name: 'KLIENCI VIP (SLA < 48H)', filter: 'VIP', color: '#8b5cf6', icon: ICONS.vip, customQueries: [] },
+    { id: 'MISSING_NIP', name: 'BRAK NIP', filter: 'MISSING_NIP', color: '#0ea5e9', icon: ICONS.noNip, customQueries: [] },
     { id: 'MISSING_CONTACT', name: 'BRAK KONTAKTU', filter: 'MISSING_CONTACT', color: '#f59e0b', icon: ICONS.noContact, customQueries: [] },
     { id: 'HAS_STATIONS', name: 'POSIADAJĄ STACJE', filter: 'HAS_STATIONS', color: '#3b82f6', icon: ICONS.hasStation, customQueries: [] },
     { id: 'NO_STATIONS', name: 'BRAK STACJI', filter: 'NO_STATIONS', color: '#64748b', icon: ICONS.noStation, customQueries: [] }
@@ -177,6 +192,33 @@ export const useClientsStore = defineStore('clients', () => {
     } catch (_) {}
   }
 
+  const normalizeClientsCollection = (rawList = []) => {
+    const offerNipByName = new Map()
+    try {
+      const offersStore = useOffersStore()
+      ;(offersStore.offers || []).forEach(o => {
+        const oName = String(o?.client_name || o?.client || '').trim().toLowerCase()
+        const oNip = cleanNipString(o?.client_nip || o?.nip)
+        if (oName && oNip && !offerNipByName.has(oName)) {
+          offerNipByName.set(oName, oNip)
+        }
+      })
+    } catch (_) {}
+
+    return (rawList || []).filter(Boolean).map(c => {
+      const nameLow = String(c.name || '').trim().toLowerCase()
+      const resolvedNip =
+        cleanNipString(c.nip ?? c.tax_id ?? c.vat_id) ||
+        extractLegacyNipFromNotes(c.notes) ||
+        (nameLow ? (offerNipByName.get(nameLow) || '') : '')
+
+      return {
+        ...c,
+        nip: resolvedNip
+      }
+    })
+  }
+
   // Rozgłaszanie aktualnej listy klientów do sąsiednich modułów w 0 ms
   const syncClientsToOtherStores = (nextClients) => {
     try {
@@ -200,8 +242,8 @@ export const useClientsStore = defineStore('clients', () => {
         const mapStore = useMapStore()
         const stationsStore = useStationsStore()
 
-        if (mapStore.clients?.length > 0) clients.value = [...mapStore.clients]
-        else if (stationsStore.clients?.length > 0) clients.value = [...stationsStore.clients]
+        if (mapStore.clients?.length > 0) clients.value = normalizeClientsCollection(mapStore.clients)
+        else if (stationsStore.clients?.length > 0) clients.value = normalizeClientsCollection(stationsStore.clients)
 
         if (mapStore.stations?.length > 0) stations.value = [...mapStore.stations]
         else if (stationsStore.stations?.length > 0) stations.value = [...stationsStore.stations]
@@ -209,7 +251,9 @@ export const useClientsStore = defineStore('clients', () => {
         const cachedRaw = localStorage.getItem(CACHE_KEY)
         if (cachedRaw) {
           const parsed = JSON.parse(cachedRaw)
-          if (clients.value.length === 0 && parsed.clients?.length) clients.value = parsed.clients
+          if (clients.value.length === 0 && parsed.clients?.length) {
+            clients.value = normalizeClientsCollection(parsed.clients)
+          }
           if (stations.value.length === 0 && parsed.stations?.length) stations.value = parsed.stations
         }
       } catch (_) {}
@@ -236,7 +280,7 @@ export const useClientsStore = defineStore('clients', () => {
         const res = await runGasCall('getClientsData')
         if (res && !res.__mockSkipped && res.success !== false) {
           if (activeWrites === 0 && writeVersion === fetchStartVersion) {
-            clients.value = (res.data?.clients || res.clients || []).filter(Boolean)
+            clients.value = normalizeClientsCollection(res.data?.clients || res.clients || [])
             syncClientsToOtherStores(clients.value)
           }
           const srvStations = (res.data?.stations || res.stations || []).filter(Boolean)
@@ -273,6 +317,10 @@ export const useClientsStore = defineStore('clients', () => {
       ...payload,
       id: stableId,
       name: String(payload.name).trim(),
+      nip: cleanNipString(payload.nip),
+      city: String(payload.city || '').trim(),
+      address: String(payload.address || '').trim(),
+      client_type: payload.client_type || 'COMPANY',
       color: resolvedColor,
       color_hex: resolvedColor,
       created_at: payload.created_at || new Date().toISOString()
@@ -375,9 +423,18 @@ export const useClientsStore = defineStore('clients', () => {
         : st
     )
 
-    clients.value = clients.value.filter(
-      c => String(c.id) !== oldId && String(c.name || '').trim().toLowerCase() !== srcName.toLowerCase()
-    )
+    clients.value = clients.value
+      .filter(c => String(c.id) !== oldId && String(c.name || '').trim().toLowerCase() !== srcName.toLowerCase())
+      .map(c => {
+        const isTarget = String(c.id) === tgtId || String(c.name || '').trim().toLowerCase() === tgtName.toLowerCase()
+        if (!isTarget) return c
+        return {
+          ...c,
+          nip: c.nip || cleanNipString(sourceClient.nip) || '',
+          city: c.city || sourceClient.city || '',
+          address: c.address || sourceClient.address || ''
+        }
+      })
     expandedIds.value = expandedIds.value.filter(eid => String(eid) !== oldId)
 
     persistQuickCache()

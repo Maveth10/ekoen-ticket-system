@@ -10,78 +10,209 @@
   >
     <div class="w-full flex flex-col pb-16 min-h-full">
 
-      <!-- 1. UNIWERSALNE KAFELKI KPI -->
-      <UniversalKpi
-        title="Baza Klientów"
-        subtitle="Zarządzanie kartoteką klientów, infrastrukturą stacji i ofertami."
-        :views="[
-          { label: 'Firmy', value: 'companies' },
-          { label: 'Osoby Prywatne', value: 'private' },
-          { label: 'Wszyscy', value: 'all' }
-        ]"
-        :activeView="activeModule"
-        :activeTabs="store.activeTabs"
-        :tabs="store.kpiTabs"
-        :tabCounts="tabCounts"
-        @switch-view="switchClientModule"
-        @select-tab="setActiveTab"
-        @edit-tab="editTab"
-        @delete-tab="deleteTab"
-        @open-modal="openNewTabModal"
-        @reorder-tabs="handleReorderTabs"
-        @save-settings="saveUserConfig"
-      />
-
-      <!-- 2. UNIWERSALNA WYSZUKIWARKA -->
-      <UniversalSearch
-        :queries="store.searchQueriesMain"
-        placeholder="Szukaj firmy, NIP, kontaktu lub stacji (np. Orlen, MIASTO: Wrocław)..."
-        @add-row="store.searchQueriesMain.push({ id: 'm_' + Date.now(), logic: 'AND', text: '' })"
-        @remove-row="(id) => store.searchQueriesMain = store.searchQueriesMain.filter(q => q.id !== id)"
+      <!-- =================================================================== -->
+      <!-- MOBILNY NAGŁÓWEK BAZY KLIENTÓW (< 1024px — SZUKAJKA + PIGUŁKI KPI)  -->
+      <!-- =================================================================== -->
+      <div
+        class="lg:hidden sticky top-0 z-40 backdrop-blur-xl border-b px-3.5 pt-3 pb-2.5 space-y-2.5 shrink-0 transition-colors"
+        :class="isDark ? 'bg-[#0b1120]/95 border-slate-800/90' : 'bg-[#f4f6f8]/95 border-slate-200/90'"
       >
-        <template #actions>
-          <!-- Sortowanie bazy klientów -->
+        <!-- Wiersz 1: Tytuł + Licznik + Przełącznik Firmy/Prywatni/Wszyscy + Dodaj -->
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <h1 class="text-base font-black tracking-tight truncate" :class="isDark ? 'text-white' : 'text-slate-900'">
+              Baza Klientów
+            </h1>
+            <span
+              class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-black border shrink-0"
+              :class="isDark ? 'bg-slate-900 border-slate-800 text-[var(--acc)]' : 'bg-white border-slate-200 text-[var(--acc)]'"
+            >
+              {{ filteredClients.length }}/{{ moduleFilteredBaseClients.length }}
+            </span>
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <div
+              class="flex p-0.5 rounded-xl border"
+              :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-200/70 border-slate-200'"
+            >
+              <button
+                v-for="mv in [
+                  { value: 'companies', label: 'Firmy' },
+                  { value: 'private', label: 'Prywatni' },
+                  { value: 'all', label: 'Wszyscy' }
+                ]"
+                :key="mv.value"
+                type="button"
+                @click="switchClientModule(mv.value)"
+                class="px-2.5 py-1 rounded-lg text-[9.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                :class="activeModule === mv.value
+                  ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                  : 'text-slate-400'"
+              >
+                {{ mv.label }}
+              </button>
+            </div>
+
+            <button
+              v-if="canManage"
+              type="button"
+              @click="openAddClientModal"
+              class="h-8 w-8 sm:w-auto sm:px-3 rounded-xl bg-[var(--acc)] text-white text-[11px] font-black uppercase flex items-center justify-center gap-1 shadow-sm active:scale-95 transition-transform cursor-pointer"
+              title="Dodaj nowego klienta"
+            >
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span class="hidden sm:inline">Nowy</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Wiersz 2: Szukajka (firma, NIP, kontakt, QP) + Sortowanie + Rozwiń/Zwiń -->
+        <div class="flex items-center gap-1.5">
+          <div
+            class="relative flex-1 min-w-0 flex items-center rounded-xl border h-10 transition-colors focus-within:border-[var(--acc)]"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-2xs'"
+          >
+            <svg class="w-4 h-4 text-slate-400 ml-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input
+              v-model="mobileSearchText"
+              type="search"
+              inputmode="search"
+              placeholder="Szukaj firmy, NIP, kontaktu, QP..."
+              class="w-full h-full pl-2.5 pr-8 bg-transparent border-none text-xs font-bold focus:outline-none"
+              :class="isDark ? 'text-slate-100 placeholder:text-slate-500' : 'text-slate-800 placeholder:text-slate-400'"
+            />
+            <button
+              v-if="mobileSearchText"
+              type="button"
+              @click="mobileSearchText = ''"
+              class="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 text-xs font-black cursor-pointer"
+            >✕</button>
+          </div>
+
           <select
             v-model="sortMode"
             @change="persistClientsUiConfig"
-            class="border rounded-xl px-3 sm:px-3.5 text-xs font-extrabold h-[42px] mr-2 shadow-sm focus:outline-none focus:border-[var(--acc)] cursor-pointer transition-colors"
-            :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-700'"
+            class="h-10 px-2.5 rounded-xl border text-[10.5px] font-black uppercase tracking-wider shrink-0 cursor-pointer focus:outline-none focus:border-[var(--acc)]"
+            :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-700 shadow-2xs'"
+            title="Sortowanie listy klientów"
           >
-            <option value="NAME_ASC">Sortuj: Alfabetycznie (A–Z)</option>
-            <option value="STATIONS_DESC">Sortuj: Liczba stacji</option>
-            <option value="EFFICIENCY_ASC">Sortuj: Awarie / Sprawność</option>
-            <option value="OFFERS_DESC">Sortuj: Wartość ofert (PLN)</option>
+            <option value="NAME_ASC">A–Z</option>
+            <option value="STATIONS_DESC">Stacje</option>
+            <option value="EFFICIENCY_ASC">Awarie</option>
+            <option value="OFFERS_DESC">Oferty</option>
           </select>
 
           <button
             type="button"
             @click="toggleExpandAll"
-            class="border hover:border-[var(--acc)] hover:text-[var(--acc)] font-extrabold px-3.5 rounded-xl text-xs h-[42px] mr-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
-            :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+            class="h-10 px-2.5 rounded-xl border text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer transition-colors"
+            :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-700 shadow-2xs'"
           >
-            {{ areAllVisibleExpanded ? 'Zwiń wszystkie' : 'Rozwiń widoczne' }}
+            {{ areAllVisibleExpanded ? 'Zwiń ▲' : 'Rozwiń ▼' }}
           </button>
+        </div>
 
-          <div
-            class="border rounded-xl px-3.5 sm:px-4 text-[11px] font-black tracking-wider uppercase shadow-sm flex items-center gap-2 h-[42px] mr-2"
-            :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200/80 text-slate-500'"
-          >
-            <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-            <span class="hidden sm:inline">WIDOCZNYCH:</span>
-            <span class="text-[var(--acc)] font-black text-sm sm:ml-1">{{ filteredClients.length }} / {{ moduleFilteredBaseClients.length }}</span>
-          </div>
-
+        <!-- Wiersz 3: Przewijalne pigułki filtrów KPI u góry -->
+        <div class="flex items-center gap-1.5 overflow-x-auto clients-no-scrollbar pb-0.5 -mx-1 px-1">
           <button
-            v-if="canManage"
-            @click="openAddClientModal"
-            class="bg-[var(--acc)] text-white font-extrabold px-4 sm:px-5 py-2.5 rounded-xl text-[13px] hover:brightness-95 shadow-md transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
-            :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.28)}` }"
+            v-for="pill in mobileKpiPills"
+            :key="pill.id"
+            type="button"
+            @click="setActiveTab(pill.id)"
+            class="h-8 px-3 rounded-xl border text-[11px] font-extrabold whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all active:scale-95 cursor-pointer"
+            :class="(store.activeTabs || ['ALL']).includes(pill.id)
+              ? (pill.filter === 'ACTIVE_TICKETS'
+                ? 'bg-rose-500 text-white border-rose-500 shadow-xs'
+                : 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-xs')
+              : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-600')"
           >
-            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            <span>Nowy Klient</span>
+            <span
+              v-if="pill.filter === 'ACTIVE_TICKETS' && (tabCounts[pill.id] || 0) > 0 && !(store.activeTabs || []).includes(pill.id)"
+              class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse shrink-0"
+            ></span>
+            <span>{{ pill.mobileLabel }}</span>
+            <span class="text-[10px] font-mono font-black opacity-80">{{ tabCounts[pill.id] || 0 }}</span>
           </button>
-        </template>
-      </UniversalSearch>
+        </div>
+      </div>
+
+      <!-- =================================================================== -->
+      <!-- WIDOK DESKTOPOWY NAGŁÓWKA (>= 1024px — BEZ ZMIAN)                   -->
+      <!-- =================================================================== -->
+      <div class="hidden lg:block shrink-0">
+        <!-- 1. UNIWERSALNE KAFELKI KPI -->
+        <UniversalKpi
+          title="Baza Klientów"
+          subtitle="Zarządzanie kartoteką klientów, infrastrukturą stacji i ofertami."
+          :views="[
+            { label: 'Firmy', value: 'companies' },
+            { label: 'Osoby Prywatne', value: 'private' },
+            { label: 'Wszyscy', value: 'all' }
+          ]"
+          :activeView="activeModule"
+          :activeTabs="store.activeTabs"
+          :tabs="store.kpiTabs"
+          :tabCounts="tabCounts"
+          @switch-view="switchClientModule"
+          @select-tab="setActiveTab"
+          @edit-tab="editTab"
+          @delete-tab="deleteTab"
+          @open-modal="openNewTabModal"
+          @reorder-tabs="handleReorderTabs"
+          @save-settings="saveUserConfig"
+        />
+
+        <!-- 2. UNIWERSALNA WYSZUKIWARKA -->
+        <UniversalSearch
+          :queries="store.searchQueriesMain"
+          placeholder="Szukaj firmy, NIP, kontaktu lub stacji (np. Orlen, MIASTO: Wrocław)..."
+          @add-row="store.searchQueriesMain.push({ id: 'm_' + Date.now(), logic: 'AND', text: '' })"
+          @remove-row="(id) => store.searchQueriesMain = store.searchQueriesMain.filter(q => q.id !== id)"
+        >
+          <template #actions>
+            <select
+              v-model="sortMode"
+              @change="persistClientsUiConfig"
+              class="border rounded-xl px-3 sm:px-3.5 text-xs font-extrabold h-[42px] mr-2 shadow-sm focus:outline-none focus:border-[var(--acc)] cursor-pointer transition-colors"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-700'"
+            >
+              <option value="NAME_ASC">Sortuj: Alfabetycznie (A–Z)</option>
+              <option value="STATIONS_DESC">Sortuj: Liczba stacji</option>
+              <option value="EFFICIENCY_ASC">Sortuj: Awarie / Sprawność</option>
+              <option value="OFFERS_DESC">Sortuj: Wartość ofert (PLN)</option>
+            </select>
+
+            <button
+              type="button"
+              @click="toggleExpandAll"
+              class="border hover:border-[var(--acc)] hover:text-[var(--acc)] font-extrabold px-3.5 rounded-xl text-xs h-[42px] mr-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+            >
+              {{ areAllVisibleExpanded ? 'Zwiń wszystkie' : 'Rozwiń widoczne' }}
+            </button>
+
+            <div
+              class="border rounded-xl px-3.5 sm:px-4 text-[11px] font-black tracking-wider uppercase shadow-sm flex items-center gap-2 h-[42px] mr-2"
+              :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200/80 text-slate-500'"
+            >
+              <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <span class="hidden sm:inline">WIDOCZNYCH:</span>
+              <span class="text-[var(--acc)] font-black text-sm sm:ml-1">{{ filteredClients.length }} / {{ moduleFilteredBaseClients.length }}</span>
+            </div>
+
+            <button
+              v-if="canManage"
+              @click="openAddClientModal"
+              class="bg-[var(--acc)] text-white font-extrabold px-4 sm:px-5 py-2.5 rounded-xl text-[13px] hover:brightness-95 shadow-md transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
+              :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.28)}` }"
+            >
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>Nowy Klient</span>
+            </button>
+          </template>
+        </UniversalSearch>
+      </div>
 
       <!-- Skeleton Loader -->
       <div v-if="store.isLoading && (!store.clients || store.clients.length === 0)" class="px-3.5 sm:px-6 lg:px-8 pt-6 pb-8 flex-1 flex flex-col gap-3 w-full">
@@ -135,16 +266,16 @@
       @confirm="executeConfirm"
     />
 
-    <!-- MODAL SCALANIA DUPLIKATÓW KLIENTÓW (z obsługą trybu ciemnego) -->
+    <!-- MODAL SCALANIA DUPLIKATÓW KLIENTÓW (BOTTOM SHEET NA MOBILE) -->
     <Teleport to="body">
       <div
         v-if="showMergeModal"
         :style="accentCssVars"
         @click.self="showMergeModal = false"
-        class="fixed inset-0 z-[2130] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
+        class="fixed inset-0 z-[36000] bg-slate-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fadeIn font-sans"
       >
         <div
-          class="rounded-3xl shadow-2xl border w-full max-w-lg overflow-hidden"
+          class="rounded-t-3xl sm:rounded-3xl shadow-2xl border w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden"
           :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
         >
           <div class="px-6 py-4 bg-slate-950 text-white flex items-center justify-between border-b border-slate-800">
@@ -229,10 +360,10 @@
       @close="showAnalyticsModal = false"
     />
 
-    <!-- POWIADOMIENIE TOAST -->
+    <!-- POWIADOMIENIE TOAST (na mobile uniesione nad Dolny Dok) -->
     <div
       v-show="toast.show"
-      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
+      class="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[38000] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
       :style="{
         backgroundColor: activeAccentHex,
         boxShadow: `0 10px 30px ${hexWithAlpha(activeAccentHex, 0.45)}`
@@ -291,6 +422,42 @@ const {
 
 const activeModule = ref('companies') // 'companies' | 'private' | 'all'
 const sortMode = ref('NAME_ASC')
+
+const mobileSearchText = computed({
+  get: () => store.searchQueriesMain?.[0]?.text || '',
+  set: (val) => {
+    if (!Array.isArray(store.searchQueriesMain) || store.searchQueriesMain.length === 0) {
+      store.searchQueriesMain = [{ id: 'm_' + Date.now(), logic: 'AND', text: val }]
+    } else {
+      store.searchQueriesMain[0].text = val
+    }
+  }
+})
+
+const MOBILE_CLIENT_TAB_LABELS = {
+  ALL: 'Wszyscy',
+  ACTIVE_TICKETS: 'Awarie',
+  VIP: 'VIP <48h',
+  MISSING_NIP: 'Brak NIP',
+  MISSING_CONTACT: 'Brak kontaktu',
+  HAS_STATIONS: 'Ze stacjami',
+  NO_STATIONS: 'Bez stacji'
+}
+
+const mobileKpiPills = computed(() =>
+  (store.kpiTabs || [])
+    .filter(t => t && !t.isHidden)
+    .map(t => ({
+      ...t,
+      mobileLabel: MOBILE_CLIENT_TAB_LABELS[t.filter] || t.name
+    }))
+)
+
+const handleClientsMobileBack = (e) => {
+  if (showAnalyticsModal.value) { e.preventDefault(); showAnalyticsModal.value = false; return }
+  if (showMergeModal.value) { e.preventDefault(); showMergeModal.value = false; return }
+  if (showTabModal.value) { e.preventDefault(); showTabModal.value = false }
+}
 const currentPage = ref(1)
 const itemsPerPage = 50
 const toast = ref({ show: false, msg: '' })
@@ -482,6 +649,7 @@ const evaluateClientTab = (c, tab) => {
     const sla = parseInt(c.sla_hours || c.sla, 10) || 48
     return sla > 0 && sla < 48
   }
+  if (tab.filter === 'MISSING_NIP') return !isPrivateClient(c) && !String(c.nip || '').trim()
   if (tab.filter === 'MISSING_CONTACT') return !c.contact_person || !c.phone || !c.email
   if (tab.filter === 'NO_STATIONS') return cStations.length === 0
   if (tab.filter === 'HAS_STATIONS') return cStations.length > 0
@@ -508,11 +676,21 @@ const matchesMainSearchQueries = (c) => {
   const validSearch = store.searchQueriesMain.filter(q => q.text.trim() !== '')
   if (validSearch.length === 0) return true
   const cStations = getClientStationsFast(c)
-  const extraHay = `${c.nip || ''} ${c.address || ''} ${c.city || ''} ${c.notes || ''}`.toLowerCase()
+  const rawNip = String(c.nip || '')
+  const normNip = rawNip.replace(/[\s-]+/g, '').toLowerCase()
+  const extraHay = `${rawNip} ${normNip} ${c.address || ''} ${c.city || ''} ${c.notes || ''}`.toLowerCase()
 
   const evalSingle = (qText) => {
     const qLow = qText.trim().toLowerCase()
-    return checkClientSearch(c, qText, cStations) || (qLow && !qLow.includes(':') && extraHay.includes(qLow))
+    if (qLow.startsWith('nip:')) {
+      const needle = qLow.slice(4).replace(/[\s-]+/g, '').trim()
+      return !needle || normNip.includes(needle)
+    }
+    const qNoDashes = qLow.replace(/[\s-]+/g, '')
+    return (
+      checkClientSearch(c, qText, cStations) ||
+      (qLow && !qLow.includes(':') && (extraHay.includes(qLow) || (qNoDashes.length >= 4 && normNip.includes(qNoDashes))))
+    )
   }
 
   let match = evalSingle(validSearch[0].text)
@@ -759,11 +937,17 @@ const openStationAnalyticsModal = (stOrName) => {
 
 const handleCreateOfferForClient = (client) => {
   if (!client) return
+  const fullAddr = [client.city, client.address].filter(Boolean).join(', ')
+  const fullContact = [client.contact_person, client.email, client.phone].filter(Boolean).join(' • ')
   offersStore.openNewOfferFromTicket({
     clientName: client.name || '',
+    client_name: client.name || '',
     clientNip: client.nip || '',
-    clientAddress: client.address || '',
-    clientContact: [client.contact_person, client.email, client.phone].filter(Boolean).join(' • ')
+    client_nip: client.nip || '',
+    clientAddress: fullAddr,
+    client_address: fullAddr,
+    clientContact: fullContact,
+    client_contact: fullContact
   })
 }
 
@@ -828,6 +1012,7 @@ watch(() => JSON.stringify(store.searchQueriesMain), () => {
 let silentClientsTimer = null
 
 onMounted(() => {
+  window.addEventListener('ekoen:mobile-back', handleClientsMobileBack)
   loadClientsUiConfig()
   store.fetchClientsData(store.clients?.length > 0)
 
@@ -846,6 +1031,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('ekoen:mobile-back', handleClientsMobileBack)
   if (silentClientsTimer) {
     clearInterval(silentClientsTimer)
     silentClientsTimer = null
@@ -854,6 +1040,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.clients-no-scrollbar::-webkit-scrollbar { display: none; }
+.clients-no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 .client-custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
 .client-custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .client-custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 10px; }

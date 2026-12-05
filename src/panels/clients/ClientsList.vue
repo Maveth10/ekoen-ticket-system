@@ -18,7 +18,7 @@
         :style="getClientBorderStyle(c)"
       >
         <!-- =============================================================== -->
-        <!-- NAGŁÓWEK AKORDEONU KLIENTA (RESPONSYWNY + CZYSTY CSS HOVER)     -->
+        <!-- NAGŁÓWEK AKORDEONU KLIENTA (WYEKSPONOWANY NIP + WIDOK MOBILNY)  -->
         <!-- =============================================================== -->
         <div
           @click="$emit('toggle', c.id)"
@@ -27,31 +27,72 @@
             ? (isDark ? 'border-b border-slate-800 bg-[var(--eff-soft)]' : 'border-b border-slate-200/80 bg-[var(--eff-soft)]')
             : 'hover:bg-[var(--acc-soft)]'"
         >
-          <!-- Lewa kolumna: Awatar + Nazwa i adres -->
-          <div class="flex items-center gap-3.5 sm:gap-5 flex-1 lg:flex-initial lg:w-[38%] min-w-[210px] lg:pr-6 pointer-events-none">
+          <!-- Lewa kolumna: Awatar + Nazwa firmy + Pigułka NIP i Adres -->
+          <div class="flex items-start sm:items-center gap-3 sm:gap-4 flex-1 lg:flex-initial lg:w-[40%] min-w-[215px] lg:pr-6">
             <div
-              class="w-12 h-12 sm:w-14 sm:h-14 rounded-[14px] flex items-center justify-center text-white font-black text-lg sm:text-xl shrink-0 shadow-sm border-2"
+              class="w-11 h-11 sm:w-14 sm:h-14 rounded-[14px] flex items-center justify-center text-white font-black text-base sm:text-xl shrink-0 shadow-sm border-2"
               :class="isDark ? 'border-slate-800 ring-1 ring-slate-700' : 'border-white ring-1 ring-slate-200/60'"
               :style="{ backgroundColor: c.color_hex || c.color || activeAccentHex }"
             >
               {{ getInitials(c.name) }}
             </div>
-            <div class="min-w-0">
-              <h3
-                class="text-sm sm:text-[15.5px] leading-snug font-black tracking-tight uppercase line-clamp-2 transition-colors"
-                :class="isDark ? 'text-slate-100' : 'text-slate-800'"
-              >
-                {{ c.name }}
-              </h3>
-              <div v-if="c.address || c.city" class="text-[11px] font-semibold text-slate-400 truncate mt-0.5">
-                📍 {{ [c.city, c.address].filter(Boolean).join(', ') }}
+
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <h3
+                  class="text-sm sm:text-[15.5px] leading-snug font-black tracking-tight uppercase line-clamp-2 transition-colors"
+                  :class="isDark ? 'text-slate-100' : 'text-slate-800'"
+                >
+                  {{ c.name }}
+                </h3>
+                <span
+                  v-if="isPrivateClient(c)"
+                  class="px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase border shrink-0"
+                  :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'"
+                >
+                  Prywatny
+                </span>
+              </div>
+
+              <!-- Wyeksponowany NIP oraz adres bezpośrednio pod nazwą firmy (na PC i telefonie) -->
+              <div class="flex items-center gap-1.5 flex-wrap mt-1">
+                <button
+                  v-if="c.nip"
+                  type="button"
+                  @click.stop="copyNip(c.nip)"
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-mono font-black transition-colors cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)]"
+                  :class="isDark ? 'bg-[#0b1120] border-slate-700 text-emerald-300' : 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[#1c4516]'"
+                  title="Kliknij, aby skopiować NIP"
+                >
+                  <span>NIP: {{ formatNipDisplay(c.nip) }}</span>
+                </button>
+                <button
+                  v-else-if="!isPrivateClient(c) && canManage"
+                  type="button"
+                  @click.stop="$emit('edit-client', c)"
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-dashed text-[9.5px] font-extrabold uppercase tracking-wider transition-colors cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)]"
+                  :class="isDark ? 'border-slate-700 text-slate-400' : 'border-slate-300 text-slate-400'"
+                  title="Kliknij, aby uzupełnić brakujący NIP"
+                >
+                  <span>+ Uzupełnij NIP</span>
+                </button>
+                <span
+                  v-else-if="!isPrivateClient(c)"
+                  class="text-[10px] font-bold italic text-slate-400 opacity-75"
+                >
+                  Brak NIP
+                </span>
+
+                <span v-if="c.address || c.city" class="text-[11px] font-semibold text-slate-400 truncate max-w-[260px]">
+                  • {{ [c.city, c.address].filter(Boolean).join(', ') }}
+                </span>
               </div>
             </div>
           </div>
 
-          <!-- Środkowa kolumna (Desktop >= lg): Osoba decyzyjna, NIP, SLA, Oferty, Telefon i E-mail -->
+          <!-- Środkowa kolumna (Desktop >= lg): Osoba decyzyjna, SLA, MRR, Oferty, Telefon i E-mail -->
           <div
-            class="hidden lg:flex flex-col justify-center gap-1.5 w-[42%] shrink-0 border-l-2 pl-7 py-0.5"
+            class="hidden lg:flex flex-col justify-center gap-1.5 w-[40%] shrink-0 border-l-2 pl-6 py-0.5"
             :class="isDark ? 'border-slate-800' : 'border-slate-200/80'"
             @click.stop
           >
@@ -74,22 +115,20 @@
               </div>
 
               <div
-                v-if="c.nip"
-                @click="copyToClipboard(c.nip, 'NIP')"
-                class="px-2 py-1 border rounded-md text-[10px] font-mono font-bold shadow-2xs cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)] transition-colors"
-                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
-                title="Kliknij, aby skopiować NIP"
-              >
-                NIP: {{ c.nip }}
-              </div>
-
-              <div
                 v-if="c.sla_hours || c.sla"
                 class="flex items-center gap-1 px-2 py-1 border rounded-md text-[10px] font-bold shadow-2xs pointer-events-none"
                 :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
               >
                 <span>SLA:</span>
                 <span class="text-[var(--acc)] font-black">{{ String(c.sla_hours || c.sla).replace(/h$/i, '') }}h</span>
+              </div>
+
+              <div
+                v-if="Number(c.mrr) > 0"
+                class="px-2 py-1 border rounded-md text-[10px] font-mono font-black shadow-2xs pointer-events-none"
+                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-sky-300' : 'bg-sky-50 border-sky-200 text-sky-800'"
+              >
+                MRR: {{ formatMoney(c.mrr) }} zł
               </div>
 
               <div
@@ -127,7 +166,7 @@
 
           <!-- Prawa kolumna: Licznik stacji + Pierścień Sprawności Sieci -->
           <div
-            class="flex items-center justify-end gap-3 sm:gap-4 w-auto lg:w-[20%] shrink-0 lg:border-l-2 lg:pl-5 ml-auto pointer-events-none"
+            class="flex items-center justify-end gap-2.5 sm:gap-4 w-auto lg:w-[20%] shrink-0 lg:border-l-2 lg:pl-5 ml-auto pointer-events-none"
             :class="isDark ? 'lg:border-slate-800' : 'lg:border-slate-200/70'"
           >
             <div class="hidden sm:flex flex-col items-end text-right">
@@ -140,7 +179,7 @@
             <div class="flex flex-col items-center justify-center text-center">
               <span class="text-[8.5px] sm:text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1">Sprawność</span>
               <div
-                class="relative w-[42px] h-[42px] sm:w-[46px] sm:h-[46px] flex items-center justify-center rounded-full shadow-sm border-4"
+                class="relative w-[40px] h-[40px] sm:w-[46px] sm:h-[46px] flex items-center justify-center rounded-full shadow-sm border-4"
                 :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-white border-slate-100'"
               >
                 <div
@@ -152,7 +191,7 @@
                     maskComposite: 'exclude'
                   }"
                 ></div>
-                <span class="text-[10.5px] sm:text-[11px] font-black z-10" :style="{ color: getMetrics(c).color }">
+                <span class="text-[10px] sm:text-[11px] font-black z-10" :style="{ color: getMetrics(c).color }">
                   {{ getMetrics(c).total > 0 ? `${getMetrics(c).efficiency}%` : '-' }}
                 </span>
               </div>
@@ -169,36 +208,40 @@
             </div>
           </div>
 
-          <!-- Pasek mobilny i tabletowy (< lg): Kontakt, NIP, SLA, Oferty (nic nie ginie na mniejszym ekranie!) -->
+          <!-- Pasek mobilny i tabletowy (< lg): Szybki telefon, e-mail, kontakt, SLA, Oferty -->
           <div
             class="w-full flex lg:hidden items-center justify-between gap-2 flex-wrap pt-2.5 border-t"
             :class="isDark ? 'border-slate-800' : 'border-slate-200/70'"
             @click.stop
           >
-            <div class="flex items-center gap-1.5 flex-wrap">
+            <div class="flex items-center gap-1.5 flex-wrap min-w-0">
               <a
-                v-if="c.phone"
-                :href="`tel:${String(c.phone).replace(/\s+/g, '')}`"
-                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--acc-soft)] border border-[var(--acc-border)] text-[var(--acc)] text-[10px] font-black"
+                v-if="getCleanTelHref(c.phone)"
+                :href="getCleanTelHref(c.phone)"
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--acc)] text-white text-[10px] font-black shadow-2xs active:scale-95 transition-transform"
               >
-                📞 {{ c.phone }}
+                <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                <span>{{ c.phone }}</span>
               </a>
+
+              <a
+                v-if="c.email"
+                :href="`mailto:${c.email}`"
+                class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold truncate max-w-[180px]"
+                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+              >
+                <span>✉ {{ c.email }}</span>
+              </a>
+
               <span
                 v-if="c.contact_person"
                 @click="copyToClipboard(c.contact_person, 'Osoba kontaktowa')"
-                class="inline-flex items-center px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer"
+                class="inline-flex items-center px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer truncate max-w-[160px]"
                 :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
               >
-                👤 {{ c.contact_person }}
+                {{ c.contact_person }}
               </span>
-              <span
-                v-if="c.nip"
-                @click="copyToClipboard(c.nip, 'NIP')"
-                class="inline-flex items-center px-2 py-1 rounded-lg border text-[10px] font-mono font-bold cursor-pointer"
-                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
-              >
-                NIP: {{ c.nip }}
-              </span>
+
               <span
                 v-if="c.sla_hours || c.sla"
                 class="inline-flex items-center px-2 py-1 rounded-lg border text-[10px] font-black text-[var(--acc)]"
@@ -206,9 +249,16 @@
               >
                 SLA {{ String(c.sla_hours || c.sla).replace(/h$/i, '') }}h
               </span>
+
+              <span
+                v-if="getClientOffersSummary(c).count > 0"
+                class="inline-flex items-center px-2 py-1 rounded-lg border text-[10px] font-black bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]"
+              >
+                Oferty: {{ getClientOffersSummary(c).count }}
+              </span>
             </div>
 
-            <span class="sm:hidden text-[10px] font-mono font-black text-slate-400 ml-auto">
+            <span class="sm:hidden text-[10px] font-mono font-black text-slate-400 ml-auto shrink-0">
               Stacje: {{ getMetrics(c).total }}
             </span>
           </div>
@@ -222,7 +272,7 @@
           class="overflow-hidden"
           :class="isDark ? 'bg-[#0b1120]/85' : 'bg-slate-50/85'"
         >
-          <!-- Górny pasek paska sprawności + akcje -->
+          <!-- Górny pasek sprawności + przyciski akcji pod kciuk -->
           <div
             class="flex items-center justify-between flex-wrap gap-3 p-3.5 sm:p-4 border-b"
             :class="isDark ? 'border-slate-800 bg-slate-900/60' : 'border-slate-200/70 bg-white'"
@@ -246,7 +296,7 @@
             <div class="flex items-center gap-2 flex-wrap justify-end w-full sm:w-auto">
               <button
                 @click.stop="$emit('create-offer', c)"
-                class="h-8 px-3 flex items-center gap-1.5 bg-[var(--acc-soft)] border border-[var(--acc-border)] rounded-lg text-[10px] font-black uppercase tracking-wider text-[var(--acc)] hover:bg-[var(--acc)] hover:text-white shadow-2xs transition-all cursor-pointer"
+                class="h-9 sm:h-8 px-3.5 flex items-center gap-1.5 bg-[var(--acc-soft)] border border-[var(--acc-border)] rounded-xl sm:rounded-lg text-[10.5px] sm:text-[10px] font-black uppercase tracking-wider text-[var(--acc)] hover:bg-[var(--acc)] hover:text-white shadow-2xs active:scale-95 transition-all cursor-pointer"
                 title="Utwórz nową ofertę PDF dla tego klienta"
               >
                 <span>+ Oferta PDF</span>
@@ -255,7 +305,7 @@
               <button
                 v-if="canManage"
                 @click.stop="$emit('merge-client', c)"
-                class="h-8 px-3 flex items-center gap-1.5 border rounded-lg text-[10px] font-black uppercase tracking-wider hover:bg-amber-500 hover:text-white hover:border-amber-500 shadow-2xs transition-all cursor-pointer"
+                class="h-9 sm:h-8 px-3 flex items-center gap-1.5 border rounded-xl sm:rounded-lg text-[10.5px] sm:text-[10px] font-black uppercase tracking-wider hover:bg-amber-500 hover:text-white hover:border-amber-500 shadow-2xs active:scale-95 transition-all cursor-pointer"
                 :class="isDark ? 'bg-amber-500/15 border-amber-500/35 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-800'"
                 title="Scal duplikat klienta z inną firmą"
               >
@@ -265,22 +315,119 @@
               <button
                 v-if="canManage"
                 @click.stop="$emit('edit-client', c)"
-                class="w-8 h-8 flex items-center justify-center border rounded-lg hover:text-[var(--acc)] hover:border-[var(--acc)] shadow-2xs transition-all cursor-pointer"
-                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-500'"
-                title="Edytuj klienta"
+                class="h-9 sm:h-8 px-3 flex items-center gap-1.5 border rounded-xl sm:rounded-lg hover:text-[var(--acc)] hover:border-[var(--acc)] text-[10.5px] sm:text-[10px] font-black uppercase tracking-wider shadow-2xs active:scale-95 transition-all cursor-pointer"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-600'"
+                title="Edytuj dane klienta i NIP"
               >
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                <span>Edytuj</span>
               </button>
 
               <button
                 v-if="canManage"
                 @click.stop="$emit('delete-client', c)"
-                class="w-8 h-8 flex items-center justify-center border rounded-lg hover:text-red-500 hover:border-red-400 shadow-2xs transition-all cursor-pointer"
+                class="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center border rounded-xl sm:rounded-lg hover:text-red-500 hover:border-red-400 shadow-2xs active:scale-95 transition-all cursor-pointer"
                 :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-400' : 'bg-white border-slate-200 text-slate-500'"
                 title="Usuń klienta"
               >
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
               </button>
+            </div>
+          </div>
+
+          <!-- KARTA DANYCH REJESTROWYCH I KONTAKTU CRM (NIP, ADRES, KONTAKT, NOTATKI) -->
+          <div
+            class="p-3 sm:p-4 border-b grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs"
+            :class="isDark ? 'border-slate-800 bg-[#0b1120]/50' : 'border-slate-200/70 bg-slate-50/90'"
+          >
+            <!-- 1. NIP / Typ podmiotu -->
+            <div
+              class="p-3 rounded-xl border flex flex-col justify-between gap-1"
+              :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[9.5px] font-black uppercase tracking-wider text-slate-400">NIP / Podmiot</span>
+                <span class="text-[9.5px] font-extrabold uppercase text-[var(--acc)]">
+                  {{ isPrivateClient(c) ? 'Osoba prywatna' : 'Firma B2B' }}
+                </span>
+              </div>
+              <div v-if="c.nip" class="flex items-center justify-between gap-2 pt-0.5">
+                <span class="font-mono font-black text-sm" :class="isDark ? 'text-white' : 'text-slate-900'">
+                  {{ formatNipDisplay(c.nip) }}
+                </span>
+                <button
+                  type="button"
+                  @click.stop="copyNip(c.nip)"
+                  class="px-2 py-0.5 rounded-md border text-[9.5px] font-black uppercase cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)]"
+                  :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'"
+                >
+                  Kopiuj
+                </button>
+              </div>
+              <button
+                v-else-if="canManage && !isPrivateClient(c)"
+                type="button"
+                @click.stop="$emit('edit-client', c)"
+                class="text-left text-[11px] font-black text-[var(--acc)] hover:underline cursor-pointer pt-0.5"
+              >
+                + Kliknij, aby wpisać numer NIP
+              </button>
+              <span v-else class="text-[11px] italic text-slate-400 pt-0.5">Nie podano numeru NIP</span>
+            </div>
+
+            <!-- 2. Adres rozliczeniowy -->
+            <div
+              class="p-3 rounded-xl border flex flex-col justify-between gap-1"
+              :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
+            >
+              <span class="text-[9.5px] font-black uppercase tracking-wider text-slate-400">Adres rozliczeniowy</span>
+              <span
+                v-if="c.city || c.address"
+                @click.stop="copyToClipboard([c.city, c.address].filter(Boolean).join(', '), 'Adres klienta')"
+                class="font-bold leading-snug cursor-pointer hover:text-[var(--acc)]"
+                :class="isDark ? 'text-slate-200' : 'text-slate-800'"
+              >
+                {{ [c.city, c.address].filter(Boolean).join(', ') }}
+              </span>
+              <span v-else class="text-[11px] italic text-slate-400">Brak wpisanego adresu siedziby</span>
+            </div>
+
+            <!-- 3. Bezpośredni kontakt -->
+            <div
+              class="p-3 rounded-xl border flex flex-col justify-between gap-1"
+              :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
+            >
+              <span class="text-[9.5px] font-black uppercase tracking-wider text-slate-400">Kontakt decyzyjny</span>
+              <div class="space-y-0.5">
+                <div class="font-extrabold truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                  {{ c.contact_person || 'Brak przypisanej osoby' }}
+                </div>
+                <div class="flex items-center gap-2.5 flex-wrap text-[11px] font-mono font-bold text-slate-400">
+                  <span v-if="c.phone" @click.stop="copyToClipboard(c.phone, 'Telefon')" class="cursor-pointer hover:text-[var(--acc)]">{{ c.phone }}</span>
+                  <span v-if="c.email" @click.stop="copyToClipboard(c.email, 'E-mail')" class="cursor-pointer hover:text-[var(--acc)] truncate max-w-[180px]">{{ c.email }}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. Notatki i warunki umowy -->
+            <div
+              class="p-3 rounded-xl border flex flex-col justify-between gap-1"
+              :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[9.5px] font-black uppercase tracking-wider text-slate-400">Warunki i notatki</span>
+                <span v-if="Number(c.mrr) > 0" class="text-[9.5px] font-mono font-black text-sky-500">
+                  MRR: {{ formatMoney(c.mrr) }} zł
+                </span>
+              </div>
+              <div
+                v-if="c.notes"
+                class="text-[11px] font-medium leading-snug whitespace-pre-line break-words max-h-20 overflow-y-auto custom-scrollbar"
+                :class="isDark ? 'text-slate-300' : 'text-slate-600'"
+              >
+                {{ c.notes }}
+              </div>
+              <span v-else class="text-[11px] italic text-slate-400">Brak dodatkowych notatek umownych</span>
             </div>
           </div>
 
@@ -293,7 +440,9 @@
               <svg class="w-4 h-4 text-[var(--acc)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
               <span>Infrastruktura stacji ładowania ({{ getFilteredStations(c).length }})</span>
             </div>
-            <span v-if="c.notes" class="text-[10.5px] font-semibold text-slate-400 normal-case truncate max-w-md">{{ c.notes }}</span>
+            <span v-if="getClientOffersSummary(c).count > 0" class="text-[10px] font-mono font-black text-[var(--acc)]">
+              Łączna wartość ofert: {{ formatMoney(getClientOffersSummary(c).totalNetto) }} zł netto
+            </span>
           </div>
 
           <!-- A. KARTY STACJI NA TELEFONIE (< md) -->
@@ -304,50 +453,69 @@
             <div
               v-for="(st, sIdx) in getFilteredStations(c)"
               :key="'mst_' + (st.id || sIdx)"
-              class="p-3.5 space-y-2"
+              class="p-3.5 space-y-2.5"
               :class="getStationZebraRowClass(sIdx)"
             >
               <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
                   <button
-                    v-if="st.gps_lat && st.gps_lng"
                     type="button"
-                    @click.stop="jumpToMap(st)"
-                    class="text-slate-400 hover:text-[var(--acc)] cursor-pointer shrink-0"
+                    @click="$emit('open-analytics', st)"
+                    class="font-mono font-black text-sm text-[var(--acc)] hover:underline truncate cursor-pointer"
                   >
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-                  </button>
-                  <span @click="$emit('open-analytics', st)" class="font-mono font-black text-xs text-[var(--acc)] cursor-pointer hover:underline truncate">
                     {{ getShortName(st) }}
-                  </span>
+                  </button>
+                  <span class="text-[10.5px] font-bold text-slate-400 truncate">{{ st.model || '' }}</span>
                 </div>
 
                 <span
                   v-if="!st.active_ticket_id"
-                  class="px-2 py-0.5 rounded text-[9px] font-black uppercase border"
+                  class="px-2 py-0.5 rounded text-[9px] font-black uppercase border shrink-0"
                   :class="isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700'"
                 >
                   SPRAWNA
                 </span>
-                <span v-else class="px-2 py-0.5 rounded border text-[9.5px] font-mono font-black" :class="getBadgeClass(st.ticket_status)">
-                  #{{ st.active_ticket_id }}
+                <span v-else class="px-2 py-0.5 rounded border text-[9.5px] font-mono font-black shrink-0" :class="getBadgeClass(st.ticket_status)">
+                  #{{ String(st.active_ticket_id).replace(/^#/, '') }}
                 </span>
               </div>
 
-              <div class="text-[11px] font-semibold" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+              <div class="text-[11.5px] font-semibold leading-snug" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
                 {{ [st.city, st.street, st.street_number].filter(Boolean).join(', ') || st.location || 'Brak lokalizacji' }}
               </div>
 
-              <div class="flex items-center justify-between gap-2 text-[10px]">
-                <span class="text-slate-400 font-bold truncate">{{ st.model || '-' }}</span>
+              <div class="flex items-center justify-between gap-2 pt-0.5">
                 <span
                   v-if="st.technician_id || st.tech"
-                  class="border px-2 py-0.5 rounded text-[9.5px] font-black uppercase"
+                  class="border px-2 py-0.5 rounded-md text-[9.5px] font-black uppercase truncate max-w-[160px]"
                   :class="isDark ? 'text-slate-100' : 'text-slate-800'"
                   :style="getTechPillStyle(st.technician_id || st.tech)"
                 >
                   {{ String(st.technician_id || st.tech).split(',')[0].trim() }}
                 </span>
+                <span v-else class="text-[10px] italic text-slate-400">Brak technika</span>
+
+                <div class="flex items-center gap-1.5 ml-auto">
+                  <a
+                    v-if="getStationGpsUrl(st)"
+                    :href="getStationGpsUrl(st)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="h-7 px-2.5 rounded-lg border text-[9.5px] font-black uppercase flex items-center gap-1 active:scale-95 transition-transform"
+                    :class="isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'"
+                  >
+                    <span>GPS</span>
+                  </a>
+                  <button
+                    v-if="st.gps_lat && st.gps_lng"
+                    type="button"
+                    @click.stop="jumpToMap(st)"
+                    class="h-7 px-2.5 rounded-lg border text-[9.5px] font-black uppercase cursor-pointer active:scale-95 transition-transform"
+                    :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-700'"
+                  >
+                    Mapa
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -667,6 +835,47 @@ const getBadgeClass = (status) => {
     return isDark.value ? 'bg-sky-500/20 border-sky-500/40 text-sky-300' : 'bg-blue-50 border-blue-200 text-blue-600'
   }
   return isDark.value ? 'bg-red-500/20 border-red-500/40 text-red-300' : 'bg-red-50 border-red-200 text-red-600'
+}
+
+const isPrivateClient = (c) => {
+  const rawType = String(c?.client_type || c?.type || c?.category || '').toLowerCase()
+  if (c?.is_private === true || String(c?.is_private || '').toUpperCase() === 'TAK') return true
+  return rawType.includes('prywat') || rawType.includes('private') || rawType.includes('osoba') || rawType.includes('indywidual')
+}
+
+const formatNipDisplay = (rawNip) => {
+  const clean = String(rawNip || '').replace(/^NIP\s*:?\s*/i, '').replace(/[\s-]+/g, '').toUpperCase()
+  if (!clean) return ''
+  const plMatch = clean.match(/^(PL)?(\d{3})(\d{3})(\d{2})(\d{2})$/)
+  if (plMatch) {
+    const pref = plMatch[1] ? 'PL ' : ''
+    return `${pref}${plMatch[2]}-${plMatch[3]}-${plMatch[4]}-${plMatch[5]}`
+  }
+  return clean
+}
+
+const copyNip = (rawNip) => {
+  const clean = String(rawNip || '').replace(/^NIP\s*:?\s*/i, '').replace(/[\s-]+/g, '').toUpperCase()
+  if (!clean) return
+  navigator.clipboard?.writeText(clean).then(() => {
+    emit('copy', `Skopiowano NIP: ${clean}`)
+  })
+}
+
+const getCleanTelHref = (rawPhone) => {
+  const cleaned = String(rawPhone || '').replace(/[^\d+]/g, '')
+  return cleaned.length >= 5 ? `tel:${cleaned}` : ''
+}
+
+const getStationGpsUrl = (st) => {
+  if (!st) return ''
+  const lat = parseFloat(String(st.gps_lat || '').replace(',', '.'))
+  const lng = parseFloat(String(st.gps_lng || '').replace(',', '.'))
+  if (!isNaN(lat) && !isNaN(lng)) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
+  }
+  const addr = [st.street, st.street_number, st.city].map(x => String(x || '').trim()).filter(Boolean).join(' ')
+  return addr ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr)}` : ''
 }
 
 const jumpToMap = (st) => {
