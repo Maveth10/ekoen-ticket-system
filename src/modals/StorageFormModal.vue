@@ -2,34 +2,34 @@
   <Teleport to="body">
     <div
       v-if="show"
-      class="fixed inset-0 z-[2200] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-4 animate-fadeIn font-sans"
+      class="fixed inset-0 z-[36000] flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-sm p-0 sm:p-4 animate-fadeIn font-sans"
       :style="accentVars"
       @click.self="closeModal"
     >
       <div
-        class="rounded-3xl shadow-2xl w-full max-w-4xl overflow-hidden border flex flex-col max-h-[92vh] transition-colors"
+        class="rounded-t-3xl sm:rounded-3xl shadow-2xl w-full max-w-4xl overflow-hidden border flex flex-col max-h-[93dvh] sm:max-h-[92vh] transition-colors"
         :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
       >
         <!-- ============================================================ -->
         <!-- NAGŁÓWEK                                                     -->
         <!-- ============================================================ -->
         <div
-          class="px-6 py-4 border-b flex justify-between items-center shrink-0"
+          class="px-4 sm:px-6 py-3.5 sm:py-4 border-b flex justify-between items-center gap-3 shrink-0"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
         >
-          <div class="flex items-center gap-3">
+          <div class="flex items-center gap-3 min-w-0">
             <div
               class="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
               :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
             >
               <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
             </div>
-            <div>
-              <h3 class="text-sm font-black uppercase tracking-widest" :class="isDark ? 'text-white' : 'text-slate-800'">
-                {{ isEditing ? 'Edycja Kartoteki Magazynowej' : 'Nowy Asortyment / Pojazd Floty' }}
+            <div class="min-w-0">
+              <h3 class="text-xs sm:text-sm font-black uppercase tracking-widest truncate" :class="isDark ? 'text-white' : 'text-slate-800'">
+                {{ isEditing ? 'Edycja Kartoteki Magazynowej' : 'Nowy Asortyment / Pojazd' }}
               </h3>
-              <p class="text-[11px] font-semibold text-slate-400 mt-0.5">
-                Pozycja natychmiast dostępna w Magazynie, Diagnozie zgłoszeń i Wycenach CPQ
+              <p class="text-[10.5px] sm:text-[11px] font-semibold text-slate-400 mt-0.5 truncate">
+                Synchronizacja z Magazynem, Diagnozą i Wycenami CPQ
               </p>
             </div>
           </div>
@@ -37,7 +37,7 @@
           <button
             type="button"
             @click="closeModal"
-            class="w-8 h-8 rounded-xl border flex items-center justify-center transition-colors cursor-pointer"
+            class="w-9 h-9 sm:w-8 sm:h-8 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0"
             :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-100'"
           >✕</button>
         </div>
@@ -47,7 +47,7 @@
         <!-- ============================================================ -->
         <form
           @submit.prevent="handleSubmit"
-          class="p-6 space-y-5 overflow-y-auto custom-scrollbar flex-1"
+          class="p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto custom-scrollbar flex-1"
           :class="isDark ? 'bg-[#0b1120]/60' : 'bg-[#f8fafc]'"
         >
           <!-- Datalisty podpowiedzi Ekoenergetyka -->
@@ -316,26 +316,41 @@
         <!-- STOPKA                                                       -->
         <!-- ============================================================ -->
         <div
-          class="px-6 py-4 border-t flex justify-end gap-3 shrink-0"
+          class="px-4 sm:px-6 py-3.5 sm:py-4 border-t flex items-center justify-between gap-2 shrink-0"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
+          style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));"
         >
           <button
+            v-if="isEditing && (form.sku || form.id)"
             type="button"
-            @click="closeModal"
-            class="px-6 py-2.5 border font-extrabold rounded-xl text-xs uppercase tracking-wider transition-colors cursor-pointer"
-            :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'"
+            @click="emit('delete', form.sku || form.id)"
+            class="px-3 sm:px-4 py-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+            title="Usuń pozycję z katalogu"
           >
-            Anuluj
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+            <span class="hidden sm:inline">Usuń pozycję</span>
           </button>
-          <button
-            type="button"
-            :disabled="!form.sku.trim() || !form.name.trim()"
-            @click="handleSubmit"
-            class="px-7 py-2.5 text-white font-black rounded-xl text-xs uppercase tracking-widest shadow-md transition-all cursor-pointer disabled:opacity-45 hover:brightness-95"
-            :style="{ backgroundColor: activeAccentHex }"
-          >
-            {{ isEditing ? 'Zapisz zmiany' : 'Dodaj pozycję' }}
-          </button>
+          <div v-else></div>
+
+          <div class="flex items-center gap-2 ml-auto">
+            <button
+              type="button"
+              @click="closeModal"
+              class="px-4 sm:px-6 py-2.5 border font-extrabold rounded-xl text-xs uppercase tracking-wider transition-colors cursor-pointer"
+              :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'"
+            >
+              Anuluj
+            </button>
+            <button
+              type="button"
+              :disabled="!form.sku.trim() || !form.name.trim()"
+              @click="handleSubmit"
+              class="px-5 sm:px-7 py-2.5 text-white font-black rounded-xl text-xs uppercase tracking-widest shadow-md transition-all cursor-pointer disabled:opacity-45 hover:brightness-95"
+              :style="{ backgroundColor: activeAccentHex }"
+            >
+              {{ isEditing ? 'Zapisz' : 'Dodaj pozycję' }}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -381,7 +396,7 @@ const props = defineProps({
   initialData: { type: Object, default: null }
 })
 
-const emit = defineEmits(['close', 'save'])
+const emit = defineEmits(['close', 'save', 'delete'])
 
 const storageStore = useStorageStore()
 const ticketsStore = useTicketsStore()

@@ -2,12 +2,12 @@
   <Teleport to="body">
     <div
       v-if="show"
-      class="fixed inset-0 z-[2200] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-4 animate-fadeIn font-sans"
+      class="fixed inset-0 z-[36000] flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-sm p-0 sm:p-4 animate-fadeIn font-sans"
       :style="accentVars"
       @click.self="closeModal"
     >
       <div
-        class="rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden border flex flex-col max-h-[92vh] transition-colors"
+        class="rounded-t-3xl sm:rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden border flex flex-col max-h-[93dvh] sm:max-h-[92vh] transition-colors"
         :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
         @click="closePopovers"
       >
@@ -15,23 +15,23 @@
         <!-- NAGŁÓWEK Z PRZEŁĄCZNIKIEM OPERACJI                           -->
         <!-- ============================================================ -->
         <div
-          class="px-6 pt-5 pb-4 border-b flex flex-col gap-4 shrink-0"
+          class="px-4 sm:px-6 pt-4 sm:pt-5 pb-3.5 sm:pb-4 border-b flex flex-col gap-3.5 shrink-0"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
         >
           <div class="flex justify-between items-center gap-3">
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-3 min-w-0">
               <div
                 class="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
                 :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
               >
                 <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
               </div>
-              <div>
-                <h3 class="text-sm font-black uppercase tracking-widest" :class="isDark ? 'text-white' : 'text-slate-800'">
-                  Rejestracja operacji magazynowej
+              <div class="min-w-0">
+                <h3 class="text-xs sm:text-sm font-black uppercase tracking-widest truncate" :class="isDark ? 'text-white' : 'text-slate-800'">
+                  Operacja magazynowa
                 </h3>
-                <p class="text-[11px] font-semibold text-slate-400 mt-0.5">
-                  Ruch części między Centralą ZG, Filią Warszawa i autami serwisantów
+                <p class="text-[10.5px] sm:text-[11px] font-semibold text-slate-400 mt-0.5 truncate">
+                  Centrala ZG, Filia WAW i auta serwisantów
                 </p>
               </div>
             </div>
@@ -39,7 +39,7 @@
             <button
               type="button"
               @click="closeModal"
-              class="w-8 h-8 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              class="w-9 h-9 sm:w-8 sm:h-8 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0"
               :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-100'"
             >✕</button>
           </div>
@@ -69,7 +69,7 @@
         <!-- ============================================================ -->
         <form
           @submit.prevent="handleSubmit"
-          class="p-6 space-y-5 overflow-y-auto custom-scrollbar flex-1"
+          class="p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto custom-scrollbar flex-1"
           :class="isDark ? 'bg-[#0b1120]/60' : 'bg-[#f8fafc]'"
         >
           <!-- WSPÓLNE: WYSZUKIWARKA ASORTYMENTU + ILOŚĆ + PODGLĄD STANÓW -->
@@ -132,7 +132,7 @@
                 </div>
               </div>
 
-              <!-- Ilość -->
+              <!-- Ilość z dotykowym stepperem − / + -->
               <div class="col-span-12 sm:col-span-4">
                 <div class="flex items-center justify-between mb-1.5">
                   <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400">Ilość *</label>
@@ -140,18 +140,33 @@
                     Dostępne: {{ currentSourceStock }}
                   </span>
                 </div>
-                <input
-                  type="number"
-                  v-model.number="form.quantity"
-                  required
-                  min="1"
-                  :max="form.type !== 'DOSTAWA' && currentSourceStock > 0 ? currentSourceStock : undefined"
-                  class="som-input w-full h-[42px] px-3 border rounded-xl text-sm font-black font-mono text-center focus:outline-none transition-colors"
-                  :class="[
-                    isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800',
-                    exceedsSourceStock ? '!border-rose-500 !text-rose-500' : ''
-                  ]"
-                />
+                <div class="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    @click="stepQuantity(-1)"
+                    class="w-10 h-[42px] rounded-xl border font-black text-base flex items-center justify-center shrink-0 active:scale-95 transition-all cursor-pointer"
+                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-300 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'"
+                  >−</button>
+                  <input
+                    type="number"
+                    inputmode="numeric"
+                    v-model.number="form.quantity"
+                    required
+                    min="1"
+                    :max="form.type !== 'DOSTAWA' && currentSourceStock > 0 ? currentSourceStock : undefined"
+                    class="som-input flex-1 min-w-0 h-[42px] px-2 border rounded-xl text-sm font-black font-mono text-center focus:outline-none transition-colors"
+                    :class="[
+                      isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800',
+                      exceedsSourceStock ? '!border-rose-500 !text-rose-500' : ''
+                    ]"
+                  />
+                  <button
+                    type="button"
+                    @click="stepQuantity(1)"
+                    class="w-10 h-[42px] rounded-xl border font-black text-base flex items-center justify-center shrink-0 active:scale-95 transition-all cursor-pointer"
+                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-300 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'"
+                  >+</button>
+                </div>
               </div>
             </div>
 
@@ -409,13 +424,14 @@
         <!-- STOPKA                                                       -->
         <!-- ============================================================ -->
         <div
-          class="px-6 py-4 border-t flex justify-end gap-3 shrink-0"
+          class="px-4 sm:px-6 py-3.5 sm:py-4 border-t flex justify-end gap-2.5 shrink-0"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
+          style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));"
         >
           <button
             type="button"
             @click="closeModal"
-            class="px-6 py-2.5 border font-extrabold rounded-xl text-xs uppercase tracking-wider transition-colors cursor-pointer"
+            class="px-4 sm:px-6 py-2.5 border font-extrabold rounded-xl text-xs uppercase tracking-wider transition-colors cursor-pointer"
             :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'"
           >
             Anuluj
@@ -424,7 +440,7 @@
             type="button"
             :disabled="!form.part_sku || exceedsSourceStock"
             @click="handleSubmit"
-            class="px-7 py-2.5 text-white font-black rounded-xl text-xs uppercase tracking-widest shadow-md transition-all cursor-pointer disabled:opacity-45 hover:brightness-95"
+            class="flex-1 sm:flex-initial px-5 sm:px-7 py-2.5 text-white font-black rounded-xl text-xs uppercase tracking-widest shadow-md transition-all cursor-pointer disabled:opacity-45 hover:brightness-95"
             :style="{ backgroundColor: activeAccentHex }"
           >
             Zatwierdź operację
@@ -480,12 +496,25 @@ const activeAccentHex = computed(() => {
 
 const accentVars = computed(() => ({ '--som-accent': activeAccentHex.value }))
 
+const normalizeLocCode = (raw, fallback = '') => {
+  const s = String(raw || '').trim()
+  if (!s) return fallback
+  if (s.toUpperCase() === 'WAW') return 'WA'
+  return s
+}
+
+const stepQuantity = (delta) => {
+  const cur = Number(form.value.quantity) || 1
+  const maxAllowed = (form.value.type !== 'DOSTAWA' && currentSourceStock.value > 0) ? currentSourceStock.value : 9999
+  form.value.quantity = Math.max(1, Math.min(maxAllowed, cur + delta))
+}
+
 const defaultForm = () => ({
   type: props.initialType || 'PRZESUNIĘCIE',
   part_sku: props.initialPartSku || '',
   quantity: 1,
-  from: props.initialSource || 'ZG',
-  to: props.initialDest || 'WA',
+  from: normalizeLocCode(props.initialSource, 'ZG'),
+  to: normalizeLocCode(props.initialDest, 'WA'),
   shipping_type: 'Odbiór osobisty',
   tracking_number: '',
   source_supplier: '',

@@ -9,98 +9,260 @@
     @click="closeAllDropdowns"
   >
 
-    <UniversalKpi
-      title="Zarządzanie Kadrami"
-      subtitle="Lista pracowników, uprawnienia, pojazdy i przypisane strefy."
-      :views="statusViews"
-      :activeView="statusFilterMode"
-      :activeTabs="store.activeTabs"
-      :tabs="store.kpiTabs"
-      :tabCounts="tabCounts"
-      @switch-view="switchStatusFilterMode"
-      @select-tab="setActiveTab"
-      @edit-tab="editTab"
-      @delete-tab="confirmDeleteTab"
-      @open-modal="openNewTabModal"
-      @reorder-tabs="handleReorderTabs"
-      @save-settings="saveUserConfig"
-    />
-
-    <UniversalSearch
-      :queries="store.searchQueriesMain"
-      placeholder="Szukaj imię, nr uprawnień, S/N miernika, telefon, rejestrację..."
-      @add-row="store.searchQueriesMain.push({ id: 'sq_' + Date.now(), logic: 'AND', text: '' })"
-      @remove-row="(id) => store.searchQueriesMain = store.searchQueriesMain.filter(q => q.id !== id)"
+    <!-- ===================================================================== -->
+    <!-- MOBILNY NAGŁÓWEK KADR (< 1024px — SZUKAJKA + PIGUŁKI KPI NA GÓRZE)    -->
+    <!-- ===================================================================== -->
+    <div
+      class="lg:hidden sticky top-0 z-40 backdrop-blur-xl border-b px-3.5 pt-3 pb-2.5 space-y-2.5 shrink-0 transition-colors"
+      :class="isDark ? 'bg-[#0b1120]/95 border-slate-800/90' : 'bg-[#f4f6f8]/95 border-slate-200/90'"
     >
-      <template #actions>
-        <!-- Sortowanie kadry -->
+      <!-- Wiersz 1: Tytuł + Licznik + Przełącznik Aktywni/Archiwalni + Dodaj -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <h1 class="text-base font-black tracking-tight truncate" :class="isDark ? 'text-white' : 'text-slate-900'">
+            Zasoby Techniczne
+          </h1>
+          <span
+            class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-black border shrink-0"
+            :class="isDark ? 'bg-slate-900 border-slate-800 text-[var(--acc)]' : 'bg-white border-slate-200 text-[var(--acc)]'"
+          >
+            {{ filteredTechs.length }}/{{ statusScopedPool.length }}
+          </span>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <div
+            class="flex p-0.5 rounded-xl border"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-200/70 border-slate-200'"
+          >
+            <button
+              v-for="sv in mobileStatusViews"
+              :key="sv.value"
+              type="button"
+              @click="switchStatusFilterMode(sv.value)"
+              class="px-2 py-1 rounded-lg text-[9.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
+              :class="statusFilterMode === sv.value
+                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                : 'text-slate-400'"
+            >
+              {{ sv.shortLabel }}
+            </button>
+          </div>
+
+          <button
+            v-if="canManage && selectedIds.length > 0"
+            type="button"
+            @click="massToggleActive"
+            class="h-8 px-2.5 rounded-xl border text-[10px] font-black uppercase cursor-pointer"
+            :class="areAllSelectedInactive
+              ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
+              : (isDark ? 'bg-amber-500/20 border-amber-500/40 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-800')"
+          >
+            {{ areAllSelectedInactive ? 'Przywróć' : 'Archiw.' }} ({{ selectedIds.length }})
+          </button>
+
+          <button
+            v-if="canManage && selectedIds.length > 0"
+            type="button"
+            @click="massDelete"
+            class="h-8 px-2 rounded-xl border text-[10px] font-black uppercase cursor-pointer"
+            :class="isDark ? 'bg-rose-500/20 border-rose-500/40 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-600'"
+          >
+            ✕ ({{ selectedIds.length }})
+          </button>
+
+          <button
+            v-if="canManage"
+            type="button"
+            @click.stop="openAddTechModal(null)"
+            class="h-8 w-8 sm:w-auto sm:px-3 rounded-xl bg-[var(--acc)] text-white text-[11px] font-black uppercase flex items-center justify-center gap-1 shadow-sm active:scale-95 transition-transform cursor-pointer"
+            title="Dodaj nowego pracownika"
+          >
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+            <span class="hidden sm:inline">Dodaj</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Wiersz 2: Szukajka + Sortowanie + Rozwiń/Zwiń -->
+      <div class="flex items-center gap-1.5">
+        <div
+          class="relative flex-1 min-w-0 flex items-center rounded-xl border h-10 transition-colors focus-within:border-[var(--acc)]"
+          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-2xs'"
+        >
+          <svg class="w-4 h-4 text-slate-400 ml-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input
+            v-model="mobileSearchText"
+            type="search"
+            inputmode="search"
+            placeholder="Szukaj imienia, auta, nr SEP, miernika..."
+            class="w-full h-full pl-2.5 pr-8 bg-transparent border-none text-xs font-bold focus:outline-none"
+            :class="isDark ? 'text-slate-100 placeholder:text-slate-500' : 'text-slate-800 placeholder:text-slate-400'"
+          />
+          <button
+            v-if="mobileSearchText"
+            type="button"
+            @click="mobileSearchText = ''"
+            class="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 text-xs font-black cursor-pointer"
+          >✕</button>
+        </div>
+
         <select
           v-model="sortMode"
           @change="persistTechUiConfig"
-          class="border rounded-xl px-3 sm:px-3.5 text-xs font-extrabold h-[42px] mr-2 shadow-sm focus:outline-none focus:border-[var(--acc)] cursor-pointer transition-colors"
-          :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-700'"
+          class="h-10 px-2.5 rounded-xl border text-[10.5px] font-black uppercase tracking-wider shrink-0 cursor-pointer focus:outline-none focus:border-[var(--acc)]"
+          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-700 shadow-2xs'"
+          title="Sortowanie listy pracowników"
         >
-          <option value="NAME_ASC">Sortuj: Alfabetycznie (A–Z)</option>
-          <option value="TICKETS_DESC">Sortuj: Aktywne zgłoszenia</option>
-          <option value="STATIONS_DESC">Sortuj: Liczba stacji</option>
-          <option value="SEP_ASC">Sortuj: Termin uprawnień</option>
-          <option value="CERTS_DESC">Sortuj: Liczba uprawnień</option>
+          <option value="NAME_ASC">A–Z</option>
+          <option value="TICKETS_DESC">Zgłosz.</option>
+          <option value="STATIONS_DESC">Stacje</option>
+          <option value="SEP_ASC">Termin SEP</option>
+          <option value="CERTS_DESC">Uprawn.</option>
         </select>
 
-        <!-- Szybkie rozwinięcie / zwinięcie kart -->
         <button
           type="button"
           @click="toggleExpandAll"
-          class="border hover:border-[var(--acc)] hover:text-[var(--acc)] font-extrabold px-3 sm:px-3.5 rounded-xl text-xs h-[42px] mr-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
-          :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+          class="h-10 px-2.5 rounded-xl border text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer transition-colors"
+          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-700 shadow-2xs'"
         >
-          {{ areAllExpanded ? 'Zwiń wszystkie' : 'Rozwiń wszystkie' }}
+          {{ areAllExpanded ? 'Zwiń ▲' : 'Rozwiń ▼' }}
         </button>
+      </div>
 
-        <div
-          class="border rounded-xl px-3.5 sm:px-4 text-[11px] font-black tracking-wider uppercase shadow-sm flex items-center gap-2 h-[42px] mr-2"
-          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200/80 text-slate-500'"
-        >
-          <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-          <span class="hidden sm:inline">WIDOCZNYCH:</span>
-          <span class="text-[var(--acc)] font-black text-sm sm:ml-1">{{ filteredTechs.length }} / {{ statusScopedPool.length }}</span>
-        </div>
-
+      <!-- Wiersz 3: Przewijalne pigułki filtrów KPI na górze -->
+      <div class="flex items-center gap-1.5 overflow-x-auto tech-no-scrollbar pb-0.5 -mx-1 px-1">
+        <!-- Szybkie otwarcie własnej karty serwisanta -->
         <button
-          v-if="canManage && selectedIds.length > 0"
+          v-if="myOwnTechRecord"
           type="button"
-          @click="massToggleActive"
-          class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2 cursor-pointer whitespace-nowrap"
-          :class="areAllSelectedInactive
-            ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)] hover:brightness-95'
-            : (isDark ? 'bg-amber-500/15 border-amber-500/35 text-amber-300 hover:bg-amber-500/25' : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100')"
+          @click="focusMyTechCard"
+          class="h-8 px-3 rounded-xl border text-[11px] font-black whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all active:scale-95 cursor-pointer"
+          :class="store.expandedIds.includes(myOwnTechRecord.id)
+            ? 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-xs'
+            : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-700')"
         >
-          <span>{{ areAllSelectedInactive ? `Przywróć (${selectedIds.length})` : `Dezaktywuj (${selectedIds.length})` }}</span>
+          <span>★ Moja karta</span>
         </button>
 
         <button
-          v-if="canManage && selectedIds.length > 0"
-          @click="massDelete"
-          class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2 cursor-pointer whitespace-nowrap"
-          :class="isDark ? 'bg-red-500/15 border-red-500/35 text-red-300 hover:bg-red-500/25' : 'bg-red-50 text-red-600 border-red-100 hover:bg-red-100'"
+          v-for="pill in mobileKpiPills"
+          :key="pill.id"
+          type="button"
+          @click="setActiveTab(pill.id)"
+          class="h-8 px-3 rounded-xl border text-[11px] font-extrabold whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all active:scale-95 cursor-pointer"
+          :class="(store.activeTabs || ['ALL']).includes(pill.id)
+            ? (pill.isAlert
+              ? 'bg-rose-500 text-white border-rose-500 shadow-xs'
+              : 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-xs')
+            : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-600')"
         >
-          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
-          Usuń ({{ selectedIds.length }})
+          <span
+            v-if="pill.isAlert && (tabCounts[pill.id] || 0) > 0 && !(store.activeTabs || []).includes(pill.id)"
+            class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse shrink-0"
+          ></span>
+          <span>{{ pill.mobileLabel }}</span>
+          <span class="text-[10px] font-mono font-black opacity-80">{{ tabCounts[pill.id] || 0 }}</span>
         </button>
+      </div>
+    </div>
 
-        <button
-          v-if="canManage"
-          @click.stop="openAddTechModal(null)"
-          class="bg-[var(--acc)] text-white font-extrabold px-4 sm:px-5 py-2.5 rounded-xl text-[13px] hover:brightness-95 shadow-md transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
-          :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.25)}` }"
-        >
-          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
-          Nowy pracownik
-        </button>
-      </template>
-    </UniversalSearch>
+    <!-- ===================================================================== -->
+    <!-- WIDOK DESKTOPOWY NAGŁÓWKA (>= 1024px — BEZ ZMIAN)                     -->
+    <!-- ===================================================================== -->
+    <div class="hidden lg:block shrink-0">
+      <UniversalKpi
+        title="Zarządzanie Kadrami"
+        subtitle="Lista pracowników, uprawnienia, pojazdy i przypisane strefy."
+        :views="statusViews"
+        :activeView="statusFilterMode"
+        :activeTabs="store.activeTabs"
+        :tabs="store.kpiTabs"
+        :tabCounts="tabCounts"
+        @switch-view="switchStatusFilterMode"
+        @select-tab="setActiveTab"
+        @edit-tab="editTab"
+        @delete-tab="confirmDeleteTab"
+        @open-modal="openNewTabModal"
+        @reorder-tabs="handleReorderTabs"
+        @save-settings="saveUserConfig"
+      />
 
-    <div class="px-4 sm:px-6 lg:px-8 pt-5 sm:pt-6 pb-28 sm:pb-36 flex-1 flex flex-col relative shrink-0">
+      <UniversalSearch
+        :queries="store.searchQueriesMain"
+        placeholder="Szukaj imię, nr uprawnień, S/N miernika, telefon, rejestrację..."
+        @add-row="store.searchQueriesMain.push({ id: 'sq_' + Date.now(), logic: 'AND', text: '' })"
+        @remove-row="(id) => store.searchQueriesMain = store.searchQueriesMain.filter(q => q.id !== id)"
+      >
+        <template #actions>
+          <select
+            v-model="sortMode"
+            @change="persistTechUiConfig"
+            class="border rounded-xl px-3 sm:px-3.5 text-xs font-extrabold h-[42px] mr-2 shadow-sm focus:outline-none focus:border-[var(--acc)] cursor-pointer transition-colors"
+            :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-700'"
+          >
+            <option value="NAME_ASC">Sortuj: Alfabetycznie (A–Z)</option>
+            <option value="TICKETS_DESC">Sortuj: Aktywne zgłoszenia</option>
+            <option value="STATIONS_DESC">Sortuj: Liczba stacji</option>
+            <option value="SEP_ASC">Sortuj: Termin uprawnień</option>
+            <option value="CERTS_DESC">Sortuj: Liczba uprawnień</option>
+          </select>
+
+          <button
+            type="button"
+            @click="toggleExpandAll"
+            class="border hover:border-[var(--acc)] hover:text-[var(--acc)] font-extrabold px-3 sm:px-3.5 rounded-xl text-xs h-[42px] mr-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+            :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+          >
+            {{ areAllExpanded ? 'Zwiń wszystkie' : 'Rozwiń wszystkie' }}
+          </button>
+
+          <div
+            class="border rounded-xl px-3.5 sm:px-4 text-[11px] font-black tracking-wider uppercase shadow-sm flex items-center gap-2 h-[42px] mr-2"
+            :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200/80 text-slate-500'"
+          >
+            <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span class="hidden sm:inline">WIDOCZNYCH:</span>
+            <span class="text-[var(--acc)] font-black text-sm sm:ml-1">{{ filteredTechs.length }} / {{ statusScopedPool.length }}</span>
+          </div>
+
+          <button
+            v-if="canManage && selectedIds.length > 0"
+            type="button"
+            @click="massToggleActive"
+            class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2 cursor-pointer whitespace-nowrap"
+            :class="areAllSelectedInactive
+              ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)] hover:brightness-95'
+              : (isDark ? 'bg-amber-500/15 border-amber-500/35 text-amber-300 hover:bg-amber-500/25' : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100')"
+          >
+            <span>{{ areAllSelectedInactive ? `Przywróć (${selectedIds.length})` : `Dezaktywuj (${selectedIds.length})` }}</span>
+          </button>
+
+          <button
+            v-if="canManage && selectedIds.length > 0"
+            @click="massDelete"
+            class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2 cursor-pointer whitespace-nowrap"
+            :class="isDark ? 'bg-red-500/15 border-red-500/35 text-red-300 hover:bg-red-500/25' : 'bg-red-50 text-red-600 border-red-100 hover:bg-red-100'"
+          >
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+            Usuń ({{ selectedIds.length }})
+          </button>
+
+          <button
+            v-if="canManage"
+            @click.stop="openAddTechModal(null)"
+            class="bg-[var(--acc)] text-white font-extrabold px-4 sm:px-5 py-2.5 rounded-xl text-[13px] hover:brightness-95 shadow-md transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
+            :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.25)}` }"
+          >
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+            Nowy pracownik
+          </button>
+        </template>
+      </UniversalSearch>
+    </div>
+
+    <div class="px-3.5 sm:px-6 lg:px-8 pt-3.5 sm:pt-6 pb-16 sm:pb-28 flex-1 flex flex-col relative shrink-0">
       <div v-if="store.isLoading && (!store.technicians || store.technicians.length === 0)" class="flex-1 flex flex-col gap-3 w-full">
         <div
           v-for="n in 5"
@@ -125,6 +287,7 @@
         @toggle-active="handleToggleSingleActive"
         @delete-tech="confirmDeleteTech"
         @open-analytics="openStationAnalytics"
+        @jump-ticket="handleJumpToTicketFromTech"
         @copy="showCopyToast"
         @quick-save-tech="handleQuickSaveTech"
       />
@@ -144,10 +307,10 @@
       </div>
     </div>
 
-    <!-- TOAST -->
+    <!-- TOAST (na mobile nad Dolnym Dokiem) -->
     <div
       v-show="toast.show"
-      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
+      class="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
       :style="{
         backgroundColor: activeAccentHex,
         boxShadow: `0 10px 30px ${hexWithAlpha(activeAccentHex, 0.45)}`
@@ -191,7 +354,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useTechniciansStore, TECH_UI_STORAGE_KEY, isTechActive } from '../../stores/useTechniciansStore'
 import { useStationsStore } from '../../stores/useStationsStore'
 import { useMapStore } from '../../stores/useMapStore'
-import { useTicketsStore } from '../../stores/useTicketsStore'
+import { useTicketsStore, parseStationTicketCode } from '../../stores/useTicketsStore'
 import { useScheduleStore } from '../../stores/useScheduleStore'
 import { useStorageStore } from '../../stores/useStorageStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
@@ -218,12 +381,82 @@ const settingsStore = useSettingsStore()
 const {
   isDark,
   canManage,
+  isMyTechRecord,
   canEditTechRecord,
   activeAccentHex,
   accentCssVars,
   effectWrapperClass,
   hexWithAlpha
 } = useModalIntelligence()
+
+const mobileSearchText = computed({
+  get: () => store.searchQueriesMain?.[0]?.text || '',
+  set: (val) => {
+    if (!Array.isArray(store.searchQueriesMain) || store.searchQueriesMain.length === 0) {
+      store.searchQueriesMain = [{ id: 'sq_' + Date.now(), logic: 'AND', text: val }]
+    } else {
+      store.searchQueriesMain[0].text = val
+    }
+  }
+})
+
+const mobileStatusViews = computed(() => {
+  const all = store.technicians || []
+  const act = all.filter(isTechActive).length
+  const inact = all.length - act
+  return [
+    { value: 'ACTIVE', shortLabel: `Aktywni (${act})` },
+    { value: 'INACTIVE', shortLabel: `Archiw. (${inact})` },
+    { value: 'ALL', shortLabel: 'Wszyscy' }
+  ]
+})
+
+const MOBILE_TECH_TAB_LABELS = {
+  ALL: 'Wszyscy',
+  SEP_ALERT: 'Wygasłe uprawnienia',
+  CONTRACT_ALERT: 'Wygasające umowy'
+}
+
+const mobileKpiPills = computed(() =>
+  (store.kpiTabs || [])
+    .filter(t => t && !t.isHidden)
+    .map(t => ({
+      ...t,
+      mobileLabel: MOBILE_TECH_TAB_LABELS[t.id] || t.name,
+      isAlert: t.id === 'SEP_ALERT' || t.id === 'CONTRACT_ALERT'
+    }))
+)
+
+const myOwnTechRecord = computed(() =>
+  (store.technicians || []).find(t => isMyTechRecord(t)) || null
+)
+
+const focusMyTechCard = () => {
+  const me = myOwnTechRecord.value
+  if (!me) return
+  if (!isTechActive(me) && statusFilterMode.value === 'ACTIVE') {
+    statusFilterMode.value = 'ALL'
+  }
+  store.activeTabs = ['ALL']
+  mobileSearchText.value = ''
+  if (!store.expandedIds.includes(me.id)) {
+    store.expandedIds = [me.id, ...store.expandedIds]
+    persistTechUiConfig()
+  }
+}
+
+const handleJumpToTicketFromTech = (tkObj) => {
+  const code = String(tkObj?.code || '').replace(/^#/, '').trim()
+  const qp = String(tkObj?.qp || '').trim().toUpperCase()
+  if (!code && !qp) return
+  const isEko = Boolean(parseStationTicketCode(code)) || /^(EE_|EKO-|EKOEN|BEZ-QP-|GT-)/i.test(code)
+  ticketsStore.requestTicketJump({
+    ticketCode: code,
+    qp: qp === '-' ? '' : qp,
+    targetModule: isEko ? 'ekoen' : 'axon'
+  })
+  window.dispatchEvent(new CustomEvent('ekoen:switch-view', { detail: 'tickets' }))
+}
 
 // Jednorazowy bufor O(1) uprawnień, mierników i indeksu wyszukiwania dla wszystkich pracowników (0 ms filtrowania i sortowania)
 const techIndexedMeta = computed(() => {
@@ -728,6 +961,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.tech-no-scrollbar::-webkit-scrollbar { display: none; }
+.tech-no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
 .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 10px; }

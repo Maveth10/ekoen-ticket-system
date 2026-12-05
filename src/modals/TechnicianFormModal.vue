@@ -2,17 +2,17 @@
   <div
     v-if="show"
     :style="accentCssVars"
-    class="fixed inset-0 z-[25000] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-2 sm:p-4 md:p-6 animate-fadeIn"
+    class="fixed inset-0 z-[25000] flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-sm p-0 sm:p-4 md:p-6 animate-fadeIn"
     @click.self="$emit('close')"
   >
     <div
-      class="w-full max-w-4xl max-h-[92vh] border rounded-2xl sm:rounded-[28px] shadow-2xl flex flex-col overflow-hidden"
+      class="w-full max-w-4xl h-[93dvh] sm:h-auto max-h-[93dvh] sm:max-h-[92vh] border rounded-t-3xl sm:rounded-[28px] shadow-2xl flex flex-col overflow-hidden"
       :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
     >
 
       <!-- NAGŁÓWEK MODALA -->
       <div
-        class="px-4 sm:px-6 py-4 border-b flex items-center justify-between gap-3 shrink-0"
+        class="px-4 sm:px-6 py-3.5 sm:py-4 border-b flex items-center justify-between gap-3 shrink-0"
         :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
       >
         <div class="flex items-center gap-3 min-w-0">
@@ -23,11 +23,11 @@
             {{ getInitials(form.name) }}
           </div>
           <div class="min-w-0">
-            <h3 class="text-sm sm:text-base font-black uppercase tracking-wider truncate">
-              {{ isEditing ? `Edycja pracownika: ${form.name}` : 'Nowy pracownik serwisu' }}
+            <h3 class="text-xs sm:text-base font-black uppercase tracking-wider truncate">
+              {{ isEditing ? `Edycja: ${form.name}` : 'Nowy pracownik serwisu' }}
             </h3>
-            <p class="text-[11px] font-semibold text-slate-400 truncate">
-              Dane kontaktowe, pojazd, nielimitowane uprawnienia oraz sprzęt pomiarowy
+            <p class="text-[10.5px] sm:text-[11px] font-semibold text-slate-400 truncate">
+              Dane kontaktowe, pojazd, uprawnienia i mierniki
             </p>
           </div>
         </div>
@@ -42,18 +42,64 @@
         </button>
       </div>
 
+      <!-- MOBILNY PRZEŁĄCZNIK 3 SEKCJI (< 640px — BRAK DŁUGIEGO PRZEWIJANIA) -->
+      <div
+        class="sm:hidden px-3.5 py-2 border-b shrink-0"
+        :class="isDark ? 'bg-slate-900/95 border-slate-800' : 'bg-slate-50 border-slate-200'"
+      >
+        <div
+          class="grid grid-cols-3 p-1 rounded-xl border gap-1"
+          :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-200/70 border-slate-200'"
+        >
+          <button
+            type="button"
+            @click="mobileFormSection = 'BASIC'"
+            class="py-1.5 px-2 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer truncate"
+            :class="mobileFormSection === 'BASIC'
+              ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+              : 'text-slate-400'"
+          >
+            Dane i Auto
+          </button>
+          <button
+            type="button"
+            @click="mobileFormSection = 'CERTS'"
+            class="py-1.5 px-2 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer truncate"
+            :class="mobileFormSection === 'CERTS'
+              ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+              : 'text-slate-400'"
+          >
+            Uprawn. ({{ certifications.length }})
+          </button>
+          <button
+            type="button"
+            @click="mobileFormSection = 'METERS'"
+            class="py-1.5 px-2 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer truncate"
+            :class="mobileFormSection === 'METERS'
+              ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+              : 'text-slate-400'"
+          >
+            Mierniki ({{ meters.length }})
+          </button>
+        </div>
+      </div>
+
       <!-- TREŚĆ FORMULARZA -->
       <form
         id="tech-form-modal"
+        novalidate
         @submit.prevent="handleSubmit"
-        class="flex-1 overflow-y-auto modal-scrollbar p-4 sm:p-6 space-y-6"
+        class="flex-1 overflow-y-auto modal-scrollbar p-3.5 sm:p-6 space-y-4 sm:space-y-6"
         :class="isDark ? 'bg-[#0b1120]' : 'bg-[#f4f6f8]'"
       >
 
         <!-- SEKCJA 1: DANE PODSTAWOWE, FLOTA I KOLOR STREFY -->
         <div
           class="border rounded-2xl p-4 sm:p-5 shadow-2xs space-y-4"
-          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          :class="[
+            isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200',
+            mobileFormSection !== 'BASIC' ? 'hidden sm:block' : ''
+          ]"
         >
           <div
             class="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5"
@@ -116,12 +162,21 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
             <div class="sm:col-span-2 lg:col-span-1">
               <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Imię i Nazwisko *</label>
-              <input v-model="form.name" type="text" required placeholder="np. Andrzej Kusoski" :class="inputClass" class="font-extrabold" />
+              <input
+                ref="nameInputRef"
+                v-model="form.name"
+                type="text"
+                required
+                placeholder="np. Andrzej Kusoski"
+                :class="[inputClass, nameMissingError ? '!border-rose-500' : '']"
+                class="font-extrabold"
+                @input="nameMissingError = false"
+              />
             </div>
 
             <div>
               <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Telefon służbowy</label>
-              <input v-model="form.phone" type="text" placeholder="np. +48 500 600 700" :class="inputClass" class="font-bold" />
+              <input v-model="form.phone" type="tel" inputmode="tel" placeholder="np. +48 500 600 700" :class="inputClass" class="font-bold" />
             </div>
 
             <div>
@@ -164,7 +219,10 @@
         <!-- SEKCJA 2: NIELIMITOWANY REJESTR UPRAWNIEŃ, BADAŃ I CERTYFIKATÓW -->
         <div
           class="border rounded-2xl p-4 sm:p-5 shadow-2xs space-y-4"
-          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          :class="[
+            isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200',
+            mobileFormSection !== 'CERTS' ? 'hidden sm:block' : ''
+          ]"
         >
           <div
             class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-3"
@@ -278,7 +336,10 @@
         <!-- SEKCJA 3: MIERNIKI SERWISOWE I WZORCOWANIE -->
         <div
           class="border rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3.5"
-          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          :class="[
+            isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200',
+            mobileFormSection !== 'METERS' ? 'hidden sm:block' : ''
+          ]"
         >
           <div
             class="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5"
@@ -343,17 +404,20 @@
 
       <!-- STOPKA MODALA -->
       <div
-        class="px-4 sm:px-6 py-3.5 border-t flex flex-wrap items-center justify-between gap-2 shrink-0"
+        class="px-4 sm:px-6 py-3.5 border-t flex items-center justify-between gap-2 shrink-0"
         :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+        style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));"
       >
         <button
           v-if="canManage && isEditing && props.techData?.id"
           type="button"
           @click="$emit('delete', props.techData.id)"
-          class="h-10 px-4 rounded-xl border text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
+          class="h-10 px-3 sm:px-4 rounded-xl border text-xs font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
           :class="isDark ? 'border-red-500/35 bg-red-500/15 text-red-300 hover:bg-red-500/25' : 'border-red-200 bg-red-50 hover:bg-red-100 text-red-600'"
+          title="Usuń pracownika"
         >
-          Usuń pracownika
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+          <span class="hidden sm:inline">Usuń pracownika</span>
         </button>
         <div v-else></div>
 
@@ -382,7 +446,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
 import { isTechActive } from '../stores/useTechniciansStore'
 import { useModalIntelligence } from '../composables/useModalIntelligence'
 import {
@@ -432,12 +496,17 @@ const defaultForm = () => ({
 const form = ref(defaultForm())
 const certifications = ref([])
 const meters = ref([])
+const mobileFormSection = ref('BASIC')
+const nameInputRef = ref(null)
+const nameMissingError = ref(false)
 
 let uidSeq = 1
 const makeUid = (pfx) => `${pfx}_${Date.now()}_${uidSeq++}`
 
 watch(() => props.show, (visible) => {
   if (!visible) return
+  mobileFormSection.value = 'BASIC'
+  nameMissingError.value = false
   const t = props.techData
   if (t) {
     form.value = {
@@ -514,7 +583,12 @@ const addMeterRow = () => {
 
 const handleSubmit = () => {
   const cleanName = String(form.value.name || '').trim()
-  if (!cleanName) return
+  if (!cleanName) {
+    mobileFormSection.value = 'BASIC'
+    nameMissingError.value = true
+    nextTick(() => nameInputRef.value?.focus())
+    return
+  }
 
   const base = {
     ...(props.techData ? JSON.parse(JSON.stringify(props.techData)) : {}),

@@ -81,26 +81,126 @@
         </div>
       </div>
 
-      <!-- Wiersz 2: Szukajka na górze -->
-      <div
-        class="relative w-full flex items-center rounded-xl border h-10 transition-colors focus-within:border-[var(--acc)]"
-        :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-2xs'"
-      >
-        <svg class="w-4 h-4 text-slate-400 ml-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-        <input
-          v-model="mobileSearchText"
-          type="search"
-          inputmode="search"
-          :placeholder="store.activeModule === 'ekoen' ? 'Szukaj Huba, satelity QP, miasta...' : 'Szukaj QP (np. 20536), miasta, klienta...'"
-          class="w-full h-full pl-2.5 pr-8 bg-transparent border-none text-xs font-bold focus:outline-none"
-          :class="isDark ? 'text-slate-100 placeholder:text-slate-500' : 'text-slate-800 placeholder:text-slate-400'"
-        />
+      <!-- Wiersz 2: Szukajka + Opiekun / Rozwiń Huby -->
+      <div class="flex items-center gap-2 relative">
+        <div
+          class="relative flex-1 min-w-0 flex items-center rounded-xl border h-10 transition-colors focus-within:border-[var(--acc)]"
+          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-2xs'"
+        >
+          <svg class="w-4 h-4 text-slate-400 ml-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input
+            v-model="mobileSearchText"
+            type="search"
+            inputmode="search"
+            :placeholder="store.activeModule === 'ekoen' ? 'Szukaj Huba, satelity QP, miasta...' : 'Szukaj QP (np. 20536), miasta, klienta...'"
+            class="w-full h-full pl-2.5 pr-8 bg-transparent border-none text-xs font-bold focus:outline-none"
+            :class="isDark ? 'text-slate-100 placeholder:text-slate-500' : 'text-slate-800 placeholder:text-slate-400'"
+          />
+          <button
+            v-if="mobileSearchText"
+            type="button"
+            @click="mobileSearchText = ''"
+            class="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 text-xs font-black cursor-pointer"
+          >✕</button>
+        </div>
+
         <button
-          v-if="mobileSearchText"
+          v-if="store.activeModule === 'ekoen' && ekoenGroups.length > 0"
           type="button"
-          @click="mobileSearchText = ''"
-          class="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 text-xs font-black cursor-pointer"
-        >✕</button>
+          @click="toggleExpandAllHubs"
+          class="h-10 px-3 rounded-xl border text-[10.5px] font-black uppercase tracking-wider shrink-0 cursor-pointer transition-colors"
+          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-700 shadow-2xs'"
+        >
+          {{ areAllHubsExpanded ? 'Zwiń ▲' : 'Rozwiń ▼' }}
+        </button>
+
+        <div v-else-if="mobileTechTabs.length > 0" class="relative shrink-0" @click.stop>
+          <button
+            type="button"
+            @click="isMobileTechOpen = !isMobileTechOpen"
+            class="h-10 px-3 rounded-xl border text-[10.5px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors"
+            :class="activeMobileTechTabs.length > 0
+              ? 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-xs'
+              : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-700 shadow-2xs')"
+          >
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+            <span class="max-w-[92px] truncate">
+              {{ activeMobileTechTabs.length === 1 ? activeMobileTechTabs[0].shortName : (activeMobileTechTabs.length > 1 ? `Tech (${activeMobileTechTabs.length})` : 'Opiekun') }}
+            </span>
+          </button>
+
+          <div
+            v-if="isMobileTechOpen"
+            class="absolute right-0 top-full mt-1.5 w-64 rounded-2xl border shadow-2xl z-[160] p-2.5 animate-fadeIn"
+            :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+          >
+            <div class="px-2 pb-2 mb-1.5 border-b flex items-center justify-between" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+              <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Filtr opiekuna stacji</span>
+              <button
+                v-if="activeMobileTechTabs.length > 0"
+                type="button"
+                @click="clearMobileTechFilters"
+                class="text-[10px] font-black text-rose-500 cursor-pointer"
+              >
+                Wyczyść
+              </button>
+            </div>
+            <div class="max-h-64 overflow-y-auto stations-custom-scrollbar space-y-1">
+              <button
+                v-for="techTab in mobileTechTabs"
+                :key="techTab.id"
+                type="button"
+                @click="toggleMobileTechFilter(techTab.id)"
+                class="w-full px-2.5 py-2 rounded-xl text-left text-xs font-extrabold flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                :class="(store.activeTabs || []).includes(techTab.id)
+                  ? 'bg-[var(--acc-soft)] text-[var(--acc)]'
+                  : (isDark ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-slate-50 text-slate-700')"
+              >
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: techTab.color || '#0ea5e9' }"></span>
+                  <span class="truncate">{{ techTab.shortName }}</span>
+                </div>
+                <span class="text-[10px] font-mono font-black opacity-75 shrink-0">{{ tabCounts[techTab.id] || 0 }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Wiersz 3: Przewijalne pigułki filtrów KPI na górze -->
+      <div class="flex items-center gap-1.5 overflow-x-auto stations-no-scrollbar pb-0.5 -mx-1 px-1">
+        <button
+          v-if="myTechTab && store.activeModule === 'ekoenergetyka'"
+          type="button"
+          @click="toggleMobileTechFilter(myTechTab.id)"
+          class="h-8 px-3 rounded-xl border text-[11px] font-black whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all active:scale-95 cursor-pointer"
+          :class="(store.activeTabs || []).includes(myTechTab.id)
+            ? 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-xs'
+            : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-700')"
+        >
+          <span>★ Moje</span>
+          <span class="text-[10px] font-mono opacity-85">{{ tabCounts[myTechTab.id] || 0 }}</span>
+        </button>
+
+        <button
+          v-for="pill in mobilePrimaryPills"
+          :key="pill.id"
+          type="button"
+          @click="setActiveTab(pill.id)"
+          class="h-8 px-3 rounded-xl border text-[11px] font-extrabold whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all active:scale-95 cursor-pointer"
+          :class="(store.activeTabs || ['ALL']).includes(pill.id)
+            ? (pill.filter === 'AWARIE'
+              ? 'bg-rose-500 text-white border-rose-500 shadow-xs'
+              : 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-xs')
+            : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-600')"
+        >
+          <span
+            v-if="pill.filter === 'AWARIE' && (tabCounts[pill.id] || 0) > 0 && !(store.activeTabs || []).includes(pill.id)"
+            class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse shrink-0"
+          ></span>
+          <span>{{ pill.mobileLabel }}</span>
+          <span class="text-[10px] font-mono font-black opacity-80">{{ tabCounts[pill.id] || 0 }}</span>
+        </button>
       </div>
     </div>
 
@@ -269,117 +369,10 @@
       />
     </div>
 
-    <!-- ===================================================================== -->
-    <!-- PRZEWIJALNA BELKA FILTRÓW KPI NA DOLE EKRANU MOBILNEGO (< 1024px)      -->
-    <!-- ===================================================================== -->
-    <div
-      class="lg:hidden sticky bottom-0 z-40 backdrop-blur-xl border-t px-2.5 py-2 shrink-0 flex items-center gap-1.5 overflow-x-auto stations-no-scrollbar"
-      :class="isDark ? 'bg-[#0b1120]/95 border-slate-800/90' : 'bg-white/95 border-slate-200/90 shadow-[0_-6px_20px_rgba(15,23,42,0.05)]'"
-    >
-      <!-- Przypięta pigułka "Moje stacje" (dla opiekuna) -->
-      <button
-        v-if="myTechTab && store.activeModule === 'ekoenergetyka'"
-        type="button"
-        @click="toggleMobileTechFilter(myTechTab.id)"
-        class="h-8 px-3 rounded-xl border text-[11px] font-black whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all active:scale-95 cursor-pointer"
-        :class="(store.activeTabs || []).includes(myTechTab.id)
-          ? 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-xs'
-          : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700')"
-      >
-        <span>★ Moje</span>
-        <span class="text-[10px] font-mono opacity-85">{{ tabCounts[myTechTab.id] || 0 }}</span>
-      </button>
-
-      <!-- Pigułki filtrów KPI (Wszystkie, Awarie, Brak GPS, Huby, Własne...) -->
-      <button
-        v-for="pill in mobilePrimaryPills"
-        :key="pill.id"
-        type="button"
-        @click="setActiveTab(pill.id)"
-        class="h-8 px-3 rounded-xl border text-[11px] font-extrabold whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all active:scale-95 cursor-pointer"
-        :class="(store.activeTabs || ['ALL']).includes(pill.id)
-          ? (pill.filter === 'AWARIE'
-            ? 'bg-rose-500 text-white border-rose-500 shadow-xs'
-            : 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-xs')
-          : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600')"
-      >
-        <span
-          v-if="pill.filter === 'AWARIE' && (tabCounts[pill.id] || 0) > 0 && !(store.activeTabs || []).includes(pill.id)"
-          class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse shrink-0"
-        ></span>
-        <span>{{ pill.mobileLabel }}</span>
-        <span class="text-[10px] font-mono font-black opacity-80">{{ tabCounts[pill.id] || 0 }}</span>
-      </button>
-
-      <!-- Wybór konkretnego opiekuna (w zakładce Ekoenergetyka) -->
-      <div v-if="store.activeModule === 'ekoenergetyka' && mobileTechTabs.length > 0" class="relative shrink-0" @click.stop>
-        <button
-          type="button"
-          @click="isMobileTechOpen = !isMobileTechOpen"
-          class="h-8 px-3 rounded-xl border text-[10.5px] font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
-          :class="activeMobileTechTabs.length > 0
-            ? 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-xs'
-            : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700')"
-        >
-          <span class="max-w-[96px] truncate">
-            {{ activeMobileTechTabs.length === 1 ? activeMobileTechTabs[0].shortName : (activeMobileTechTabs.length > 1 ? `Opiekun (${activeMobileTechTabs.length})` : 'Opiekun') }}
-          </span>
-          <span class="text-[9px]">▲</span>
-        </button>
-
-        <div
-          v-if="isMobileTechOpen"
-          class="fixed bottom-[112px] right-3 w-64 rounded-2xl border shadow-2xl z-[160] p-2.5 animate-fadeIn"
-          :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
-        >
-          <div class="px-2 pb-2 mb-1.5 border-b flex items-center justify-between" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
-            <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Filtr opiekuna stacji</span>
-            <button
-              v-if="activeMobileTechTabs.length > 0"
-              type="button"
-              @click="clearMobileTechFilters"
-              class="text-[10px] font-black text-rose-500 cursor-pointer"
-            >
-              Wyczyść
-            </button>
-          </div>
-          <div class="max-h-60 overflow-y-auto stations-custom-scrollbar space-y-1">
-            <button
-              v-for="techTab in mobileTechTabs"
-              :key="techTab.id"
-              type="button"
-              @click="toggleMobileTechFilter(techTab.id)"
-              class="w-full px-2.5 py-2 rounded-xl text-left text-xs font-extrabold flex items-center justify-between gap-2 transition-colors cursor-pointer"
-              :class="(store.activeTabs || []).includes(techTab.id)
-                ? 'bg-[var(--acc-soft)] text-[var(--acc)]'
-                : (isDark ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-slate-50 text-slate-700')"
-            >
-              <div class="flex items-center gap-2 min-w-0">
-                <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: techTab.color || '#0ea5e9' }"></span>
-                <span class="truncate">{{ techTab.shortName }}</span>
-              </div>
-              <span class="text-[10px] font-mono font-black opacity-75 shrink-0">{{ tabCounts[techTab.id] || 0 }}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Szybkie Rozwiń / Zwiń dla Hubów Ekoen -->
-      <button
-        v-if="store.activeModule === 'ekoen' && ekoenGroups.length > 0"
-        type="button"
-        @click="toggleExpandAllHubs"
-        class="h-8 px-3 rounded-xl border text-[10.5px] font-black uppercase tracking-wider shrink-0 cursor-pointer transition-colors whitespace-nowrap"
-        :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'"
-      >
-        {{ areAllHubsExpanded ? 'Zwiń ▲' : 'Rozwiń ▼' }}
-      </button>
-    </div>
-
-    <!-- TOAST (na mobile nad dolną belką filtrów i dokiem) -->
+    <!-- TOAST (na mobile uniesiony nad Dolny Dok) -->
     <div
       v-show="toast.show"
-      class="fixed bottom-[114px] lg:bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
+      class="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
       :style="{
         backgroundColor: activeAccentHex,
         boxShadow: `0 10px 30px ${hexWithAlpha(activeAccentHex, 0.45)}`

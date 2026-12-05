@@ -687,89 +687,200 @@ const enforceDefaultGreenForNonDev = () => {
 }
 enforceDefaultGreenForNonDev()
 
+const ACTIVE_VIEW_STORAGE_KEY = 'ekoen_active_view'
+const VALID_INTERNAL_VIEWS = new Set([
+  'dashboard', 'tickets', 'clients', 'schedule', 'analytics',
+  'billings', 'storage', 'technicians', 'stations', 'map', 'offers', 'settings'
+])
+
+const persistActiveView = (viewName) => {
+  if (!viewName || !VALID_INTERNAL_VIEWS.has(viewName)) return
+  try {
+    sessionStorage.setItem(ACTIVE_VIEW_STORAGE_KEY, viewName)
+    localStorage.setItem(ACTIVE_VIEW_STORAGE_KEY, viewName)
+  } catch (_) {}
+}
+
+const clearPersistedActiveView = () => {
+  try {
+    sessionStorage.removeItem(ACTIVE_VIEW_STORAGE_KEY)
+    localStorage.removeItem(ACTIVE_VIEW_STORAGE_KEY)
+  } catch (_) {}
+}
+
 const resolveHomeView = () => {
   if (isMobileViewport.value || uiMode.value === 'modern') return 'dashboard'
   return resolveDesktopClassicHome()
 }
 
-currentActiveView.value = resolveHomeView()
-
-// --- STRAŻNIK HISTORII SPA (PRZYCISK WSTECZ WRACA NA BENTO / STRONĘ GŁÓWNĄ) ---
-let isHandlingPopState = false
-let historyGuardArmed = false
-
-const armSpaHistoryGuard = () => {
-  if (typeof window === 'undefined' || !window.history?.pushState) return
+const resolveRestoredOrHomeView = () => {
   try {
-    if (!historyGuardArmed) {
-      window.history.replaceState({ ekoenSpa: 'anchor' }, '')
-      window.history.pushState({ ekoenSpa: 'home' }, '')
-      historyGuardArmed = true
-    }
-    const home = resolveHomeView()
-    if (currentActiveView.value !== home && window.history.state?.ekoenSpa !== 'panel') {
-      window.history.pushState({ ekoenSpa: 'panel', view: currentActiveView.value }, '')
+    const saved = sessionStorage.getItem(ACTIVE_VIEW_STORAGE_KEY) || localStorage.getItem(ACTIVE_VIEW_STORAGE_KEY) || ''
+    if (saved && VALID_INTERNAL_VIEWS.has(saved)) {
+      if (saved === 'dashboard' && !isMobileViewport.value && uiMode.value === 'classic') {
+        return resolveDesktopClassicHome()
+      }
+      if (saved === 'offers' && authStore.user && !authStore.offerPermissions?.canViewPanel) {
+        return resolveHomeView()
+      }
+      return saved
     }
   } catch (_) {}
+  return resolveHomeView()
+}
+
+currentActiveView.value = resolveRestoredOrHomeView()
+
+// --- STRAŻNIK HISTORII SPA (OBSŁUGA GAS TOP-FRAME + GESTÓW MOBILNYCH) ---
+let isHandlingPopState = false
+let historyGuardArmed = false
+let userGestureHistoryArmed = false
+let currentHistoryTier = 'home' // 'home' | 'panel'
+
+const hasGasHistoryApi = () =>
+  typeof google !== 'undefined' &&
+  Boolean(google.script?.history?.push && google.script?.history?.replace && google.script?.history?.setChangeHandler)
+
+const writeSpaHistory = (mode, stateObj, hashTag) => {
+  const cleanHash = String(hashTag || 'home').replace(/^#/, '')
+  if (hasGasHistoryApi()) {
+    try {
+      google.script.history[mode](stateObj, {}, cleanHash)
+      return
+    } catch (_) {}
+  }
+  if (typeof window === 'undefined' || !window.history?.[mode === 'push' ? 'pushState' : 'replaceState']) return
+  const fn = mode === 'push' ? 'pushState' : 'replaceState'
+  try {
+    window.history[fn](stateObj, '', `#${cleanHash}`)
+  } catch (_) {
+    try { window.history[fn](stateObj, '') } catch (_2) {}
+  }
+}
+
+const armSpaHistoryGuard = () => {
+  const home = resolveHomeView()
+  if (!historyGuardArmed) {
+    writeSpaHistory('replace', { ekoenSpa: 'home' }, home)
+    currentHistoryTier = 'home'
+    historyGuardArmed = true
+  }
+  if (currentActiveView.value !== home && currentHistoryTier !== 'panel') {
+    writeSpaHistory('push', { ekoenSpa: 'panel', view: currentActiveView.value }, currentActiveView.value)
+    currentHistoryTier = 'panel'
+  }
+}
+
+// Uzbrojenie wpisu historii wewnątrz pierwszego prawdziwego dotyku/kliknięcia (wymagane przez Chrome/Safari Mobile po F5)
+const armHistoryOnFirstUserGesture = () => {
+  if (userGestureHistoryArmed || !isAuthenticated.value) return
+  userGestureHistoryArmed = true
+  const home = resolveHomeView()
+  writeSpaHistory('replace', { ekoenSpa: 'home' }, home)
+  if (currentActiveView.value !== home) {
+    writeSpaHistory('push', { ekoenSpa: 'panel', view: currentActiveView.value }, currentActiveView.value)
+    currentHistoryTier = 'panel'
+  } else {
+    writeSpaHistory('push', { ekoenSpa: 'home' }, home)
+    currentHistoryTier = 'home'
+  }
+  historyGuardArmed = true
 }
 
 const syncHistoryForActiveView = (nextView) => {
-  if (isHandlingPopState || typeof window === 'undefined' || !window.history?.pushState) return
+  if (isHandlingPopState) return
   if (!historyGuardArmed) armSpaHistoryGuard()
-  try {
-    const home = resolveHomeView()
-    const curState = window.history.state?.ekoenSpa
-    if (nextView !== home) {
-      if (curState === 'panel') {
-        window.history.replaceState({ ekoenSpa: 'panel', view: nextView }, '')
-      } else {
-        window.history.pushState({ ekoenSpa: 'panel', view: nextView }, '')
-      }
-    } else if (curState === 'panel') {
-      window.history.replaceState({ ekoenSpa: 'home' }, '')
+  const home = resolveHomeView()
+
+  if (nextView !== home) {
+    if (currentHistoryTier === 'panel') {
+      writeSpaHistory('replace', { ekoenSpa: 'panel', view: nextView }, nextView)
+    } else {
+      writeSpaHistory('push', { ekoenSpa: 'panel', view: nextView }, nextView)
+      currentHistoryTier = 'panel'
     }
-  } catch (_) {}
+  } else if (currentHistoryTier === 'panel') {
+    writeSpaHistory('replace', { ekoenSpa: 'home' }, home)
+    currentHistoryTier = 'home'
+  }
 }
 
 const showDevSpotlight = ref(false)
 const devNotesStore = useDevNotesStore()
 
-const handleBrowserPopState = (ev) => {
-  if (!isAuthenticated.value) return
+const handleSpaBackNavigation = (rawState = null) => {
+  if (!isAuthenticated.value || isHandlingPopState) return
+
   if (showDevSpotlight.value) {
     showDevSpotlight.value = false
-    try { window.history.pushState({ ekoenSpa: 'panel' }, '') } catch (_) {}
+    writeSpaHistory('push', { ekoenSpa: currentHistoryTier, view: currentActiveView.value }, currentActiveView.value)
     return
   }
-  const home = resolveHomeView()
 
+  // Pozwól otwartym szufladom mobilnym (np. podglądowi części w Magazynie) zamknąć się jako pierwszym
+  if (typeof window !== 'undefined') {
+    const subBackEv = new CustomEvent('ekoen:mobile-back', { cancelable: true })
+    const notIntercepted = window.dispatchEvent(subBackEv)
+    if (!notIntercepted) {
+      writeSpaHistory('push', { ekoenSpa: 'panel', view: currentActiveView.value }, currentActiveView.value)
+      currentHistoryTier = 'panel'
+      return
+    }
+  }
+
+  const home = resolveHomeView()
   if (currentActiveView.value !== home) {
     isHandlingPopState = true
+    currentHistoryTier = 'home'
     currentActiveView.value = home
+    persistActiveView(home)
     isMobileMenuOpen.value = false
-    try {
-      if (!ev.state || ev.state.ekoenSpa === 'anchor') {
-        window.history.pushState({ ekoenSpa: 'home' }, '')
-      }
-    } catch (_) {}
+    if (!rawState || rawState.ekoenSpa === 'anchor') {
+      writeSpaHistory('replace', { ekoenSpa: 'home' }, home)
+    }
     nextTick(() => { isHandlingPopState = false })
     return
   }
 
-  // Jesteśmy już na Dashboardzie (Bento) lub Głównej (Klasyczny) — blokujemy wyrzucenie ze strony
+  // Jesteśmy już na Bento (mobile) lub karcie domyślnej (PC) — podtrzymujemy kotwicę przed wyjściem ze strony
+  currentHistoryTier = 'home'
+  writeSpaHistory('push', { ekoenSpa: 'home' }, home)
+}
+
+const handleBrowserPopState = (ev) => {
+  if (hasGasHistoryApi()) return
+  handleSpaBackNavigation(ev?.state || null)
+}
+
+const installGasHistoryHandler = () => {
+  if (!hasGasHistoryApi()) return
   try {
-    window.history.pushState({ ekoenSpa: 'home' }, '')
+    google.script.history.setChangeHandler((e) => {
+      handleSpaBackNavigation(e?.state || null)
+    })
   } catch (_) {}
 }
 
 const changeView = (viewName) => {
   if (viewName === 'offers' && !authStore.offerPermissions.canViewPanel) return
+  if (!userGestureHistoryArmed && isAuthenticated.value) {
+    userGestureHistoryArmed = true
+    const home = resolveHomeView()
+    writeSpaHistory('replace', { ekoenSpa: 'home' }, home)
+    currentHistoryTier = 'home'
+    historyGuardArmed = true
+  }
   currentActiveView.value = viewName
   isMobileMenuOpen.value = false
+  if (isAuthenticated.value) {
+    persistActiveView(viewName)
+    syncHistoryForActiveView(viewName)
+  }
 }
 
 watch(currentActiveView, (nextView) => {
   if (isAuthenticated.value) {
+    persistActiveView(nextView)
     syncHistoryForActiveView(nextView)
   }
 })
@@ -1016,7 +1127,9 @@ const handleSpotlightNavigate = ({ view, query }) => {
 
 onMounted(() => {
   installGasTrashActorProxy()
+  installGasHistoryHandler()
   window.addEventListener('resize', handleAppViewportResize)
+  window.addEventListener('pointerdown', armHistoryOnFirstUserGesture, true)
   window.addEventListener('ekoen:open-logistics', handleOpenLogisticsJump)
   window.addEventListener('ekoen:switch-view', handleGlobalSwitchView)
   window.addEventListener('ekoen:auth-expired', handleLogout)
@@ -1026,12 +1139,13 @@ onMounted(() => {
   window.addEventListener('keydown', handleGlobalAltKeydown, true)
 
   if (authStore.user) {
-    grantAccess(authStore.user)
+    grantAccess(authStore.user, true)
   }
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', handleAppViewportResize)
+  window.removeEventListener('pointerdown', armHistoryOnFirstUserGesture, true)
   window.removeEventListener('ekoen:open-logistics', handleOpenLogisticsJump)
   window.removeEventListener('ekoen:switch-view', handleGlobalSwitchView)
   window.removeEventListener('ekoen:auth-expired', handleLogout)
@@ -1132,7 +1246,7 @@ function handleFormLogin() {
   }
 }
 
-function grantAccess(userData) {
+function grantAccess(userData, isSessionRestore = false) {
   const normalizedRole = String(userData.role || 'EMPLOYEE').trim().toUpperCase()
   const resolvedEmail = userData.email || userData.username || ''
 
@@ -1177,7 +1291,8 @@ function grantAccess(userData) {
   }
 
   isAuthenticated.value = true
-  currentActiveView.value = resolveHomeView()
+  currentActiveView.value = isSessionRestore ? resolveRestoredOrHomeView() : resolveHomeView()
+  persistActiveView(currentActiveView.value)
   armSpaHistoryGuard()
 }
 
@@ -1185,6 +1300,7 @@ function handleLogout() {
   showDevSpotlight.value = false
   devNotesStore.resetMemory()
   clearShortcutFilter()
+  clearPersistedActiveView()
   settingsStore.stopFeedbackSync()
   authStore.logout()
   localStorage.removeItem('ekoen_user_session')

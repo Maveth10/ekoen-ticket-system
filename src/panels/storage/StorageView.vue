@@ -11,10 +11,160 @@
   >
 
     <!-- ========================================================================= -->
-    <!-- WIDOK V1 (Akordeony + Prawy Panel Szczegółów)                             -->
+    <!-- WIDOK V1 + ZAWSZE NA URZĄDZENIACH MOBILNYCH (< 1024px)                    -->
     <!-- ========================================================================= -->
-    <template v-if="settingsStore.warehouseViewMode === 'v1' || !settingsStore.warehouseViewMode">
-      <div class="shrink-0">
+    <template v-if="isMobileScreen || settingsStore.warehouseViewMode === 'v1' || !settingsStore.warehouseViewMode">
+
+      <!-- 1A. MOBILNY NAGŁÓWEK MAGAZYNU (< 1024px — SZUKAJKA + PIGUŁKI KPI U GÓRY) -->
+      <div
+        class="lg:hidden sticky top-0 z-40 backdrop-blur-xl border-b px-3.5 pt-3 pb-2.5 space-y-2.5 shrink-0 transition-colors"
+        :class="isDark ? 'bg-[#0b1120]/95 border-slate-800/90' : 'bg-[#f4f6f8]/95 border-slate-200/90'"
+      >
+        <!-- Wiersz 1: Tytuł + Licznik + Przełącznik 3 modułów + Dodaj część -->
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <h1 class="text-base font-black tracking-tight truncate" :class="isDark ? 'text-white' : 'text-slate-900'">
+              Magazyn
+            </h1>
+            <span
+              class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-black border shrink-0"
+              :class="isDark ? 'bg-slate-900 border-slate-800 text-[var(--acc)]' : 'bg-white border-slate-200 text-[var(--acc)]'"
+            >
+              {{ visibleCount }}/{{ store.activeModule === 'logs' ? store.logs.length : store.parts.length }}
+            </span>
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <div
+              class="flex p-0.5 rounded-xl border"
+              :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-200/70 border-slate-200'"
+            >
+              <button
+                v-for="mv in [
+                  { value: 'zg_central', label: 'Centralny' },
+                  { value: 'mobile', label: 'W Terenie' },
+                  { value: 'logs', label: 'Historia' }
+                ]"
+                :key="mv.value"
+                type="button"
+                @click="switchModule(mv.value)"
+                class="px-2.5 py-1 rounded-lg text-[9.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                :class="store.activeModule === mv.value
+                  ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                  : 'text-slate-400'"
+              >
+                {{ mv.label }}
+              </button>
+            </div>
+
+            <button
+              v-if="canManage && store.activeModule !== 'logs'"
+              type="button"
+              @click.stop="openAddPartModal(null)"
+              class="h-8 w-8 sm:w-auto sm:px-3 rounded-xl border text-[11px] font-black uppercase flex items-center justify-center gap-1 active:scale-95 transition-all cursor-pointer"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700 shadow-2xs'"
+              title="Dodaj nową część lub pojazd"
+            >
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span class="hidden sm:inline">Nowa</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Wiersz 2: Szukajka + Szybki przycisk Ruch/Zużycie + Rozwiń/Zwiń -->
+        <div class="flex items-center gap-1.5">
+          <div
+            class="relative flex-1 min-w-0 flex items-center rounded-xl border h-10 transition-colors focus-within:border-[var(--acc)]"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-2xs'"
+          >
+            <svg class="w-4 h-4 text-slate-400 ml-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input
+              v-model="mobileSearchText"
+              type="search"
+              inputmode="search"
+              :placeholder="store.activeModule === 'logs' ? 'Szukaj operacji, SKU, zlecenia...' : 'Szukaj części, SKU, kategorii...'"
+              class="w-full h-full pl-2.5 pr-8 bg-transparent border-none text-xs font-bold focus:outline-none"
+              :class="isDark ? 'text-slate-100 placeholder:text-slate-500' : 'text-slate-800 placeholder:text-slate-400'"
+            />
+            <button
+              v-if="mobileSearchText"
+              type="button"
+              @click="mobileSearchText = ''"
+              class="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 text-xs font-black cursor-pointer"
+            >✕</button>
+          </div>
+
+          <button
+            type="button"
+            @click="openMovementModal('', isTechnician ? 'ZUŻYCIE' : 'PRZESUNIĘCIE', '', '')"
+            class="h-10 px-3 rounded-xl bg-[var(--acc)] text-white text-[10.5px] font-black uppercase tracking-wider flex items-center gap-1.5 shrink-0 shadow-sm active:scale-95 transition-transform cursor-pointer"
+          >
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M17 3v18"/><path d="m21 7-4-4-4 4"/><path d="M7 21V3"/><path d="m3 17 4 4 4-4"/></svg>
+            <span>{{ isTechnician ? 'Zużycie' : 'Ruch' }}</span>
+          </button>
+
+          <button
+            v-if="store.activeModule !== 'logs' && groupedParts.length > 0"
+            type="button"
+            @click="toggleExpandAllStorageGroups"
+            class="h-10 px-2.5 rounded-xl border text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer transition-colors"
+            :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-700 shadow-2xs'"
+          >
+            {{ areAllStorageGroupsExpanded ? 'Zwiń ▲' : 'Rozwiń ▼' }}
+          </button>
+        </div>
+
+        <!-- Wiersz 3: Przewijalne pigułki filtrów KPI u góry -->
+        <div class="flex items-center gap-1.5 overflow-x-auto storage-no-scrollbar pb-0.5 -mx-1 px-1">
+          <!-- Szybki skrót "Moje auto" dla zalogowanego serwisanta -->
+          <button
+            v-if="myStorageTechObj"
+            type="button"
+            @click="focusMyVanInventory"
+            class="h-8 px-3 rounded-xl border text-[11px] font-black whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all active:scale-95 cursor-pointer"
+            :class="isMyVanFocused
+              ? 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-xs'
+              : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-700')"
+          >
+            <span>★ Moje auto</span>
+            <span class="text-[10px] font-mono opacity-85">{{ myStorageTechQty }}</span>
+          </button>
+
+          <button
+            v-for="pill in mobileStoragePills"
+            :key="pill.id"
+            type="button"
+            @click="setActiveTab(pill.id)"
+            class="h-8 px-3 rounded-xl border text-[11px] font-extrabold whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all active:scale-95 cursor-pointer"
+            :class="(store.activeTabs || ['ALL']).includes(pill.id)
+              ? (pill.filter === 'LOW_STOCK'
+                ? 'bg-rose-500 text-white border-rose-500 shadow-xs'
+                : 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-xs')
+              : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-600')"
+          >
+            <span
+              v-if="pill.filter === 'LOW_STOCK' && (tabCounts[pill.id] || 0) > 0 && !(store.activeTabs || []).includes(pill.id)"
+              class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse shrink-0"
+            ></span>
+            <span>{{ pill.mobileLabel }}</span>
+            <span class="text-[10px] font-mono font-black opacity-80">{{ tabCounts[pill.id] || 0 }}</span>
+          </button>
+
+          <!-- Szybka zmiana limitu niskiego stanu (gdy filtr Niski Stan jest aktywny) -->
+          <div
+            v-if="store.activeModule !== 'logs' && (store.activeTabs || []).includes('LOW_STOCK')"
+            class="h-8 px-1.5 rounded-xl border flex items-center gap-1 shrink-0"
+            :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
+          >
+            <button type="button" @click="adjustLowStockThreshold(-1)" class="w-6 h-6 rounded-lg font-black text-xs hover:text-rose-500 cursor-pointer">−</button>
+            <span class="text-[10px] font-mono font-black px-1">≤{{ store.lowStockThreshold }}</span>
+            <button type="button" @click="adjustLowStockThreshold(1)" class="w-6 h-6 rounded-lg font-black text-xs hover:text-[var(--acc)] cursor-pointer">+</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 1B. WIDOK DESKTOPOWY NAGŁÓWKA (>= 1024px — BEZ ZMIAN) -->
+      <div class="hidden lg:block shrink-0">
         <UniversalKpi
           title="Magazyn i Flota"
           subtitle="Logistyka zasobów centralnych, mobilnych i zużyć."
@@ -232,19 +382,19 @@
             </div>
           </div>
 
-          <!-- PRAWY PANEL SZCZEGÓŁÓW (STICKY NA DESKTOPIE + SZUFLADA NA MOBILE PO KLIKNIĘCIU CZĘŚCI) -->
+          <!-- PRAWY PANEL SZCZEGÓŁÓW (STICKY NA DESKTOPIE + BOTTOM SHEET NA MOBILE PO KLIKNIĘCIU CZĘŚCI) -->
           <div
             v-show="store.activeModule !== 'logs'"
             :class="[
               activePartDetails && store.lockedPartId
-                ? 'fixed inset-0 z-[220] bg-slate-950/70 backdrop-blur-xs p-3 flex items-end sm:items-center justify-center lg:static lg:bg-transparent lg:backdrop-blur-none lg:p-0 lg:block'
+                ? 'fixed inset-0 z-[11500] bg-slate-950/70 backdrop-blur-xs p-0 sm:p-4 flex items-end sm:items-center justify-center lg:static lg:z-auto lg:bg-transparent lg:backdrop-blur-none lg:p-0 lg:block'
                 : 'hidden lg:block',
               'lg:w-[350px] xl:w-[410px] shrink-0 relative'
             ]"
             @click.self="store.lockedPartId = null"
           >
             <div
-              class="storage-card w-full max-w-lg lg:max-w-none max-h-[85vh] lg:max-h-none lg:sticky lg:top-6 flex flex-col border rounded-2xl shadow-xl lg:shadow-sm overflow-hidden transition-colors lg:h-[calc(100vh-120px)]"
+              class="storage-card w-full max-w-lg lg:max-w-none max-h-[88dvh] lg:max-h-none lg:sticky lg:top-6 flex flex-col border rounded-t-3xl sm:rounded-2xl shadow-2xl lg:shadow-sm overflow-hidden transition-colors lg:h-[calc(100vh-120px)]"
               :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
             >
               <template v-if="!activePartDetails">
@@ -308,16 +458,20 @@
                   </div>
 
                   <div
-                    class="p-4 sm:p-5 border-b shrink-0 grid grid-cols-2 gap-2 text-center"
+                    class="p-3.5 sm:p-5 border-b shrink-0 grid grid-cols-3 gap-2 text-center"
                     :class="isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-100 bg-white'"
                   >
                     <div class="border rounded-xl p-2" :class="isDark ? 'border-slate-800 bg-[#0b1120]/70' : 'border-slate-200 bg-slate-50'">
-                      <p class="text-[9px] font-extrabold text-slate-400 uppercase tracking-widest mb-1">Magazyn Centralny</p>
-                      <p class="text-lg font-black" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ parseInt(activePartDetails.zg_stock, 10) || 0 }}</p>
+                      <p class="text-[8.5px] font-extrabold text-slate-400 uppercase tracking-widest mb-0.5">Centrala ZG</p>
+                      <p class="text-base sm:text-lg font-mono font-black" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ parseInt(activePartDetails.zg_stock, 10) || 0 }}</p>
+                    </div>
+                    <div class="border rounded-xl p-2" :class="isDark ? 'border-slate-800 bg-[#0b1120]/70' : 'border-slate-200 bg-slate-50'">
+                      <p class="text-[8.5px] font-extrabold text-slate-400 uppercase tracking-widest mb-0.5">Filia WAW</p>
+                      <p class="text-base sm:text-lg font-mono font-black" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ parseInt(activePartDetails.warsaw_stock, 10) || 0 }}</p>
                     </div>
                     <div class="border rounded-xl p-2" :class="isDark ? 'border-red-500/30 bg-red-500/10' : 'border-red-200 bg-red-50'">
-                      <p class="text-[9px] font-extrabold text-red-400 uppercase tracking-widest mb-1">Zużyte łącznie</p>
-                      <p class="text-lg font-black text-red-500">{{ parseInt(activePartDetails.used_stock, 10) > 0 ? parseInt(activePartDetails.used_stock, 10) : '-' }}</p>
+                      <p class="text-[8.5px] font-extrabold text-red-400 uppercase tracking-widest mb-0.5">Zużyte</p>
+                      <p class="text-base sm:text-lg font-mono font-black text-red-500">{{ parseInt(activePartDetails.used_stock, 10) > 0 ? parseInt(activePartDetails.used_stock, 10) : '-' }}</p>
                     </div>
                   </div>
 
@@ -373,6 +527,43 @@
                         </div>
                       </div>
                     </div>
+                  </div>
+
+                  <!-- Mobilny pasek szybkich operacji w stopce szuflady (< 1024px) -->
+                  <div
+                    class="lg:hidden p-3.5 border-t shrink-0 grid gap-2"
+                    :class="[
+                      isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200',
+                      canManage ? 'grid-cols-3' : 'grid-cols-2'
+                    ]"
+                    style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));"
+                  >
+                    <button
+                      type="button"
+                      @click.stop="openMovementModal((activePartDetails.id_sku || activePartDetails.sku), 'PRZESUNIĘCIE', 'ZG', myStorageTechObj?.id || 'WA')"
+                      class="h-10 rounded-xl border border-[var(--acc-border)] text-[var(--acc)] text-[10px] font-black uppercase tracking-wider cursor-pointer active:scale-95 transition-transform"
+                      :class="isDark ? 'bg-[#0b1120]' : 'bg-slate-50'"
+                    >
+                      {{ isTechnician ? 'Na moje auto' : 'Przesuń' }}
+                    </button>
+
+                    <button
+                      v-if="canManage"
+                      type="button"
+                      @click.stop="openMovementModal((activePartDetails.id_sku || activePartDetails.sku), 'DOSTAWA', '', 'ZG')"
+                      class="h-10 rounded-xl border border-[var(--acc-border)] text-[var(--acc)] text-[10px] font-black uppercase tracking-wider cursor-pointer active:scale-95 transition-transform"
+                      :class="isDark ? 'bg-[#0b1120]' : 'bg-slate-50'"
+                    >
+                      + Dostawa
+                    </button>
+
+                    <button
+                      type="button"
+                      @click.stop="openMovementModal((activePartDetails.id_sku || activePartDetails.sku), 'ZUŻYCIE', myStorageTechObj?.id || 'ZG', '')"
+                      class="h-10 rounded-xl bg-[var(--acc)] text-white text-[10px] font-black uppercase tracking-wider shadow-sm cursor-pointer active:scale-95 transition-transform"
+                    >
+                      Zużycie
+                    </button>
                   </div>
                 </div>
               </template>
@@ -596,10 +787,10 @@
       </div>
     </div>
 
-    <!-- POWIADOMIENIE TOAST -->
+    <!-- POWIADOMIENIE TOAST (na mobile nad Dolnym Dokiem) -->
     <div
       v-show="toast.show"
-      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
+      class="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[12500] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
       :style="{
         backgroundColor: activeAccentHex,
         boxShadow: `0 10px 30px ${hexWithAlpha(activeAccentHex, 0.45)}`
@@ -675,6 +866,29 @@ const {
   effectWrapperClass,
   hexWithAlpha
 } = useModalIntelligence()
+
+const isMobileScreen = ref(typeof window !== 'undefined' ? window.innerWidth < 1024 : false)
+const handleStorageResize = () => {
+  if (typeof window !== 'undefined') isMobileScreen.value = window.innerWidth < 1024
+}
+
+const handleStorageMobileBack = (e) => {
+  if (isMobileScreen.value && store.lockedPartId) {
+    e.preventDefault()
+    store.lockedPartId = null
+  }
+}
+
+const mobileSearchText = computed({
+  get: () => store.searchQueriesMain?.[0]?.text || '',
+  set: (val) => {
+    if (!Array.isArray(store.searchQueriesMain) || store.searchQueriesMain.length === 0) {
+      store.searchQueriesMain = [{ id: 'sq_' + Date.now(), logic: 'AND', text: val }]
+    } else {
+      store.searchQueriesMain[0].text = val
+    }
+  }
+})
 
 const logsPage = ref(1)
 const LOGS_PER_PAGE = 80
@@ -992,6 +1206,74 @@ const visibleKpiTabs = computed(() => {
   if (store.activeModule === 'logs') return store.kpiTabs.filter(t => t.id !== 'LOW_STOCK')
   return store.kpiTabs
 })
+
+const mobileStoragePills = computed(() =>
+  visibleKpiTabs.value
+    .filter(t => t && !t.isHidden)
+    .map(t => ({
+      ...t,
+      mobileLabel: t.filter === 'ALL'
+        ? (store.activeModule === 'mobile' ? 'Cały teren' : (store.activeModule === 'logs' ? 'Wszystkie' : 'Katalog'))
+        : (t.filter === 'LOW_STOCK' ? `Niski stan ≤${store.lowStockThreshold}` : t.name)
+    }))
+)
+
+const myStorageTechObj = computed(() =>
+  (store.techs || []).find(t => isMyTechRecord(t)) || null
+)
+
+const myStorageTechQty = computed(() => {
+  const me = myStorageTechObj.value
+  if (!me?.name) return 0
+  return (store.parts || []).reduce((sum, p) => sum + getTechStockOnPart(p, me.name), 0)
+})
+
+const isMyVanFocused = computed(() => {
+  const me = myStorageTechObj.value
+  if (!me || store.activeModule !== 'mobile') return false
+  const exp = store.expandedCategoriesMobile || []
+  return exp.length === 1 && exp[0] === me.id
+})
+
+const focusMyVanInventory = () => {
+  const me = myStorageTechObj.value
+  if (!me) return
+  if (isMyVanFocused.value) {
+    store.expandedCategoriesMobile = ['WIDOK OGÓLNY (WSZYSTKIE CZĘŚCI)']
+    store.saveTabsConfiguration()
+    return
+  }
+  if (store.activeModule !== 'mobile') {
+    store.activeModule = 'mobile'
+    store.loadTabsConfiguration()
+  }
+  store.activeTabs = ['ALL']
+  store.expandedCategoriesMobile = [me.id]
+  localStorage.setItem('EKOEN_EXPANDED_mobile', JSON.stringify([me.id]))
+  store.saveTabsConfiguration()
+}
+
+const areAllStorageGroupsExpanded = computed(() => {
+  if (store.activeModule === 'logs' || groupedParts.value.length === 0) return false
+  const exp = store.activeModule === 'zg_central'
+    ? (store.expandedCategoriesZG || [])
+    : (store.expandedCategoriesMobile || [])
+  return groupedParts.value.every(g => exp.includes(g.id))
+})
+
+const toggleExpandAllStorageGroups = () => {
+  const next = areAllStorageGroupsExpanded.value ? [] : groupedParts.value.map(g => g.id)
+  if (store.activeModule === 'zg_central') store.expandedCategoriesZG = next
+  else store.expandedCategoriesMobile = next
+  localStorage.setItem(`EKOEN_EXPANDED_${store.activeModule}`, JSON.stringify(next))
+  store.saveTabsConfiguration()
+}
+
+const adjustLowStockThreshold = (delta) => {
+  const cur = Number(store.lowStockThreshold) || 0
+  store.lowStockThreshold = Math.max(0, Math.min(99, cur + delta))
+  saveUserConfig()
+}
 
 const evaluateStorageTab = (item, tab) => {
   if (tab.filter === 'ALL') return true
@@ -1351,6 +1633,8 @@ const performSilentRefresh = () => {
 }
 
 onMounted(() => {
+  window.addEventListener('resize', handleStorageResize)
+  window.addEventListener('ekoen:mobile-back', handleStorageMobileBack)
   loadStorageUiConfig()
 
   if (!store.activeTabs || store.activeTabs.length === 0) {
@@ -1369,6 +1653,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('resize', handleStorageResize)
+  window.removeEventListener('ekoen:mobile-back', handleStorageMobileBack)
   if (refreshInterval) {
     clearInterval(refreshInterval)
   }
@@ -1376,6 +1662,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.storage-no-scrollbar::-webkit-scrollbar { display: none; }
+.storage-no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
 .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 10px; }

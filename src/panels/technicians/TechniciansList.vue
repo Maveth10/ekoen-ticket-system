@@ -96,10 +96,11 @@
               </kbd>
               <span
                 v-if="tech.base_city"
-                class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-md border shrink-0"
+                class="inline-flex items-center gap-1 text-[9.5px] font-extrabold px-2 py-0.5 rounded-md border shrink-0"
                 :class="isDark ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-white/90 text-slate-600 border-slate-200'"
               >
-                📍 {{ tech.base_city }}
+                <svg class="w-3 h-3 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+                <span>{{ tech.base_city }}</span>
               </span>
               <span
                 v-if="isTechActive(tech) && getTechStats(tech).isAbsentToday"
@@ -184,52 +185,62 @@
           </div>
         </div>
 
-        <!-- Prawa sekcja: żywe liczniki operacyjne + strzałka -->
+        <!-- Prawa sekcja: żywe liczniki operacyjne (kliknięcie otwiera od razu daną zakładkę) + strzałka -->
         <div class="flex items-center gap-2.5 shrink-0 ml-auto">
-          <div class="hidden sm:flex items-center gap-2">
-            <div
-              class="flex flex-col items-center min-w-[54px] px-2 py-1 rounded-xl border shadow-2xs"
+          <div class="hidden sm:flex items-center gap-2" @click.stop>
+            <button
+              type="button"
+              @click="openTechOnTab(tech.id, 'STATIONS')"
+              class="flex flex-col items-center min-w-[54px] px-2 py-1 rounded-xl border shadow-2xs hover:border-[var(--acc)] transition-colors cursor-pointer"
               :class="isDark ? 'bg-slate-800 border-slate-600 text-white' : 'bg-white border-slate-200 text-slate-800'"
             >
               <span class="text-[8.5px] font-black uppercase tracking-wider opacity-65">Stacje</span>
               <span class="font-mono font-black text-xs">{{ getTechStats(tech).stations.length }}</span>
-            </div>
+            </button>
 
-            <div
-              class="flex flex-col items-center min-w-[58px] px-2 py-1 rounded-xl border"
+            <button
+              type="button"
+              @click="openTechOnTab(tech.id, 'TICKETS')"
+              class="flex flex-col items-center min-w-[58px] px-2 py-1 rounded-xl border hover:border-[var(--acc)] transition-colors cursor-pointer"
               :class="getTechStats(tech).openTickets.length > 0
                 ? (isDark ? 'bg-amber-500/15 border-amber-500/35 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-800')
                 : (isDark ? 'bg-slate-900/90 border-slate-700 text-slate-300' : 'bg-white border-slate-200/90 text-slate-700')"
             >
               <span class="text-[8.5px] font-black uppercase tracking-wider opacity-75">Zgłosz.</span>
               <span class="font-mono font-black text-xs">{{ getTechStats(tech).openTickets.length }}</span>
-            </div>
+            </button>
 
-            <div
-              class="flex flex-col items-center min-w-[56px] px-2 py-1 rounded-xl border"
+            <button
+              type="button"
+              @click="openTechOnTab(tech.id, 'VAN')"
+              class="flex flex-col items-center min-w-[56px] px-2 py-1 rounded-xl border hover:border-[var(--acc)] transition-colors cursor-pointer"
               :class="isDark ? 'bg-slate-900/90 border-slate-700 text-slate-200' : 'bg-white border-slate-200/90 text-slate-700'"
             >
               <span class="text-[8.5px] font-black uppercase tracking-wider opacity-65">W aucie</span>
               <span class="font-mono font-black text-xs">{{ getTechStats(tech).totalVanStock }}</span>
-            </div>
+            </button>
 
-            <div
-              class="flex flex-col items-center min-w-[56px] px-2 py-1 rounded-xl border"
+            <button
+              type="button"
+              @click="openTechOnTab(tech.id, 'CERTS')"
+              class="flex flex-col items-center min-w-[56px] px-2 py-1 rounded-xl border hover:border-[var(--acc)] transition-colors cursor-pointer"
               :class="getCredSummary(tech).hasAlerts
                 ? (isDark ? 'bg-red-500/15 border-red-500/35 text-red-300' : 'bg-red-50 border-red-200 text-red-700')
                 : (isDark ? 'bg-slate-900/90 border-slate-700 text-slate-200' : 'bg-white border-slate-200/90 text-slate-700')"
             >
               <span class="text-[8.5px] font-black uppercase tracking-wider opacity-75">Uprawn.</span>
               <span class="font-mono font-black text-xs">{{ getCredSummary(tech).totalCerts }}</span>
-            </div>
+            </button>
 
-            <div
-              class="flex flex-col items-center min-w-[66px] px-2 py-1 rounded-xl border"
+            <button
+              type="button"
+              @click="openTechOnTab(tech.id, 'SCHEDULE')"
+              class="flex flex-col items-center min-w-[66px] px-2 py-1 rounded-xl border hover:border-[var(--acc)] transition-colors cursor-pointer"
               :class="isDark ? 'bg-slate-900/90 border-slate-700 text-slate-200' : 'bg-white border-slate-200/90 text-slate-700'"
             >
               <span class="text-[8.5px] font-black uppercase tracking-wider opacity-65">Tydzień</span>
               <span class="font-mono font-black text-xs">{{ getTechStats(tech).weekVisits }}w • {{ getTechStats(tech).weekHours }}h</span>
-            </div>
+            </button>
           </div>
 
           <div
@@ -242,28 +253,46 @@
           </div>
         </div>
 
-        <!-- Kompaktowy pasek mobilny (< md) -->
+        <!-- Rozbudowany pasek mobilny pod kciuk (< md) -->
         <div
-          class="w-full flex md:hidden items-center justify-between gap-1.5 flex-wrap pt-2 border-t"
+          class="w-full flex md:hidden flex-col gap-2 pt-2.5 border-t"
           :class="isDark ? 'border-slate-700/70' : 'border-slate-300/60'"
           @click.stop
         >
+          <!-- Wiersz A: Szybki telefon, Awizacja, Pojazd oraz alerty uprawnień / umowy -->
           <div class="flex items-center gap-1.5 flex-wrap">
             <a
               v-if="tech.phone"
               :href="`tel:${String(tech.phone).replace(/\s+/g, '')}`"
-              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--acc-soft)] border border-[var(--acc-border)] text-[var(--acc)] text-[10px] font-black"
+              class="h-8 px-2.5 rounded-xl bg-[var(--acc)] text-white text-[10.5px] font-black flex items-center gap-1.5 shadow-2xs active:scale-95 transition-transform"
             >
-              📞 {{ tech.phone }}
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+              <span>{{ tech.phone }}</span>
             </a>
-            <span
-              v-if="tech.car_plate"
-              @click="copyValue(tech.car_plate, 'Nr rejestracyjny')"
-              class="inline-flex items-center px-2 py-1 rounded-lg border text-[10px] font-mono font-black"
-              :class="isDark ? 'bg-sky-500/15 border-sky-500/30 text-sky-300' : 'bg-blue-50 border-blue-200 text-blue-700'"
+
+            <button
+              type="button"
+              @click="copyClearanceCard(tech)"
+              class="h-8 px-2.5 rounded-xl bg-[var(--acc-soft)] border border-[var(--acc-border)] text-[var(--acc)] text-[10px] font-black uppercase tracking-wider flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
+              title="Kopiuj wizytówkę awizacyjną (dane, auto i uprawnienia)"
             >
-              🚐 {{ tech.car_plate }}
-            </span>
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2"/></svg>
+              <span>Awizacja</span>
+            </button>
+
+            <button
+              v-if="tech.car_plate"
+              type="button"
+              @click="copyValue(tech.car_plate, 'Nr rejestracyjny')"
+              class="h-8 px-2.5 rounded-xl border text-[10.5px] font-mono font-black flex items-center gap-1.5 active:scale-95 transition-transform cursor-pointer"
+              :class="getTechStats(tech).fleetAlert
+                ? (isDark ? 'bg-amber-500/20 border-amber-500/40 text-amber-300' : 'bg-amber-50 border-amber-300 text-amber-800')
+                : (isDark ? 'bg-sky-500/15 border-sky-500/30 text-sky-300' : 'bg-blue-50 border-blue-200 text-blue-700')"
+            >
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 18H3c-.6 0-1-.4-1-1V7c0-.6.4-1 1-1h10c.6 0 1 .4 1 1v11"/><path d="M14 9h4l4 4v5h-3"/><circle cx="7.5" cy="18" r="2.5"/><circle cx="17.5" cy="18" r="2.5"/></svg>
+              <span>{{ tech.car_plate }}</span>
+            </button>
+
             <span
               v-for="ub in getCredSummary(tech).urgentBadges"
               :key="'mob_ub_' + ub.key"
@@ -272,14 +301,69 @@
             >
               {{ ub.text }}
             </span>
+
+            <span
+              v-if="evalDate(tech.contract_expiry).isExpired || evalDate(tech.contract_expiry).isExpiring"
+              class="inline-flex items-center px-2 py-1 rounded-lg text-[9.5px] font-black uppercase border"
+              :class="evalDate(tech.contract_expiry, 'UMOWA').badge"
+            >
+              {{ evalDate(tech.contract_expiry, 'UMOWA').text }}
+            </span>
           </div>
 
-          <div class="flex sm:hidden items-center gap-1.5 text-[10px] font-mono font-black ml-auto" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
-            <span>St:{{ getTechStats(tech).stations.length }}</span>
-            <span>•</span>
-            <span>Zgł:{{ getTechStats(tech).openTickets.length }}</span>
-            <span>•</span>
-            <span>Upr:{{ getCredSummary(tech).totalCerts }}</span>
+          <!-- Wiersz B (< sm): 4 dotykowe mini-kafelki otwierające od razu wybraną zakładkę -->
+          <div class="grid sm:hidden grid-cols-4 gap-1.5 w-full">
+            <button
+              type="button"
+              @click="openTechOnTab(tech.id, 'STATIONS')"
+              class="py-1.5 px-1.5 rounded-xl border flex flex-col items-center justify-center active:scale-95 transition-all cursor-pointer"
+              :class="expandedIds.includes(tech.id) && getCardTab(tech.id) === 'STATIONS'
+                ? 'border-[var(--acc)] bg-[var(--acc-soft)] text-[var(--acc)]'
+                : (isDark ? 'bg-slate-900/90 border-slate-800 text-slate-200' : 'bg-white border-slate-200/90 text-slate-800')"
+            >
+              <span class="text-[8.5px] font-black uppercase tracking-wider opacity-65">Stacje</span>
+              <span class="font-mono font-black text-xs">{{ getTechStats(tech).stations.length }}</span>
+            </button>
+
+            <button
+              type="button"
+              @click="openTechOnTab(tech.id, 'TICKETS')"
+              class="py-1.5 px-1.5 rounded-xl border flex flex-col items-center justify-center active:scale-95 transition-all cursor-pointer"
+              :class="expandedIds.includes(tech.id) && getCardTab(tech.id) === 'TICKETS'
+                ? 'border-[var(--acc)] bg-[var(--acc-soft)] text-[var(--acc)]'
+                : (getTechStats(tech).openTickets.length > 0
+                  ? (isDark ? 'bg-amber-500/15 border-amber-500/35 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-800')
+                  : (isDark ? 'bg-slate-900/90 border-slate-800 text-slate-300' : 'bg-white border-slate-200/90 text-slate-700'))"
+            >
+              <span class="text-[8.5px] font-black uppercase tracking-wider opacity-75">Zgłosz.</span>
+              <span class="font-mono font-black text-xs">{{ getTechStats(tech).openTickets.length }}</span>
+            </button>
+
+            <button
+              type="button"
+              @click="openTechOnTab(tech.id, 'VAN')"
+              class="py-1.5 px-1.5 rounded-xl border flex flex-col items-center justify-center active:scale-95 transition-all cursor-pointer"
+              :class="expandedIds.includes(tech.id) && getCardTab(tech.id) === 'VAN'
+                ? 'border-[var(--acc)] bg-[var(--acc-soft)] text-[var(--acc)]'
+                : (isDark ? 'bg-slate-900/90 border-slate-800 text-slate-200' : 'bg-white border-slate-200/90 text-slate-700')"
+            >
+              <span class="text-[8.5px] font-black uppercase tracking-wider opacity-65">W aucie</span>
+              <span class="font-mono font-black text-xs">{{ getTechStats(tech).totalVanStock }}</span>
+            </button>
+
+            <button
+              type="button"
+              @click="openTechOnTab(tech.id, 'CERTS')"
+              class="py-1.5 px-1.5 rounded-xl border flex flex-col items-center justify-center active:scale-95 transition-all cursor-pointer"
+              :class="expandedIds.includes(tech.id) && getCardTab(tech.id) === 'CERTS'
+                ? 'border-[var(--acc)] bg-[var(--acc-soft)] text-[var(--acc)]'
+                : (getCredSummary(tech).hasAlerts
+                  ? (isDark ? 'bg-red-500/15 border-red-500/35 text-red-300' : 'bg-red-50 border-red-200 text-red-700')
+                  : (isDark ? 'bg-slate-900/90 border-slate-800 text-slate-200' : 'bg-white border-slate-200/90 text-slate-700'))"
+            >
+              <span class="text-[8.5px] font-black uppercase tracking-wider opacity-75">Uprawn.</span>
+              <span class="font-mono font-black text-xs">{{ getCredSummary(tech).totalCerts }}</span>
+            </button>
           </div>
         </div>
       </div>
@@ -341,24 +425,25 @@
               </div>
             </div>
 
-            <div class="flex items-center gap-2 flex-wrap w-full xl:w-auto">
+            <div class="grid grid-cols-2 sm:flex items-center gap-2 flex-wrap w-full xl:w-auto">
               <button
                 type="button"
                 @click="copyClearanceCard(tech)"
-                class="flex-1 sm:flex-initial justify-center bg-[var(--acc-soft)] border border-[var(--acc-border)] text-[var(--acc)] hover:brightness-95 px-3.5 py-2 rounded-xl text-[10.5px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer"
+                class="col-span-2 sm:col-span-1 justify-center bg-[var(--acc-soft)] border border-[var(--acc-border)] text-[var(--acc)] hover:brightness-95 px-3.5 py-2 rounded-xl text-[10.5px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer"
                 title="Skopiuj dane serwisanta, nr auta i ważne numery uprawnień do awizacji wejścia u klienta"
               >
-                <span>📋 Wizytówka awizacyjna</span>
+                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2"/></svg>
+                <span>Wizytówka awizacyjna</span>
               </button>
 
               <button
                 v-if="canEditTechRecord(tech)"
                 type="button"
                 @click="$emit('edit-tech', tech)"
-                class="border px-3.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)]"
+                class="justify-center border px-3.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)]"
                 :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
               >
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
                 <span>Edytuj</span>
               </button>
 
@@ -366,7 +451,7 @@
                 v-if="canManage"
                 type="button"
                 @click="$emit('toggle-active', tech)"
-                class="border px-3.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                class="justify-center border px-3.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
                 :class="isTechActive(tech)
                   ? (isDark ? 'bg-slate-900 border-slate-700 text-amber-300 hover:border-amber-500/60 hover:bg-amber-500/10' : 'bg-white border-slate-200 text-amber-700 hover:border-amber-300 hover:bg-amber-50')
                   : 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)] hover:brightness-95'"
@@ -379,56 +464,57 @@
                 v-if="canManage"
                 type="button"
                 @click="$emit('delete-tech', tech)"
-                class="border px-3.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer hover:text-red-500 hover:border-red-400"
+                class="col-span-2 sm:col-span-1 justify-center border px-3.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer hover:text-red-500 hover:border-red-400"
                 :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-400 hover:bg-red-500/10' : 'bg-white border-slate-200 text-slate-500 hover:bg-red-50'"
               >
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
                 <span>Usuń</span>
               </button>
             </div>
           </div>
 
-          <!-- Pasek 5 zakładek: Stacje -> Zgłoszenia -> Auto -> Uprawnienia -> Urlopy -->
-          <div class="flex items-center justify-between gap-3 flex-wrap">
+          <!-- Pasek 5 zakładek: kompaktowe etykiety na telefonie + pełne na desktopie -->
+          <div class="flex items-center justify-between gap-2.5 flex-wrap">
             <div
-              class="flex p-1 rounded-xl border gap-1 overflow-x-auto max-w-full inner-scrollbar"
+              class="flex p-1 rounded-xl border gap-1 overflow-x-auto w-full sm:w-auto max-w-full inner-scrollbar"
               :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-200/80 border-slate-200'"
             >
               <button
                 v-for="tb in [
-                  { id: 'STATIONS', label: `1. Stacje (${getTechStats(tech).stations.length})` },
-                  { id: 'TICKETS', label: `2. Zgłoszenia (${getTechStats(tech).openTickets.length})` },
-                  { id: 'VAN', label: `3. Auto (${getTechStats(tech).vanItems.length} poz. / ${getTechStats(tech).totalVanStock} szt.)` },
-                  { id: 'CERTS', label: `4. Uprawnienia (${getCredSummary(tech).totalCerts + getCredSummary(tech).totalMeters})` },
-                  { id: 'SCHEDULE', label: `5. Urlopy (${getTechStats(tech).upcomingEvents.length})` }
+                  { id: 'STATIONS', shortLabel: `Stacje (${getTechStats(tech).stations.length})`, label: `1. Stacje (${getTechStats(tech).stations.length})` },
+                  { id: 'TICKETS', shortLabel: `Zgłosz. (${getTechStats(tech).openTickets.length})`, label: `2. Zgłoszenia (${getTechStats(tech).openTickets.length})` },
+                  { id: 'VAN', shortLabel: `Auto (${getTechStats(tech).totalVanStock})`, label: `3. Auto (${getTechStats(tech).vanItems.length} poz. / ${getTechStats(tech).totalVanStock} szt.)` },
+                  { id: 'CERTS', shortLabel: `Uprawn. (${getCredSummary(tech).totalCerts + getCredSummary(tech).totalMeters})`, label: `4. Uprawnienia (${getCredSummary(tech).totalCerts + getCredSummary(tech).totalMeters})` },
+                  { id: 'SCHEDULE', shortLabel: `Urlopy (${getTechStats(tech).upcomingEvents.length})`, label: `5. Urlopy (${getTechStats(tech).upcomingEvents.length})` }
                 ]"
                 :key="tb.id"
                 type="button"
                 @click="setCardTab(tech.id, tb.id)"
-                class="px-3 py-1.5 rounded-lg text-[10px] sm:text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap"
+                class="flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 rounded-lg text-[10px] sm:text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap text-center"
                 :class="getCardTab(tech.id) === tb.id
                   ? (isDark ? 'bg-slate-800 text-white shadow-sm border border-[var(--acc-border)]' : 'bg-white text-slate-900 shadow-2xs')
                   : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')"
               >
-                {{ tb.label }}
+                <span class="sm:hidden">{{ tb.shortLabel }}</span>
+                <span class="hidden sm:inline">{{ tb.label }}</span>
               </button>
             </div>
 
             <input
               v-if="getCardTab(tech.id) === 'STATIONS' && getTechStats(tech).stations.length > 5"
               v-model="stationFilterByTech[tech.id]"
-              type="text"
+              type="search"
               placeholder="Filtruj stacje technika..."
-              class="h-8 w-full sm:w-56 px-3 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)]"
+              class="h-9 sm:h-8 w-full sm:w-56 px-3 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)]"
               :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-700'"
             />
 
             <input
               v-else-if="getCardTab(tech.id) === 'VAN' && getTechStats(tech).vanItems.length > 5"
               v-model="vanFilterByTech[tech.id]"
-              type="text"
+              type="search"
               placeholder="Szukaj części na aucie..."
-              class="h-8 w-full sm:w-56 px-3 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)]"
+              class="h-9 sm:h-8 w-full sm:w-56 px-3 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)]"
               :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-700'"
             />
 
@@ -436,7 +522,7 @@
               v-else-if="getCardTab(tech.id) === 'CERTS' && canEditTechRecord(tech)"
               type="button"
               @click="toggleInlineCertAdder(tech.id)"
-              class="h-8 px-3.5 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-all"
+              class="h-9 sm:h-8 w-full sm:w-auto px-3.5 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-all"
             >
               {{ inlineAdderTechId === tech.id ? '✕ Zamknij formularz' : '+ Dodaj uprawnienie' }}
             </button>
@@ -450,64 +536,129 @@
             class="rounded-2xl border overflow-hidden"
             :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
           >
-            <div v-if="getFilteredTechStations(tech).length > 0" class="max-h-72 overflow-x-auto overflow-y-auto inner-scrollbar">
-              <table class="w-full min-w-[580px] text-left text-xs border-collapse">
-                <thead
-                  class="sticky top-0 z-10 text-[10px] font-black uppercase tracking-widest border-b"
-                  :class="isDark ? 'bg-[#0b1120] text-slate-400 border-slate-800' : 'bg-slate-100 text-slate-500 border-slate-200'"
+            <template v-if="getFilteredTechStations(tech).length > 0">
+              <!-- Karty mobilne stacji (< 768px) -->
+              <div class="md:hidden max-h-80 overflow-y-auto inner-scrollbar divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
+                <div
+                  v-for="(s, sIdx) in getFilteredTechStations(tech)"
+                  :key="'ms_' + s.id"
+                  class="p-3 space-y-1.5"
+                  :class="getZebraTableRowClass(sIdx)"
                 >
-                  <tr>
-                    <th class="py-2.5 px-4 w-36">ID Stacji</th>
-                    <th class="py-2.5 px-4">Lokalizacja</th>
-                    <th class="py-2.5 px-4 w-44">Model</th>
-                    <th class="py-2.5 px-4 w-40 text-right">Stan / Akcje</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
-                  <tr
-                    v-for="(s, sIdx) in getFilteredTechStations(tech)"
-                    :key="s.id"
-                    :class="getZebraTableRowClass(sIdx)"
-                  >
-                    <td class="py-2.5 px-4 font-mono font-black" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
-                      <span
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <button
+                        type="button"
                         @click="$emit('open-analytics', getShortQp(s.public_id || s.name))"
-                        class="cursor-pointer hover:text-[var(--acc)] transition-colors"
+                        class="font-mono font-black text-xs text-[var(--acc)] hover:underline cursor-pointer shrink-0"
                       >
                         {{ getShortQp(s.public_id || s.name) }}
+                      </button>
+                      <span v-if="s.model && s.model !== '-'" class="text-[10px] font-bold text-slate-400 truncate">
+                        {{ s.model }}
                       </span>
-                    </td>
-                    <td class="py-2.5 px-4 font-medium" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                    </div>
+
+                    <span
+                      class="px-2 py-0.5 rounded text-[9px] font-black uppercase border shrink-0"
+                      :class="hasOpenFaultOnStation(s)
+                        ? (isDark ? 'bg-red-500/20 text-red-300 border-red-500/35' : 'bg-red-50 text-red-600 border-red-200')
+                        : (isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200')"
+                    >
+                      {{ hasOpenFaultOnStation(s) ? 'Zgłoszenie' : 'Sprawna' }}
+                    </span>
+                  </div>
+
+                  <div class="flex items-center justify-between gap-2 text-[11px]">
+                    <span class="font-medium truncate" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
                       {{ [s.city, s.street, s.street_number].filter(Boolean).join(', ') || '-' }}
-                    </td>
-                    <td class="py-2.5 px-4 font-semibold truncate max-w-[170px]" :class="isDark ? 'text-slate-400' : 'text-slate-500'">
-                      {{ s.model || '-' }}
-                    </td>
-                    <td class="py-2.5 px-4 text-right">
-                      <div class="inline-flex items-center justify-end gap-2">
+                    </span>
+
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <a
+                        v-if="getExternalStationGpsUrl(s)"
+                        :href="getExternalStationGpsUrl(s)"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="px-2 py-1 rounded-lg border text-[9.5px] font-black uppercase flex items-center gap-1"
+                        :class="isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'"
+                      >
+                        <span>GPS</span>
+                      </a>
+                      <button
+                        v-if="s.gps_lat && s.gps_lng"
+                        type="button"
+                        @click="jumpToStationOnMap(s)"
+                        class="px-2 py-1 rounded-lg border text-[9.5px] font-black uppercase cursor-pointer"
+                        :class="isDark ? 'bg-slate-800 border-slate-700 text-sky-300' : 'bg-sky-50 border-sky-200 text-sky-800'"
+                      >
+                        Mapa
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tabela desktopowa stacji (>= 768px) -->
+              <div class="hidden md:block max-h-72 overflow-x-auto overflow-y-auto inner-scrollbar">
+                <table class="w-full text-left text-xs border-collapse">
+                  <thead
+                    class="sticky top-0 z-10 text-[10px] font-black uppercase tracking-widest border-b"
+                    :class="isDark ? 'bg-[#0b1120] text-slate-400 border-slate-800' : 'bg-slate-100 text-slate-500 border-slate-200'"
+                  >
+                    <tr>
+                      <th class="py-2.5 px-4 w-36">ID Stacji</th>
+                      <th class="py-2.5 px-4">Lokalizacja</th>
+                      <th class="py-2.5 px-4 w-44">Model</th>
+                      <th class="py-2.5 px-4 w-40 text-right">Stan / Akcje</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
+                    <tr
+                      v-for="(s, sIdx) in getFilteredTechStations(tech)"
+                      :key="s.id"
+                      :class="getZebraTableRowClass(sIdx)"
+                    >
+                      <td class="py-2.5 px-4 font-mono font-black" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
                         <span
-                          class="px-2 py-0.5 rounded text-[9.5px] font-black uppercase border"
-                          :class="hasOpenFaultOnStation(s)
-                            ? (isDark ? 'bg-red-500/20 text-red-300 border-red-500/35' : 'bg-red-50 text-red-600 border-red-200')
-                            : (isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200')"
+                          @click="$emit('open-analytics', getShortQp(s.public_id || s.name))"
+                          class="cursor-pointer hover:text-[var(--acc)] transition-colors"
                         >
-                          {{ hasOpenFaultOnStation(s) ? 'Zgłoszenie' : 'Sprawna' }}
+                          {{ getShortQp(s.public_id || s.name) }}
                         </span>
-                        <button
-                          v-if="s.gps_lat && s.gps_lng"
-                          type="button"
-                          @click="jumpToStationOnMap(s)"
-                          class="p-1 rounded-lg text-slate-400 hover:text-[var(--acc)] transition-colors cursor-pointer"
-                          title="Skocz do tej stacji na Mapie"
-                        >
-                          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+                      </td>
+                      <td class="py-2.5 px-4 font-medium" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                        {{ [s.city, s.street, s.street_number].filter(Boolean).join(', ') || '-' }}
+                      </td>
+                      <td class="py-2.5 px-4 font-semibold truncate max-w-[170px]" :class="isDark ? 'text-slate-400' : 'text-slate-500'">
+                        {{ s.model || '-' }}
+                      </td>
+                      <td class="py-2.5 px-4 text-right">
+                        <div class="inline-flex items-center justify-end gap-2">
+                          <span
+                            class="px-2 py-0.5 rounded text-[9.5px] font-black uppercase border"
+                            :class="hasOpenFaultOnStation(s)
+                              ? (isDark ? 'bg-red-500/20 text-red-300 border-red-500/35' : 'bg-red-50 text-red-600 border-red-200')
+                              : (isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200')"
+                          >
+                            {{ hasOpenFaultOnStation(s) ? 'Zgłoszenie' : 'Sprawna' }}
+                          </span>
+                          <button
+                            v-if="s.gps_lat && s.gps_lng"
+                            type="button"
+                            @click="jumpToStationOnMap(s)"
+                            class="p-1 rounded-lg text-slate-400 hover:text-[var(--acc)] transition-colors cursor-pointer"
+                            title="Skocz do tej stacji na Mapie"
+                          >
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </template>
             <p v-else class="text-center text-slate-400 font-semibold text-xs py-8 px-4">
               Brak przypisanych stacji ładowania spełniających kryteria.
             </p>
@@ -521,42 +672,91 @@
             class="rounded-2xl border overflow-hidden"
             :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
           >
-            <div v-if="getTechStats(tech).openTickets.length > 0" class="max-h-72 overflow-x-auto overflow-y-auto inner-scrollbar">
-              <table class="w-full min-w-[540px] text-left text-xs border-collapse">
-                <thead
-                  class="sticky top-0 z-10 text-[10px] font-black uppercase tracking-widest border-b"
-                  :class="isDark ? 'bg-[#0b1120] text-slate-400 border-slate-800' : 'bg-slate-100 text-slate-500 border-slate-200'"
+            <template v-if="getTechStats(tech).openTickets.length > 0">
+              <!-- Karty mobilne zgłoszeń (< 768px) -->
+              <div class="md:hidden max-h-80 overflow-y-auto inner-scrollbar divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
+                <div
+                  v-for="(tk, tIdx) in getTechStats(tech).openTickets"
+                  :key="'mtk_' + tk.code"
+                  class="p-3 space-y-1.5"
+                  :class="getZebraTableRowClass(tIdx)"
                 >
-                  <tr>
-                    <th class="py-2.5 px-4 w-36">Zgłoszenie</th>
-                    <th class="py-2.5 px-4 w-36">Stacja QP</th>
-                    <th class="py-2.5 px-4">Klient / Lokalizacja</th>
-                    <th class="py-2.5 px-4 w-44 text-right">Status roboczy</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
-                  <tr
-                    v-for="(tk, tIdx) in getTechStats(tech).openTickets"
-                    :key="tk.code"
-                    :class="getZebraTableRowClass(tIdx)"
-                  >
-                    <td class="py-2.5 px-4 font-mono font-black text-[var(--acc)]">#{{ tk.code }}</td>
-                    <td class="py-2.5 px-4 font-mono font-bold" :class="isDark ? 'text-slate-200' : 'text-slate-800'">
-                      <span @click="$emit('open-analytics', tk.qp)" class="cursor-pointer hover:text-[var(--acc)]">{{ tk.qp || '-' }}</span>
-                    </td>
-                    <td class="py-2.5 px-4 font-semibold truncate max-w-xs" :class="isDark ? 'text-slate-300' : 'text-slate-600'">{{ tk.clientAndCity }}</td>
-                    <td class="py-2.5 px-4 text-right">
-                      <span
-                        class="px-2 py-0.5 rounded text-[9.5px] font-black uppercase border"
-                        :class="isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/35' : 'bg-amber-50 text-amber-800 border-amber-200'"
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <button
+                        type="button"
+                        @click="$emit('jump-ticket', tk)"
+                        class="font-mono font-black text-xs text-[var(--acc)] hover:underline cursor-pointer"
                       >
-                        {{ tk.status }}
-                      </span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+                        #{{ tk.code }} ↗
+                      </button>
+                      <button
+                        v-if="tk.qp && tk.qp !== '-'"
+                        type="button"
+                        @click="$emit('open-analytics', tk.qp)"
+                        class="px-2 py-0.5 rounded-md border font-mono font-bold text-[10.5px] cursor-pointer"
+                        :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 text-slate-800'"
+                      >
+                        {{ tk.qp }}
+                      </button>
+                    </div>
+
+                    <span
+                      class="px-2 py-0.5 rounded text-[9px] font-black uppercase border shrink-0"
+                      :class="isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/35' : 'bg-amber-50 text-amber-800 border-amber-200'"
+                    >
+                      {{ tk.status }}
+                    </span>
+                  </div>
+
+                  <div class="text-[11px] font-semibold truncate" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                    {{ tk.clientAndCity }}
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tabela desktopowa zgłoszeń (>= 768px) -->
+              <div class="hidden md:block max-h-72 overflow-x-auto overflow-y-auto inner-scrollbar">
+                <table class="w-full text-left text-xs border-collapse">
+                  <thead
+                    class="sticky top-0 z-10 text-[10px] font-black uppercase tracking-widest border-b"
+                    :class="isDark ? 'bg-[#0b1120] text-slate-400 border-slate-800' : 'bg-slate-100 text-slate-500 border-slate-200'"
+                  >
+                    <tr>
+                      <th class="py-2.5 px-4 w-36">Zgłoszenie</th>
+                      <th class="py-2.5 px-4 w-36">Stacja QP</th>
+                      <th class="py-2.5 px-4">Klient / Lokalizacja</th>
+                      <th class="py-2.5 px-4 w-44 text-right">Status roboczy</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
+                    <tr
+                      v-for="(tk, tIdx) in getTechStats(tech).openTickets"
+                      :key="tk.code"
+                      :class="getZebraTableRowClass(tIdx)"
+                    >
+                      <td class="py-2.5 px-4 font-mono font-black text-[var(--acc)]">
+                        <button type="button" @click="$emit('jump-ticket', tk)" class="hover:underline cursor-pointer">
+                          #{{ tk.code }}
+                        </button>
+                      </td>
+                      <td class="py-2.5 px-4 font-mono font-bold" :class="isDark ? 'text-slate-200' : 'text-slate-800'">
+                        <span @click="$emit('open-analytics', tk.qp)" class="cursor-pointer hover:text-[var(--acc)]">{{ tk.qp || '-' }}</span>
+                      </td>
+                      <td class="py-2.5 px-4 font-semibold truncate max-w-xs" :class="isDark ? 'text-slate-300' : 'text-slate-600'">{{ tk.clientAndCity }}</td>
+                      <td class="py-2.5 px-4 text-right">
+                        <span
+                          class="px-2 py-0.5 rounded text-[9.5px] font-black uppercase border"
+                          :class="isDark ? 'bg-amber-500/20 text-amber-300 border-amber-500/35' : 'bg-amber-50 text-amber-800 border-amber-200'"
+                        >
+                          {{ tk.status }}
+                        </span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </template>
             <p v-else class="text-center text-slate-400 font-semibold text-xs py-8 px-4">
               Brak otwartych zgłoszeń przypisanych aktualnie do tego serwisanta.
             </p>
@@ -570,35 +770,70 @@
             class="rounded-2xl border overflow-hidden"
             :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
           >
-            <div v-if="getFilteredVanItems(tech).length > 0" class="max-h-72 overflow-x-auto overflow-y-auto inner-scrollbar">
-              <table class="w-full min-w-[520px] text-left text-xs border-collapse">
-                <thead
-                  class="sticky top-0 z-10 text-[10px] font-black uppercase tracking-widest border-b"
-                  :class="isDark ? 'bg-[#0b1120] text-slate-400 border-slate-800' : 'bg-slate-100 text-slate-500 border-slate-200'"
+            <template v-if="getFilteredVanItems(tech).length > 0">
+              <!-- Karty mobilne części na aucie (< 768px) -->
+              <div class="md:hidden max-h-80 overflow-y-auto inner-scrollbar divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
+                <div
+                  v-for="(pt, pIdx) in getFilteredVanItems(tech)"
+                  :key="'mpt_' + pt.sku + '_' + pIdx"
+                  class="p-3 flex items-center justify-between gap-3"
+                  :class="getZebraTableRowClass(pIdx)"
                 >
-                  <tr>
-                    <th class="py-2.5 px-4 w-44">Indeks SKU</th>
-                    <th class="py-2.5 px-4">Nazwa części</th>
-                    <th class="py-2.5 px-4 w-40">Kategoria</th>
-                    <th class="py-2.5 px-4 w-28 text-right">Na aucie</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
-                  <tr
-                    v-for="(pt, pIdx) in getFilteredVanItems(tech)"
-                    :key="pt.sku"
-                    :class="getZebraTableRowClass(pIdx)"
+                  <div class="min-w-0 flex-1">
+                    <div class="text-xs font-extrabold leading-snug" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                      {{ pt.name }}
+                    </div>
+                    <div class="flex items-center gap-2 mt-0.5 text-[10.5px]">
+                      <button
+                        type="button"
+                        @click="copyValue(pt.sku, 'Indeks SKU')"
+                        class="font-mono font-bold text-slate-400 hover:text-[var(--acc)] cursor-pointer"
+                      >
+                        [{{ pt.sku }}]
+                      </button>
+                      <span class="text-slate-400 truncate">• {{ pt.category }}</span>
+                    </div>
+                  </div>
+
+                  <span
+                    class="px-2.5 py-1 rounded-xl border font-mono font-black text-xs text-[var(--acc)] border-[var(--acc-border)] bg-[var(--acc-soft)] shrink-0"
                   >
-                    <td class="py-2 px-4 font-mono font-bold" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
-                      <span @click="copyValue(pt.sku, 'Indeks SKU')" class="cursor-pointer hover:text-[var(--acc)]">{{ pt.sku }}</span>
-                    </td>
-                    <td class="py-2 px-4 font-bold" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ pt.name }}</td>
-                    <td class="py-2 px-4 font-semibold" :class="isDark ? 'text-slate-400' : 'text-slate-500'">{{ pt.category }}</td>
-                    <td class="py-2 px-4 text-right font-mono font-black text-[var(--acc)]">{{ pt.qty }} {{ pt.unit }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+                    {{ pt.qty }} {{ pt.unit }}
+                  </span>
+                </div>
+              </div>
+
+              <!-- Tabela desktopowa wyposażenia auta (>= 768px) -->
+              <div class="hidden md:block max-h-72 overflow-x-auto overflow-y-auto inner-scrollbar">
+                <table class="w-full text-left text-xs border-collapse">
+                  <thead
+                    class="sticky top-0 z-10 text-[10px] font-black uppercase tracking-widest border-b"
+                    :class="isDark ? 'bg-[#0b1120] text-slate-400 border-slate-800' : 'bg-slate-100 text-slate-500 border-slate-200'"
+                  >
+                    <tr>
+                      <th class="py-2.5 px-4 w-44">Indeks SKU</th>
+                      <th class="py-2.5 px-4">Nazwa części</th>
+                      <th class="py-2.5 px-4 w-40">Kategoria</th>
+                      <th class="py-2.5 px-4 w-28 text-right">Na aucie</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
+                    <tr
+                      v-for="(pt, pIdx) in getFilteredVanItems(tech)"
+                      :key="pt.sku"
+                      :class="getZebraTableRowClass(pIdx)"
+                    >
+                      <td class="py-2 px-4 font-mono font-bold" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                        <span @click="copyValue(pt.sku, 'Indeks SKU')" class="cursor-pointer hover:text-[var(--acc)]">{{ pt.sku }}</span>
+                      </td>
+                      <td class="py-2 px-4 font-bold" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ pt.name }}</td>
+                      <td class="py-2 px-4 font-semibold" :class="isDark ? 'text-slate-400' : 'text-slate-500'">{{ pt.category }}</td>
+                      <td class="py-2 px-4 text-right font-mono font-black text-[var(--acc)]">{{ pt.qty }} {{ pt.unit }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </template>
             <p v-else class="text-center text-slate-400 font-semibold text-xs py-8 px-4">
               Brak części zamiennych przypisanych na stan mobilny tego serwisanta.
             </p>
@@ -754,7 +989,7 @@
             <!-- Przypisane mierniki i świadectwa wzorcowania -->
             <div
               v-if="getCredSummary(tech).meters.length > 0"
-              class="border rounded-2xl overflow-x-auto inner-scrollbar"
+              class="border rounded-2xl overflow-hidden"
               :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
             >
               <div
@@ -763,7 +998,40 @@
               >
                 Sprzęt pomiarowy i wzorcowanie ({{ getCredSummary(tech).meters.length }})
               </div>
-              <table class="w-full min-w-[520px] text-left text-xs border-collapse">
+
+              <!-- Karty mobilne mierników (< 768px) -->
+              <div class="md:hidden divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
+                <div
+                  v-for="(mtr, mIdx) in getCredSummary(tech).meters"
+                  :key="'mmtr_' + mtr.uid"
+                  class="p-3 space-y-1.5"
+                  :class="getZebraTableRowClass(mIdx)"
+                >
+                  <div class="flex items-start justify-between gap-2">
+                    <span class="text-xs font-extrabold" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                      {{ mtr.name }}
+                    </span>
+                    <span class="px-2 py-0.5 rounded-md text-[9px] font-black uppercase border shrink-0" :class="evalDate(mtr.calibration_expiry, 'Wzorc.').badge">
+                      {{ evalDate(mtr.calibration_expiry, 'Wzorc.').text }}
+                    </span>
+                  </div>
+                  <div class="flex items-center justify-between gap-2 text-[10.5px] font-mono">
+                    <button
+                      v-if="mtr.serial"
+                      type="button"
+                      @click="copyValue(mtr.serial, 'S/N miernika')"
+                      class="font-bold text-slate-400 hover:text-[var(--acc)] cursor-pointer"
+                    >
+                      S/N: {{ mtr.serial }}
+                    </button>
+                    <span v-else class="text-slate-400">Brak S/N</span>
+                    <span v-if="mtr.cert_number" class="text-slate-400 truncate">Świad.: {{ mtr.cert_number }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tabela desktopowa mierników (>= 768px) -->
+              <table class="hidden md:table w-full text-left text-xs border-collapse">
                 <tbody class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
                   <tr
                     v-for="(mtr, mIdx) in getCredSummary(tech).meters"
@@ -795,40 +1063,70 @@
             class="rounded-2xl border overflow-hidden"
             :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
           >
-            <div v-if="getTechStats(tech).upcomingEvents.length > 0" class="max-h-72 overflow-x-auto overflow-y-auto inner-scrollbar">
-              <table class="w-full min-w-[520px] text-left text-xs border-collapse">
-                <thead
-                  class="sticky top-0 z-10 text-[10px] font-black uppercase tracking-widest border-b"
-                  :class="isDark ? 'bg-[#0b1120] text-slate-400 border-slate-800' : 'bg-slate-100 text-slate-500 border-slate-200'"
+            <template v-if="getTechStats(tech).upcomingEvents.length > 0">
+              <!-- Karty mobilne urlopów i wyjazdów (< 768px) -->
+              <div class="md:hidden max-h-80 overflow-y-auto inner-scrollbar divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
+                <div
+                  v-for="(ev, eIdx) in getTechStats(tech).upcomingEvents"
+                  :key="'mev_' + ev.id"
+                  class="p-3 space-y-1.5"
+                  :class="getZebraTableRowClass(eIdx)"
                 >
-                  <tr>
-                    <th class="py-2.5 px-4 w-44">Termin</th>
-                    <th class="py-2.5 px-4 w-36">Typ</th>
-                    <th class="py-2.5 px-4">Opis / Lokalizacja</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
-                  <tr
-                    v-for="(ev, eIdx) in getTechStats(tech).upcomingEvents"
-                    :key="ev.id"
-                    :class="getZebraTableRowClass(eIdx)"
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-mono font-black text-xs" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                      {{ ev.dateLabel }}
+                    </span>
+                    <span
+                      class="px-2 py-0.5 rounded text-[9px] font-black uppercase border shrink-0"
+                      :class="ev.isAbsence
+                        ? (isDark ? 'bg-red-500/20 text-red-300 border-red-500/35' : 'bg-red-50 text-red-600 border-red-200')
+                        : (isDark ? 'bg-sky-500/15 text-sky-300 border-sky-500/30' : 'bg-sky-50 text-sky-700 border-sky-200')"
+                    >
+                      {{ ev.typeLabel }}
+                    </span>
+                  </div>
+                  <div class="text-xs font-semibold leading-snug" :class="isDark ? 'text-slate-300' : 'text-slate-700'">
+                    {{ ev.title }}
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tabela desktopowa urlopów i grafiku (>= 768px) -->
+              <div class="hidden md:block max-h-72 overflow-x-auto overflow-y-auto inner-scrollbar">
+                <table class="w-full text-left text-xs border-collapse">
+                  <thead
+                    class="sticky top-0 z-10 text-[10px] font-black uppercase tracking-widest border-b"
+                    :class="isDark ? 'bg-[#0b1120] text-slate-400 border-slate-800' : 'bg-slate-100 text-slate-500 border-slate-200'"
                   >
-                    <td class="py-2.5 px-4 font-mono font-black" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ ev.dateLabel }}</td>
-                    <td class="py-2.5 px-4">
-                      <span
-                        class="px-2 py-0.5 rounded text-[9.5px] font-black uppercase border"
-                        :class="ev.isAbsence
-                          ? (isDark ? 'bg-red-500/20 text-red-300 border-red-500/35' : 'bg-red-50 text-red-600 border-red-200')
-                          : (isDark ? 'bg-sky-500/15 text-sky-300 border-sky-500/30' : 'bg-sky-50 text-sky-700 border-sky-200')"
-                      >
-                        {{ ev.typeLabel }}
-                      </span>
-                    </td>
-                    <td class="py-2.5 px-4 font-semibold" :class="isDark ? 'text-slate-300' : 'text-slate-700'">{{ ev.title }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+                    <tr>
+                      <th class="py-2.5 px-4 w-44">Termin</th>
+                      <th class="py-2.5 px-4 w-36">Typ</th>
+                      <th class="py-2.5 px-4">Opis / Lokalizacja</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
+                    <tr
+                      v-for="(ev, eIdx) in getTechStats(tech).upcomingEvents"
+                      :key="ev.id"
+                      :class="getZebraTableRowClass(eIdx)"
+                    >
+                      <td class="py-2.5 px-4 font-mono font-black" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ ev.dateLabel }}</td>
+                      <td class="py-2.5 px-4">
+                        <span
+                          class="px-2 py-0.5 rounded text-[9.5px] font-black uppercase border"
+                          :class="ev.isAbsence
+                            ? (isDark ? 'bg-red-500/20 text-red-300 border-red-500/35' : 'bg-red-50 text-red-600 border-red-200')
+                            : (isDark ? 'bg-sky-500/15 text-sky-300 border-sky-500/30' : 'bg-sky-50 text-sky-700 border-sky-200')"
+                        >
+                          {{ ev.typeLabel }}
+                        </span>
+                      </td>
+                      <td class="py-2.5 px-4 font-semibold" :class="isDark ? 'text-slate-300' : 'text-slate-700'">{{ ev.title }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </template>
             <p v-else class="text-center text-slate-400 font-semibold text-xs py-8 px-4">
               Brak zaplanowanych urlopów i wyjazdów w najbliższym czasie.
             </p>
@@ -875,6 +1173,7 @@ const emit = defineEmits([
   'toggle-active',
   'delete-tech',
   'open-analytics',
+  'jump-ticket',
   'copy',
   'quick-save-tech'
 ])
@@ -955,6 +1254,13 @@ const vanFilterByTech = ref({})
 // Domyślnie pierwsza zakładka: 1. Stacje
 const getCardTab = (techId) => activeCardTabs.value[techId] || 'STATIONS'
 const setCardTab = (techId, tab) => { activeCardTabs.value[techId] = tab }
+
+const openTechOnTab = (techId, tab) => {
+  activeCardTabs.value[techId] = tab
+  if (!props.expandedIds.includes(techId)) {
+    emit('toggle', techId)
+  }
+}
 
 const inlineAdderTechId = ref(null)
 const inlineCertDraft = ref({
@@ -1247,6 +1553,17 @@ const hasOpenFaultOnStation = (s) => {
   if (!s.active_ticket_id) return false
   const tSt = String(s.ticket_status || '').toLowerCase()
   return !tSt.includes('wykonano') && !tSt.includes('zamknięt') && !tSt.includes('closed') && !tSt.includes('rozliczone')
+}
+
+const getExternalStationGpsUrl = (s) => {
+  if (!s) return ''
+  const lat = parseFloat(String(s.gps_lat || '').replace(',', '.'))
+  const lng = parseFloat(String(s.gps_lng || '').replace(',', '.'))
+  if (!isNaN(lat) && !isNaN(lng)) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
+  }
+  const addr = [s.street, s.street_number, s.city, s.country].map(x => String(x || '').trim()).filter(Boolean).join(', ')
+  return addr ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr)}` : ''
 }
 
 const jumpToStationOnMap = (s) => {

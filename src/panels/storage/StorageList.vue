@@ -92,7 +92,7 @@
         <!-- WNĘTRZE AKORDEONU (v-if zamiast v-show — bez overflow-hidden, aby działało sticky thead) -->
         <div v-if="isExpanded(group.id)" class="w-full rounded-b-2xl">
 
-          <!-- A. WIDOK MOBILNY I TABLETOWY (< 1024px — KARTY BEZ POZIOMEGO SCROLLA) -->
+          <!-- A. WIDOK MOBILNY I TABLETOWY (< 1024px — KARTY POD KCIUK BEZ POZIOMEGO SCROLLA) -->
           <div class="lg:hidden flex flex-col divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-300/70'">
             <div v-if="group.items.length === 0" class="py-6 px-4 text-center text-[10px] font-black text-slate-400 uppercase tracking-widest">
               Brak przypisanego sprzętu.
@@ -102,26 +102,49 @@
               v-for="(p, pIdx) in group.items"
               :key="'mob_' + (p.id_sku || p.sku || p.id)"
               @click="$emit('lock-part', p.id_sku || p.sku || p.id)"
-              class="p-3.5 flex flex-col gap-2.5 transition-colors cursor-pointer"
+              class="p-3.5 flex flex-col gap-2.5 transition-colors cursor-pointer active:bg-[var(--acc-soft)]"
               :class="getPartRowClass(p, pIdx)"
             >
-              <div class="flex items-start justify-between gap-2">
+              <div class="flex items-start justify-between gap-2.5">
                 <div class="min-w-0 flex-1">
-                  <span
-                    @click.stop="$emit('copy-sku', p.id_sku || p.sku)"
-                    class="inline-block text-[10.5px] font-mono font-black text-[var(--acc)] hover:underline mb-0.5"
-                  >
-                    {{ p.id_sku || p.sku || '-' }}
-                  </span>
+                  <div class="flex items-center gap-1.5 flex-wrap mb-0.5">
+                    <span
+                      @click.stop="$emit('copy-sku', p.id_sku || p.sku)"
+                      class="inline-block text-[10.5px] font-mono font-black text-[var(--acc)] hover:underline"
+                    >
+                      {{ p.id_sku || p.sku || '-' }}
+                    </span>
+
+                    <span
+                      v-if="p.vehicle_plate"
+                      class="px-1.5 py-0.5 rounded text-[9px] font-mono font-black uppercase border"
+                      :class="isDark ? 'bg-sky-500/15 border-sky-500/35 text-sky-300' : 'bg-sky-50 border-sky-200 text-sky-800'"
+                    >
+                      {{ p.vehicle_plate }}
+                    </span>
+                    <span
+                      v-else-if="p.serial_number"
+                      class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border"
+                      :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'"
+                    >
+                      S/N: {{ p.serial_number }}
+                    </span>
+                  </div>
+
                   <div class="text-xs font-extrabold leading-snug break-words" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
                     {{ p.name }}
+                  </div>
+
+                  <div v-if="p.inspection_date || p.insurance_date" class="flex items-center gap-2 flex-wrap mt-1 text-[10px] font-mono font-bold text-slate-400">
+                    <span v-if="p.inspection_date">Badanie/Wzorc.: {{ String(p.inspection_date).slice(0, 10) }}</span>
+                    <span v-if="p.insurance_date">• OC: {{ String(p.insurance_date).slice(0, 10) }}</span>
                   </div>
                 </div>
 
                 <!-- Liczniki stanów na karcie mobilnej -->
                 <div class="flex items-center gap-1.5 shrink-0">
                   <div
-                    class="px-2.5 py-1 rounded-xl border text-center min-w-[54px]"
+                    class="px-2.5 py-1 rounded-xl border text-center min-w-[52px]"
                     :class="getMainStockVal(p) <= store.lowStockThreshold
                       ? (isDark ? 'bg-red-500/20 border-red-500/40 text-red-300' : 'bg-red-50 border-red-200 text-red-600')
                       : (isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800')"
@@ -141,49 +164,63 @@
                 </div>
               </div>
 
-              <!-- Przyciski operacji pod kciuk -->
-              <div v-if="store.activeModule !== 'mobile'" class="grid grid-cols-3 gap-1.5 pt-0.5">
+              <!-- Przyciski operacji pod kciuk: Magazyn Centralny -->
+              <div
+                v-if="store.activeModule !== 'mobile'"
+                class="grid gap-1.5 pt-0.5"
+                :class="isTechnician ? 'grid-cols-2' : 'grid-cols-3'"
+              >
                 <button
                   type="button"
-                  @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'PRZESUNIĘCIE', 'ZG', 'WAW')"
-                  class="h-8 rounded-lg border border-[var(--acc-border)] text-[var(--acc)] text-[9.5px] font-black uppercase tracking-wider cursor-pointer"
+                  @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'PRZESUNIĘCIE', 'ZG', isTechnician ? (ownStorageTechId || 'WA') : 'WA')"
+                  class="h-9 rounded-xl border border-[var(--acc-border)] text-[var(--acc)] text-[10px] font-black uppercase tracking-wider active:scale-95 transition-transform cursor-pointer"
                   :class="isDark ? 'bg-slate-900' : 'bg-white'"
                 >
-                  ↕ Przesuń
+                  {{ isTechnician ? '↕ Na moje auto' : '↕ Przesuń' }}
                 </button>
+
                 <button
+                  v-if="!isTechnician"
                   type="button"
-                  @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'DOSTAWA', null, 'ZG')"
-                  class="h-8 rounded-lg border border-[var(--acc-border)] text-[var(--acc)] text-[9.5px] font-black uppercase tracking-wider cursor-pointer"
+                  @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'DOSTAWA', '', 'ZG')"
+                  class="h-9 rounded-xl border border-[var(--acc-border)] text-[var(--acc)] text-[10px] font-black uppercase tracking-wider active:scale-95 transition-transform cursor-pointer"
                   :class="isDark ? 'bg-slate-900' : 'bg-white'"
                 >
                   + Dostawa
                 </button>
+
                 <button
                   type="button"
-                  @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'ZUŻYCIE', 'ZG', null)"
-                  class="h-8 rounded-lg bg-[var(--acc)] text-white text-[9.5px] font-black uppercase tracking-wider shadow-xs cursor-pointer"
+                  @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'ZUŻYCIE', 'ZG', '')"
+                  class="h-9 rounded-xl bg-[var(--acc)] text-white text-[10px] font-black uppercase tracking-wider shadow-xs active:scale-95 transition-transform cursor-pointer"
                 >
                   ✓ Zużycie
                 </button>
               </div>
 
-              <div v-else class="grid grid-cols-2 gap-1.5 pt-0.5">
+              <!-- Przyciski operacji pod kciuk: W Terenie (Auta) -->
+              <div v-else-if="canOperateMobileGroup(group)" class="grid grid-cols-2 gap-1.5 pt-0.5">
                 <button
                   type="button"
-                  @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'PRZESUNIĘCIE', group.id, 'ZG')"
-                  class="h-8 rounded-lg border border-[var(--acc-border)] text-[var(--acc)] text-[9.5px] font-black uppercase tracking-wider cursor-pointer"
+                  @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'PRZESUNIĘCIE', resolveMobileSourceId(group, p), 'ZG')"
+                  class="h-9 rounded-xl border border-[var(--acc-border)] text-[var(--acc)] text-[10px] font-black uppercase tracking-wider active:scale-95 transition-transform cursor-pointer"
                   :class="isDark ? 'bg-slate-900' : 'bg-white'"
                 >
                   ↕ Zwróć do ZG
                 </button>
                 <button
                   type="button"
-                  @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'ZUŻYCIE', group.id, null)"
-                  class="h-8 rounded-lg bg-[var(--acc)] text-white text-[9.5px] font-black uppercase tracking-wider shadow-xs cursor-pointer"
+                  @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'ZUŻYCIE', resolveMobileSourceId(group, p), '')"
+                  class="h-9 rounded-xl bg-[var(--acc)] text-white text-[10px] font-black uppercase tracking-wider shadow-xs active:scale-95 transition-transform cursor-pointer"
                 >
                   ✓ Zużycie
                 </button>
+              </div>
+
+              <!-- Dla technika przeglądającego cudze auto: czytelny przycisk podglądu stanów zamiast zablokowanej akcji -->
+              <div v-else class="flex items-center justify-between pt-0.5 text-[10px] font-bold text-slate-400">
+                <span>Podgląd wyposażenia innego serwisanta</span>
+                <span class="text-[var(--acc)] font-black uppercase">Stany ›</span>
               </div>
             </div>
           </div>
@@ -260,7 +297,7 @@
                   <td class="py-3.5 px-6 align-middle">
                     <div v-if="store.activeModule !== 'mobile'" class="flex justify-end items-center gap-1.5 w-full opacity-100 xl:opacity-75 xl:group-hover/row:opacity-100 transition-opacity">
                       <button
-                        @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'PRZESUNIĘCIE', 'ZG', 'WAW')"
+                        @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'PRZESUNIĘCIE', 'ZG', isTechnician ? (ownStorageTechId || 'WA') : 'WA')"
                         class="text-[9px] font-extrabold border border-[var(--acc-border)] text-[var(--acc)] px-2 py-1.5 rounded-lg hover:bg-[var(--acc-soft)] shadow-2xs uppercase tracking-widest transition-colors flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer"
                         :class="isDark ? 'bg-slate-900' : 'bg-white'"
                         title="Przesuń między magazynem a autem lub oddziałem"
@@ -268,7 +305,8 @@
                         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M17 3v18"/><path d="m21 7-4-4-4 4"/><path d="M7 21V3"/><path d="m3 17 4 4 4-4"/></svg> PRZESUŃ
                       </button>
                       <button
-                        @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'DOSTAWA', null, 'ZG')"
+                        v-if="!isTechnician"
+                        @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'DOSTAWA', '', 'ZG')"
                         class="text-[9px] font-extrabold border border-[var(--acc-border)] text-[var(--acc)] px-2.5 py-1.5 rounded-lg hover:bg-[var(--acc-soft)] shadow-2xs uppercase tracking-widest transition-colors flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer"
                         :class="isDark ? 'bg-slate-900' : 'bg-white'"
                         title="Zarejestruj nową dostawę"
@@ -276,28 +314,29 @@
                         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> DOSTAWA
                       </button>
                       <button
-                        @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'ZUŻYCIE', 'ZG', null)"
+                        @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'ZUŻYCIE', 'ZG', '')"
                         class="text-[9px] font-extrabold border border-[var(--acc)] bg-[var(--acc)] text-white px-3 py-1.5 rounded-lg hover:brightness-95 shadow-sm uppercase tracking-widest flex items-center gap-1 transition-all shrink-0 whitespace-nowrap cursor-pointer"
                       >
                         ZUŻYCIE <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
                       </button>
                     </div>
 
-                    <div v-else class="flex justify-end items-center gap-2 w-full whitespace-nowrap opacity-100 xl:opacity-75 xl:group-hover/row:opacity-100 transition-opacity">
+                    <div v-else-if="canOperateMobileGroup(group)" class="flex justify-end items-center gap-2 w-full whitespace-nowrap opacity-100 xl:opacity-75 xl:group-hover/row:opacity-100 transition-opacity">
                       <button
-                        @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'PRZESUNIĘCIE', group.id, 'ZG')"
+                        @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'PRZESUNIĘCIE', resolveMobileSourceId(group, p), 'ZG')"
                         class="text-[9px] font-extrabold border border-[var(--acc-border)] text-[var(--acc)] px-3 py-1.5 rounded-lg hover:bg-[var(--acc-soft)] shadow-2xs uppercase tracking-widest flex items-center gap-1 transition-colors shrink-0 whitespace-nowrap cursor-pointer"
                         :class="isDark ? 'bg-slate-900' : 'bg-white'"
                       >
                         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M17 3v18"/><path d="m21 7-4-4-4 4"/><path d="M7 21V3"/><path d="m3 17 4 4 4-4"/></svg> ZWRÓĆ
                       </button>
                       <button
-                        @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'ZUŻYCIE', group.id, null)"
+                        @click.stop="$emit('open-movement', (p.id_sku || p.sku || p.id), 'ZUŻYCIE', resolveMobileSourceId(group, p), '')"
                         class="text-[9px] font-extrabold border border-[var(--acc)] bg-[var(--acc)] text-white px-3 py-1.5 rounded-lg hover:brightness-95 shadow-sm uppercase tracking-widest flex items-center gap-1 transition-all shrink-0 whitespace-nowrap cursor-pointer"
                       >
                         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> ZUŻYCIE
                       </button>
                     </div>
+                    <div v-else class="text-right text-[10px] font-bold text-slate-400">Podgląd</div>
                   </td>
                 </tr>
               </tbody>
@@ -408,7 +447,41 @@ const props = defineProps({
 
 const emit = defineEmits(['toggle-category', 'lock-part', 'hover-part', 'open-movement', 'copy-sku'])
 const store = useStorageStore()
-const { isDark, activeAccentHex, accentCssVars } = useModalIntelligence()
+const {
+  isDark,
+  canManage,
+  isTechnician,
+  myTechId,
+  isMyTechRecord,
+  activeAccentHex,
+  accentCssVars
+} = useModalIntelligence()
+
+const ownStorageTechId = computed(() => {
+  const own = (store.techs || []).find(t => isMyTechRecord(t))
+  return own?.id || myTechId.value || ''
+})
+
+const getTechQtyOnPart = (part, techName) => {
+  if (!part || !techName) return 0
+  if (part[techName] !== undefined) return parseInt(part[techName], 10) || 0
+  const low = String(techName).trim().toLowerCase()
+  const key = Object.keys(part).find(k => k.trim().toLowerCase() === low)
+  return key ? (parseInt(part[key], 10) || 0) : 0
+}
+
+const canOperateMobileGroup = (group) => {
+  if (canManage.value || !isTechnician.value) return true
+  if (isGeneral(group?.id)) return Boolean(ownStorageTechId.value)
+  return isMyTechRecord(group?.id) || isMyTechRecord(group?.name)
+}
+
+const resolveMobileSourceId = (group, part) => {
+  if (group?.id && !isGeneral(group.id)) return group.id
+  if (isTechnician.value && ownStorageTechId.value) return ownStorageTechId.value
+  const firstHolder = (store.techs || []).find(t => getTechQtyOnPart(part, t?.name) > 0)
+  return firstHolder?.id || 'ZG'
+}
 
 const getMainStockVal = (p) =>
   store.activeModule === 'zg_central' ? (parseInt(p.zg_stock, 10) || 0) : (parseInt(p.stockOverride, 10) || 0)
