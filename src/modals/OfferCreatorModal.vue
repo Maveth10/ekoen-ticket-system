@@ -2,12 +2,12 @@
   <Teleport to="body">
     <div
       v-if="show"
-      class="fixed inset-0 z-[2100] bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-2 md:p-4 font-sans animate-fadeIn"
+      class="fixed inset-0 z-[36400] bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-2 md:p-4 font-sans animate-fadeIn"
       :style="accentVars"
       @click.self="emit('close')"
     >
       <div
-        class="rounded-3xl shadow-2xl border w-full h-full max-w-[1600px] max-h-[96vh] flex flex-col overflow-hidden transition-colors"
+        class="rounded-t-3xl sm:rounded-3xl shadow-2xl border w-full h-[96dvh] sm:h-full max-w-[1600px] max-h-[96dvh] sm:max-h-[96vh] flex flex-col overflow-hidden transition-colors"
         :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-100' : 'bg-[#f4f6f8] border-slate-200 text-slate-800'"
         @click="closePopovers"
       >
@@ -111,12 +111,55 @@
         </div>
 
         <!-- ============================================================ -->
+        <!-- PRZEŁĄCZNIK WIDOKU NA TELEFONIE I TABLECIE (< 1024px)        -->
+        <!-- ============================================================ -->
+        <div
+          class="lg:hidden px-3.5 py-2 border-b shrink-0"
+          :class="isDark ? 'bg-slate-900/95 border-slate-800' : 'bg-slate-50 border-slate-200'"
+        >
+          <div
+            class="grid grid-cols-2 p-1 rounded-xl border gap-1"
+            :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-200/70 border-slate-200'"
+          >
+            <button
+              type="button"
+              @click="mobileCreatorTab = 'FORM'"
+              class="py-1.5 px-2.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5 truncate"
+              :class="mobileCreatorTab === 'FORM'
+                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                : 'text-slate-400'"
+            >
+              <span class="truncate">1. Formularz</span>
+              <span
+                class="px-1.5 py-0.2 rounded-full text-[9.5px] font-mono text-white shrink-0"
+                :style="{ backgroundColor: activeAccentHex }"
+              >
+                {{ formatMoney(totalNetto) }}
+              </span>
+            </button>
+            <button
+              type="button"
+              @click="switchToMobilePreview"
+              class="py-1.5 px-2.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer truncate"
+              :class="mobileCreatorTab === 'PREVIEW'
+                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                : 'text-slate-400'"
+            >
+              2. Podgląd PDF
+            </button>
+          </div>
+        </div>
+
+        <!-- ============================================================ -->
         <!-- CIAŁO 2-KOLUMNOWE                                            -->
         <!-- ============================================================ -->
-        <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 p-4 overflow-hidden min-h-0">
+        <div class="flex-1 flex flex-col lg:grid lg:grid-cols-12 gap-4 p-3 sm:p-4 overflow-hidden min-h-0">
 
           <!-- LEWA KOLUMNA: FORMULARZ KREATORA -->
-          <div class="lg:col-span-7 overflow-y-auto creator-scrollbar space-y-4 pr-1">
+          <div
+            class="lg:col-span-7 flex-1 min-h-0 overflow-y-auto creator-scrollbar space-y-4 pr-0.5 sm:pr-1"
+            :class="mobileCreatorTab !== 'FORM' ? 'hidden lg:block' : 'block'"
+          >
 
             <!-- BANER TRYBU HISTORYCZNEGO LUB EDYCJI -->
             <div
@@ -444,10 +487,31 @@
               :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
             >
               <div class="flex items-center justify-between border-b pb-2 flex-wrap gap-2" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
-                <span class="text-[11px] font-black uppercase tracking-widest" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
-                  2. Obiekty / Stacje QP i Zakres prac
-                </span>
-                <div v-if="!isViewingHistorical" class="flex items-center gap-1.5">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-[11px] font-black uppercase tracking-widest" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                    2. Obiekty / Stacje QP i Zakres prac
+                  </span>
+                  <span
+                    class="px-2 py-0.5 rounded-full text-[9.5px] font-extrabold border"
+                    :class="hasAnyValidQp
+                      ? (isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' : 'bg-emerald-50 text-emerald-700 border-emerald-200')
+                      : (isDark ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-200')"
+                  >
+                    {{ hasAnyValidQp ? `Stacje QP: ${validStationsCount}` : 'Bez numeru QP (możesz dopisać później)' }}
+                  </span>
+                </div>
+
+                <div v-if="!isViewingHistorical" class="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    v-if="hasAnyValidQp"
+                    type="button"
+                    @click="clearStationsToNoQp"
+                    class="px-2.5 py-1 rounded-lg border text-[10px] font-bold cursor-pointer transition-colors hover:text-amber-500"
+                    :class="isDark ? 'border-slate-700 bg-slate-800 text-slate-300' : 'border-slate-200 bg-slate-50 text-slate-600'"
+                    title="Wyczyść numery QP — zachowaj ofertę bez przypisanej stacji"
+                  >
+                    Bez QP
+                  </button>
                   <button
                     type="button"
                     @click="showPasteStations = !showPasteStations"
@@ -493,15 +557,17 @@
                 <option v-for="mName in chargerModelSuggestions" :key="mName" :value="mName" />
               </datalist>
 
-              <!-- Wiersze stacji z zielonym diffem i podmianą na hoverze -->
-              <div class="space-y-1.5">
+              <!-- Wiersze stacji (responsywne 2-liniowe karty na mobile / 1-wierszowe 1:1 na PC) -->
+              <div class="space-y-2 sm:space-y-1.5">
                 <div
                   v-for="(st, idx) in form.stations"
                   :key="st.uid"
-                  class="grid grid-cols-12 gap-2 items-center relative"
+                  class="grid grid-cols-12 gap-2 items-center relative p-2 sm:p-0 rounded-xl sm:rounded-none border sm:border-0"
+                  :class="isDark ? 'bg-slate-950/40 sm:bg-transparent border-slate-800' : 'bg-slate-50/70 sm:bg-transparent border-slate-200/70'"
                 >
+                  <!-- QP (opcjonalne) -->
                   <div
-                    class="col-span-3 relative"
+                    class="col-span-6 sm:col-span-3 sm:order-1 relative"
                     @click.stop
                     @mouseenter="setHover(`st_${idx}_qp`)"
                     @mouseleave="clearHover(`st_${idx}_qp`)"
@@ -514,10 +580,10 @@
                       @focus="!isViewingHistorical && (activeStationUid = st.uid)"
                       @input="onStationRowQpInput(st)"
                       type="text"
-                      placeholder="np. QP-20536"
+                      placeholder="Brak QP (opcjonalnie)"
                       class="ocm-input w-full h-8 px-2.5 rounded-lg border text-xs font-black font-mono focus:outline-none transition-colors"
                       :class="[
-                        isDark ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 focus:bg-white border-slate-200',
+                        isDark ? 'bg-slate-950 border-slate-700 placeholder:font-sans placeholder:font-semibold placeholder:text-slate-500' : 'bg-white border-slate-200 placeholder:font-sans placeholder:font-semibold placeholder:text-slate-400',
                         getStationDiffClass(idx, 'qp')
                       ]"
                       :style="!hasStationDiff(idx, 'qp') ? { color: activeAccentHex } : {}"
@@ -528,7 +594,7 @@
 
                     <div
                       v-if="activeStationUid === st.uid && !isViewingHistorical && getStationRowSuggestions(st.qp).length > 0"
-                      class="absolute left-0 top-full mt-1 w-80 rounded-2xl border shadow-2xl z-40 max-h-52 overflow-y-auto creator-scrollbar divide-y"
+                      class="absolute left-0 top-full mt-1 w-80 max-w-[calc(100vw-2.5rem)] rounded-2xl border shadow-2xl z-40 max-h-52 overflow-y-auto creator-scrollbar divide-y"
                       :class="isDark ? 'bg-slate-900 border-slate-700 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'"
                     >
                       <button
@@ -550,32 +616,9 @@
                     </div>
                   </div>
 
+                  <!-- Model ładowarki -->
                   <div
-                    class="col-span-5 relative"
-                    @mouseenter="setHover(`st_${idx}_location`)"
-                    @mouseleave="clearHover(`st_${idx}_location`)"
-                    @focusin="focusedKey = `st_${idx}_location`"
-                    @focusout="focusedKey = ''"
-                  >
-                    <input
-                      v-model="st.location"
-                      :readonly="isViewingHistorical"
-                      type="text"
-                      placeholder="Lokalizacja stacji (Miasto, ulica)"
-                      class="ocm-input w-full h-8 px-2.5 rounded-lg border text-xs font-semibold focus:outline-none transition-colors"
-                      :class="[
-                        isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700',
-                        getStationDiffClass(idx, 'location')
-                      ]"
-                    />
-                    <div v-if="isStationSwapped(idx, 'location')" class="ocm-swap-box h-8 px-2.5 rounded-lg font-semibold" :class="swapThemeClass">
-                      <span class="truncate">{{ getStationPrevText(idx, 'location') }}</span>
-                      <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
-                    </div>
-                  </div>
-
-                  <div
-                    class="col-span-3 relative"
+                    class="col-span-5 sm:col-span-3 sm:order-3 relative"
                     @mouseenter="setHover(`st_${idx}_model`)"
                     @mouseleave="clearHover(`st_${idx}_model`)"
                     @focusin="focusedKey = `st_${idx}_model`"
@@ -586,7 +629,7 @@
                       :readonly="isViewingHistorical"
                       list="ekoChargerModelsList"
                       type="text"
-                      placeholder="np. Axon Easy 180"
+                      placeholder="Model (opcjonalnie)"
                       class="ocm-input w-full h-8 px-2.5 rounded-lg border text-xs font-semibold focus:outline-none transition-colors"
                       :class="[
                         isDark ? 'bg-slate-950 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600',
@@ -598,14 +641,40 @@
                     </div>
                   </div>
 
-                  <div class="col-span-1 text-right">
+                  <!-- Usuń wiersz stacji -->
+                  <div class="col-span-1 sm:col-span-1 sm:order-4 text-right">
                     <button
                       v-if="!isViewingHistorical"
                       type="button"
                       @click="removeStationRow(idx)"
                       class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 font-black text-xs cursor-pointer"
-                      title="Usuń stację"
+                      title="Usuń wiersz stacji"
                     >✕</button>
+                  </div>
+
+                  <!-- Lokalizacja sparowana 1:1 z powyższym QP -->
+                  <div
+                    class="col-span-12 sm:col-span-5 sm:order-2 relative"
+                    @mouseenter="setHover(`st_${idx}_location`)"
+                    @mouseleave="clearHover(`st_${idx}_location`)"
+                    @focusin="focusedKey = `st_${idx}_location`"
+                    @focusout="focusedKey = ''"
+                  >
+                    <input
+                      v-model="st.location"
+                      :readonly="isViewingHistorical"
+                      type="text"
+                      placeholder="Lokalizacja / Miasto, ulica (opcjonalnie)"
+                      class="ocm-input w-full h-8 px-2.5 rounded-lg border text-xs font-semibold focus:outline-none transition-colors"
+                      :class="[
+                        isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700',
+                        getStationDiffClass(idx, 'location')
+                      ]"
+                    />
+                    <div v-if="isStationSwapped(idx, 'location')" class="ocm-swap-box h-8 px-2.5 rounded-lg font-semibold" :class="swapThemeClass">
+                      <span class="truncate">{{ getStationPrevText(idx, 'location') }}</span>
+                      <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
+                    </div>
                   </div>
                 </div>
 
@@ -837,7 +906,7 @@
                 </div>
               </div>
 
-              <div class="grid grid-cols-12 gap-2 px-2 text-[9.5px] font-black uppercase tracking-wider text-slate-400">
+              <div class="hidden sm:grid grid-cols-12 gap-2 px-2 text-[9.5px] font-black uppercase tracking-wider text-slate-400">
                 <div class="col-span-5">Nazwa usługi / części</div>
                 <div class="col-span-2 text-center">Ilość</div>
                 <div class="col-span-2 text-right">Cena jedn.</div>
@@ -849,12 +918,12 @@
                 <div
                   v-for="(item, idx) in form.items"
                   :key="item.uid"
-                  class="p-2 rounded-xl border grid grid-cols-12 gap-2 items-center relative transition-colors"
+                  class="p-2.5 sm:p-2 rounded-xl border grid grid-cols-12 gap-2 items-center relative transition-colors"
                   :class="getItemRowContainerClass(idx)"
                 >
                   <!-- Nazwa pozycji -->
                   <div
-                    class="col-span-5 relative"
+                    class="col-span-11 sm:col-span-5 order-1 relative"
                     @mouseenter="setHover(`it_${idx}_name`)"
                     @mouseleave="clearHover(`it_${idx}_name`)"
                     @focusin="focusedKey = `it_${idx}_name`"
@@ -944,7 +1013,7 @@
 
                   <!-- Ilość -->
                   <div
-                    class="col-span-2 relative"
+                    class="col-span-4 sm:col-span-2 order-3 sm:order-2 relative"
                     @mouseenter="setHover(`it_${idx}_qty`)"
                     @mouseleave="clearHover(`it_${idx}_qty`)"
                     @focusin="focusedKey = `it_${idx}_qty`"
@@ -956,6 +1025,7 @@
                       type="number"
                       min="0.01"
                       step="any"
+                      placeholder="Ilość"
                       class="ocm-input w-full h-8 px-2 rounded-lg border text-xs font-black text-center focus:outline-none"
                       :class="[
                         isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800',
@@ -969,7 +1039,7 @@
 
                   <!-- Cena jedn. netto -->
                   <div
-                    class="col-span-2 relative"
+                    class="col-span-4 sm:col-span-2 order-4 sm:order-3 relative"
                     @mouseenter="setHover(`it_${idx}_unitPln`)"
                     @mouseleave="clearHover(`it_${idx}_unitPln`)"
                     @focusin="focusedKey = `it_${idx}_unitPln`"
@@ -980,7 +1050,7 @@
                       :readonly="isViewingHistorical"
                       type="number"
                       step="0.01"
-                      placeholder="0.00"
+                      placeholder="Cena zł"
                       class="ocm-input w-full h-8 px-2 rounded-lg border text-xs font-black text-right font-mono focus:outline-none"
                       :class="[
                         isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800',
@@ -992,9 +1062,9 @@
                     </div>
                   </div>
 
-                  <!-- Łącznie wiersz (zielony -> czerwony z poprzednią kwotą na hoverze) -->
+                  <!-- Łącznie wiersz -->
                   <div
-                    class="col-span-2 text-right font-mono font-black text-xs whitespace-nowrap"
+                    class="col-span-4 sm:col-span-2 order-5 sm:order-4 text-right font-mono font-black text-xs whitespace-nowrap"
                     @mouseenter="setHover(`it_${idx}_totalPln`)"
                     @mouseleave="clearHover(`it_${idx}_totalPln`)"
                   >
@@ -1013,7 +1083,7 @@
                     </span>
                   </div>
 
-                  <div class="col-span-1 text-right">
+                  <div class="col-span-1 sm:col-span-1 order-2 sm:order-5 text-right">
                     <button
                       v-if="!isViewingHistorical"
                       type="button"
@@ -1284,8 +1354,11 @@
 
           <!-- PRAWA KOLUMNA: PODGLĄD DOKUMENTU -->
           <div
-            class="lg:col-span-5 flex flex-col rounded-2xl border shadow-2xs overflow-hidden min-h-[380px]"
-            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
+            class="lg:col-span-5 flex-1 lg:flex-initial flex-col rounded-2xl border shadow-2xs overflow-hidden min-h-0 lg:min-h-[380px]"
+            :class="[
+              mobileCreatorTab !== 'PREVIEW' ? 'hidden lg:flex' : 'flex',
+              isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'
+            ]"
           >
             <div
               class="px-4 py-3 border-b flex items-center justify-between gap-2 shrink-0"
@@ -1341,29 +1414,33 @@
         </div>
 
         <!-- ============================================================ -->
-        <!-- STOPKA                                                       -->
+        <!-- STOPKA (ROZDZIELONY ZAPIS SZKICU, OFERTY OES I PLIKU PDF)    -->
         <!-- ============================================================ -->
         <div
-          class="px-4 sm:px-6 py-4 border-t flex items-center justify-between flex-wrap gap-3 shrink-0"
+          class="px-3.5 sm:px-6 py-3 sm:py-4 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 shrink-0"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));"
         >
-          <div class="text-xs font-bold text-slate-400">
+          <div class="hidden md:block text-xs font-bold text-slate-400">
             <template v-if="isViewingHistorical">
               Tryb podglądu wersji <strong>v{{ viewingVersionNo }}</strong> — kliknij „Przywróć do edycji”, aby zapisać na jej bazie nową wersję.
             </template>
+            <template v-else-if="hasAnyValidQp">
+              Plik PDF trafi automatycznie do teczki <span class="font-mono" :class="isDark ? 'text-slate-300' : 'text-slate-600'">Stacje / {{ primaryFirstQp }} / Oferty</span>.
+            </template>
             <template v-else>
-              Po wygenerowaniu plik PDF trafi do folderu <span class="font-mono" :class="isDark ? 'text-slate-300' : 'text-slate-600'">Stacje / QP / Oferty</span> na Dysku Google.
+              Oferta bez przypisanego numeru QP — stację QP możesz dopisać w dowolnym momencie później.
             </template>
           </div>
 
-          <div class="flex items-center gap-2.5 ml-auto">
+          <div class="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto sm:ml-auto justify-end flex-wrap">
             <button
               type="button"
               @click="emit('close')"
-              class="px-5 py-2.5 rounded-xl border text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
+              class="px-3.5 sm:px-4 py-2.5 rounded-xl border text-[11px] sm:text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
               :class="isDark ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-300' : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'"
             >
-              {{ isViewingHistorical ? 'Zamknij podgląd' : 'Anuluj' }}
+              {{ isViewingHistorical ? 'Zamknij' : 'Anuluj' }}
             </button>
 
             <template v-if="isViewingHistorical">
@@ -1371,39 +1448,57 @@
                 v-if="auth.offerPermissions.canEdit && activeInspectedNode"
                 type="button"
                 @click="emit('delete-version', { offer: parentOfferRef, version: activeInspectedNode })"
-                class="px-4 py-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 hover:bg-rose-600 text-rose-500 hover:text-white text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
+                class="px-3.5 py-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 hover:bg-rose-600 text-rose-500 hover:text-white text-[11px] sm:text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
               >
-                Usuń wersję v{{ viewingVersionNo }}
+                Usuń v{{ viewingVersionNo }}
               </button>
               <button
                 type="button"
                 @click="restoreHistoricalVersionToEdit"
-                class="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer transition-all"
+                class="px-4 sm:px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] sm:text-xs font-black uppercase tracking-wider shadow-md cursor-pointer transition-all"
               >
-                Przywróć v{{ viewingVersionNo }} do edycji
+                Przywróć v{{ viewingVersionNo }}
               </button>
             </template>
 
             <template v-else>
+              <!-- Zapisz jako Szkic (bez zużywania numeru OES) -->
               <button
+                v-if="!existingHasAssignedNumber"
                 type="button"
                 :disabled="isSubmitting"
-                @click="handleSave(false)"
-                class="px-4 py-2.5 rounded-xl border text-xs font-black uppercase tracking-wider cursor-pointer disabled:opacity-50 transition-colors"
-                :class="isDark ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200' : 'border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700'"
+                @click="handleSave('draft')"
+                class="px-3.5 py-2.5 rounded-xl border text-[11px] sm:text-xs font-black uppercase tracking-wider cursor-pointer disabled:opacity-50 transition-colors"
+                :class="isDark
+                  ? 'border-amber-500/40 bg-amber-500/15 hover:bg-amber-500 hover:text-white text-amber-300'
+                  : 'border-amber-300 bg-amber-50 hover:bg-amber-500 hover:text-white text-amber-800'"
+                title="Zapisz jako szkic roboczy (PRZYGOTOWANIE) bez nadawania numeru OES"
               >
-                Zapisz bez PDF
+                Zapisz szkic
               </button>
 
+              <!-- Zapisz Ofertę OES bez generowania PDF -->
               <button
                 type="button"
                 :disabled="isSubmitting"
-                @click="handleSave(true)"
-                class="px-6 py-2.5 rounded-xl text-white text-xs font-black uppercase tracking-wider shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50 hover:brightness-95 transition-all"
+                @click="handleSave('oes')"
+                class="px-3.5 sm:px-4 py-2.5 rounded-xl border text-[11px] sm:text-xs font-black uppercase tracking-wider cursor-pointer disabled:opacity-50 transition-colors"
+                :class="isDark ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200' : 'border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700'"
+                title="Zapisz ofertę z numerem OES bez generowania pliku PDF"
+              >
+                {{ existingHasAssignedNumber ? 'Zapisz zmiany' : 'Zapisz OES' }}
+              </button>
+
+              <!-- Zapisz Ofertę i wygeneruj PDF -->
+              <button
+                type="button"
+                :disabled="isSubmitting"
+                @click="handleSave('pdf')"
+                class="flex-1 sm:flex-initial px-4 sm:px-6 py-2.5 rounded-xl text-white text-[11px] sm:text-xs font-black uppercase tracking-wider shadow-md flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer disabled:opacity-50 hover:brightness-95 transition-all"
                 :style="{ backgroundColor: activeAccentHex }"
               >
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6 9 17l-5-5"/></svg>
-                <span>{{ isSubmitting ? 'Generowanie PDF...' : 'Zapisz ofertę i wygeneruj PDF' }}</span>
+                <svg class="w-4 h-4 shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6 9 17l-5-5"/></svg>
+                <span class="truncate">{{ isSubmitting ? 'Generowanie...' : 'Zapisz i generuj PDF' }}</span>
               </button>
             </template>
           </div>
@@ -1555,7 +1650,7 @@ const formatShortDateTime = (raw) => {
   return d.toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-// Normalizuje dowolny rekord oferty lub węzeł historyczny do struktury formularza
+// Normalizuje dowolny rekord oferty lub węzeł historyczny do struktury formularza (z parowaniem QP ↔ Adres 1:1)
 const normalizeRecordToFormModel = (rec, pre = null, allowLookupFill = false) => {
   const snap = parseOfferSnapshotSafe(rec?.snapshot || rec?.snapshot_json)
   const defaultAuthor = formatAccountName(auth.user?.username || auth.user?.email) || 'Biuro EKOEN'
@@ -1563,34 +1658,23 @@ const normalizeRecordToFormModel = (rec, pre = null, allowLookupFill = false) =>
   let clientName = snap?.clientName || rec?.client_name || pre?.client_name || ''
   const stationsList = []
 
-  if (snap?.stations && snap.stations.length > 0) {
-    snap.stations.forEach(s => {
-      const dbSt = allowLookupFill ? findStationByQp(s.qp) : null
-      stationsList.push({
-        uid: nextUid(),
-        qp: s.qp || '',
-        location: s.location || dbSt?.location || '',
-        model: (s.model && s.model !== '-') ? s.model : (dbSt?.model || '-')
-      })
+  const extractedPairs = store.extractOfferStationsPairs(
+    rec || pre || {},
+    allowLookupFill ? findStationByQp : null
+  )
+
+  extractedPairs.forEach(p => {
+    const dbSt = allowLookupFill && p.qp ? findStationByQp(p.qp) : null
+    if (!clientName && dbSt?.clientName) clientName = dbSt.clientName
+    stationsList.push({
+      uid: nextUid(),
+      qp: p.qp && p.qp !== '-' ? p.qp : '',
+      location: p.location && p.location !== '-' ? p.location : (dbSt?.location || ''),
+      model: p.model && p.model !== '-' ? p.model : (dbSt?.model && dbSt.model !== '-' ? dbSt.model : '')
     })
-  } else {
-    const qpLines = String(rec?.station_qp || pre?.station_qp || '').replace(/\r/g, '').split('\n').map(s => s.trim())
-    const locLines = String(rec?.station_location || pre?.station_location || '').replace(/\r/g, '').split('\n').map(s => s.trim())
-    const maxLen = Math.max(qpLines.length, locLines.length)
-    for (let i = 0; i < maxLen; i++) {
-      if (qpLines[i] || locLines[i]) {
-        const dbSt = allowLookupFill ? findStationByQp(qpLines[i]) : null
-        if (!clientName && dbSt?.clientName) clientName = dbSt.clientName
-        stationsList.push({
-          uid: nextUid(),
-          qp: qpLines[i] || '',
-          location: locLines[i] || dbSt?.location || '',
-          model: dbSt?.model || '-'
-        })
-      }
-    }
-  }
-  if (stationsList.length === 0) stationsList.push({ uid: nextUid(), qp: '', location: '', model: '-' })
+  })
+
+  if (stationsList.length === 0) stationsList.push({ uid: nextUid(), qp: '', location: '', model: '' })
 
   const itemsList = []
   if (snap?.items && snap.items.length > 0) {
@@ -1896,9 +1980,17 @@ const activeStationUid = ref('')
 const showClientDropdown = ref(false)
 const showTicketDropdown = ref(false)
 
+const mobileCreatorTab = ref('FORM')
 const isGeneratingPreview = ref(false)
 const isSubmitting = ref(false)
 const previewMode = ref('')
+
+const switchToMobilePreview = () => {
+  mobileCreatorTab.value = 'PREVIEW'
+  if (!previewMode.value && form.value.clientName.trim() && !isGeneratingPreview.value) {
+    handleGeneratePreview()
+  }
+}
 const previewPdfSrc = ref('')
 const previewHtmlDoc = ref('')
 const previewError = ref('')
@@ -2045,9 +2137,27 @@ const assignFreshNumber = () => {
   form.value.offerNumber = buildDynamicOfferNumber(form.value.clientName)
 }
 
-// --- STACJE QP ---
-const addStationRow = (qp = '', location = '', model = '-') => {
-  form.value.stations.push({ uid: nextUid(), qp, location, model })
+// --- STACJE QP (Z PEŁNĄ OBSŁUGĄ OFERT BEZ QP) ---
+const validStationsCount = computed(() =>
+  (form.value.stations || []).filter(s => {
+    const q = String(s?.qp || '').trim()
+    return Boolean(q && q !== '-')
+  }).length
+)
+
+const hasAnyValidQp = computed(() => validStationsCount.value > 0)
+
+const clearStationsToNoQp = () => {
+  form.value.stations = [{
+    uid: nextUid(),
+    qp: '',
+    location: form.value.stations[0]?.location || '',
+    model: form.value.stations[0]?.model || ''
+  }]
+}
+
+const addStationRow = (qp = '', location = '', model = '') => {
+  form.value.stations.push({ uid: nextUid(), qp, location, model: model === '-' ? '' : model })
 }
 
 const removeStationRow = (idx) => {
@@ -2244,6 +2354,7 @@ const applyCatalogSuggestion = (item, cand) => {
 // --- INICJALIZACJA PRZY OTWARCIU ---
 const initForm = () => {
   ensureReferenceData()
+  mobileCreatorTab.value = 'FORM'
   hoveredKey.value = ''
   focusedKey.value = ''
   previewMode.value = ''
@@ -2313,42 +2424,72 @@ const handleKeydown = (e) => {
   if (props.show && e.key === 'Escape') emit('close')
 }
 
-onMounted(() => window.addEventListener('keydown', handleKeydown))
-onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
+const handleCreatorMobileBack = (e) => {
+  if (!props.show) return
+  e.preventDefault()
+  if (mobileCreatorTab.value === 'PREVIEW') {
+    mobileCreatorTab.value = 'FORM'
+    return
+  }
+  emit('close')
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
+  window.addEventListener('ekoen:mobile-back', handleCreatorMobileBack)
+})
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown)
+  window.removeEventListener('ekoen:mobile-back', handleCreatorMobileBack)
+})
+
+const sanitizeSingleStationLine = (val) =>
+  String(val || '').replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim()
 
 const buildPayload = (saveAsDraft = false, applyRevisionBump = false) => {
+  // Gwarantowane parowanie 1:1 bez znaków nowej linii wewnątrz pojedynczej stacji lub adresu
   const cleanStations = form.value.stations
-    .filter(s => (s.qp || '').trim() || (s.location || '').trim())
     .map(s => ({
-      qp: (s.qp || '-').trim(),
-      location: (s.location || '-').trim(),
-      model: (s.model || '-').trim() || '-'
+      qp: sanitizeSingleStationLine(s.qp),
+      location: sanitizeSingleStationLine(s.location),
+      model: sanitizeSingleStationLine(s.model)
+    }))
+    .filter(s => (s.qp && s.qp !== '-') || (s.location && s.location !== '-') || (s.model && s.model !== '-'))
+    .map(s => ({
+      qp: s.qp || '-',
+      location: s.location || '-',
+      model: s.model || '-'
     }))
 
-  const cleanItems = form.value.items.map(it => {
-    const q = Number(it.qty) || 1
-    const u = Number(it.unitPln) || 0
-    return {
-      name: String(it.name || '').trim() || 'Usługa serwisowa',
-      qty: q,
-      unitPln: u,
-      totalPln: q * u
-    }
-  })
+  const cleanItems = form.value.items
+    .filter(it => String(it.name || '').trim() || (Number(it.unitPln) || 0) > 0 || !saveAsDraft)
+    .map(it => {
+      const q = Number(it.qty) || 1
+      const u = Number(it.unitPln) || 0
+      return {
+        name: String(it.name || '').trim() || 'Usługa serwisowa',
+        qty: q,
+        unitPln: u,
+        totalPln: q * u
+      }
+    })
 
   const paymentTerms = form.value.paymentPreset === 'CUSTOM'
     ? form.value.paymentCustom.trim()
     : form.value.paymentPreset
 
   const flatRateTerms = form.value.includeFlatRate ? form.value.flatRateTerms.trim() : ''
-  const stationQpStr = cleanStations.map(s => s.qp).join('\n')
-  const stationLocStr = cleanStations.map(s => s.location).join('\n')
+  const stationQpStr = cleanStations.some(s => s.qp !== '-') ? cleanStations.map(s => s.qp).join('\n') : ''
+  const stationLocStr = cleanStations.some(s => s.location !== '-') ? cleanStations.map(s => s.location).join('\n') : ''
   const stationModStr = cleanStations.map(s => s.model).join('\n')
   const sumNetto = totalNetto.value
 
-  const finalOfferNum = (applyRevisionBump && autoBumpRevisionOnSave.value && existingHasAssignedNumber.value && !manualNumberEdited.value && !saveAsDraft)
-    ? incrementRevisionString(form.value.offerNumber)
-    : form.value.offerNumber.trim()
+  const resolvedOesNum = form.value.offerNumber.trim() || buildDynamicOfferNumber(form.value.clientName)
+  const finalOfferNum = saveAsDraft
+    ? '-'
+    : ((applyRevisionBump && autoBumpRevisionOnSave.value && existingHasAssignedNumber.value && !manualNumberEdited.value)
+        ? incrementRevisionString(resolvedOesNum)
+        : resolvedOesNum)
 
   const snapshotObj = {
     offerNumber: finalOfferNum,
@@ -2375,11 +2516,11 @@ const buildPayload = (saveAsDraft = false, applyRevisionBump = false) => {
 
   return {
     id: form.value.id || '',
-    seq_num: assignNewNumberFlag.value ? 0 : form.value.seqNum,
+    seq_num: (assignNewNumberFlag.value || saveAsDraft) ? 0 : form.value.seqNum,
     offer_number: finalOfferNum,
     offer_date: form.value.offerDate,
     valid_until: snapshotObj.validUntil,
-    status_offer: saveAsDraft ? 'PRZYGOTOWANIE' : form.value.statusOffer,
+    status_offer: saveAsDraft ? 'PRZYGOTOWANIE' : (form.value.statusOffer === 'PRZYGOTOWANIE' ? 'OCZEKUJE NA AKCEPTACJE' : form.value.statusOffer),
     is_collective: form.value.isCollectiveInvoice,
     client_id: form.value.clientId || '',
     client_name: snapshotObj.clientName,
@@ -2410,8 +2551,8 @@ const buildPayload = (saveAsDraft = false, applyRevisionBump = false) => {
 const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 const buildLocalPreviewHtml = (p) => {
-  const stRows = (p.stations.length ? p.stations : [{ qp: '-', location: '-', model: '-' }]).map(s =>
-    `<tr><td style="padding:5px 7px;border:1px solid #cbd5e1;font-family:monospace;font-weight:700;">${esc(s.qp)}</td><td style="padding:5px 7px;border:1px solid #cbd5e1;">${esc(s.location)}</td><td style="padding:5px 7px;border:1px solid #cbd5e1;">${esc(s.model)}</td></tr>`
+  const stRows = (p.stations.length ? p.stations : [{ qp: 'Do ustalenia', location: '-', model: '-' }]).map(s =>
+    `<tr><td style="padding:5px 7px;border:1px solid #cbd5e1;font-family:monospace;font-weight:700;">${esc(s.qp === '-' ? 'Do ustalenia' : s.qp)}</td><td style="padding:5px 7px;border:1px solid #cbd5e1;">${esc(s.location)}</td><td style="padding:5px 7px;border:1px solid #cbd5e1;">${esc(s.model)}</td></tr>`
   ).join('')
 
   const itRows = p.items.map((it, i) =>
@@ -2494,7 +2635,7 @@ const handleGeneratePreview = async () => {
   }
 }
 
-const handleSave = async (withPdf) => {
+const handleSave = async (saveMode = 'pdf') => {
   if (isViewingHistorical.value) return
   if (!form.value.clientName.trim()) {
     notifyLocal('Podaj nazwę klienta!')
@@ -2509,8 +2650,11 @@ const handleSave = async (withPdf) => {
     contact_person: form.value.clientContact.trim()
   })
 
+  const isDraftSave = saveMode === 'draft'
+  const withPdf = saveMode === 'pdf'
+
   if (!withPdf) {
-    const payload = buildPayload(!form.value.offerNumber.trim(), true)
+    const payload = buildPayload(isDraftSave, !isDraftSave)
     const res = await store.saveOffer(payload)
     if (res && res.success) {
       emit('saved', res)

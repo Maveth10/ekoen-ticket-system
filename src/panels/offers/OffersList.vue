@@ -6,8 +6,8 @@
     <!-- ========================================================== -->
     <template v-if="mode !== 'catalog'">
 
-      <!-- A. WIDOK MOBILNY I TABLETOWY (< 1024px — KARTY Z AKORDEONEM WERSJI) -->
-      <div class="lg:hidden flex flex-col gap-3 pb-6">
+      <!-- A. WIDOK MOBILNY I TABLETOWY (< 1024px — KARTY Z PAROWANIEM QP ↔ ADRES I AKORDEONEM WERSJI) -->
+      <div class="lg:hidden flex flex-col gap-3 pb-4">
         <div
           v-if="totalOffersCount === 0"
           class="offer-card p-10 text-center font-bold rounded-2xl border shadow-sm"
@@ -39,18 +39,24 @@
             ]"
           >
             <div class="p-3.5 space-y-2.5">
+              <!-- Wiersz 1: Numer OES / Typ (Szkic vs Zlecenie) + Wersje + Kwota -->
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
                   <div class="flex items-center gap-1.5 flex-wrap">
                     <span
-                      @click="o.offer_number && o.offer_number !== '-' ? $emit('copy', o.offer_number) : null"
-                      class="font-mono font-black text-xs"
-                      :class="[
-                        isDark ? 'text-slate-100' : 'text-slate-800',
-                        o.offer_number && o.offer_number !== '-' ? 'cursor-pointer hover:text-[var(--acc)]' : ''
-                      ]"
+                      v-if="getOfferIdentityMeta(o).isOes"
+                      @click="$emit('copy', o.offer_number)"
+                      class="font-mono font-black text-xs cursor-pointer hover:text-[var(--acc)]"
+                      :class="isDark ? 'text-slate-100' : 'text-slate-800'"
                     >
-                      {{ o.offer_number && o.offer_number !== '-' ? o.offer_number : 'SZKIC (bez nr OES)' }}
+                      {{ o.offer_number }}
+                    </span>
+                    <span
+                      v-else
+                      class="px-2 py-0.5 rounded-md border text-[9.5px] font-black uppercase tracking-wider"
+                      :class="getOfferIdentityMeta(o).badgeClass"
+                    >
+                      {{ getOfferIdentityMeta(o).label }}
                     </span>
 
                     <button
@@ -62,7 +68,7 @@
                         ? 'bg-emerald-600 text-white border-emerald-500'
                         : (isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' : 'bg-emerald-50 text-emerald-700 border-emerald-200')"
                     >
-                      <span>v{{ getCurrentVersionNo(o) }} • Historia ({{ o.versions.length }})</span>
+                      <span>v{{ getCurrentVersionNo(o) }} ({{ o.versions.length }})</span>
                       <span class="transition-transform" :class="isExpanded(o.id) ? 'rotate-180' : ''">▼</span>
                     </button>
                   </div>
@@ -74,15 +80,90 @@
 
                 <div class="text-right shrink-0">
                   <div class="font-mono font-black text-sm text-[var(--acc)]">{{ formatMoney(o.total_netto) }}</div>
-                  <div class="text-[10px] font-bold text-slate-400">{{ o.offer_date ? formatOfferDate(o.offer_date) : 'Szkic' }}</div>
+                  <div class="text-[10px] font-bold text-slate-400">
+                    {{ o.offer_date ? formatOfferDate(o.offer_date) : 'Do wyceny' }}
+                  </div>
                 </div>
               </div>
 
-              <div class="flex items-center gap-2 flex-wrap text-[11px]">
-                <span v-if="o.station_qp" class="font-mono font-black text-[var(--acc)]">{{ String(o.station_qp).replace(/\n+/g, ', ') }}</span>
-                <span v-if="o.station_location" class="text-slate-400 truncate">• {{ String(o.station_location).replace(/\n+/g, ', ') }}</span>
+              <!-- Wiersz 2: Obiekt / Stacje QP lub Kategoria Zakresu (Lokalizacja, Model, Masowa akcja, Inne) -->
+              <div
+                class="rounded-xl border px-2.5 py-2 space-y-1.5"
+                :class="isDark ? 'bg-[#0b1120]/60 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'"
+              >
+                <div v-if="!getScopeTypeMeta(o).isStation" class="flex items-center justify-between gap-2">
+                  <span class="px-2 py-0.5 rounded-md border text-[9px] font-black uppercase tracking-wider" :class="getScopeTypeMeta(o).badgeClass">
+                    {{ getScopeTypeMeta(o).label }}
+                  </span>
+                  <button
+                    v-if="auth.offerPermissions.canEdit"
+                    type="button"
+                    @click.stop="openAssignQpModal(o)"
+                    class="text-[9.5px] font-bold text-slate-400 hover:text-[var(--acc)] cursor-pointer"
+                  >
+                    Zmień zakres ✎
+                  </button>
+                </div>
+
+                <div v-if="getStationPairs(o).length === 0" class="flex items-center justify-between gap-2">
+                  <span class="text-[11px] font-semibold italic text-slate-400">
+                    {{ getScopeTypeMeta(o).isStation ? 'Bez przypisanej stacji QP' : 'Brak szczegółów zakresu' }}
+                  </span>
+                  <button
+                    v-if="auth.offerPermissions.canEdit"
+                    type="button"
+                    @click.stop="openAssignQpModal(o)"
+                    class="px-2.5 py-0.5 rounded-lg border border-[var(--acc-border)] bg-[var(--acc-soft)] text-[var(--acc)] text-[10px] font-black uppercase tracking-wider cursor-pointer shrink-0"
+                  >
+                    + Ustal obiekt / QP
+                  </button>
+                </div>
+
+                <template v-else>
+                  <div
+                    v-for="(pair, pIdx) in getDisplayedStationPairs(o)"
+                    :key="'mpair_' + o.id + '_' + pIdx"
+                    class="flex items-start justify-between gap-2 text-[11px] pt-1 first:pt-0 border-t first:border-t-0"
+                    :class="isDark ? 'border-slate-800/80' : 'border-slate-200/70'"
+                  >
+                    <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                      <span
+                        v-if="pair.qp"
+                        @click.stop="$emit('copy', pair.qp)"
+                        class="px-1.5 py-0.5 rounded font-black text-[10.5px] shrink-0 cursor-pointer"
+                        :class="getScopeTypeMeta(o).isStation
+                          ? 'font-mono bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)]'
+                          : (isDark ? 'text-slate-100' : 'text-slate-800')"
+                      >
+                        {{ pair.qp }}
+                      </span>
+                      <button
+                        v-else-if="auth.offerPermissions.canEdit && getScopeTypeMeta(o).isStation"
+                        type="button"
+                        @click.stop="openAssignQpModal(o)"
+                        class="px-2 py-0.5 rounded border border-dashed border-[var(--acc)] text-[var(--acc)] text-[9.5px] font-black uppercase shrink-0 cursor-pointer"
+                      >
+                        + Dopisz QP
+                      </button>
+                      <span v-if="pair.location" class="font-semibold truncate" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                        {{ pair.location }}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div v-if="getStationPairs(o).length > 2" class="pt-0.5 flex items-center justify-between">
+                    <button
+                      type="button"
+                      @click.stop="toggleExpandOfferStations(o.id)"
+                      class="text-[10px] font-black text-[var(--acc)] hover:underline cursor-pointer"
+                    >
+                      {{ isStationsExpanded(o.id) ? '▲ Zwiń listę' : `▼ Pokaż wszystkie (${getStationPairs(o).length})` }}
+                    </button>
+                  </div>
+                </template>
               </div>
 
+              <!-- Powiązane zgłoszenia -->
               <div v-if="o.ticket_ids" class="flex flex-wrap gap-1">
                 <button
                   v-for="tid in splitTokens(o.ticket_ids)"
@@ -92,23 +173,23 @@
                   class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-black font-mono cursor-pointer transition-all hover:brightness-95"
                   :class="isDark ? 'text-sky-200' : 'text-slate-800'"
                   style="background-color: rgba(14, 165, 233, 0.20); border-color: rgba(14, 165, 233, 0.50);"
-                  :title="`Przejdź do zgłoszenia #${tid} w Centrum Zgłoszeń`"
                 >
                   <span>#{{ tid }}</span>
                   <span class="text-[9px] opacity-75">↗</span>
                 </button>
               </div>
 
-              <div v-if="o.project_name || o.description" class="text-[11px] line-clamp-2" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
-                {{ o.project_name || o.description }}
+              <div v-if="o.project_name || o.description" class="text-[11px] line-clamp-2 leading-snug" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                {{ o.project_name || cleanScopeDisplay(o.description) }}
               </div>
 
-              <div class="grid grid-cols-3 gap-1.5 pt-1">
+              <!-- 3 Etapy pod kciuk -->
+              <div class="grid grid-cols-3 gap-1.5 pt-0.5">
                 <select
                   :value="o.status_offer"
                   :disabled="!auth.offerPermissions.canEdit"
                   @change="onStatusOfferChange(o, $event.target.value)"
-                  class="px-1.5 py-1 rounded-lg border text-[9px] font-black uppercase truncate"
+                  class="px-1.5 py-1.5 rounded-lg border text-[9.5px] font-black uppercase truncate"
                   :class="isDark ? 'text-slate-100' : 'text-slate-800'"
                   :style="getStagePillStyle(o.status_offer, 'OFFER')"
                 >
@@ -122,7 +203,7 @@
                   :value="o.status_exec"
                   :disabled="!auth.offerPermissions.canEdit"
                   @change="store.updateOfferField(o.id, 'status_exec', $event.target.value)"
-                  class="px-1.5 py-1 rounded-lg border text-[9px] font-black uppercase truncate"
+                  class="px-1.5 py-1.5 rounded-lg border text-[9.5px] font-black uppercase truncate"
                   :class="isDark ? 'text-slate-100' : 'text-slate-800'"
                   :style="getStagePillStyle(o.status_exec, 'EXEC')"
                 >
@@ -137,7 +218,7 @@
                   :value="o.status_billing"
                   :disabled="!auth.offerPermissions.canManageBilling"
                   @change="store.updateOfferField(o.id, 'status_billing', $event.target.value)"
-                  class="px-1.5 py-1 rounded-lg border text-[9px] font-black uppercase truncate"
+                  class="px-1.5 py-1.5 rounded-lg border text-[9.5px] font-black uppercase truncate"
                   :class="isDark ? 'text-slate-100' : 'text-slate-800'"
                   :style="getStagePillStyle(o.status_billing, 'BILL')"
                 >
@@ -147,14 +228,15 @@
                 </select>
               </div>
 
-              <div class="flex items-center justify-between gap-2 pt-2 border-t" :class="isDark ? 'border-slate-800' : 'border-slate-200/80'">
+              <!-- Dolny pasek dokumentów i akcji -->
+              <div class="flex items-center justify-between gap-2 pt-2 border-t flex-wrap" :class="isDark ? 'border-slate-800' : 'border-slate-200/80'">
                 <div class="flex items-center gap-1.5">
                   <a
                     v-if="o.pdf_url"
                     :href="o.pdf_url"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="px-2.5 py-1 rounded-lg border text-[10px] font-black"
+                    class="h-8 px-2.5 rounded-xl border text-[10px] font-black flex items-center"
                     :class="isDark ? 'bg-rose-500/15 border-rose-500/35 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-700'"
                   >
                     PDF
@@ -162,28 +244,47 @@
                   <button
                     type="button"
                     @click="$emit('open-case-folder', o)"
-                    class="px-2.5 py-1 rounded-lg bg-slate-800 text-white text-[10px] font-black cursor-pointer"
+                    class="h-8 px-2.5 rounded-xl bg-slate-800 text-white text-[10px] font-black cursor-pointer"
                   >
                     Teczka
                   </button>
+                  <button
+                    v-if="!o.ticket_ids && auth.offerPermissions.canEdit && o.status_offer !== 'ANULOWANE'"
+                    type="button"
+                    :disabled="sendingTicketOfferId === o.id"
+                    @click.stop="$emit('send-to-tickets', o)"
+                    class="h-8 px-2.5 rounded-xl border border-sky-400/50 bg-sky-500/15 text-[9.5px] font-black uppercase cursor-pointer"
+                    :class="isDark ? 'text-sky-300' : 'text-sky-800'"
+                  >
+                    + Zlecenie
+                  </button>
                 </div>
 
-                <div v-if="auth.offerPermissions.canEdit" class="flex items-center gap-1.5">
+                <div v-if="auth.offerPermissions.canEdit" class="flex items-center gap-1.5 ml-auto">
+                  <button
+                    v-if="canAttachToExistingOes(o)"
+                    type="button"
+                    @click="$emit('open-merge', o)"
+                    class="h-8 px-2.5 rounded-xl border text-[9.5px] font-black uppercase tracking-wider cursor-pointer"
+                    :class="isDark ? 'border-violet-500/40 bg-violet-500/15 text-violet-300' : 'border-violet-300 bg-violet-50 text-violet-800'"
+                  >
+                    Podepnij do OES
+                  </button>
                   <button
                     type="button"
                     @click="emitOpenOffer(o, false, null)"
-                    class="px-3 py-1 rounded-lg bg-[var(--acc)] text-white text-[10px] font-black uppercase cursor-pointer"
+                    class="h-8 px-3 rounded-xl bg-[var(--acc)] text-white text-[10px] font-black uppercase cursor-pointer"
                   >
-                    {{ o.pdf_url || o.snapshot ? 'Edytuj' : 'Wycena PDF' }}
+                    {{ o.pdf_url || o.snapshot ? 'Edytuj' : 'Wycena' }}
                   </button>
                   <button
                     type="button"
                     @click.stop="$emit('delete-offer', o)"
-                    class="w-7 h-7 rounded-lg border flex items-center justify-center text-rose-500 hover:bg-rose-500 hover:text-white transition-colors cursor-pointer"
+                    class="w-8 h-8 rounded-xl border flex items-center justify-center text-rose-500 hover:bg-rose-500 hover:text-white transition-colors cursor-pointer"
                     :class="isDark ? 'border-slate-700 bg-slate-900' : 'border-rose-200 bg-rose-50/60'"
                     title="Usuń ofertę"
                   >
-                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                    <svg class="w-3.5 h-3.5" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                   </button>
                 </div>
               </div>
@@ -230,7 +331,6 @@
                     @click.stop="$emit('delete-version', { offer: o, version: ver })"
                     class="w-6 h-6 rounded-md border flex items-center justify-center text-rose-500 hover:bg-rose-500 hover:text-white transition-colors cursor-pointer"
                     :class="isDark ? 'border-slate-700 bg-slate-800' : 'border-rose-200 bg-rose-50'"
-                    :title="`Usuń wersję v${ver.version_no}`"
                   >✕</button>
                 </div>
               </div>
@@ -333,7 +433,7 @@
                       col.align === 'center' ? 'text-center' : (col.align === 'right' ? 'text-right' : '')
                     ]"
                   >
-                    <!-- 1. Oferta / Data + Akordeon Wersji + Flaga -->
+                    <!-- 1. Oferta / Typ (OES vs Szkic do wyceny vs Zlecenie bez nr OES) + Akordeon Wersji + Flaga -->
                     <template v-if="col.id === 'offer_number'">
                       <div class="flex items-start justify-between gap-1.5">
                         <div
@@ -342,24 +442,30 @@
                           @mouseleave="hoveredCellKey = ''"
                         >
                           <div
-                            @click.stop="o.offer_number && o.offer_number !== '-' ? $emit('copy', o.offer_number) : null"
+                            v-if="getOfferIdentityMeta(o).isOes || getCurrentFieldDiff(o, 'offer_number')"
+                            @click.stop="getOfferIdentityMeta(o).isOes ? $emit('copy', o.offer_number) : null"
                             class="font-black font-mono truncate leading-snug transition-colors"
                             :class="[
                               getCurrentFieldDiff(o, 'offer_number')
-                                ? [
-                                    'px-2 py-0.5 rounded-md',
-                                    hoveredCellKey === `${o.id}_offnum` ? diffRedClass : diffGreenClass
-                                  ]
-                                : (isDark ? 'text-slate-100' : 'text-slate-800'),
-                              o.offer_number && o.offer_number !== '-' ? 'cursor-pointer' : ''
+                                ? ['px-2 py-0.5 rounded-md', hoveredCellKey === `${o.id}_offnum` ? diffRedClass : diffGreenClass]
+                                : (isDark ? 'text-slate-100 hover:text-[var(--acc)]' : 'text-slate-800 hover:text-[var(--acc)]'),
+                              getOfferIdentityMeta(o).isOes ? 'cursor-pointer' : ''
                             ]"
+                            :title="o.offer_number"
                           >
                             {{
                               getCurrentFieldDiff(o, 'offer_number') && hoveredCellKey === `${o.id}_offnum`
                                 ? getCurrentFieldDiff(o, 'offer_number').before
-                                : (o.offer_number && o.offer_number !== '-' ? o.offer_number : 'SZKIC (bez nr OES)')
+                                : o.offer_number
                             }}
                           </div>
+                          <span
+                            v-else
+                            class="inline-block px-2 py-0.5 rounded-md border text-[9.5px] font-black uppercase tracking-wider"
+                            :class="getOfferIdentityMeta(o).badgeClass"
+                          >
+                            {{ getOfferIdentityMeta(o).label }}
+                          </span>
                         </div>
 
                         <button
@@ -453,62 +559,167 @@
                       <div v-if="o.client_contact" class="text-[10px] text-slate-400 mt-0.5 line-clamp-2" :title="o.client_contact">{{ o.client_contact }}</div>
                     </template>
 
-                    <!-- 3. Stacje QP / Lokalizacja (zielony -> czerwony z poprzednim wpisem na hoverze) -->
+                    <!-- 3. Obiekt / Zakres (Stacje QP 1:1 LUB Lokalizacja klienta / Model / Masowa akcja / Inne) -->
                     <template v-else-if="col.id === 'station'">
-                      <div
-                        class="relative w-full"
-                        @mouseenter="hoveredCellKey = `${o.id}_qp`"
-                        @mouseleave="hoveredCellKey = ''"
-                        @focusin="focusedCellKey = `${o.id}_qp`"
-                        @focusout="focusedCellKey = ''"
-                      >
-                        <input
-                          v-if="auth.offerPermissions.canEdit && !String(o.station_qp || '').includes('\n')"
-                          type="text"
-                          :value="o.station_qp"
-                          @blur="onInlineFieldBlur(o, 'station_qp', $event.target.value)"
-                          placeholder="QP-..."
-                          class="w-full px-2 py-0.5 -mx-1.5 rounded-md font-black font-mono bg-transparent border transition-all truncate focus:outline-none focus:border-[var(--acc)]"
-                          :class="getCurrentFieldDiff(o, 'station_qp')
-                            ? diffGreenClass
-                            : [
-                                'text-[var(--acc)] border-transparent hover:border-slate-400/40',
-                                isDark ? 'hover:bg-slate-900 focus:bg-[#0b1120]' : 'hover:bg-white focus:bg-white'
-                              ]"
-                        />
-                        <div
-                          v-else
-                          class="font-black font-mono whitespace-pre-line leading-snug"
-                          :class="getCurrentFieldDiff(o, 'station_qp') ? ['px-2 py-0.5 rounded-md', diffGreenClass] : 'text-[var(--acc)]'"
-                        >
-                          {{ o.station_qp || '-' }}
+                      <!-- TRYB NIE-STACYJNY (Lokalizacja klienta / Model / Masowa akcja / Inne) -->
+                      <div v-if="!getScopeTypeMeta(o).isStation" class="space-y-1" @click.stop>
+                        <div class="flex items-center justify-between gap-1">
+                          <span
+                            class="px-2 py-0.5 rounded-md border text-[9px] font-black uppercase tracking-wider truncate"
+                            :class="getScopeTypeMeta(o).badgeClass"
+                          >
+                            {{ getScopeTypeMeta(o).label }}
+                          </span>
+                          <button
+                            v-if="auth.offerPermissions.canEdit"
+                            type="button"
+                            @click.stop="openAssignQpModal(o)"
+                            class="w-5 h-5 rounded flex items-center justify-center text-slate-400 hover:text-[var(--acc)] cursor-pointer shrink-0"
+                            title="Zmień typ zakresu lub przypisz stację QP"
+                          >✎</button>
                         </div>
 
-                        <div
-                          v-if="getCurrentFieldDiff(o, 'station_qp') && hoveredCellKey === `${o.id}_qp` && focusedCellKey !== `${o.id}_qp`"
-                          class="cell-swap-inline font-mono font-black"
-                          :class="diffRedOverlayClass"
+                        <div v-if="getStationPairs(o).length > 0" class="space-y-0.5">
+                          <div
+                            v-for="(pair, pIdx) in getDisplayedStationPairs(o)"
+                            :key="`${o.id}_ns_${pIdx}`"
+                            class="text-[11px] leading-snug"
+                          >
+                            <div v-if="pair.qp" class="font-extrabold truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'" :title="pair.qp">
+                              {{ pair.qp }}
+                            </div>
+                            <div v-if="pair.location" class="text-[10.5px] text-slate-400 truncate" :title="pair.location">
+                              {{ pair.location }}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          v-else-if="auth.offerPermissions.canEdit"
+                          type="button"
+                          @click.stop="openAssignQpModal(o)"
+                          class="text-[10px] font-bold text-[var(--acc)] hover:underline cursor-pointer"
                         >
-                          <span class="truncate">{{ getCurrentFieldDiff(o, 'station_qp').before }}</span>
+                          + Uzupełnij szczegóły
+                        </button>
+                      </div>
+
+                      <!-- TRYB STACYJNY: Wariant A — brak stacji i brak adresu -->
+                      <div v-else-if="getStationPairs(o).length === 0" class="space-y-1.5" @click.stop>
+                        <span class="block text-[10.5px] italic text-slate-400">Bez obiektu / QP</span>
+                        <button
+                          v-if="auth.offerPermissions.canEdit"
+                          type="button"
+                          @click.stop="openAssignQpModal(o)"
+                          class="px-2.5 py-1 rounded-lg border border-dashed border-[var(--acc)] bg-[var(--acc-soft)] hover:bg-[var(--acc)] text-[var(--acc)] hover:text-white text-[9.5px] font-black uppercase tracking-wider transition-colors cursor-pointer"
+                        >
+                          + Ustal obiekt / QP
+                        </button>
+                      </div>
+
+                      <!-- TRYB STACYJNY: Wariant B — pojedyncza stacja QP -->
+                      <div v-else-if="getStationPairs(o).length === 1" class="space-y-1" @click.stop>
+                        <div
+                          class="flex items-center gap-1.5 flex-wrap relative"
+                          @mouseenter="hoveredCellKey = `${o.id}_qp`"
+                          @mouseleave="hoveredCellKey = ''"
+                        >
+                          <span
+                            v-if="getStationPairs(o)[0].qp"
+                            @click.stop="$emit('copy', getStationPairs(o)[0].qp)"
+                            class="px-2 py-0.5 rounded-md font-mono font-black text-[11px] border cursor-pointer transition-colors"
+                            :class="getCurrentFieldDiff(o, 'station_qp')
+                              ? (hoveredCellKey === `${o.id}_qp` ? diffRedClass : diffGreenClass)
+                              : 'bg-[var(--acc-soft)] text-[var(--acc)] border-[var(--acc-border)] hover:brightness-95'"
+                            title="Kliknij, aby skopiować numer QP"
+                          >
+                            {{
+                              getCurrentFieldDiff(o, 'station_qp') && hoveredCellKey === `${o.id}_qp`
+                                ? getCurrentFieldDiff(o, 'station_qp').before
+                                : getStationPairs(o)[0].qp
+                            }}
+                          </span>
+
+                          <button
+                            v-if="auth.offerPermissions.canEdit && !getStationPairs(o)[0].qp"
+                            type="button"
+                            @click.stop="openAssignQpModal(o)"
+                            class="px-2 py-0.5 rounded-md border border-dashed border-[var(--acc)] text-[var(--acc)] hover:bg-[var(--acc)] hover:text-white text-[9.5px] font-black uppercase transition-colors cursor-pointer"
+                          >
+                            + Dopisz QP
+                          </button>
+
+                          <button
+                            v-else-if="auth.offerPermissions.canEdit"
+                            type="button"
+                            @click.stop="openAssignQpModal(o)"
+                            class="w-5 h-5 rounded flex items-center justify-center text-slate-400 hover:text-[var(--acc)] cursor-pointer"
+                            title="Zmień stację lub typ zakresu"
+                          >✎</button>
+                        </div>
+
+                        <input
+                          v-if="auth.offerPermissions.canEdit && !String(o.station_location || '').includes('\n')"
+                          type="text"
+                          :value="getStationPairs(o)[0].location"
+                          @blur="onInlineFieldBlur(o, 'station_location', $event.target.value)"
+                          placeholder="+ lokalizacja..."
+                          class="w-full px-1.5 py-0.5 -mx-1.5 rounded-md text-[11px] bg-transparent border border-transparent hover:border-slate-400/40 focus:border-[var(--acc)] focus:outline-none transition-all truncate"
+                          :class="isDark ? 'text-slate-300 hover:bg-slate-900 focus:bg-[#0b1120]' : 'text-slate-600 hover:bg-white focus:bg-white'"
+                          :title="getStationPairs(o)[0].location"
+                        />
+                        <div v-else-if="getStationPairs(o)[0].location" class="text-[11px] text-slate-400 leading-snug line-clamp-2" :title="getStationPairs(o)[0].location">
+                          {{ getStationPairs(o)[0].location }}
                         </div>
                       </div>
 
-                      <input
-                        v-if="auth.offerPermissions.canEdit && !String(o.station_location || '').includes('\n')"
-                        type="text"
-                        :value="o.station_location"
-                        @blur="onInlineFieldBlur(o, 'station_location', $event.target.value)"
-                        placeholder="Lokalizacja..."
-                        class="w-full px-1.5 py-0.5 -mx-1.5 mt-0.5 rounded-md text-[11px] bg-transparent border border-transparent hover:border-slate-400/40 focus:border-[var(--acc)] focus:outline-none transition-all truncate"
-                        :class="isDark ? 'text-slate-300 hover:bg-slate-900 focus:bg-[#0b1120]' : 'text-slate-500 hover:bg-white focus:bg-white'"
-                        :title="o.station_location"
-                      />
-                      <div v-else-if="o.station_location" class="text-[11px] text-slate-400 whitespace-pre-line mt-0.5 leading-snug">
-                        {{ o.station_location }}
+                      <!-- TRYB STACYJNY: Wariant C — wiele stacji QP sparowanych 1:1 bez rozjeżdżania adresów -->
+                      <div v-else class="space-y-1" @click.stop>
+                        <div
+                          v-for="(pair, pIdx) in getDisplayedStationPairs(o)"
+                          :key="`${o.id}_st_${pIdx}`"
+                          class="px-2 py-1 rounded-lg border text-[10.5px] leading-tight"
+                          :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200/80'"
+                        >
+                          <div class="flex items-center justify-between gap-1">
+                            <span
+                              v-if="pair.qp"
+                              @click.stop="$emit('copy', pair.qp)"
+                              class="font-mono font-black text-[var(--acc)] cursor-pointer hover:underline truncate"
+                            >
+                              {{ pair.qp }}
+                            </span>
+                            <span v-else class="text-[9.5px] italic text-amber-500 font-bold">Brak QP</span>
+                            <span v-if="pair.model && pair.model !== '-'" class="text-[9px] font-bold text-slate-400 truncate max-w-[78px]">
+                              {{ pair.model }}
+                            </span>
+                          </div>
+                          <div v-if="pair.location" class="text-[10px] text-slate-400 truncate mt-0.5" :title="pair.location">
+                            {{ pair.location }}
+                          </div>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-1 pt-0.5">
+                          <button
+                            v-if="getStationPairs(o).length > 2"
+                            type="button"
+                            @click.stop="toggleExpandOfferStations(o.id)"
+                            class="text-[9.5px] font-black uppercase tracking-wider text-[var(--acc)] hover:underline cursor-pointer"
+                          >
+                            {{ isStationsExpanded(o.id) ? '▲ Zwiń' : `+ jeszcze ${getStationPairs(o).length - 2} stacji` }}
+                          </button>
+                          <button
+                            v-if="auth.offerPermissions.canEdit && hasMissingQp(o)"
+                            type="button"
+                            @click.stop="openAssignQpModal(o)"
+                            class="text-[9.5px] font-black uppercase text-amber-500 hover:underline cursor-pointer ml-auto"
+                          >
+                            + Dopisz QP
+                          </button>
+                        </div>
                       </div>
 
                       <span
-                        v-if="o.eep_order"
+                        v-if="o.eep_order && o.eep_order !== '-'"
                         class="inline-block mt-1 px-1.5 py-0.5 rounded border text-[9.5px] font-mono font-bold truncate max-w-full"
                         :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'"
                       >
@@ -531,8 +742,16 @@
                         {{ o.project_name }}
                       </div>
 
-                      <div class="text-[11px] whitespace-pre-line line-clamp-3 leading-relaxed" :class="isDark ? 'text-slate-300' : 'text-slate-600'" :title="o.description">
-                        {{ o.description || 'Brak opisu zakresu prac...' }}
+                      <div
+                        v-if="cleanScopeDisplay(o.description) && cleanScopeDisplay(o.description) !== o.project_name"
+                        class="text-[11px] whitespace-pre-line line-clamp-2 leading-relaxed"
+                        :class="isDark ? 'text-slate-300' : 'text-slate-600'"
+                        :title="cleanScopeDisplay(o.description)"
+                      >
+                        {{ cleanScopeDisplay(o.description) }}
+                      </div>
+                      <div v-else-if="!o.project_name" class="text-[11px] italic text-slate-400">
+                        Brak opisu zakresu prac...
                       </div>
 
                       <div class="mt-1.5">
@@ -578,9 +797,9 @@
                         @click.stop="$emit('send-to-tickets', o)"
                         class="w-full mb-1.5 px-2 py-1 rounded-lg border border-sky-400/50 bg-sky-500/15 hover:bg-sky-600 hover:text-white text-[9.5px] font-black uppercase tracking-wider transition-all cursor-pointer disabled:opacity-50 truncate"
                         :class="isDark ? 'text-sky-300' : 'text-sky-800'"
-                        title="Utwórz zgłoszenie EKO-RRRR-XXX w Zgłoszeniach i Backlogu Harmonogramu"
+                        title="Przekaż ofertę do realizacji — utworzy zlecenie (QP-XXX-001 lub BEZ-QP-001) w Zgłoszeniach i Harmonogramie"
                       >
-                        {{ sendingTicketOfferId === o.id ? 'Tworzenie EKO...' : '+ Do realizacji (EKO)' }}
+                        {{ sendingTicketOfferId === o.id ? 'Tworzenie...' : '+ Utwórz zlecenie' }}
                       </button>
 
                       <div v-if="o.scheduledVisits && o.scheduledVisits.length > 0" class="flex flex-col gap-1">
@@ -638,7 +857,7 @@
                       </div>
                     </template>
 
-                    <!-- 6. Etapy (1 / 2 / 3) -->
+                    <!-- 6. Etapy (1 / 2 / 3 — zwięzłe etykiety bez ucinania) -->
                     <template v-else-if="col.id === 'stages'">
                       <div class="flex flex-col gap-1" @click.stop>
                         <select
@@ -649,10 +868,10 @@
                           :class="isDark ? 'text-slate-100' : 'text-slate-800'"
                           :style="getStagePillStyle(o.status_offer, 'OFFER')"
                         >
-                          <option class="bg-slate-900 text-white" value="PRZYGOTOWANIE">1. PRZYGOTOWANIE</option>
-                          <option class="bg-slate-900 text-white" value="OCZEKUJE NA AKCEPTACJE">1. WYSŁANA</option>
-                          <option class="bg-slate-900 text-white" value="ZAAKCEPTOWANA">1. ZAAKCEPTOWANA</option>
-                          <option class="bg-slate-900 text-white" value="ANULOWANE">1. ANULOWANE</option>
+                          <option class="bg-slate-900 text-white" value="PRZYGOTOWANIE">1. Do wyceny</option>
+                          <option class="bg-slate-900 text-white" value="OCZEKUJE NA AKCEPTACJE">1. Wysłana</option>
+                          <option class="bg-slate-900 text-white" value="ZAAKCEPTOWANA">1. Akceptacja</option>
+                          <option class="bg-slate-900 text-white" value="ANULOWANE">1. Anulowana</option>
                         </select>
 
                         <select
@@ -663,11 +882,11 @@
                           :class="isDark ? 'text-slate-100' : 'text-slate-800'"
                           :style="getStagePillStyle(o.status_exec, 'EXEC')"
                         >
-                          <option class="bg-slate-900 text-white" value="OCZEKUJE">2. OCZEKUJE</option>
-                          <option class="bg-slate-900 text-white" value="OCZEKUJE NA CZĘŚCI">2. CZEKA NA CZĘŚCI</option>
-                          <option class="bg-slate-900 text-white" value="W TOKU">2. W TOKU</option>
-                          <option class="bg-slate-900 text-white" value="ZREALIZOWANO">2. ZREALIZOWANO</option>
-                          <option class="bg-slate-900 text-white" value="ANULOWANE">2. ANULOWANE</option>
+                          <option class="bg-slate-900 text-white" value="OCZEKUJE">2. Oczekuje</option>
+                          <option class="bg-slate-900 text-white" value="OCZEKUJE NA CZĘŚCI">2. Części</option>
+                          <option class="bg-slate-900 text-white" value="W TOKU">2. W toku</option>
+                          <option class="bg-slate-900 text-white" value="ZREALIZOWANO">2. Wykonano</option>
+                          <option class="bg-slate-900 text-white" value="ANULOWANE">2. Anulowane</option>
                         </select>
 
                         <select
@@ -678,9 +897,9 @@
                           :class="isDark ? 'text-slate-100' : 'text-slate-800'"
                           :style="getStagePillStyle(o.status_billing, 'BILL')"
                         >
-                          <option class="bg-slate-900 text-white" value="NIEROZLICZONE">3. NIEROZLICZONE</option>
-                          <option class="bg-slate-900 text-white" value="PRZEKAZANE DO FV">3. DO FAKTURY</option>
-                          <option class="bg-slate-900 text-white" value="ROZLICZONE">3. ROZLICZONE</option>
+                          <option class="bg-slate-900 text-white" value="NIEROZLICZONE">3. Do rozlicz.</option>
+                          <option class="bg-slate-900 text-white" value="PRZEKAZANE DO FV">3. Do faktury</option>
+                          <option class="bg-slate-900 text-white" value="ROZLICZONE">3. Rozliczone</option>
                         </select>
                       </div>
                     </template>
@@ -767,54 +986,78 @@
                       </div>
                     </template>
 
-                    <!-- 9. Akcje -->
+                    <!-- 9. Scalone Dokumenty i Akcje (z wyraźnym przyciskiem Podepnij do OES) -->
                     <template v-else-if="col.id === 'actions'">
-                      <div v-if="auth.offerPermissions.canEdit" class="flex flex-col gap-1" @click.stop>
+                      <div class="flex flex-col gap-1" @click.stop>
                         <button
+                          v-if="auth.offerPermissions.canEdit"
                           type="button"
                           @click="emitOpenOffer(o, false, null)"
-                          class="w-full px-2 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer truncate"
+                          class="w-full px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap"
                           :class="o.pdf_url || o.snapshot
                             ? (isDark ? 'bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/35' : 'bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-300')
                             : 'bg-[var(--acc)] hover:brightness-95 text-white shadow-xs'"
                         >
-                          {{ o.pdf_url || o.snapshot ? 'Edytuj' : 'Wycena PDF' }}
+                          {{ o.pdf_url || o.snapshot ? 'Edytuj wycenę' : 'Wycena PDF' }}
                         </button>
 
+                        <!-- DEDYKOWANY PRZYCISK PODPINANIA SZKICU DO ISTNIEJĄCEJ OFERTY OES -->
+                        <button
+                          v-if="auth.offerPermissions.canEdit && canAttachToExistingOes(o)"
+                          type="button"
+                          @click="$emit('open-merge', o)"
+                          class="w-full px-2 py-1 rounded-lg border text-[9.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                          :class="isDark
+                            ? 'border-violet-500/45 bg-violet-500/15 hover:bg-violet-500 hover:text-white text-violet-300'
+                            : 'border-violet-300 bg-violet-50 hover:bg-violet-600 hover:text-white text-violet-800'"
+                          title="Podepnij ten szkic / zlecenie pod istniejącą ofertę z numerem OES"
+                        >
+                          <span>Podepnij do OES</span>
+                        </button>
+
+                        <!-- Wiersz dokumentów i narzędzi pomocniczych -->
                         <div class="flex items-center gap-1">
+                          <a
+                            v-if="!isDocsColVisible && o.pdf_url"
+                            :href="o.pdf_url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="flex-1 px-1.5 py-1 rounded-lg border text-[9.5px] font-black text-center transition-colors"
+                            :class="isDark ? 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border-rose-500/35' : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'"
+                          >
+                            PDF
+                          </a>
                           <button
+                            v-if="!isDocsColVisible"
+                            type="button"
+                            @click="$emit('open-case-folder', o)"
+                            class="flex-1 px-1.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[9.5px] font-black transition-colors cursor-pointer border border-slate-700"
+                            title="Otwórz Teczkę Sprawy na Dysku Google"
+                          >
+                            Teczka
+                          </button>
+                          <button
+                            v-if="auth.offerPermissions.canEdit"
                             type="button"
                             @click="emitOpenOffer(o, true, null)"
-                            class="flex-1 min-w-0 px-1.5 py-1 rounded-lg border text-[10px] font-bold transition-colors cursor-pointer truncate hover:border-[var(--acc)] hover:text-[var(--acc)]"
+                            class="flex-1 min-w-0 px-1.5 py-1 rounded-lg border text-[9.5px] font-bold transition-colors cursor-pointer truncate hover:border-[var(--acc)] hover:text-[var(--acc)]"
                             :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-300' : 'border-slate-200 bg-white text-slate-600'"
                             title="Utwórz nową ofertę na bazie tej pozycji"
                           >
                             Kopiuj
                           </button>
-
                           <button
+                            v-if="auth.offerPermissions.canEdit"
                             type="button"
                             @click.stop="$emit('delete-offer', o)"
-                            class="w-7 h-[26px] rounded-lg border flex items-center justify-center shrink-0 text-rose-500 hover:bg-rose-600 hover:text-white hover:border-rose-600 transition-colors cursor-pointer"
+                            class="w-7 h-[25px] rounded-lg border flex items-center justify-center shrink-0 text-rose-500 hover:bg-rose-600 hover:text-white hover:border-rose-600 transition-colors cursor-pointer"
                             :class="isDark ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'"
                             title="Usuń ofertę wraz z historią"
                           >
-                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                            <svg class="w-3.5 h-3.5" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                           </button>
                         </div>
-
-                        <button
-                          v-if="(!o.offer_number || o.offer_number === '-') && o.status_offer !== 'ANULOWANE'"
-                          type="button"
-                          @click="$emit('open-merge', o)"
-                          class="w-full px-2 py-1 rounded-lg border text-[10px] font-extrabold transition-colors cursor-pointer truncate"
-                          :class="isDark ? 'border-violet-500/40 bg-violet-500/15 hover:bg-violet-500/25 text-violet-300' : 'border-violet-300 bg-violet-50 hover:bg-violet-100 text-violet-800'"
-                          title="Włącz tę prośbę / szkic do istniejącej oferty OES"
-                        >
-                          Włącz do OES
-                        </button>
                       </div>
-                      <span v-else class="text-[10px] font-bold text-slate-400">Podgląd</span>
                     </template>
                   </td>
                 </tr>
@@ -1110,11 +1353,145 @@
       </table>
     </div>
 
+    <!-- SZYBKIE PRZYPISANIE STACJI QP LUB TYPU ZAKRESU OFERTY (BOTTOM SHEET NA MOBILE) -->
+    <Teleport to="body">
+      <div
+        v-if="showAssignQpModal"
+        :style="accentCssVars"
+        @click.self="showAssignQpModal = false"
+        class="fixed inset-0 z-[36300] bg-slate-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 font-sans animate-fadeIn"
+      >
+        <div
+          class="rounded-t-3xl sm:rounded-3xl shadow-2xl border w-full max-w-lg overflow-hidden flex flex-col max-h-[88dvh]"
+          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+        >
+          <div
+            class="px-5 py-4 border-b flex items-center justify-between gap-3 shrink-0"
+            :class="isDark ? 'border-slate-800 bg-[#0b1120]/70' : 'border-slate-100 bg-slate-50/80'"
+          >
+            <div class="min-w-0">
+              <h3 class="text-xs sm:text-sm font-black uppercase tracking-wider truncate">Obiekt lub zakres oferty</h3>
+              <p class="text-[11px] font-semibold text-slate-400 mt-0.5 truncate">
+                {{ assignTargetOffer?.offer_number && assignTargetOffer?.offer_number !== '-' ? assignTargetOffer.offer_number : (assignTargetOffer?.client_name || 'Szkic oferty') }}
+              </p>
+            </div>
+            <button
+              type="button"
+              @click="showAssignQpModal = false"
+              class="w-8 h-8 rounded-xl border flex items-center justify-center text-slate-400 hover:text-rose-500 cursor-pointer shrink-0"
+              :class="isDark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-white'"
+            >✕</button>
+          </div>
+
+          <form @submit.prevent="submitAssignQp" class="p-5 space-y-4 overflow-y-auto offers-list-scrollbar">
+            <!-- Wybór czego dotyczy oferta -->
+            <div>
+              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5">Czego dotyczy oferta?</label>
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  v-for="sc in store.OFFER_SCOPE_TYPES"
+                  :key="sc.id"
+                  type="button"
+                  @click="assignQpForm.scopeType = sc.id"
+                  class="px-2.5 py-1.5 rounded-xl border text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-all"
+                  :class="assignQpForm.scopeType === sc.id
+                    ? 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-2xs'
+                    : (isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300 hover:border-slate-600' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-white')"
+                >
+                  {{ sc.label }}
+                </button>
+              </div>
+            </div>
+
+            <datalist id="quickScopeModelsList">
+              <option v-for="mName in chargerModelSuggestions" :key="mName" :value="mName" />
+            </datalist>
+
+            <!-- Pole główne dopasowane do wybranego trybu -->
+            <div class="relative">
+              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                {{ activeAssignScopeConfig.col1Label }} *
+              </label>
+              <input
+                v-model="assignQpForm.qp"
+                @input="onAssignQpInput"
+                :list="assignQpForm.scopeType === 'MODEL' ? 'quickScopeModelsList' : undefined"
+                type="text"
+                required
+                :placeholder="assignScopePlaceholder"
+                class="w-full h-10 px-3.5 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)]"
+                :class="[
+                  assignQpForm.scopeType === 'STATION' ? 'font-mono font-black' : '',
+                  isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'
+                ]"
+              />
+
+              <div
+                v-if="assignQpForm.scopeType === 'STATION' && assignQpSuggestions.length > 0"
+                class="mt-1.5 rounded-2xl border max-h-40 overflow-y-auto offers-list-scrollbar divide-y"
+                :class="isDark ? 'bg-[#0b1120] border-slate-800 divide-slate-800' : 'bg-slate-50 border-slate-200 divide-slate-200/70'"
+              >
+                <button
+                  v-for="cand in assignQpSuggestions"
+                  :key="cand.id || cand.qp"
+                  type="button"
+                  @click="pickAssignStation(cand)"
+                  class="w-full px-3 py-2 text-left hover:bg-[var(--acc-soft)] transition-colors cursor-pointer flex items-center justify-between gap-2"
+                >
+                  <div class="min-w-0">
+                    <div class="text-xs font-mono font-black text-[var(--acc)]">{{ cand.qp }}</div>
+                    <div class="text-[10.5px] font-semibold text-slate-400 truncate">
+                      {{ [cand.clientName, cand.location].filter(Boolean).join(' • ') }}
+                    </div>
+                  </div>
+                  <span v-if="cand.model && cand.model !== '-'" class="text-[9.5px] font-bold text-slate-400 shrink-0">{{ cand.model }}</span>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                {{ activeAssignScopeConfig.col2Label }} (opcjonalnie)
+              </label>
+              <input
+                v-model="assignQpForm.location"
+                type="text"
+                :placeholder="assignQpForm.scopeType === 'STATION' ? 'Uzupełnia się z bazy stacji...' : 'Adres, region lub dodatkowe szczegóły...'"
+                class="w-full h-10 px-3.5 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)]"
+                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
+              />
+            </div>
+
+            <div
+              class="pt-2 flex items-center justify-end gap-2"
+              style="padding-bottom: max(0.25rem, env(safe-area-inset-bottom, 0px));"
+            >
+              <button
+                type="button"
+                @click="showAssignQpModal = false"
+                class="h-10 px-4 rounded-xl border text-xs font-extrabold uppercase tracking-wider cursor-pointer"
+                :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'"
+              >
+                Anuluj
+              </button>
+              <button
+                type="submit"
+                :disabled="!assignQpForm.qp.trim()"
+                class="h-10 px-5 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-45"
+              >
+                Zapisz zakres
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </Teleport>
+
   </div>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useOffersStore } from '../../stores/useOffersStore'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useModalIntelligence } from '../../composables/useModalIntelligence'
@@ -1142,12 +1519,238 @@ const emit = defineEmits([
   'open-creator', 'open-merge', 'open-case-folder',
   'delete-offer', 'delete-version',
   'update-catalog-row', 'delete-catalog-item', 'copy-warehouse-part',
-  'editing-state-change'
+  'editing-state-change', 'notify'
 ])
 
 const store = useOffersStore()
 const auth = useAuthStore()
-const { isDark, accentCssVars } = useModalIntelligence()
+const { isDark, accentCssVars, ensureReferenceData, chargerModelSuggestions, findStationByQp, suggestStations } = useModalIntelligence()
+
+const isDocsColVisible = computed(() =>
+  (props.visibleColumns || []).some(c => c.id === 'docs')
+)
+
+// Każdy szkic lub pozycja bez nadanego numeru OES może zostać podpięta pod istniejącą ofertę OES
+const canAttachToExistingOes = (o) =>
+  Boolean(o && !store.hasOfficialOesNumber(o) && o.status_offer !== 'ANULOWANE')
+
+const getScopeTypeMeta = (o) => {
+  const typeId = store.resolveOfferScopeType(o)
+  if (typeId === 'CLIENT_LOCATION') {
+    return {
+      id: typeId,
+      isStation: false,
+      label: 'Lokalizacja klienta',
+      badgeClass: isDark.value ? 'bg-sky-500/15 text-sky-300 border-sky-500/35' : 'bg-sky-50 text-sky-700 border-sky-200'
+    }
+  }
+  if (typeId === 'MODEL') {
+    return {
+      id: typeId,
+      isStation: false,
+      label: 'Model / Sprzęt',
+      badgeClass: isDark.value ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/35' : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+    }
+  }
+  if (typeId === 'BULK_ACTION') {
+    return {
+      id: typeId,
+      isStation: false,
+      label: 'Masowa akcja',
+      badgeClass: isDark.value ? 'bg-violet-500/15 text-violet-300 border-violet-500/35' : 'bg-violet-50 text-violet-700 border-violet-200'
+    }
+  }
+  if (typeId === 'OTHER') {
+    return {
+      id: typeId,
+      isStation: false,
+      label: 'Inne / Części',
+      badgeClass: isDark.value ? 'bg-amber-500/15 text-amber-300 border-amber-500/35' : 'bg-amber-50 text-amber-800 border-amber-200'
+    }
+  }
+  return { id: 'STATION', isStation: true, label: 'Stacje QP', badgeClass: '' }
+}
+
+const stationPairsByOfferMap = computed(() => {
+  const map = new Map()
+  ;(props.groupedOfferRows || []).forEach(group => {
+    ;(group.items || []).forEach(o => {
+      const isSt = store.resolveOfferScopeType(o) === 'STATION'
+      map.set(o.id, store.extractOfferStationsPairs(o, isSt ? findStationByQp : null))
+    })
+  })
+  return map
+})
+
+const getStationPairs = (o) => stationPairsByOfferMap.value.get(o.id) || []
+const hasMissingQp = (o) => {
+  if (!getScopeTypeMeta(o).isStation) return false
+  const pairs = getStationPairs(o)
+  return pairs.length === 0 || pairs.some(p => !p.qp)
+}
+
+const expandedStationsIds = ref(new Set())
+const isStationsExpanded = (offerId) => expandedStationsIds.value.has(String(offerId))
+const toggleExpandOfferStations = (offerId) => {
+  const key = String(offerId)
+  const next = new Set(expandedStationsIds.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  expandedStationsIds.value = next
+}
+const getDisplayedStationPairs = (o) => {
+  const all = getStationPairs(o)
+  return (all.length > 2 && !isStationsExpanded(o.id)) ? all.slice(0, 2) : all
+}
+
+const getOfferIdentityMeta = (o) => {
+  if (store.hasOfficialOesNumber(o)) {
+    return { isOes: true, isDraft: false, label: o.offer_number, badgeClass: '' }
+  }
+  if (store.isOfferDraft(o)) {
+    return {
+      isOes: false,
+      isDraft: true,
+      label: 'SZKIC DO WYCENY',
+      badgeClass: isDark.value
+        ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+        : 'bg-amber-50 text-amber-800 border-amber-300'
+    }
+  }
+  return {
+    isOes: false,
+    isDraft: false,
+    label: 'ZLECENIE (bez OES)',
+    badgeClass: isDark.value
+      ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
+      : 'bg-sky-50 text-sky-800 border-sky-200'
+  }
+}
+
+const cleanScopeDisplay = (rawText) => {
+  if (!rawText) return ''
+  return String(rawText)
+    .replace(/Diagnoza:\s*---\s*WIZYTA\s+[IVX0-9]+\s*---\s*/gi, 'Diagnoza: ')
+    .replace(/---\s*WIZYTA\s+[IVX0-9]+[^-]*---\s*/gi, '')
+    .trim()
+}
+
+// Modal szybkiego ustalenia stacji QP lub typu zakresu oferty
+const showAssignQpModal = ref(false)
+const assignTargetOffer = ref(null)
+const assignQpForm = ref({ scopeType: 'STATION', qp: '', location: '', model: '' })
+
+const activeAssignScopeConfig = computed(() =>
+  (store.OFFER_SCOPE_TYPES || []).find(s => s.id === assignQpForm.value.scopeType) || {
+    id: 'STATION',
+    col1Label: 'Numer stacji QP',
+    col2Label: 'Lokalizacja stacji'
+  }
+)
+
+const assignScopePlaceholder = computed(() => {
+  const t = assignQpForm.value.scopeType
+  if (t === 'CLIENT_LOCATION') return 'np. Gruczno / Zajezdnia MPK / Magazyn klienta...'
+  if (t === 'MODEL') return 'np. Axon Easy 180 / Mobilka / Moduł SPM1B...'
+  if (t === 'BULK_ACTION') return 'np. Etap I — 4 stacje / Przegląd sieci...'
+  if (t === 'OTHER') return 'np. Części zamienne / Wysyłka kurierska...'
+  return 'Wpisz np. QP-20536...'
+})
+
+const openAssignQpModal = (offer) => {
+  ensureReferenceData()
+  assignTargetOffer.value = offer
+  const detectedType = store.resolveOfferScopeType(offer)
+  const firstPair = getStationPairs(offer)[0] || {}
+  assignQpForm.value = {
+    scopeType: detectedType,
+    qp: firstPair.qp || '',
+    location: firstPair.location || '',
+    model: firstPair.model || ''
+  }
+  showAssignQpModal.value = true
+}
+
+const assignQpSuggestions = computed(() => {
+  if (!showAssignQpModal.value || assignQpForm.value.scopeType !== 'STATION') return []
+  return suggestStations(assignQpForm.value.qp, assignTargetOffer.value?.client_name || '', 6)
+})
+
+const onAssignQpInput = () => {
+  if (assignQpForm.value.scopeType !== 'STATION') return
+  const hit = findStationByQp(assignQpForm.value.qp)
+  if (hit) {
+    if (!assignQpForm.value.location && hit.location) assignQpForm.value.location = hit.location
+    if (hit.model && hit.model !== '-') assignQpForm.value.model = hit.model
+  }
+}
+
+const pickAssignStation = (cand) => {
+  assignQpForm.value = {
+    scopeType: 'STATION',
+    qp: cand.qp,
+    location: cand.location || assignQpForm.value.location,
+    model: cand.model || '-'
+  }
+}
+
+const submitAssignQp = async () => {
+  if (!assignTargetOffer.value || !assignQpForm.value.qp.trim()) return
+  const target = assignTargetOffer.value
+  const scType = assignQpForm.value.scopeType
+  const primaryTxt = scType === 'STATION'
+    ? assignQpForm.value.qp.trim().toUpperCase()
+    : assignQpForm.value.qp.trim()
+  const locTxt = assignQpForm.value.location.trim()
+  showAssignQpModal.value = false
+
+  if (scType === 'STATION') {
+    const res = await store.assignStationToOffer(target.id, {
+      qp: primaryTxt,
+      location: locTxt,
+      model: assignQpForm.value.model
+    })
+    if (res?.success) emit('notify', `Przypisano stację ${primaryTxt} do oferty!`)
+    return
+  }
+
+  if (target.snapshot && typeof target.snapshot === 'object') {
+    const nextSnap = {
+      ...JSON.parse(JSON.stringify(target.snapshot)),
+      scopeType: scType,
+      stations: [{ qp: primaryTxt, location: locTxt || '-', model: assignQpForm.value.model || '-' }]
+    }
+    const res = await store.saveOffer({
+      ...target,
+      scope_type: scType,
+      scopeType: scType,
+      station_qp: primaryTxt,
+      station_location: locTxt,
+      snapshot: nextSnap,
+      snapshot_json: JSON.stringify(nextSnap),
+      saveAsDraft: !store.hasOfficialOesNumber(target),
+      assignNewNumber: false
+    })
+    if (res?.success) emit('notify', 'Zaktualizowano zakres oferty!')
+    return
+  }
+
+  target.scope_type = scType
+  await store.updateOfferField(target.id, 'scope_type', scType)
+  await store.updateOfferField(target.id, 'station_qp', primaryTxt)
+  await store.updateOfferField(target.id, 'station_location', locTxt)
+  emit('notify', 'Zaktualizowano zakres oferty!')
+}
+
+const handleListMobileBack = (e) => {
+  if (showAssignQpModal.value && !e.defaultPrevented) {
+    e.preventDefault()
+    showAssignQpModal.value = false
+  }
+}
+
+onMounted(() => window.addEventListener('ekoen:mobile-back', handleListMobileBack))
+onUnmounted(() => window.removeEventListener('ekoen:mobile-back', handleListMobileBack))
 
 const editingAmountId = ref('')
 const editingAmountVal = ref(0)
@@ -1256,7 +1859,7 @@ const getRowLeftBorderClass = (o) => {
   if (o.is_flagged) return 'border-l-4 !border-l-rose-500'
   if (hasVersions(o) && isExpanded(o.id)) return 'border-l-4 !border-l-emerald-500'
   if (o.status_billing === 'ROZLICZONE' || o.status_billing === 'PRZEKAZANE DO FV') return 'border-l-4 !border-l-teal-500'
-  if (o.status_offer === 'PRZYGOTOWANIE' || !o.offer_number || o.offer_number === '-') return 'border-l-4 !border-l-amber-500'
+  if (store.isOfferDraft(o)) return 'border-l-4 !border-l-amber-500'
   return ''
 }
 

@@ -3,11 +3,11 @@
     <div
       v-if="show"
       @click.self="$emit('close')"
-      class="fixed inset-0 z-[2100] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 font-sans animate-fadeIn"
+      class="fixed inset-0 z-[36400] bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 font-sans animate-fadeIn"
       :style="accentVars"
     >
       <div
-        class="rounded-3xl shadow-2xl border w-full max-w-xl overflow-hidden flex flex-col max-h-[92vh] transition-colors"
+        class="rounded-t-3xl sm:rounded-3xl shadow-2xl border w-full max-w-xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[92vh] transition-colors"
         :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
       >
         <!-- Nagłówek -->
@@ -69,7 +69,7 @@
             >
               <div class="text-[9.5px] font-black uppercase tracking-wider text-slate-400">Obiekt i Model Ładowarki</div>
               <div class="font-extrabold mt-0.5 truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
-                {{ [meta.qp || '-', detectedStationModel, resolvedLocation].filter(Boolean).join(' • ') }}
+                {{ [meta.qp || 'Bez numeru QP', detectedStationModel, resolvedLocation].filter(Boolean).join(' • ') }}
               </div>
             </div>
           </div>
@@ -162,8 +162,9 @@
 
         <!-- Stopka -->
         <div
-          class="px-6 py-4 border-t flex justify-end gap-2.5 shrink-0"
+          class="px-4 sm:px-6 py-3.5 sm:py-4 border-t flex justify-end gap-2 shrink-0"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
+          style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));"
         >
           <button
             type="button"
@@ -298,8 +299,20 @@ const handleSubmit = () => {
 const handleKeydown = (e) => {
   if (props.show && e.key === 'Escape') emit('close')
 }
-onMounted(() => window.addEventListener('keydown', handleKeydown))
-onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
+const handleReqMobileBack = (e) => {
+  if (props.show) {
+    e.preventDefault()
+    emit('close')
+  }
+}
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
+  window.addEventListener('ekoen:mobile-back', handleReqMobileBack)
+})
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown)
+  window.removeEventListener('ekoen:mobile-back', handleReqMobileBack)
+})
 </script>
 
 <style scoped>

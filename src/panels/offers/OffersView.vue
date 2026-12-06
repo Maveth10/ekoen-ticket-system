@@ -1,18 +1,22 @@
 <template>
   <div
     :style="accentCssVars"
-    class="flex flex-col w-full h-full relative z-10 overflow-y-auto overflow-x-hidden offers-custom-scrollbar transition-colors duration-300"
+    class="flex flex-col w-full h-full relative z-10 overflow-hidden transition-colors duration-300"
     :class="[
       isDark ? 'bg-[#0b1120] text-slate-100' : 'bg-[#f4f6f8] text-slate-800',
       effectWrapperClass
     ]"
     @click="closeAllDropdowns"
-    @scroll="handleMainScroll"
   >
-    <div class="w-full flex flex-col pb-16 min-h-full">
-
+    <!-- =================================================================== -->
+    <!-- GŁÓWNY OBSZAR PRZEWIJANY                                            -->
+    <!-- =================================================================== -->
+    <div
+      class="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden offers-custom-scrollbar flex flex-col pb-8 lg:pb-14"
+      @scroll="handleMainScroll"
+    >
       <!-- ================================================================ -->
-      <!-- 1. UNIWERSALNE KPI                                               -->
+      <!-- 1. UNIWERSALNE KPI (PEŁNI ROLĘ KLIKALNEJ WSTĘGI FINANSOWEJ)      -->
       <!-- ================================================================ -->
       <UniversalKpi
         title="Oferty i Wyceny (CPQ)"
@@ -42,18 +46,32 @@
         :queries="searchQueriesMain"
         :placeholder="activeOfferView === 'catalog'
           ? 'Szukaj pozycji po kodzie SKU, nazwie usługi lub kategorii...'
-          : 'Szukaj numeru OES, stacji QP, klienta, NIP lub #zlecenia...'"
+          : 'Szukaj numeru OES, stacji QP, lokalizacji, klienta, NIP lub #zlecenia...'"
         @add-row="searchQueriesMain.push({ id: 'oq_' + Date.now(), logic: 'AND', text: '' })"
         @remove-row="(id) => searchQueriesMain = searchQueriesMain.filter(q => q.id !== id)"
       >
         <template #actions>
+          <!-- Plakietka aktywnej kolejki wybranej z Sidebara / Dolnego Menu -->
+          <button
+            v-if="activeOfferView === 'offers' && sidebarQueueFilter !== 'ACTIVE'"
+            type="button"
+            @click.stop="selectOfferNavTab('ACTIVE')"
+            class="bg-[var(--acc-soft)] border border-[var(--acc-border)] text-[var(--acc)] font-black px-3 rounded-xl text-[11px] uppercase tracking-wider h-[42px] mr-2 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            title="Wyczyść filtr kolejki bocznej i pokaż wszystkie aktywne oferty"
+          >
+            <span>{{ activeSectionMeta.shortLabel }} ({{ activeSectionMeta.count }})</span>
+            <span class="text-[10px] opacity-80">✕</span>
+          </button>
+
           <!-- Szybkie rozwinięcie wszystkich akordeonów z historią wersji -->
           <button
             v-if="activeOfferView !== 'catalog' && versionedVisibleOfferIds.length > 0"
             type="button"
             @click.stop="toggleExpandAllVersions"
             class="border hover:border-emerald-500 hover:text-emerald-500 font-extrabold px-3.5 rounded-xl text-xs h-[42px] mr-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
-            :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+            :class="areAllVersionedExpanded
+              ? 'bg-emerald-600 text-white border-emerald-500'
+              : (isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600')"
             title="Rozwiń lub zwiń historię edycji dla wszystkich poprawianych ofert"
           >
             {{ areAllVersionedExpanded ? 'Zwiń wersje' : `Wersje (${versionedVisibleOfferIds.length})` }}
@@ -64,7 +82,12 @@
             class="border rounded-xl px-3.5 sm:px-4 text-[11px] font-black tracking-wider uppercase shadow-sm flex items-center gap-2 h-[42px] mr-2 whitespace-nowrap"
             :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200/80 text-slate-500'"
           >
-            <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span
+              v-if="store.isSyncingBackground"
+              class="w-2 h-2 rounded-full bg-[var(--acc)] animate-ping shrink-0"
+              title="Synchronizacja w tle..."
+            ></span>
+            <svg v-else class="w-4 h-4 text-slate-400 shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
             <span class="hidden sm:inline">WIDOCZNYCH:</span>
             <span class="text-[var(--acc)] font-black text-sm sm:ml-1">
               <template v-if="activeOfferView !== 'catalog'">{{ filteredOffers.length }} / {{ baseOffersPool.length }}</template>
@@ -84,7 +107,7 @@
                   ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
                   : (isDark ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50')"
               >
-                <svg class="w-4 h-4 shrink-0" :class="hasActiveExtraFilters ? 'text-[var(--acc)]' : 'text-slate-400'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                <svg class="w-4 h-4 shrink-0" width="16" height="16" :class="hasActiveExtraFilters ? 'text-[var(--acc)]' : 'text-slate-400'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
                 <span>Filtry</span>
                 <span
                   v-if="hasActiveExtraFilters"
@@ -97,7 +120,7 @@
               <div
                 v-if="isFilterDropdownOpen"
                 @click.stop
-                class="absolute right-0 top-full mt-2 w-80 border rounded-2xl shadow-xl z-[155] p-4 space-y-3.5 animate-fadeIn"
+                class="absolute right-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] border rounded-2xl shadow-xl z-[155] p-4 space-y-3.5 animate-fadeIn"
                 :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
               >
                 <div class="flex items-center justify-between border-b pb-2" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
@@ -145,7 +168,7 @@
                       :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-slate-50 focus:bg-white text-slate-700'"
                     >
                       <option value="">Wszystkie</option>
-                      <option value="PRZYGOTOWANIE">Przygotowanie</option>
+                      <option value="PRZYGOTOWANIE">Do wyceny (Szkic)</option>
                       <option value="OCZEKUJE NA AKCEPTACJE">Wysłana</option>
                       <option value="ZAAKCEPTOWANA">Zaakceptowana</option>
                       <option value="ANULOWANE">Anulowane</option>
@@ -182,7 +205,7 @@
                 class="border font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-colors flex items-center gap-2 h-[42px] cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)]"
                 :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-600'"
               >
-                <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+                <svg class="w-4 h-4 text-slate-400" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
                 <span>Kolumny</span>
               </button>
 
@@ -220,7 +243,7 @@
               </div>
             </div>
 
-            <!-- Szybkie zlecenie -->
+            <!-- Szybkie zlecenie / Szkic -->
             <button
               v-if="auth.offerPermissions.canCreate"
               type="button"
@@ -228,7 +251,7 @@
               class="border hover:border-[var(--acc)] hover:text-[var(--acc)] font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2 cursor-pointer whitespace-nowrap"
               :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
             >
-              <svg class="w-4 h-4 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <svg class="w-4 h-4 text-amber-500 shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
               <span>Szybkie zlecenie</span>
             </button>
 
@@ -240,7 +263,7 @@
               class="bg-[var(--acc)] text-white font-extrabold px-4 sm:px-5 py-2.5 rounded-xl text-[13px] hover:brightness-95 shadow-md transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
               :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.26)}` }"
             >
-              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <svg class="w-4 h-4 shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
               <span>Nowa Oferta PDF</span>
             </button>
           </template>
@@ -280,7 +303,7 @@
               class="bg-[var(--acc)] text-white font-extrabold px-5 py-2.5 rounded-xl text-[13px] hover:brightness-95 shadow-md transition-all flex items-center gap-2 h-[42px] cursor-pointer whitespace-nowrap"
               :style="{ boxShadow: `0 6px 18px ${hexWithAlpha(activeAccentHex, 0.26)}` }"
             >
-              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <svg class="w-4 h-4 shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
               <span>Nowa pozycja cennika</span>
             </button>
           </template>
@@ -324,10 +347,10 @@
       </div>
 
       <!-- Rozwijany pasek dodawania nowej pozycji do cennika -->
-      <div v-if="activeOfferView === 'catalog' && showAddCatalogBar && auth.offerPermissions.canEditCatalog" class="px-3.5 sm:px-6 pt-3">
+      <div v-if="activeOfferView === 'catalog' && showAddCatalogBar && auth.offerPermissions.canEditCatalog" class="px-3.5 sm:px-6 pt-3 shrink-0">
         <form
           @submit.prevent="submitNewCatalogItem"
-          class="rounded-2xl border border-[var(--acc-border)] p-4 shadow-sm flex items-center gap-3 flex-wrap animate-fadeIn"
+          class="rounded-2xl border border-[var(--acc-border)] p-3.5 sm:p-4 shadow-sm flex items-center gap-2.5 sm:gap-3 flex-wrap animate-fadeIn"
           :class="isDark ? 'bg-slate-900' : 'bg-white'"
         >
           <select
@@ -350,7 +373,7 @@
             type="text"
             required
             placeholder="Pełna nazwa usługi lub części..."
-            class="h-10 flex-1 min-w-[220px] px-3.5 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)]"
+            class="h-10 flex-1 min-w-[200px] px-3.5 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)]"
             :class="isDark ? 'border-slate-700 bg-[#0b1120] text-slate-100' : 'border-slate-200 bg-white text-slate-800'"
           />
           <input
@@ -380,93 +403,15 @@
       <!-- KOMUNIKAT BŁĘDU -->
       <div
         v-if="store.error"
-        class="mx-3.5 sm:mx-6 mt-4 px-4 py-3 rounded-2xl border text-xs font-bold flex justify-between items-center"
+        class="mx-3.5 sm:mx-6 mt-3 px-4 py-3 rounded-2xl border text-xs font-bold flex justify-between items-center shrink-0"
         :class="isDark ? 'bg-red-500/15 border-red-500/35 text-red-300' : 'bg-red-50 border-red-200 text-red-700'"
       >
         <span>Błąd połączenia z bazą ofert: {{ store.error }}</span>
         <button type="button" @click="store.error = ''" class="hover:opacity-75 font-black cursor-pointer">✕</button>
       </div>
 
-      <!-- ================================================================ -->
-      <!-- 3. 4 KARTY PODSUMOWANIA FINANSOWEGO                              -->
-      <!-- ================================================================ -->
-      <div v-if="activeOfferView !== 'catalog' && (!store.isLoading || store.offers.length > 0)" class="px-3.5 sm:px-6 pt-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
-        <div
-          @click="switchOfferView(activeOfferView === 'archive' ? 'offers' : 'archive')"
-          class="offer-card rounded-2xl border p-4 shadow-sm transition-all flex items-center justify-between gap-3 cursor-pointer"
-          :class="isDark ? 'bg-slate-900 border-slate-800 hover:border-slate-700' : 'bg-white border-slate-200/80 hover:border-slate-300'"
-        >
-          <div class="min-w-0">
-            <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Rozliczone / Do FV</div>
-            <div class="text-xl sm:text-2xl font-black tracking-tight mt-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ formatMoney(store.kpiStats.billedSum) }}</div>
-            <div class="text-[10px] font-bold text-slate-400 mt-1">Zamknięte i przekazane netto</div>
-          </div>
-          <div class="w-11 h-11 rounded-xl bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)] flex items-center justify-center shrink-0">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>
-          </div>
-        </div>
-
-        <div
-          class="offer-card rounded-2xl border p-4 shadow-sm flex items-center justify-between gap-3"
-          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
-        >
-          <div class="min-w-0">
-            <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Zaakceptowane (W toku)</div>
-            <div class="text-xl sm:text-2xl font-black tracking-tight mt-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ formatMoney(store.kpiStats.acceptedSum) }}</div>
-            <div class="text-[10px] font-bold text-slate-400 mt-1">Portfel aktywnych zleceń</div>
-          </div>
-          <div
-            class="w-11 h-11 rounded-xl border flex items-center justify-center shrink-0"
-            :class="isDark ? 'bg-sky-500/15 text-sky-300 border-sky-500/30' : 'bg-sky-50 text-sky-600 border-sky-100'"
-          >
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-          </div>
-        </div>
-
-        <div
-          @click="groupByClient = !groupByClient; persistOffersUiConfig()"
-          class="offer-card rounded-2xl border p-4 shadow-sm transition-all flex items-center justify-between gap-3 cursor-pointer"
-          :class="groupByClient
-            ? 'border-violet-500 ring-1 ring-violet-500/30'
-            : (isDark ? 'bg-slate-900 border-slate-800 hover:border-slate-700' : 'bg-white border-slate-200/80 hover:border-slate-300')"
-        >
-          <div class="min-w-0">
-            <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Pula Faktur Zbiorczych</div>
-            <div class="text-xl sm:text-2xl font-black tracking-tight mt-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ formatMoney(financialOverview.collectiveNetto) }}</div>
-            <div class="text-[10px] font-bold text-violet-500 mt-1">
-              {{ store.kpiStats.collectiveCount }} poz. • {{ groupByClient ? 'Grupowanie WŁ.' : 'Kliknij, aby grupować' }}
-            </div>
-          </div>
-          <div
-            class="w-11 h-11 rounded-xl border flex items-center justify-center shrink-0"
-            :class="isDark ? 'bg-violet-500/15 text-violet-300 border-violet-500/30' : 'bg-violet-50 text-violet-600 border-violet-100'"
-          >
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-          </div>
-        </div>
-
-        <div
-          class="offer-card rounded-2xl border p-4 shadow-sm flex items-center justify-between gap-3"
-          :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
-        >
-          <div class="min-w-0">
-            <div class="text-[10px] font-black uppercase tracking-widest text-[var(--acc)]">Wartość widoku netto</div>
-            <div class="text-xl sm:text-2xl font-black tracking-tight text-[var(--acc)] mt-1">{{ formatMoney(financialOverview.visibleNetto) }}</div>
-            <div class="text-[10px] font-bold text-slate-400 mt-1">Brutto (23%): {{ formatMoney(financialOverview.visibleNetto * 1.23) }}</div>
-          </div>
-          <div
-            class="w-11 h-11 rounded-xl bg-[var(--acc)] text-white border border-[var(--acc)] shadow-sm flex items-center justify-center shrink-0"
-            :style="{ boxShadow: `0 6px 16px ${hexWithAlpha(activeAccentHex, 0.30)}` }"
-          >
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
-          </div>
-        </div>
-      </div>
-
-      <!-- ================================================================ -->
-      <!-- 4. GŁÓWNA KARTA TABELI OFERT / CENNIKA                           -->
-      <!-- ================================================================ -->
-      <div class="px-3.5 sm:px-6 pt-4 pb-8 flex-1 flex flex-col relative shrink-0 w-full min-w-0">
+      <!-- 3. GŁÓWNA LISTA / TABELA OFERT LUB CENNIKA -->
+      <div class="px-3.5 sm:px-6 pt-3.5 flex-1 flex flex-col relative shrink-0 w-full min-w-0">
         <div v-if="store.isLoading && (!store.offers || store.offers.length === 0)" class="flex-1 flex flex-col gap-3 w-full">
           <SkeletonCard v-for="n in 5" :key="n" />
         </div>
@@ -500,25 +445,64 @@
           @delete-catalog-item="promptDeleteCatalogItem"
           @copy-warehouse-part="copyWarehousePartToCatalog"
           @editing-state-change="val => isInlineEditing = val"
+          @notify="showToast"
         />
       </div>
-
     </div>
 
-    <!-- TOAST -->
+    <!-- =================================================================== -->
+    <!-- STAŁE DOLNE MENU NAWIGACJI OFERT (TYLKO MOBILE / TABLET < 1024px)   -->
+    <!-- =================================================================== -->
+    <nav
+      class="lg:hidden shrink-0 border-t backdrop-blur-xl z-40 select-none"
+      :class="isDark ? 'bg-slate-900/96 border-slate-800 text-slate-200' : 'bg-white/96 border-slate-200 text-slate-700 shadow-[0_-8px_24px_rgba(15,23,42,0.06)]'"
+      style="padding-bottom: env(safe-area-inset-bottom, 0px);"
+    >
+      <div class="flex items-center gap-1 overflow-x-auto offers-no-scrollbar px-2 py-1.5">
+        <button
+          v-for="nav in mobileOfferNavTabs"
+          :key="nav.id"
+          type="button"
+          @click="selectOfferNavTab(nav.id)"
+          class="relative flex flex-col items-center justify-center min-w-[70px] sm:min-w-[82px] py-1.5 px-2 rounded-xl transition-all active:scale-95 shrink-0 cursor-pointer"
+          :class="currentOfferNavId === nav.id
+            ? 'bg-[var(--acc)] text-white font-black shadow-xs'
+            : (isDark ? 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-200 font-bold' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800 font-bold')"
+        >
+          <div class="relative flex items-center justify-center">
+            <span class="w-4 h-4" v-html="nav.icon"></span>
+            <span
+              v-if="nav.count > 0"
+              class="ml-1 px-1.5 py-0.2 rounded-full text-[9px] font-mono font-black leading-tight"
+              :class="currentOfferNavId === nav.id
+                ? 'bg-white/25 text-white'
+                : (nav.alertDot && nav.count > 0
+                  ? 'bg-rose-500 text-white'
+                  : (isDark ? 'bg-slate-800 text-slate-300' : 'bg-slate-200/80 text-slate-700'))"
+            >
+              {{ nav.count > 99 ? '99+' : nav.count }}
+            </span>
+          </div>
+          <span class="text-[9.5px] uppercase tracking-wider mt-1 leading-none whitespace-nowrap">
+            {{ nav.shortLabel }}
+          </span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- TOAST (na mobile uniesiony ponad dolne menu Ofert) -->
     <div
       v-show="toast.show"
-      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
+      class="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[38000] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
       :style="{
         backgroundColor: activeAccentHex,
         boxShadow: `0 10px 30px ${hexWithAlpha(activeAccentHex, 0.45)}`
       }"
     >
-      <svg class="w-5 h-5 shrink-0 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6L9 17l-5-5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg class="w-5 h-5 shrink-0 text-white" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6L9 17l-5-5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span class="text-xs sm:text-[13px] font-black uppercase tracking-widest truncate">{{ toast.msg }}</span>
     </div>
 
-    <!-- MODALE UNIWERSALNE -->
     <UniversalTabModal
       :show="showTabModal"
       :isEditing="!!editingTabId"
@@ -595,59 +579,48 @@ const {
   hexWithAlpha
 } = useModalIntelligence()
 
+// Kafelki <UniversalKpi> pełnią rolę klikalnej Wstęgi Finansowej (nie dublują kolejek operacyjnych z Sidebara!)
+const KPI_TABS_SCHEMA_VERSION = 2
 const getDefaultOfferKpiTabs = (accentCol = '#58b347') => [
   {
     id: 'ALL',
-    name: 'WSZYSTKIE OFERTY',
+    name: 'WARTOŚĆ WIDOKU NETTO',
     filter: 'ALL',
     color: accentCol,
+    icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>`
+  },
+  {
+    id: 'ACCEPTED_PORTFOLIO',
+    name: 'ZAAKCEPTOWANE (W TOKU)',
+    filter: 'ACCEPTED_PORTFOLIO',
+    color: '#0284c7',
     icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>`
   },
   {
-    id: 'DRAFTS',
-    name: 'DO WYCENY / SZKICE',
-    filter: 'DRAFTS',
+    id: 'SENT_PIPELINE',
+    name: 'WYSŁANE / OCZEKUJĄ',
+    filter: 'SENT_PIPELINE',
     color: '#f59e0b',
-    icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`
-  },
-  {
-    id: 'UNSCHEDULED',
-    name: 'BEZ WIZYTY W GRAFIKU',
-    filter: 'UNSCHEDULED',
-    color: '#0284c7',
-    icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`
-  },
-  {
-    id: 'READY_TO_BILL',
-    name: 'GOTOWE DO FV',
-    filter: 'READY_TO_BILL',
-    color: '#0d9488',
-    icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>`
-  },
-  {
-    id: 'MISSING_REPORT',
-    name: 'BRAK RAPORTU!',
-    filter: 'MISSING_REPORT',
-    color: '#ef4444',
-    icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`
+    icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`
   },
   {
     id: 'COLLECTIVE',
-    name: 'FAKTURY ZBIORCZE',
+    name: 'PULA FV ZBIORCZYCH',
     filter: 'COLLECTIVE',
     color: '#7c3aed',
     icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>`
   },
   {
-    id: 'FLAGGED',
-    name: 'WYMAGAJĄ UWAGI',
-    filter: 'FLAGGED',
-    color: '#e11d48',
-    icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>`
+    id: 'BILLED_SUM',
+    name: 'ROZLICZONE / DO FV',
+    filter: 'BILLED_SUM',
+    color: '#10b981',
+    icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>`
   }
 ]
 
 const activeOfferView = ref('offers')
+const sidebarQueueFilter = ref('ACTIVE')
 const kpiTabs = ref(getDefaultOfferKpiTabs(activeAccentHex.value))
 const activeKpiTabs = ref(['ALL'])
 const searchQueriesMain = ref([{ id: 'oq_' + Date.now(), logic: 'AND', text: '' }])
@@ -731,16 +704,17 @@ const resetExtraFilters = () => {
   persistOffersUiConfig()
 }
 
+const OFFERS_COLS_SCHEMA_VERSION = 3
 const columns = ref([
-  { id: 'offer_number', label: 'Oferta / Data', visible: true, sortable: true, width: '172px' },
+  { id: 'offer_number', label: 'Oferta / Typ', visible: true, sortable: true, width: '176px' },
   { id: 'client', label: 'Klient', visible: true, sortable: true, width: 'auto' },
-  { id: 'station', label: 'Stacje QP / Lok.', visible: true, sortable: true, width: '148px' },
-  { id: 'scope', label: 'Zakres prac / Notatki', visible: true, sortable: false, width: 'auto' },
-  { id: 'relations', label: 'Zgłoszenia / Grafik', visible: true, sortable: false, width: '166px' },
-  { id: 'stages', label: 'Etapy (1 / 2 / 3)', visible: true, sortable: true, width: '156px' },
+  { id: 'station', label: 'Obiekt / Zakres', visible: true, sortable: true, width: '218px' },
+  { id: 'scope', label: 'Przedmiot prac / Notatki', visible: true, sortable: false, width: 'auto' },
+  { id: 'relations', label: 'Zgłoszenia / Grafik', visible: true, sortable: false, width: '164px' },
+  { id: 'stages', label: 'Etapy (1 / 2 / 3)', visible: true, sortable: true, width: '166px' },
   { id: 'amount', label: 'Kwota netto', visible: true, sortable: true, width: '124px', align: 'right' },
-  { id: 'docs', label: 'Dokumenty', visible: true, sortable: false, width: '98px', align: 'center' },
-  { id: 'actions', label: 'Akcje', visible: true, locked: true, sortable: false, width: '110px', align: 'center' }
+  { id: 'docs', label: 'Tylko dokumenty', visible: false, sortable: false, width: '96px', align: 'center' },
+  { id: 'actions', label: 'Dokumenty i Akcje', visible: true, locked: true, sortable: false, width: '166px', align: 'center' }
 ])
 
 const visibleColumns = computed(() => columns.value.filter(c => c.visible))
@@ -750,7 +724,15 @@ const formatMoney = (val) => {
   return num.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' zł'
 }
 
-// --- DWUKIERUNKOWA SYNCHRONIZACJA Z BOCZNYM MENU SIDEBAR.VUE ---
+const formatKpiCompactMoney = (val) => {
+  const num = Number(val) || 0
+  if (Math.abs(num) >= 10000000) {
+    return (num / 1000000).toLocaleString('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' mln zł'
+  }
+  return Math.round(num).toLocaleString('pl-PL') + ' zł'
+}
+
+// --- DWUKIERUNKOWA SYNCHRONIZACJA Z SIDEBAREM (PC) ORAZ DOLNYM MENU (MOBILE) ---
 let isSyncingSidebar = false
 
 const syncToSidebarState = () => {
@@ -758,11 +740,7 @@ const syncToSidebarState = () => {
   isSyncingSidebar = true
   if (activeOfferView.value === 'catalog') settingsStore.setOffersTab('CATALOG')
   else if (activeOfferView.value === 'archive') settingsStore.setOffersTab('ARCHIVE')
-  else if (activeKpiTabs.value.length === 1 && activeKpiTabs.value[0] !== 'ALL') {
-    settingsStore.setOffersTab(activeKpiTabs.value[0])
-  } else {
-    settingsStore.setOffersTab('ACTIVE')
-  }
+  else settingsStore.setOffersTab(sidebarQueueFilter.value || 'ACTIVE')
   setTimeout(() => { isSyncingSidebar = false }, 0)
 }
 
@@ -775,15 +753,19 @@ watch(
 
     if (sidebarTab === 'CATALOG') {
       activeOfferView.value = 'catalog'
+      sidebarQueueFilter.value = 'CATALOG'
     } else if (sidebarTab === 'ARCHIVE') {
       activeOfferView.value = 'archive'
+      sidebarQueueFilter.value = 'ARCHIVE'
       activeKpiTabs.value = ['ALL']
     } else if (sidebarTab === 'ACTIVE') {
       activeOfferView.value = 'offers'
+      sidebarQueueFilter.value = 'ACTIVE'
       activeKpiTabs.value = ['ALL']
     } else {
       activeOfferView.value = 'offers'
-      activeKpiTabs.value = [sidebarTab]
+      sidebarQueueFilter.value = sidebarTab
+      activeKpiTabs.value = ['ALL']
       if (sidebarTab === 'COLLECTIVE') groupByClient.value = true
     }
 
@@ -795,7 +777,14 @@ watch(
 const switchOfferView = (nextView) => {
   activeOfferView.value = nextView
   currentPage.value = 1
-  if (nextView === 'archive') activeKpiTabs.value = ['ALL']
+  if (nextView === 'archive') {
+    sidebarQueueFilter.value = 'ARCHIVE'
+    activeKpiTabs.value = ['ALL']
+  } else if (nextView === 'catalog') {
+    sidebarQueueFilter.value = 'CATALOG'
+  } else {
+    sidebarQueueFilter.value = 'ACTIVE'
+  }
   syncToSidebarState()
   persistOffersUiConfig()
 }
@@ -843,7 +832,7 @@ const checkOfferSearch = (o, rawQuery) => {
 
   const hay = [
     o.offer_number, o.client_name, o.client_nip, o.station_qp,
-    o.station_location, o.ticket_ids, o.eep_order, o.project_name,
+    o.station_location, o.scope_type, o.ticket_ids, o.eep_order, o.project_name,
     o.description, o.internal_notes, o.author, o.requested_by,
     o.status_offer, o.status_exec, o.status_billing, prevVersionsTxt
   ].filter(Boolean).join(' | ').toLowerCase()
@@ -866,27 +855,33 @@ const evaluateQueryRows = (item, queries, matcherFn) => {
   return match
 }
 
+// Kolejka wybrana w Sidebarze (PC) lub Dolnym Menu (Mobile)
+const matchesSidebarQueue = (o, queueId) => {
+  if (!queueId || queueId === 'ACTIVE' || queueId === 'ARCHIVE' || queueId === 'CATALOG') return true
+  const hasRep = Boolean(o.hasReport || (o.visitReports && o.visitReports.length > 0))
+  if (queueId === 'DRAFTS') return store.isOfferDraft(o)
+  if (queueId === 'UNSCHEDULED') return o.status_offer !== 'ANULOWANE' && o.status_exec !== 'ZREALIZOWANO' && (!o.scheduledVisits || o.scheduledVisits.length === 0)
+  if (queueId === 'READY_TO_BILL') return o.status_offer !== 'ANULOWANE' && o.status_billing === 'NIEROZLICZONE' && hasRep
+  if (queueId === 'MISSING_REPORT') return o.status_offer !== 'ANULOWANE' && o.status_exec === 'ZREALIZOWANO' && !hasRep
+  if (queueId === 'COLLECTIVE') return o.status_offer !== 'ANULOWANE' && Boolean(o.is_collective)
+  if (queueId === 'FLAGGED') return Boolean(o.is_flagged)
+  return true
+}
+
+// Kafelki Finansowe w <UniversalKpi> (+ zakładki własne CUSTOM)
 const evaluateOfferKpiTab = (o, tab) => {
   if (!tab || tab.filter === 'ALL') return true
-  const hasRep = Boolean(o.hasReport || (o.visitReports && o.visitReports.length > 0))
-
-  if (tab.filter === 'DRAFTS') {
-    return (!o.offer_number || o.offer_number === '-' || o.status_offer === 'PRZYGOTOWANIE') && o.status_offer !== 'ANULOWANE'
+  if (tab.filter === 'ACCEPTED_PORTFOLIO') {
+    return o.status_offer === 'ZAAKCEPTOWANA' && o.status_billing !== 'ROZLICZONE' && o.status_billing !== 'PRZEKAZANE DO FV'
   }
-  if (tab.filter === 'UNSCHEDULED') {
-    return o.status_offer !== 'ANULOWANE' && o.status_exec !== 'ZREALIZOWANO' && (!o.scheduledVisits || o.scheduledVisits.length === 0)
-  }
-  if (tab.filter === 'READY_TO_BILL') {
-    return o.status_offer !== 'ANULOWANE' && o.status_billing === 'NIEROZLICZONE' && hasRep
-  }
-  if (tab.filter === 'MISSING_REPORT') {
-    return o.status_offer !== 'ANULOWANE' && o.status_exec === 'ZREALIZOWANO' && !hasRep
+  if (tab.filter === 'SENT_PIPELINE') {
+    return o.status_offer === 'OCZEKUJE NA AKCEPTACJE'
   }
   if (tab.filter === 'COLLECTIVE') {
     return o.status_offer !== 'ANULOWANE' && Boolean(o.is_collective)
   }
-  if (tab.filter === 'FLAGGED') {
-    return Boolean(o.is_flagged)
+  if (tab.filter === 'BILLED_SUM') {
+    return o.status_offer !== 'ANULOWANE' && (o.status_billing === 'PRZEKAZANE DO FV' || o.status_billing === 'ROZLICZONE')
   }
   if (tab.filter === 'CUSTOM' && tab.customQueries) {
     return evaluateQueryRows(o, tab.customQueries, checkOfferSearch)
@@ -899,25 +894,21 @@ const baseOffersPool = computed(() => {
   if (activeOfferView.value === 'archive') {
     return all.filter(o => store.isOfferArchived(o))
   }
-  return all.filter(o => includeArchived.value ? true : !store.isOfferArchived(o))
+  // Gdy kliknięto kafelek "Rozliczone / Do FV", uwzględnij także rozliczone oferty z archiwum, aby lista odpowiadała sumie!
+  if (activeKpiTabs.value.includes('BILLED_SUM') || includeArchived.value) {
+    return all
+  }
+  return all.filter(o => !store.isOfferArchived(o))
 })
 
 const searchAndDropdownFilteredPool = computed(() => {
   return baseOffersPool.value.filter(o => {
+    if (activeOfferView.value === 'offers' && !matchesSidebarQueue(o, sidebarQueueFilter.value)) return false
     if (filterClient.value && o.client_name !== filterClient.value) return false
     if (filterMonth.value && o.monthKey !== filterMonth.value) return false
     if (filterStatusOffer.value && o.status_offer !== filterStatusOffer.value) return false
     return evaluateQueryRows(o, searchQueriesMain.value, checkOfferSearch)
   })
-})
-
-const tabCounts = computed(() => {
-  const counts = {}
-  const pool = searchAndDropdownFilteredPool.value
-  kpiTabs.value.forEach(tab => {
-    counts[tab.id] = pool.filter(o => evaluateOfferKpiTab(o, tab)).length
-  })
-  return counts
 })
 
 const filteredOffers = computed(() => {
@@ -954,13 +945,37 @@ const financialOverview = computed(() => {
   const visibleNetto = filteredOffers.value.reduce((sum, o) =>
     o.status_offer !== 'ANULOWANE' ? sum + (Number(o.total_netto) || 0) : sum, 0
   )
+  const sentNetto = (store.offers || []).reduce((sum, o) =>
+    (o.status_offer === 'OCZEKUJE NA AKCEPTACJE' && !store.isOfferArchived(o))
+      ? sum + (Number(o.total_netto) || 0)
+      : sum,
+    0
+  )
   const collectiveNetto = (store.offers || []).reduce((sum, o) =>
     (o.is_collective && o.status_offer !== 'ANULOWANE' && o.status_billing !== 'ROZLICZONE')
       ? sum + (Number(o.total_netto) || 0)
       : sum,
     0
   )
-  return { visibleNetto, collectiveNetto }
+  return { visibleNetto, sentNetto, collectiveNetto }
+})
+
+// Wartości wyświetlane bezpośrednio w kafelkach <UniversalKpi>
+const tabCounts = computed(() => {
+  const counts = {
+    ALL: formatKpiCompactMoney(financialOverview.value.visibleNetto),
+    ACCEPTED_PORTFOLIO: formatKpiCompactMoney(store.kpiStats.acceptedSum),
+    SENT_PIPELINE: formatKpiCompactMoney(financialOverview.value.sentNetto),
+    COLLECTIVE: formatKpiCompactMoney(financialOverview.value.collectiveNetto),
+    BILLED_SUM: formatKpiCompactMoney(store.kpiStats.billedSum)
+  }
+  const pool = searchAndDropdownFilteredPool.value
+  kpiTabs.value.forEach(tab => {
+    if (counts[tab.id] === undefined) {
+      counts[tab.id] = pool.filter(o => evaluateOfferKpiTab(o, tab)).length
+    }
+  })
+  return counts
 })
 
 const paginatedOffers = computed(() =>
@@ -1047,22 +1062,132 @@ const handleMainScroll = (e) => {
   }
 }
 
-// --- ZARZĄDZANIE KAFELKAMI KPI ORAZ CHMURĄ (sys_users) ---
-const setActiveKpiTab = (tabId) => {
-  let current = [...activeKpiTabs.value]
-  if (tabId === 'ALL') {
-    current = ['ALL']
+// --- WSPÓLNA NAWIGACJA SEKCJI (SIDEBAR NA DESKTOPIE + DOLNY PASEK NA MOBILE/TABLET) ---
+const mobileOfferNavTabs = computed(() => {
+  const stats = store.kpiStats || {}
+  return [
+    {
+      id: 'ACTIVE',
+      label: 'Aktywne (W toku)',
+      shortLabel: 'Aktywne',
+      count: stats.activeCount || 0,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>'
+    },
+    {
+      id: 'DRAFTS',
+      label: 'Do wyceny / Szkice',
+      shortLabel: 'Do wyceny',
+      count: stats.draftsCount || 0,
+      alertDot: true,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>'
+    },
+    {
+      id: 'UNSCHEDULED',
+      label: 'Bez wizyty w grafiku',
+      shortLabel: 'Bez grafiku',
+      count: stats.unscheduledCount || 0,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>'
+    },
+    {
+      id: 'READY_TO_BILL',
+      label: 'Gotowe do FV',
+      shortLabel: 'Do FV',
+      count: stats.readyToBillCount || 0,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>'
+    },
+    {
+      id: 'MISSING_REPORT',
+      label: 'Bez raportu!',
+      shortLabel: 'Brak rap.',
+      count: stats.missingReportCount || 0,
+      alertDot: true,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
+    },
+    {
+      id: 'COLLECTIVE',
+      label: 'Faktury zbiorcze',
+      shortLabel: 'Zbiorcze',
+      count: stats.collectiveCount || 0,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>'
+    },
+    {
+      id: 'FLAGGED',
+      label: 'Wymagają uwagi',
+      shortLabel: 'Uwaga',
+      count: stats.flaggedCount || 0,
+      alertDot: true,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>'
+    },
+    {
+      id: 'ARCHIVE',
+      label: 'Zamknięte / Archiwum',
+      shortLabel: 'Archiwum',
+      count: stats.archiveCount || 0,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>'
+    },
+    {
+      id: 'CATALOG',
+      label: 'Cennik i Części',
+      shortLabel: 'Cennik',
+      count: (store.catalog || []).length,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>'
+    }
+  ]
+})
+
+const currentOfferNavId = computed(() => {
+  if (activeOfferView.value === 'catalog') return 'CATALOG'
+  if (activeOfferView.value === 'archive') return 'ARCHIVE'
+  return sidebarQueueFilter.value || 'ACTIVE'
+})
+
+const activeSectionMeta = computed(() =>
+  mobileOfferNavTabs.value.find(t => t.id === currentOfferNavId.value) || {
+    label: 'Aktywne oferty',
+    shortLabel: 'Aktywne',
+    count: filteredOffers.value.length
+  }
+)
+
+const selectOfferNavTab = (navId) => {
+  const targetId = (navId === currentOfferNavId.value && navId !== 'ACTIVE') ? 'ACTIVE' : navId
+  currentPage.value = 1
+
+  if (targetId === 'CATALOG') {
+    activeOfferView.value = 'catalog'
+    sidebarQueueFilter.value = 'CATALOG'
+  } else if (targetId === 'ARCHIVE') {
+    activeOfferView.value = 'archive'
+    sidebarQueueFilter.value = 'ARCHIVE'
+    activeKpiTabs.value = ['ALL']
   } else {
-    current = current.filter(id => id !== 'ALL')
+    activeOfferView.value = 'offers'
+    sidebarQueueFilter.value = targetId
+    activeKpiTabs.value = ['ALL']
+    if (targetId === 'COLLECTIVE') groupByClient.value = true
+  }
+
+  syncToSidebarState()
+  persistOffersUiConfig()
+}
+
+const setActiveKpiTab = (tabId) => {
+  if (tabId === 'ALL') {
+    if (activeKpiTabs.value.length === 1 && activeKpiTabs.value[0] === 'ALL' && sidebarQueueFilter.value !== 'ACTIVE' && activeOfferView.value === 'offers') {
+      sidebarQueueFilter.value = 'ACTIVE'
+    }
+    activeKpiTabs.value = ['ALL']
+  } else {
+    let current = activeKpiTabs.value.filter(id => id !== 'ALL')
     if (current.includes(tabId)) {
       current = current.filter(id => id !== tabId)
       if (current.length === 0) current = ['ALL']
     } else {
-      current.push(tabId)
+      current = [tabId]
     }
+    activeKpiTabs.value = current
   }
-  activeKpiTabs.value = current
-  if (current.includes('COLLECTIVE')) groupByClient.value = true
+  if (activeKpiTabs.value.includes('COLLECTIVE')) groupByClient.value = true
   currentPage.value = 1
   syncToSidebarState()
   persistOffersUiConfig()
@@ -1091,7 +1216,6 @@ const confirmDeleteCustomTab = (id) => {
       kpiTabs.value = kpiTabs.value.filter(t => t.id !== id)
       activeKpiTabs.value = activeKpiTabs.value.filter(tid => tid !== id)
       if (activeKpiTabs.value.length === 0) activeKpiTabs.value = ['ALL']
-      syncToSidebarState()
       persistOffersUiConfig()
     }
   }
@@ -1148,28 +1272,39 @@ const loadOffersUiConfig = () => {
     if (saved.active_view && ['offers', 'archive', 'catalog'].includes(saved.active_view)) {
       activeOfferView.value = saved.active_view
     }
-    if (Array.isArray(saved.active_kpi_tabs) && saved.active_kpi_tabs.length > 0) {
-      activeKpiTabs.value = saved.active_kpi_tabs
+    if (saved.sidebar_queue_filter) {
+      sidebarQueueFilter.value = saved.sidebar_queue_filter
     }
-    if (Array.isArray(saved.expanded_offer_ids)) {
-      store.expandedOfferIds = saved.expanded_offer_ids
-    }
-    if (Array.isArray(saved.kpi_tabs) && saved.kpi_tabs.length > 0) {
-      const defs = getDefaultOfferKpiTabs(activeAccentHex.value)
+
+    const defs = getDefaultOfferKpiTabs(activeAccentHex.value)
+    if (saved.kpi_schema_version === KPI_TABS_SCHEMA_VERSION && Array.isArray(saved.kpi_tabs) && saved.kpi_tabs.length > 0) {
       const mergedTabs = saved.kpi_tabs.map(st => {
         const eq = defs.find(d => d.id === st.id)
-        return eq ? { ...st, filter: eq.filter, icon: eq.icon, color: st.id === 'ALL' ? eq.color : st.color } : st
+        return eq ? { ...st, name: eq.name, filter: eq.filter, icon: eq.icon, color: st.id === 'ALL' ? eq.color : st.color } : st
       })
       defs.forEach(d => {
         if (!mergedTabs.some(m => m.id === d.id)) mergedTabs.push(d)
       })
       kpiTabs.value = mergedTabs
+    } else {
+      const customOnly = (Array.isArray(saved.kpi_tabs) ? saved.kpi_tabs : []).filter(t => t?.filter === 'CUSTOM')
+      kpiTabs.value = [...defs, ...customOnly]
+    }
+
+    if (Array.isArray(saved.active_kpi_tabs) && saved.active_kpi_tabs.length > 0) {
+      const validIds = new Set(kpiTabs.value.map(t => t.id))
+      const validActive = saved.active_kpi_tabs.filter(id => validIds.has(id))
+      activeKpiTabs.value = validActive.length > 0 ? validActive : ['ALL']
+    }
+
+    if (Array.isArray(saved.expanded_offer_ids)) {
+      store.expandedOfferIds = saved.expanded_offer_ids
     }
     if (saved.group_by_client !== undefined) groupByClient.value = Boolean(saved.group_by_client)
     if (saved.include_archived !== undefined) includeArchived.value = Boolean(saved.include_archived)
     if (saved.sort_offers && saved.sort_offers.col !== undefined) currentSort.value = saved.sort_offers
 
-    if (Array.isArray(saved.cols_offers) && saved.cols_offers.length > 0) {
+    if (saved.cols_schema_version === OFFERS_COLS_SCHEMA_VERSION && Array.isArray(saved.cols_offers) && saved.cols_offers.length > 0) {
       const mergedCols = saved.cols_offers
         .map(sc => {
           const def = DEFAULT_OFFERS_COLS.find(d => d.id === sc.id)
@@ -1180,18 +1315,22 @@ const loadOffersUiConfig = () => {
         if (!mergedCols.some(m => m.id === def.id)) mergedCols.push({ ...def })
       })
       columns.value = mergedCols
+    } else {
+      columns.value = JSON.parse(JSON.stringify(DEFAULT_OFFERS_COLS))
     }
     syncToSidebarState()
   } catch (_) {}
 }
 
-// Ujednolicony zapis ze store'em — zachowuje również stan otwartych akordeonów wersji
 const persistOffersUiConfig = () => {
   try {
     const existing = JSON.parse(localStorage.getItem(OFFERS_UI_STORAGE_KEY) || '{}') || {}
     const payload = {
       ...existing,
+      kpi_schema_version: KPI_TABS_SCHEMA_VERSION,
+      cols_schema_version: OFFERS_COLS_SCHEMA_VERSION,
       active_view: activeOfferView.value,
+      sidebar_queue_filter: sidebarQueueFilter.value,
       active_kpi_tabs: activeKpiTabs.value,
       kpi_tabs: kpiTabs.value,
       expanded_offer_ids: store.expandedOfferIds || [],
@@ -1261,8 +1400,10 @@ const openDraftModal = (prefill = null) => {
 
 const onDraftSaved = () => {
   activeOfferView.value = 'offers'
-  activeKpiTabs.value = ['DRAFTS']
+  sidebarQueueFilter.value = 'DRAFTS'
+  activeKpiTabs.value = ['ALL']
   syncToSidebarState()
+  persistOffersUiConfig()
   showToast('Zapisano szkic zlecenia do wyceny!')
 }
 
@@ -1351,9 +1492,13 @@ const onCreatorSaved = (res) => {
 
 const promptSendToTickets = (offer) => {
   const label = offer.offer_number && offer.offer_number !== '-' ? offer.offer_number : (offer.client_name || offer.id)
+  const scopeType = store.resolveOfferScopeType(offer)
+  const qpMatch = scopeType === 'STATION' ? String(offer.station_qp || '').match(/(?:QP|ST)-\d+/i) : null
+  const codePattern = qpMatch ? `${qpMatch[0].toUpperCase()}-XXX` : 'BEZ-QP-XXX'
+
   confirmModal.value = {
     show: true,
-    message: `Utworzyć zgłoszenie realizacyjne (EKO-${new Date().getFullYear()}-XXX) w Zgłoszeniach i Backlogu Harmonogramu dla "${label}"?`,
+    message: `Utworzyć zlecenie realizacyjne (${codePattern}) w Centrum Zgłoszeń i Backlogu Harmonogramu dla "${label}"?`,
     onConfirm: async () => {
       sendingTicketOfferId.value = offer.id
       try {
@@ -1473,7 +1618,7 @@ const handleJumpToTicketFromOffer = ({ ticketCode, offer }) => {
     lt => String(lt.code || lt.id || '').replace(/^#/, '').trim().toLowerCase() === cleanCode.toLowerCase()
   )
   const isEko =
-    /^(EKO-|EE_|EKOEN)/i.test(cleanCode) ||
+    /^(EKO-|EE_|EKOEN|BEZ-QP-|GT-|(?:QP|ST)-\d+-\d{3})/i.test(cleanCode) ||
     linkedHit?.module === 'ekoen' ||
     (offer?.ticket_module === 'ekoen' && !/^\d+$/.test(cleanCode))
 
@@ -1506,7 +1651,7 @@ const returnToTicketFromOfferJump = () => {
   const ctx = activeOfferJumpContext.value
   if (!ctx?.returnTicketCode) return
   const code = String(ctx.returnTicketCode).replace(/^#/, '').trim()
-  const mod = ctx.returnModule || (/^(EKO-|EE_|EKOEN)/i.test(code) ? 'ekoen' : 'axon')
+  const mod = ctx.returnModule || (/^(EKO-|EE_|EKOEN|BEZ-QP-|GT-|(?:QP|ST)-\d+-\d{3})/i.test(code) ? 'ekoen' : 'axon')
 
   activeOfferJumpContext.value = null
   searchQueriesMain.value = [{ id: 'oq_' + Date.now(), logic: 'AND', text: '' }]
@@ -1523,6 +1668,7 @@ const applyOfferFilterJump = (targetOffer, jmpMeta = null) => {
 
   resetExtraFilters()
   activeOfferView.value = (targetOffer && store.isOfferArchived(targetOffer)) ? 'archive' : 'offers'
+  sidebarQueueFilter.value = activeOfferView.value === 'archive' ? 'ARCHIVE' : 'ACTIVE'
   activeKpiTabs.value = ['ALL']
   syncToSidebarState()
 
@@ -1627,9 +1773,31 @@ watch(
 
 let silentOffersTimer = null
 
+const handleOffersMobileBack = (e) => {
+  if (e.defaultPrevented) return
+  if (confirmModal.value.show) { e.preventDefault(); confirmModal.value.show = false; return }
+  if (showTabModal.value) { e.preventDefault(); showTabModal.value = false; return }
+  if (showCreatorModal.value) { e.preventDefault(); handleCloseCreatorModal(); return }
+  if (showDraftModal.value) { e.preventDefault(); showDraftModal.value = false; return }
+  if (showMergeModal.value) { e.preventDefault(); showMergeModal.value = false; return }
+  if (showCaseFolderModal.value) { e.preventDefault(); showCaseFolderModal.value = false; return }
+  if (isFilterDropdownOpen.value || isColDropdownOpen.value) {
+    e.preventDefault()
+    closeAllDropdowns()
+  }
+}
+
 onMounted(async () => {
   loadOffersUiConfig()
   window.addEventListener('ekoen:jump-offer', handleExternalOfferJumpEvent)
+  window.addEventListener('ekoen:mobile-back', handleOffersMobileBack)
+
+  if (!scheduleStore.events?.length && scheduleStore.fetchScheduleData) {
+    scheduleStore.fetchScheduleData(true)
+  }
+  if (!ticketsStore.tickets?.length && ticketsStore.fetchTicketsData) {
+    ticketsStore.fetchTicketsData(true)
+  }
 
   consumePendingNavigation(true)
   await store.fetchOffersData(store.offers?.length > 0)
@@ -1641,7 +1809,6 @@ onMounted(async () => {
       showDraftModal.value ||
       showMergeModal.value ||
       showCaseFolderModal.value ||
-      showTabModal.value ||
       confirmModal.value.show ||
       isColDropdownOpen.value ||
       isFilterDropdownOpen.value ||
@@ -1658,6 +1825,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener('ekoen:jump-offer', handleExternalOfferJumpEvent)
+  window.removeEventListener('ekoen:mobile-back', handleOffersMobileBack)
   if (silentOffersTimer) {
     clearInterval(silentOffersTimer)
     silentOffersTimer = null
@@ -1666,6 +1834,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.offers-no-scrollbar::-webkit-scrollbar { display: none; }
+.offers-no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 .offers-custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
 .offers-custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .offers-custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 10px; }

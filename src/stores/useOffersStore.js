@@ -2,6 +2,9 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { useAuthStore } from './useAuthStore'
 import { useSettingsStore } from './useSettingsStore'
+import { useTicketsStore } from './useTicketsStore'
+import { useScheduleStore } from './useScheduleStore'
+import { useStationsStore } from './useStationsStore'
 import { enqueueSyncTask, isChannelBusy } from '../composables/useModalIntelligence'
 import { formatAccountName } from '../composables/userFormat'
 import {
@@ -49,6 +52,147 @@ const parseGasResponse = (res) => {
     try { return JSON.parse(res) } catch (_) { return { success: false, error: res } }
   }
   return res || { success: false, error: 'Pusta odpowiedź serwera' }
+}
+
+export const OFFER_SCOPE_TYPES = [
+  { id: 'STATION', label: 'Stacje QP', shortBadge: 'QP', col1Label: 'Numer QP', col2Label: 'Lokalizacja stacji', col3Label: 'Model ładowarki' },
+  { id: 'CLIENT_LOCATION', label: 'Lokalizacja klienta', shortBadge: 'Lokalizacja', col1Label: 'Obiekt / Miejscowość', col2Label: 'Adres / Miejsce prac', col3Label: 'Szczegóły' },
+  { id: 'MODEL', label: 'Model / Sprzęt', shortBadge: 'Model', col1Label: 'Model / Urządzenie', col2Label: 'Lokalizacja / Dostawa', col3Label: 'Ilość / Wersja' },
+  { id: 'BULK_ACTION', label: 'Masowa akcja', shortBadge: 'Masowa akcja', col1Label: 'Etap / Zakres akcji', col2Label: 'Obszar / Region', col3Label: 'Model / Szczegóły' },
+  { id: 'OTHER', label: 'Inne / Części', shortBadge: 'Inne', col1Label: 'Dotyczy (np. Części)', col2Label: 'Miejsce dostawy / Opis', col3Label: 'Uwagi' }
+]
+
+const VALID_SCOPE_TYPE_IDS = new Set(OFFER_SCOPE_TYPES.map(t => t.id))
+
+// Rozpoznaje jawny scope_type lub inteligentnie klasyfikuje starsze wpisy (np. "CZEŚCI LISTOPAD", "etap I - 4 stacje", "GRUCZNO")
+export const resolveOfferScopeType = (o) => {
+  if (!o) return 'STATION'
+  const snap = parseOfferSnapshotSafe(o.snapshot || o.snapshot_json)
+  const explicit = String(o.scope_type || snap?.scopeType || '').trim().toUpperCase()
+  if (VALID_SCOPE_TYPE_IDS.has(explicit)) return explicit
+
+  const rawQp = String(o.station_qp || '').trim()
+  if (!rawQp || rawQp === '-') return 'STATION'
+  if (/(?:QP|ST)-\d+/i.test(rawQp) || /^\d{3,6}$/.test(rawQp.split(/[\n,;]+/)[0].trim())) {
+    return 'STATION'
+  }
+
+  const low = rawQp.toLowerCase()
+  if (/(etap|masow|akcj|pakiet|\d+\s*stacj|wszystk|sieć|siec)/i.test(low)) return 'BULK_ACTION'
+  if (/(częśc|czesc|moduł|modul|kabel|przewód|przewod|wtycz|ramk|disp|wysyłk|wysylk|transport|usług|uslug)/i.test(low)) return 'OTHER'
+  if (/(axon|sat\s*\d|panto|side|mobilk|rambutan|spm|all-in-one|ładowark|ladowark)/i.test(low)) return 'MODEL'
+  return 'CLIENT_LOCATION'
+}
+
+export const hasOfficialOesNumber = (o) => {
+  const num = String(o?.offer_number || '').trim()
+  return Boolean(num && num !== '-')
+}
+
+// Jednoznaczne odróżnienie Szkicu/Prośby do wyceny od zaakceptowanego zlecenia bez nr OES oraz gotowej oferty OES
+export const isOfferDraft = (o) => {
+  if (!o) return false
+  const stOff = String(o.status_offer || '').trim().toUpperCase()
+  const stEx = String(o.status_exec || '').trim().toUpperCase()
+  if (stOff === 'ANULOWANE' || stEx === 'ANULOWANE') return false
+  if (stOff === 'PRZYGOTOWANIE') return true
+  if (!hasOfficialOesNumber(o) && (Number(o.total_netto) || 0) <= 0 && stOff !== 'ZAAKCEPTOWANA' && stOff !== 'OCZEKUJE NA AKCEPTACJE') {
+    return true
+  }
+  return false
+}
+
+const cleanInlineStationLine = (val) => {
+  const s = String(val ?? '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[,\s]+|[,\s]+$/g, '')
+    .trim()
+  if (!s || s === '-' || /^brak(\s+stacji|\s+lokalizacji|\s+adresu)?$/i.test(s) || /^qp-$/i.test(s)) return ''
+  return s
+}
+
+// Scalanie rozbitych wieloliniowych adresów (np. "ul. Bukowiecka 92,\nWarszawa,") do oczekiwanej liczby stacji
+const reconcileMultilineLocations = (rawLocStr, targetCount) => {
+  const rawLines = String(rawLocStr || '').replace(/\r/g, '').split('\n').map(s => s.trim())
+  if (targetCount <= 0) {
+    const single = cleanInlineStationLine(rawLines.filter(Boolean).join(', '))
+    return single ? [single] : []
+  }
+  if (rawLines.length <= targetCount) {
+    return Array.from({ length: targetCount }, (_, i) => cleanInlineStationLine(rawLines[i] || ''))
+  }
+
+  // Jeśli wklejony adres złamał się po przecinku lub przed kodem pocztowym -> sklej sąsiednie linie
+  const merged = [...rawLines]
+  while (merged.length > targetCount) {
+    const commaIdx = merged.findIndex((ln, idx) =>
+      idx < merged.length - 1 && (ln.endsWith(',') || /^\d{2}-\d{3}\b/.test(merged[idx + 1]) || merged[idx + 1].length < 22)
+    )
+    const joinAt = commaIdx !== -1 ? commaIdx : merged.length - 2
+    merged.splice(joinAt, 2, `${merged[joinAt]} ${merged[joinAt + 1]}`.replace(/,\s*,/g, ',').trim())
+  }
+  return merged.map(cleanInlineStationLine)
+}
+
+// Zwraca zawsze spójną tablicę par [{ qp, isCode, location, model }] 1:1 bez rozjeżdżania adresów
+export const extractOfferStationsPairs = (offer, stationLookupFn = null) => {
+  if (!offer) return []
+  const snap = parseOfferSnapshotSafe(offer.snapshot || offer.snapshot_json)
+
+  const resolveFromDb = (qpVal) => {
+    if (!qpVal || typeof stationLookupFn !== 'function') return null
+    try { return stationLookupFn(qpVal) } catch (_) { return null }
+  }
+
+  // 1. Jeśli oferta została zapisana w kreatorze (snapshot.stations), mamy strukturę obiektową 1:1
+  if (snap && Array.isArray(snap.stations) && snap.stations.length > 0) {
+    // Sprawdź czy w tabeli nie dopisano później pojedynczego QP do pustego szkicu
+    const snapHasAnyQp = snap.stations.some(s => cleanInlineStationLine(s?.qp))
+    const topQpSingle = !String(offer.station_qp || '').includes('\n') ? cleanInlineStationLine(offer.station_qp) : ''
+
+    const list = snap.stations.map((s, idx) => {
+      const qp = cleanInlineStationLine((idx === 0 && !snapHasAnyQp && topQpSingle) ? topQpSingle : s?.qp)
+      const dbHit = resolveFromDb(qp)
+      const loc = cleanInlineStationLine(s?.location) || cleanInlineStationLine(dbHit?.location) || ''
+      const mdl = cleanInlineStationLine(s?.model) || cleanInlineStationLine(dbHit?.model) || ''
+      return {
+        qp,
+        isCode: /^(?:QP|ST)-\d+/i.test(qp),
+        location: loc,
+        model: mdl
+      }
+    }).filter(row => row.qp || row.location || row.model)
+
+    if (list.length > 0) return list
+  }
+
+  // 2. Rekonstrukcja z pól tekstowych station_qp oraz station_location z naprawą złamanych linii
+  const rawQpLines = String(offer.station_qp || '')
+    .replace(/\r/g, '')
+    .split('\n')
+    .map(cleanInlineStationLine)
+
+  const nonEmptyQps = rawQpLines.some(Boolean) ? rawQpLines : []
+  const alignedLocs = reconcileMultilineLocations(offer.station_location, nonEmptyQps.length)
+  const count = Math.max(nonEmptyQps.length, alignedLocs.length)
+
+  const pairs = []
+  for (let i = 0; i < count; i++) {
+    const qp = nonEmptyQps[i] || ''
+    const dbHit = resolveFromDb(qp)
+    const loc = alignedLocs[i] || cleanInlineStationLine(dbHit?.location) || ''
+    const mdl = cleanInlineStationLine(dbHit?.model) || ''
+    if (qp || loc) {
+      pairs.push({
+        qp,
+        isCode: /^(?:QP|ST)-\d+/i.test(qp),
+        location: loc,
+        model: mdl
+      })
+    }
+  }
+  return pairs
 }
 
 const isOfferArchived = (o) => {
@@ -106,6 +250,7 @@ export const useOffersStore = defineStore('offers', () => {
   const today = ref(new Date().toISOString().split('T')[0])
 
   const isLoading = ref(false)
+  const isSyncingBackground = ref(false)
   const isSaving = ref(false)
   const error = ref('')
   const hasLoaded = ref(false)
@@ -188,8 +333,11 @@ export const useOffersStore = defineStore('offers', () => {
       }
 
       const cleanDate = normalizeOfferDateIso(o.offer_date)
+      const cleanEep = String(o.eep_order || '').trim() === '-' ? '' : String(o.eep_order || '').trim()
       return {
         ...o,
+        scope_type: resolveOfferScopeType(o),
+        eep_order: cleanEep,
         author: formatAccountName(o.author) || o.author,
         requested_by: formatAccountName(o.requested_by) || o.requested_by,
         offer_date: cleanDate,
@@ -205,7 +353,78 @@ export const useOffersStore = defineStore('offers', () => {
       writeCachedVersionsMap({ ...localMap, ...updatedLocalCache })
     }
 
-    return enrichedOffers
+    // Żywe spięcie z lokalnym Harmonogramem i Zgłoszeniami + stabilny porządek (zero przeskakiwania wierszy po sekundach)
+    let eventsByTicket = new Map()
+    let reportsByTicket = new Map()
+    try {
+      const schedStore = useScheduleStore()
+      ;(schedStore.events || []).forEach(ev => {
+        if (String(ev?.event_type || '').toLowerCase() === 'absence') return
+        const tid = String(ev?.ticket_id || '').replace(/^#/, '').trim().toLowerCase()
+        if (!tid) return
+        if (!eventsByTicket.has(tid)) eventsByTicket.set(tid, [])
+        eventsByTicket.get(tid).push({
+          id: ev.id,
+          start_time: ev.start_time,
+          title: ev.title || 'Wizyta serwisowa'
+        })
+      })
+
+      const tickStore = useTicketsStore()
+      ;(tickStore.tickets || []).forEach(t => {
+        const repUrl = t?.report_url || t?.raport_url || ''
+        if (!repUrl) return
+        ;[t.id, t.ticket_code, t.ekoen_code, t.ticket_number]
+          .filter(Boolean)
+          .forEach(k => reportsByTicket.set(String(k).replace(/^#/, '').trim().toLowerCase(), repUrl))
+      })
+    } catch (_) {}
+
+    const liveLinked = enrichedOffers.map(o => {
+      const tTokens = String(o.ticket_ids || '')
+        .split(/[,;\s]+/)
+        .map(s => s.replace(/^#/, '').trim())
+        .filter(Boolean)
+
+      let visits = Array.isArray(o.scheduledVisits) ? o.scheduledVisits : []
+      if (visits.length === 0 && tTokens.length > 0 && eventsByTicket.size > 0) {
+        const foundVisits = []
+        tTokens.forEach(tok => {
+          const hitEvs = eventsByTicket.get(tok.toLowerCase())
+          if (hitEvs) foundVisits.push(...hitEvs)
+        })
+        if (foundVisits.length > 0) visits = foundVisits
+      }
+
+      let reports = Array.isArray(o.visitReports) ? [...o.visitReports] : []
+      if (reports.length === 0 && tTokens.length > 0 && reportsByTicket.size > 0) {
+        tTokens.forEach((tok, idx) => {
+          const rUrl = reportsByTicket.get(tok.toLowerCase())
+          if (rUrl && !reports.some(r => r.url === rUrl)) {
+            reports.push({ label: tok || String(idx + 1), url: rUrl })
+          }
+        })
+      }
+
+      return {
+        ...o,
+        scheduledVisits: visits,
+        visitReports: reports,
+        hasReport: Boolean(o.hasReport || reports.length > 0)
+      }
+    })
+
+    return liveLinked.sort((a, b) => {
+      const archDiff = Number(isOfferArchived(a)) - Number(isOfferArchived(b))
+      if (archDiff !== 0) return archDiff
+      const draftDiff = Number(isOfferDraft(b)) - Number(isOfferDraft(a))
+      if (draftDiff !== 0) return draftDiff
+      const seqDiff = (Number(b.seq_num) || 0) - (Number(a.seq_num) || 0)
+      if (seqDiff !== 0) return seqDiff
+      const dDiff = String(b.offer_date || b.created_at || '').localeCompare(String(a.offer_date || a.created_at || ''))
+      if (dDiff !== 0) return dDiff
+      return String(b.id || '').localeCompare(String(a.id || ''), 'pl', { numeric: true })
+    })
   }
 
   const persistSingleOfferVersionsLocal = (offerId, versionsList) => {
@@ -220,6 +439,7 @@ export const useOffersStore = defineStore('offers', () => {
     let acceptedSum = 0
     let activeCount = 0
     let draftsCount = 0
+    let unscheduledCount = 0
     let collectiveCount = 0
     let flaggedCount = 0
     let archiveCount = 0
@@ -232,8 +452,11 @@ export const useOffersStore = defineStore('offers', () => {
         archiveCount++
       } else {
         activeCount++
-        if (!o.offer_number || o.offer_number === '-' || o.status_offer === 'PRZYGOTOWANIE') {
+        if (isOfferDraft(o)) {
           draftsCount++
+        }
+        if (o.status_offer !== 'ANULOWANE' && o.status_exec !== 'ZREALIZOWANO' && (!o.scheduledVisits || o.scheduledVisits.length === 0)) {
+          unscheduledCount++
         }
       }
       if (o.is_flagged) flaggedCount++
@@ -258,6 +481,7 @@ export const useOffersStore = defineStore('offers', () => {
       acceptedSum,
       activeCount,
       draftsCount,
+      unscheduledCount,
       collectiveCount,
       flaggedCount,
       archiveCount,
@@ -347,7 +571,11 @@ export const useOffersStore = defineStore('offers', () => {
     if (silent && (activeWriteJobs > 0 || isChannelBusy('offers'))) return Promise.resolve()
     if (inflightFetchPromise) return inflightFetchPromise
 
-    if (!silent && !hasLoaded.value && !hadInstantCache) isLoading.value = true
+    if (!silent && !hasLoaded.value && !hadInstantCache) {
+      isLoading.value = true
+    } else {
+      isSyncingBackground.value = true
+    }
     if (!silent) error.value = ''
 
     const fetchStartVer = writeVersion
@@ -409,6 +637,7 @@ export const useOffersStore = defineStore('offers', () => {
         console.error('fetchOffersData error:', err)
       } finally {
         isLoading.value = false
+        isSyncingBackground.value = false
         inflightFetchPromise = null
       }
     })()
@@ -453,6 +682,7 @@ export const useOffersStore = defineStore('offers', () => {
       client_nip: fullPayload.client_nip || '',
       client_address: fullPayload.client_address || '',
       client_contact: fullPayload.client_contact || '',
+      scope_type: String(fullPayload.scope_type || 'STATION').toUpperCase(),
       station_qp: fullPayload.station_qp || '',
       station_location: fullPayload.station_location || '',
       ticket_ids: fullPayload.ticket_ids || fullPayload.ticket_id || '',
@@ -556,6 +786,7 @@ export const useOffersStore = defineStore('offers', () => {
       offer_number: offerNum,
       offer_date: offerDate,
       monthKey: String(offerDate).slice(0, 7),
+      scope_type: String(enriched.scope_type || enriched.scopeType || prevSnapshotCopy?.scope_type || 'STATION').toUpperCase(),
       status_offer: String(enriched.status_offer || prevSnapshotCopy?.status_offer || 'OCZEKUJE NA AKCEPTACJE').toUpperCase(),
       is_collective: Boolean(enriched.is_collective),
       total_netto: amt,
@@ -700,6 +931,25 @@ export const useOffersStore = defineStore('offers', () => {
       target.amountStr = formatPlnStr(num)
     } else {
       target[fieldName] = value
+    }
+
+    // Synchronizacja snapshotu przy edycji klienta, stacji QP lub lokalizacji prosto z tabeli
+    if (target.snapshot && typeof target.snapshot === 'object') {
+      if (fieldName === 'client_name') target.snapshot.clientName = String(value || '').trim()
+      if (fieldName === 'station_qp' && !String(value || '').includes('\n')) {
+        const cleanQp = cleanInlineStationLine(value)
+        if (!Array.isArray(target.snapshot.stations) || target.snapshot.stations.length === 0) {
+          target.snapshot.stations = [{ qp: cleanQp, location: cleanInlineStationLine(target.station_location), model: '-' }]
+        } else if (target.snapshot.stations.length === 1) {
+          target.snapshot.stations[0].qp = cleanQp
+        }
+      }
+      if (fieldName === 'station_location' && !String(value || '').includes('\n')) {
+        const cleanLoc = cleanInlineStationLine(value)
+        if (Array.isArray(target.snapshot.stations) && target.snapshot.stations.length === 1) {
+          target.snapshot.stations[0].location = cleanLoc
+        }
+      }
     }
 
     // Jeśli w tabeli zmieniono kwotę netto, klienta lub stację na istniejącej ofercie -> zapisujemy poprzednią wersję (z grupowaniem szybkich edycji 25s)
@@ -942,25 +1192,29 @@ export const useOffersStore = defineStore('offers', () => {
     )
     target.ticket_ids = Array.from(tSet).join(', ')
 
-    const curQps = String(target.station_qp || '').split(/[\n,;]+/).map(s => s.trim()).filter(Boolean)
-    const curLocs = String(target.station_location || '').split(/\n+/).map(s => s.trim())
-    const draftQps = String(draft.station_qp || '').split(/[\n,;]+/).map(s => s.trim()).filter(Boolean)
-    const draftLocs = String(draft.station_location || '').split(/\n+/).map(s => s.trim())
+    const curPairs = extractOfferStationsPairs(target)
+    const draftPairs = extractOfferStationsPairs(draft)
 
-    draftQps.forEach((dq, idx) => {
-      if (!curQps.some(cq => cq.toLowerCase() === dq.toLowerCase())) {
-        curQps.push(dq)
-        const dLoc = draftLocs[idx] || draftLocs[0] || '-'
-        curLocs.push(dLoc)
-        if (target.snapshot && Array.isArray(target.snapshot.stations)) {
-          target.snapshot.stations.push({ qp: dq, location: dLoc, model: '-' })
-        }
+    draftPairs.forEach(dp => {
+      const exists = dp.qp
+        ? curPairs.some(cp => cp.qp.toLowerCase() === dp.qp.toLowerCase())
+        : curPairs.some(cp => !cp.qp && cp.location.toLowerCase() === dp.location.toLowerCase())
+
+      if (!exists && (dp.qp || dp.location)) {
+        curPairs.push({ ...dp })
       }
     })
 
-    if (curQps.length > 0) {
-      target.station_qp = curQps.join('\n')
-      target.station_location = curLocs.filter(Boolean).join('\n')
+    if (curPairs.length > 0) {
+      target.station_qp = curPairs.map(p => p.qp || '-').join('\n')
+      target.station_location = curPairs.map(p => p.location || '-').join('\n')
+      if (target.snapshot && typeof target.snapshot === 'object') {
+        target.snapshot.stations = curPairs.map(p => ({
+          qp: p.qp || '-',
+          location: p.location || '-',
+          model: p.model || '-'
+        }))
+      }
     }
 
     // Zapis wersji sprzed dołączenia nowego zgłoszenia/stacji do oferty OES
@@ -1031,8 +1285,9 @@ export const useOffersStore = defineStore('offers', () => {
       const target = offers.value.find(o => o.id === offerId || o.id === resolveOfferId(offerId))
       if (!isGasEnv()) {
         if (!target) return { success: false, error: 'Nie znaleziono oferty.' }
-        const firstQp = String(target.station_qp || '').split(/[\n,;]+/)[0]?.trim().toUpperCase() || 'BEZ-QP'
-        const fakeCode = `${firstQp}-001`
+        const rawFirstQp = cleanInlineStationLine(String(target.station_qp || '').split(/[\n,;]+/)[0]).toUpperCase()
+        const validPrefix = /^(?:QP|ST)-\d+/.test(rawFirstQp) ? rawFirstQp.split('-').slice(0, 2).join('-') : 'BEZ-QP'
+        const fakeCode = `${validPrefix}-001`
         target.ticket_ids = [target.ticket_ids, fakeCode].filter(Boolean).join(', ')
         persistDevCache()
         return { success: true, ticketNumber: fakeCode, message: `Przypisano zgłoszenie ${fakeCode}` }
@@ -1207,6 +1462,84 @@ export const useOffersStore = defineStore('offers', () => {
     return { success: true }
   }
 
+  // Szybkie dopisanie stacji QP do oferty utworzonej bez numeru QP (aktualizuje kolumny arkusza ORAZ snapshot_json!)
+  const assignStationToOffer = async (offerId, { qp = '', location = '', model = '' } = {}) => {
+    if (!auth.offerPermissions.canEdit) {
+      return { success: false, error: 'Brak uprawnień do edycji oferty.' }
+    }
+    const target = offers.value.find(o => o.id === offerId || o.id === resolveOfferId(offerId))
+    if (!target) return { success: false, error: 'Nie znaleziono oferty.' }
+
+    let cleanQp = cleanInlineStationLine(qp).toUpperCase()
+    let cleanLoc = cleanInlineStationLine(location)
+    let cleanMod = cleanInlineStationLine(model) || '-'
+
+    if (cleanQp && (!cleanLoc || cleanMod === '-')) {
+      try {
+        const stStore = useStationsStore()
+        const hit = (stStore.stations || []).find(s => {
+          const pub = String(s.public_id || s.name || s.id || '').toUpperCase()
+          const shortPub = pub.includes('-') ? pub.split('-').slice(0, 2).join('-') : pub
+          return shortPub === cleanQp || pub === cleanQp
+        })
+        if (hit) {
+          if (!cleanLoc) {
+            cleanLoc = cleanInlineStationLine([hit.city, hit.street_number || hit.street || hit.address].filter(Boolean).join(', '))
+          }
+          if (cleanMod === '-' && hit.model) cleanMod = cleanInlineStationLine(hit.model) || '-'
+        }
+      } catch (_) {}
+    }
+
+    const pairs = extractOfferStationsPairs(target)
+    const emptyIdx = pairs.findIndex(p => !p.qp)
+    if (emptyIdx !== -1) {
+      pairs[emptyIdx] = {
+        qp: cleanQp,
+        isCode: /^(?:QP|ST)-\d+/i.test(cleanQp),
+        location: cleanLoc || pairs[emptyIdx].location || '',
+        model: cleanMod !== '-' ? cleanMod : (pairs[emptyIdx].model || '-')
+      }
+    } else if (!pairs.some(p => p.qp.toLowerCase() === cleanQp.toLowerCase())) {
+      pairs.push({
+        qp: cleanQp,
+        isCode: /^(?:QP|ST)-\d+/i.test(cleanQp),
+        location: cleanLoc,
+        model: cleanMod
+      })
+    }
+
+    const qpJoined = pairs.map(p => p.qp || '-').join('\n')
+    const locJoined = pairs.map(p => p.location || '-').join('\n')
+
+    if (target.snapshot && typeof target.snapshot === 'object') {
+      const nextSnap = {
+        ...JSON.parse(JSON.stringify(target.snapshot)),
+        stations: pairs.map(p => ({
+          qp: p.qp || '-',
+          location: p.location || '-',
+          model: p.model || '-'
+        }))
+      }
+      return await saveOffer({
+        ...target,
+        scope_type: 'STATION',
+        station_qp: qpJoined,
+        station_location: locJoined,
+        snapshot: nextSnap,
+        snapshot_json: JSON.stringify(nextSnap),
+        saveAsDraft: !hasOfficialOesNumber(target),
+        assignNewNumber: false
+      })
+    }
+
+    target.scope_type = 'STATION'
+    await updateOfferField(target.id, 'scope_type', 'STATION')
+    await updateOfferField(target.id, 'station_qp', qpJoined)
+    if (cleanLoc) await updateOfferField(target.id, 'station_location', locJoined)
+    return { success: true }
+  }
+
   return {
     offers,
     catalog,
@@ -1219,17 +1552,24 @@ export const useOffersStore = defineStore('offers', () => {
     baseOfferNumber,
     today,
     isLoading,
+    isSyncingBackground,
     isSaving,
     error,
     kpiStats,
     pendingOpenOfferId,
     pendingDraftFromTicket,
+    OFFER_SCOPE_TYPES,
+    resolveOfferScopeType,
+    hasOfficialOesNumber,
+    isOfferDraft,
+    extractOfferStationsPairs,
     isOfferArchived,
     toggleOfferVersionsAccordion,
     getOfferVersionChain,
     fetchOffersData,
     requestOfferFromTicket,
     saveOffer,
+    assignStationToOffer,
     deleteOffer,
     deleteOfferVersion,
     updateOfferField,

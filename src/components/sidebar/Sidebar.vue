@@ -11,10 +11,10 @@
   >
     <!-- LOGO -->
     <div
-      @click="isSubmenuCapable ? (showContextSubmenu = !showContextSubmenu) : null"
+      @click="handleLogoClick"
       class="h-20 flex items-center pl-4 border-b min-w-max shrink-0 cursor-pointer transition-colors"
       :class="isDark ? 'border-slate-800 hover:bg-slate-800/60' : 'border-slate-100 hover:bg-slate-50'"
-      :title="isSubmenuCapable ? 'Kliknij, aby przełączyć między Menu Modułu a Menu Głównym' : ''"
+      :title="uiMode === 'modern' ? 'Wróć do Pulpitu Bento' : (isSubmenuCapable ? 'Kliknij, aby przełączyć między Menu Modułu a Menu Głównym' : '')"
     >
       <div class="w-10 h-10 shrink-0 hover:animate-[spin_2s_linear_infinite] rounded-full">
         <svg viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -46,17 +46,18 @@
     <div v-if="isOffersMenuMode" class="flex-1 py-4 flex flex-col gap-1 overflow-y-auto overflow-x-hidden custom-scrollbar">
       <button
         type="button"
-        @click="showContextSubmenu = false"
+        @click="handleContextBackClick"
         class="nav-item relative flex items-center pl-5 py-2.5 mx-2 rounded-xl transition-all duration-200 border font-bold cursor-pointer"
         :class="isDark
           ? 'border-slate-700/80 bg-slate-800/70 text-slate-300 hover:bg-white hover:text-slate-900 hover:border-white'
           : 'border-slate-200/80 bg-slate-50/80 text-slate-600 hover:bg-slate-900 hover:text-white hover:border-slate-900'"
       >
         <div class="w-8 flex justify-center shrink-0">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          <svg v-if="uiMode === 'modern'" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+          <svg v-else class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
         </div>
         <span class="ml-3 text-xs uppercase tracking-wider whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-75">
-          Menu główne
+          {{ uiMode === 'modern' ? 'Pulpit Bento' : 'Menu główne' }}
         </span>
       </button>
 
@@ -104,17 +105,18 @@
     <div v-else-if="isAnalyticsMenuMode" class="flex-1 py-4 flex flex-col gap-1 overflow-y-auto overflow-x-hidden custom-scrollbar">
       <button
         type="button"
-        @click="showContextSubmenu = false"
+        @click="handleContextBackClick"
         class="nav-item relative flex items-center pl-5 py-2.5 mx-2 rounded-xl transition-all duration-200 border font-bold cursor-pointer"
         :class="isDark
           ? 'border-slate-700/80 bg-slate-800/70 text-slate-300 hover:bg-white hover:text-slate-900 hover:border-white'
           : 'border-slate-200/80 bg-slate-50/80 text-slate-600 hover:bg-slate-900 hover:text-white hover:border-slate-900'"
       >
         <div class="w-8 flex justify-center shrink-0">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          <svg v-if="uiMode === 'modern'" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+          <svg v-else class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
         </div>
         <span class="ml-3 text-xs uppercase tracking-wider whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-75">
-          Menu główne
+          {{ uiMode === 'modern' ? 'Pulpit Bento' : 'Menu główne' }}
         </span>
       </button>
 
@@ -447,7 +449,8 @@ onUnmounted(() => {
 })
 
 const props = defineProps({
-  currentView: String
+  currentView: String,
+  uiMode: { type: String, default: 'classic' }
 })
 
 const emit = defineEmits(['switch-view', 'open-settings', 'toggle-ui', 'logout'])
@@ -487,8 +490,8 @@ const canShowPanel = (panelKey) => {
 const showContextSubmenu = ref(props.currentView === 'offers' || props.currentView === 'analytics')
 
 watch(
-  () => props.currentView,
-  (nextView) => {
+  () => [props.currentView, props.uiMode],
+  ([nextView]) => {
     showContextSubmenu.value = (nextView === 'offers' || nextView === 'analytics')
   },
   { immediate: true }
@@ -499,12 +502,28 @@ const isSubmenuCapable = computed(() =>
 )
 
 const isOffersMenuMode = computed(() =>
-  props.currentView === 'offers' && showContextSubmenu.value && auth.offerPermissions.canViewPanel
+  props.currentView === 'offers' && (props.uiMode === 'modern' || showContextSubmenu.value) && auth.offerPermissions.canViewPanel
 )
 
 const isAnalyticsMenuMode = computed(() =>
-  props.currentView === 'analytics' && showContextSubmenu.value
+  props.currentView === 'analytics' && (props.uiMode === 'modern' || showContextSubmenu.value)
 )
+
+const handleContextBackClick = () => {
+  if (props.uiMode === 'modern') {
+    emit('switch-view', 'dashboard')
+  } else {
+    showContextSubmenu.value = false
+  }
+}
+
+const handleLogoClick = () => {
+  if (props.uiMode === 'modern') {
+    emit('switch-view', 'dashboard')
+  } else if (isSubmenuCapable.value) {
+    showContextSubmenu.value = !showContextSubmenu.value
+  }
+}
 
 const switchMainModule = (viewName) => {
   showContextSubmenu.value = false
@@ -583,13 +602,8 @@ const analyticsSidebarCategories = computed(() => {
 })
 
 const offerSidebarTabs = computed(() => {
-  const all = offersStore.offers || []
   const stats = offersStore.kpiStats || {}
-  const unscheduledCount = all.filter(o =>
-    !offersStore.isOfferArchived(o) &&
-    o.status_exec !== 'ZREALIZOWANO' &&
-    (!o.scheduledVisits || o.scheduledVisits.length === 0)
-  ).length
+  const unscheduledCount = typeof stats.unscheduledCount === 'number' ? stats.unscheduledCount : 0
 
   return [
     {

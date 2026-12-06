@@ -200,18 +200,23 @@
       <template v-if="['DEV', 'ADMIN', 'MANAGER', 'DISPATCHER', 'TECHNICIAN', 'HOTLINE', 'AUDITOR', 'SUBCONTRACTOR', 'EMPLOYEE'].includes(userRole)">
         <div class="flex h-full w-full relative">
 
-          <!-- 1. PC — TRYB KLASYCZNY: Pasek boczny (tylko ekrany >= 1024px) -->
-          <template v-if="!isMobileViewport && uiMode === 'classic'">
+          <!-- 1. PASEK BOCZNY DESKTOP (>= 1024px: zawsze w Klasycznym ORAZ dla Ofert/Analityki w Bento Desktop) -->
+          <template v-if="showDesktopSidebar">
             <div
               class="h-full shrink-0 border-r z-30 transition-all duration-300 ease-in-out"
               :class="[
                 isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-white',
-                isSidebarHovered ? 'w-[260px]' : 'w-[72px]'
+                isSidebarExpanded ? 'w-64' : 'w-[72px]'
               ]"
             ></div>
-            <div class="fixed top-0 left-0 h-full z-40" @mouseenter="isSidebarHovered = true" @mouseleave="isSidebarHovered = false">
+            <div
+              class="fixed top-0 left-0 h-full z-40"
+              @mouseenter="onSidebarMouseEnter"
+              @mouseleave="onSidebarMouseLeave"
+            >
               <Sidebar
                 :currentView="currentActiveView"
+                :uiMode="uiMode"
                 @switch-view="changeView"
                 @toggle-ui="setUiMode"
                 @logout="handleLogout"
@@ -219,32 +224,32 @@
             </div>
           </template>
 
-          <!-- 2. BENTO BOX: Wyciągane języczkiem lub gestem od lewej krawędzi na telefonie/tablecie oraz PC (uiMode === 'modern') -->
+          <!-- 2. BENTO BOX: Wyciągane języczkiem (z krawędzi ekranu lub z krawędzi Sidebara!) oraz gestem na mobile -->
           <template v-if="isMobileViewport || uiMode === 'modern'">
             <!-- Przyciemnienie tła podczas wyciągania szuflady Bento -->
             <div
-              v-if="isDraggingTab && tabDragX > 0"
-              class="fixed inset-0 z-[90] bg-slate-950/45 pointer-events-none"
+              v-if="isActivelyPullingBento"
+              class="fixed inset-0 z-[115] bg-slate-950/45 pointer-events-none"
               :style="{ opacity: Math.min(1, tabDragX / 260) }"
             ></div>
 
-            <!-- Czuła strefa dotyku przy lewej krawędzi ekranu na telefonach i tabletach (działa także nad mapą) -->
+            <!-- Czuła strefa dotyku przy lewej krawędzi na telefonach i tabletach (zostawia wolne dolne menu Ofert) -->
             <div
               v-if="isMobileViewport && currentActiveView !== 'dashboard'"
               id="bento-left-edge-zone"
-              class="fixed left-0 inset-y-0 w-3.5 z-[94] touch-pan-y"
+              class="fixed left-0 top-0 bottom-16 w-3.5 z-[94] touch-pan-y"
             ></div>
 
             <div
-              class="fixed inset-0 z-[95] shadow-2xl will-change-transform"
+              class="fixed inset-0 z-[120] shadow-2xl will-change-transform"
               :class="[
-                isDraggingTab ? '' : 'transition-transform duration-300 cubic-bezier(0.16, 1, 0.3, 1)',
-                currentActiveView !== 'dashboard' && !isDraggingTab ? 'pointer-events-none' : ''
+                isActivelyPullingBento ? '' : 'transition-transform duration-300 cubic-bezier(0.16, 1, 0.3, 1)',
+                currentActiveView !== 'dashboard' && !isActivelyPullingBento ? 'pointer-events-none' : ''
               ]"
               :style="{
                 transform: currentActiveView === 'dashboard'
                   ? 'translate3d(0, 0, 0)'
-                  : `translate3d(calc(-100% + ${tabDragX}px), 0, 0)`
+                  : `translate3d(calc(-100% + ${isActivelyPullingBento ? (bentoTabRestOffsetPx + tabDragX) : 0}px), 0, 0)`
               }"
             >
               <CompactView
@@ -255,11 +260,17 @@
                 @logout="handleLogout"
               />
 
-              <!-- Języczek wysuwania Bento (kliknij lub wyciągnij do środka ekranu) -->
+              <!-- Języczek wysuwania Bento (wystaje z krawędzi ekranu LUB z prawej krawędzi Sidebara w Bento Desktop) -->
               <div
                 v-if="currentActiveView !== 'dashboard'"
                 @pointerdown="onTabPointerDown"
-                class="absolute left-full top-1/2 -translate-y-1/2 flex items-center cursor-grab active:cursor-grabbing select-none group touch-none pointer-events-auto"
+                @mouseenter="onBentoTabMouseEnter"
+                @mouseleave="onBentoTabMouseLeave"
+                class="absolute left-full top-1/2 flex items-center cursor-grab active:cursor-grabbing select-none group touch-none pointer-events-auto"
+                :class="isActivelyPullingBento ? '' : 'transition-transform duration-300 ease-in-out'"
+                :style="{
+                  transform: `translate3d(${isActivelyPullingBento ? 0 : bentoTabRestOffsetPx}px, -50%, 0)`
+                }"
                 title="Kliknij lub przeciągnij do środka ekranu, aby wysunąć Pulpit Bento"
               >
                 <div
@@ -677,9 +688,65 @@ const onWindowEdgeTouchEnd = (e) => {
   edgeSwipeState.locked = false
 }
 
-// --- STANY NAWIGACJI ---
+// --- STANY NAWIGACJI I OFFSETU JĘZYCZKA BENTO WZGLĘDEM SIDEBARA ---
 const isSidebarHovered = ref(false)
+const isTabHoldingSidebar = ref(false)
+let sidebarLeaveTimer = null
+
 const currentActiveView = ref((isMobileViewport.value || uiMode.value === 'modern') ? 'dashboard' : 'map')
+
+const hasContextualSidebarView = computed(() =>
+  (currentActiveView.value === 'offers' && authStore.offerPermissions?.canViewPanel) ||
+  currentActiveView.value === 'analytics'
+)
+
+const showDesktopSidebar = computed(() =>
+  !isMobileViewport.value && (
+    uiMode.value === 'classic' ||
+    (uiMode.value === 'modern' && hasContextualSidebarView.value)
+  )
+)
+
+const isSidebarExpanded = computed(() =>
+  isSidebarHovered.value || isTabHoldingSidebar.value
+)
+
+const isActivelyPullingBento = computed(() =>
+  isDraggingTab.value && tabDragX.value > 4
+)
+
+const bentoTabRestOffsetPx = computed(() => {
+  if (!showDesktopSidebar.value) return 0
+  return isSidebarExpanded.value ? 256 : 72
+})
+
+const onSidebarMouseEnter = () => {
+  if (sidebarLeaveTimer) clearTimeout(sidebarLeaveTimer)
+  isSidebarHovered.value = true
+}
+
+const onSidebarMouseLeave = () => {
+  if (sidebarLeaveTimer) clearTimeout(sidebarLeaveTimer)
+  sidebarLeaveTimer = setTimeout(() => {
+    isSidebarHovered.value = false
+  }, 70)
+}
+
+const onBentoTabMouseEnter = () => {
+  if (isSidebarHovered.value) {
+    if (sidebarLeaveTimer) clearTimeout(sidebarLeaveTimer)
+    isTabHoldingSidebar.value = true
+  }
+}
+
+const onBentoTabMouseLeave = () => {
+  isTabHoldingSidebar.value = false
+}
+
+watch(currentActiveView, () => {
+  isSidebarHovered.value = false
+  isTabHoldingSidebar.value = false
+})
 
 const enforceDefaultGreenForNonDev = () => {
   if (!authStore.isDev) {

@@ -6,11 +6,11 @@
     <div
       v-if="showDraft"
       @click.self="$emit('close-draft')"
-      class="fixed inset-0 z-[2100] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 font-sans animate-fadeIn"
+      class="fixed inset-0 z-[36350] bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 font-sans animate-fadeIn"
       :style="accentVars"
     >
       <div
-        class="rounded-3xl shadow-2xl border w-full max-w-xl overflow-hidden flex flex-col max-h-[92vh] transition-colors"
+        class="rounded-t-3xl sm:rounded-3xl shadow-2xl border w-full max-w-xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[92vh] transition-colors"
         :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
         @click="activeDraftDrop = ''"
       >
@@ -84,22 +84,22 @@
             </div>
           </div>
 
-          <!-- Stacja QP + Lokalizacja (auto-uzupełnianie) -->
+          <!-- Stacja QP (opcjonalna) + Lokalizacja -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="relative" @click.stop>
-              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Stacja (QP)</label>
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Stacja QP (opcjonalnie)</label>
               <input
                 v-model="draftForm.station_qp"
                 @focus="activeDraftDrop = 'qp'"
                 @input="onDraftQpInput"
                 type="text"
-                placeholder="np. QP-20536"
+                placeholder="Brak QP (dopisz później)..."
                 class="aux-input w-full h-10 px-3.5 rounded-xl border text-xs font-black font-mono focus:outline-none transition-colors"
-                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:font-sans placeholder:font-semibold placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800 placeholder:font-sans placeholder:font-semibold placeholder:text-slate-400'"
               />
               <div
                 v-if="activeDraftDrop === 'qp' && stationSuggestions.length > 0"
-                class="absolute left-0 right-0 top-full mt-1 w-72 rounded-2xl border shadow-2xl z-40 max-h-52 overflow-y-auto modal-scrollbar divide-y"
+                class="absolute left-0 top-full mt-1 w-80 max-w-[calc(100vw-2.5rem)] rounded-2xl border shadow-2xl z-40 max-h-52 overflow-y-auto modal-scrollbar divide-y"
                 :class="isDark ? 'bg-slate-900 border-slate-700 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'"
               >
                 <button
@@ -238,26 +238,40 @@
 
         <!-- Stopka -->
         <div
-          class="px-6 py-4 border-t flex justify-end gap-2.5 shrink-0"
+          class="px-4 sm:px-6 py-3.5 sm:py-4 border-t flex items-center justify-between gap-2 flex-wrap shrink-0"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
+          style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));"
         >
           <button
+            v-if="authStore.offerPermissions.canGeneratePdf"
             type="button"
-            @click="$emit('close-draft')"
-            class="px-5 py-2.5 rounded-xl border text-xs font-extrabold uppercase tracking-wider transition-colors cursor-pointer"
-            :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'"
+            @click="openDraftInFullCreator"
+            class="px-3 py-2.5 rounded-xl border text-[11px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+            :style="{ borderColor: `${activeAccentHex}55`, color: activeAccentHex }"
+            title="Przenieś wpisane dane od razu do pełnego Kreatora Oferty PDF"
           >
-            Anuluj
+            Pełna wycena PDF →
           </button>
-          <button
-            type="button"
-            :disabled="!draftForm.client_name.trim()"
-            @click="submitDraftForm"
-            class="px-6 py-2.5 rounded-xl text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-45 hover:brightness-95 transition-all"
-            :style="{ backgroundColor: activeAccentHex }"
-          >
-            Zapisz szkic
-          </button>
+
+          <div class="flex items-center gap-2 ml-auto">
+            <button
+              type="button"
+              @click="$emit('close-draft')"
+              class="px-4 py-2.5 rounded-xl border text-xs font-extrabold uppercase tracking-wider transition-colors cursor-pointer"
+              :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'"
+            >
+              Anuluj
+            </button>
+            <button
+              type="button"
+              :disabled="!draftForm.client_name.trim()"
+              @click="submitDraftForm"
+              class="px-5 py-2.5 rounded-xl text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-45 hover:brightness-95 transition-all"
+              :style="{ backgroundColor: activeAccentHex }"
+            >
+              Zapisz szkic
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -268,11 +282,11 @@
     <div
       v-if="showMerge"
       @click.self="$emit('close-merge')"
-      class="fixed inset-0 z-[2120] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 font-sans animate-fadeIn"
+      class="fixed inset-0 z-[36360] bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 font-sans animate-fadeIn"
       :style="accentVars"
     >
       <div
-        class="rounded-3xl shadow-2xl border w-full max-w-2xl overflow-hidden flex flex-col max-h-[88vh] transition-colors"
+        class="rounded-t-3xl sm:rounded-3xl shadow-2xl border w-full max-w-2xl overflow-hidden flex flex-col max-h-[90dvh] sm:max-h-[88vh] transition-colors"
         :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
       >
         <div
@@ -362,7 +376,7 @@
                     </span>
                   </div>
                   <div class="text-[11px] text-slate-400 font-semibold truncate mt-0.5">
-                    {{ cand.client_name }} • <span class="font-mono" :style="{ color: activeAccentHex }">{{ cand.station_qp || '-' }}</span> • {{ cand.offer_date || '-' }}
+                    {{ cand.client_name }} • <span class="font-mono" :style="{ color: activeAccentHex }">{{ formatCandidateStations(cand) }}</span> • {{ cand.offer_date || '-' }}
                   </div>
                 </div>
               </div>
@@ -404,11 +418,11 @@
     <div
       v-if="showCaseFolder"
       @click.self="$emit('close-case-folder')"
-      class="fixed inset-0 z-[2120] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 font-sans animate-fadeIn"
+      class="fixed inset-0 z-[36360] bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 font-sans animate-fadeIn"
       :style="accentVars"
     >
       <div
-        class="rounded-3xl shadow-2xl border w-full max-w-2xl overflow-hidden flex flex-col max-h-[88vh] transition-colors"
+        class="rounded-t-3xl sm:rounded-3xl shadow-2xl border w-full max-w-2xl overflow-hidden flex flex-col max-h-[90dvh] sm:max-h-[88vh] transition-colors"
         :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
       >
         <div
@@ -724,6 +738,12 @@ watch(
   }
 )
 
+const openDraftInFullCreator = () => {
+  const prefill = { ...draftForm.value }
+  emit('close-draft')
+  store.openNewOfferFromTicket(prefill)
+}
+
 const submitDraftForm = async () => {
   if (!draftForm.value.client_name.trim()) return
   const res = await store.requestOfferFromTicket(draftForm.value)
@@ -731,7 +751,7 @@ const submitDraftForm = async () => {
     emit('draft-saved')
     emit('close-draft')
   } else {
-    alert(res?.error || 'Nie udało się zapisać szkicu.')
+    emit('notify', res?.error || 'Nie udało się zapisać szkicu.')
   }
 }
 
@@ -772,6 +792,14 @@ const mergeCandidates = computed(() => {
   return [...filtered].sort((a, b) => (isSameMergeClient(b) ? 1 : 0) - (isSameMergeClient(a) ? 1 : 0))
 })
 
+const formatCandidateStations = (cand) => {
+  const pairs = store.extractOfferStationsPairs(cand)
+  const qps = pairs.map(p => p.qp).filter(Boolean)
+  if (qps.length === 0) return 'Bez QP'
+  if (qps.length <= 2) return qps.join(', ')
+  return `${qps[0]}, ${qps[1]} (+${qps.length - 2})`
+}
+
 const confirmMergeOffer = async () => {
   if (!props.mergeDraftOffer || !selectedMergeTargetId.value) return
   const res = await store.mergeOfferIntoExisting(props.mergeDraftOffer.id, selectedMergeTargetId.value)
@@ -779,7 +807,7 @@ const confirmMergeOffer = async () => {
     emit('merge-saved')
     emit('close-merge')
   } else {
-    alert(res?.error || 'Nie udało się połączyć ofert.')
+    emit('notify', res?.error || 'Nie udało się połączyć ofert.')
   }
 }
 
@@ -860,15 +888,31 @@ const onCaseFileSelected = (e) => {
   reader.readAsDataURL(file)
 }
 
-const handleKeydown = (e) => {
-  if (e.key !== 'Escape') return
-  if (props.showDraft) emit('close-draft')
-  else if (props.showMerge) emit('close-merge')
-  else if (props.showCaseFolder) emit('close-case-folder')
+const closeTopAuxModal = () => {
+  if (props.showDraft) { emit('close-draft'); return true }
+  if (props.showMerge) { emit('close-merge'); return true }
+  if (props.showCaseFolder) { emit('close-case-folder'); return true }
+  return false
 }
 
-onMounted(() => window.addEventListener('keydown', handleKeydown))
-onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
+const handleKeydown = (e) => {
+  if (e.key === 'Escape') closeTopAuxModal()
+}
+
+const handleAuxMobileBack = (e) => {
+  if (closeTopAuxModal()) {
+    e.preventDefault()
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
+  window.addEventListener('ekoen:mobile-back', handleAuxMobileBack)
+})
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown)
+  window.removeEventListener('ekoen:mobile-back', handleAuxMobileBack)
+})
 </script>
 
 <style scoped>
