@@ -1,5 +1,8 @@
 <template>
-  <div class="px-3.5 sm:px-6 lg:px-8 pt-2 pb-16 flex-1 flex flex-col gap-3.5 w-full">
+  <div
+    @click="openDispatchSubId = ''"
+    class="px-3.5 sm:px-6 lg:px-8 pt-2 pb-16 flex-1 flex flex-col gap-3.5 w-full"
+  >
 
     <!-- PUSTY STAN -->
     <div
@@ -16,8 +19,12 @@
       </p>
     </div>
 
-    <!-- SIATKA KART ZGŁOSZEŃ -->
-    <div v-else class="grid grid-cols-1 xl:grid-cols-2 gap-3.5 items-start">
+    <!-- SIATKA KART ZGŁOSZEŃ (PEŁNA SZEROKOŚĆ PRZY POJEDYNCZYM ZGŁOSZENIU, 2 KOLUMNY NA SZEROKICH MONITORACH PRZY WIELU) -->
+    <div
+      v-else
+      class="grid gap-3.5 items-start w-full"
+      :class="submissions.length === 1 ? 'grid-cols-1' : 'grid-cols-1 2xl:grid-cols-2'"
+    >
       <div
         v-for="sub in submissions"
         :key="sub.id"
@@ -205,13 +212,13 @@
         </div>
 
         <!-- =============================================================== -->
-        <!-- DOLNY PASEK DECYZJI (KOORDYNATOR INFOLINII VS WERYFIKATOR DZIAŁU) -->
+        <!-- DOLNY PASEK DECYZJI Z DROPDOWNEM WYBORU DZIAŁU                  -->
         <!-- =============================================================== -->
         <div
-          class="px-4 sm:px-5 py-3 border-t flex items-center justify-between gap-2 flex-wrap"
+          class="px-4 sm:px-5 py-3 border-t flex items-center justify-between gap-2 flex-wrap relative"
           :class="isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'"
         >
-          <div class="flex items-center gap-1.5">
+          <div class="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
               @click="$emit('open-attachments', sub)"
@@ -232,14 +239,21 @@
             >
               ✎ {{ isInfoRequestStatus(sub) ? 'Uzupełnij teraz!' : 'Uzupełnij dane' }}
             </button>
+
+            <button
+              type="button"
+              @click="openInHotlineForum(sub)"
+              class="h-9 px-3 rounded-xl border text-[10.5px] font-extrabold uppercase tracking-wider cursor-pointer transition-colors hover:border-[var(--acc)] hover:text-[var(--acc)]"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+            >
+              💬 Wątek i Timeline ↗
+            </button>
           </div>
 
-          <!-- WARIANT 1: ETAP KOORDYNATORA INFOLINII (ROZDZIELANIE NA DZIAŁY) -->
-          <div
-            v-if="isHotlineStage(sub) && canHotlineTriage"
-            class="flex items-center gap-1.5 ml-auto flex-wrap"
-          >
+          <div class="flex items-center gap-1.5 ml-auto flex-wrap">
+            <!-- Odrzucenie zgłoszenia -->
             <button
+              v-if="(canHotlineTriage || canVerifyInTargetDept(sub)) && String(sub.verification_status).toUpperCase() !== 'REJECTED'"
               type="button"
               @click="openDecisionModal(sub, 'REJECT')"
               class="h-9 px-3 rounded-xl border border-rose-500/35 bg-rose-500/10 hover:bg-rose-600 text-rose-500 hover:text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors"
@@ -247,73 +261,84 @@
               ✕ Odrzuć
             </button>
 
+            <!-- Prośba o uzupełnienie -->
             <button
-              v-if="String(sub.verification_status).toUpperCase() !== 'HOTLINE_INFO_REQ'"
+              v-if="!isHotlineStage(sub) && canVerifyInTargetDept(sub) && String(sub.verification_status).toUpperCase() !== 'REJECTED'"
               type="button"
-              @click="openDecisionModal(sub, 'REQUEST_HOTLINE_INFO')"
+              @click="openDecisionModal(sub, 'REQUEST_INFO')"
               class="h-9 px-3 rounded-xl border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500 text-amber-600 dark:text-amber-300 hover:text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors"
-              title="Zwróć zgłoszenie do konsultanta Call Center z prośbą o dopytanie klienta"
             >
-              ? Do Call Center
+              ? Do uzupełnienia
             </button>
 
+            <!-- JEDEN PRZYCISK DROPDOWN "PRZEKAŻ NA DZIAŁ ▾" -->
+            <div
+              v-if="canHotlineTriage && String(sub.verification_status).toUpperCase() !== 'REJECTED'"
+              class="relative"
+              @click.stop
+            >
+              <button
+                type="button"
+                :disabled="isMutating"
+                @click="toggleSubDispatchDrop(sub.id)"
+                class="h-9 px-3.5 rounded-xl text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-all flex items-center gap-1.5"
+                :class="isHotlineStage(sub)
+                  ? 'bg-[var(--acc)] hover:brightness-95 text-white shadow-sm'
+                  : (isDark ? 'border border-slate-700 bg-slate-900 text-slate-200 hover:border-[var(--acc)]' : 'border border-slate-200 bg-white text-slate-700 hover:border-[var(--acc)]')"
+              >
+                <span>➔ Przekaż na dział</span>
+                <span class="text-[9.5px] transition-transform" :class="openDispatchSubId === sub.id ? 'rotate-180' : ''">▾</span>
+              </button>
+
+              <div
+                v-if="openDispatchSubId === sub.id"
+                class="absolute right-0 bottom-full mb-2 w-72 rounded-2xl border shadow-2xl z-[260] p-2.5 space-y-2 animate-fadeIn"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+              >
+                <div class="px-1 pb-1 border-b text-[9.5px] font-black uppercase tracking-widest text-slate-400" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+                  Wybierz dział docelowy
+                </div>
+
+                <input
+                  v-model="quickSubDispatchNote"
+                  type="text"
+                  placeholder="Notatka dla działu (opcjonalnie)..."
+                  class="w-full h-8 px-2.5 rounded-xl border text-[11px] font-medium focus:outline-none focus:border-[var(--acc)]"
+                  :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                />
+
+                <div class="space-y-1 max-h-56 overflow-y-auto sub-scrollbar">
+                  <button
+                    v-for="dept in dropdownDepartmentOptions"
+                    :key="dept.dept_key"
+                    type="button"
+                    @click="quickDispatchFromCard(sub, dept.dept_key)"
+                    class="w-full px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer flex items-center justify-between gap-2"
+                    :class="isDark ? 'border-slate-800 bg-[#0b1120]/60 hover:border-slate-600' : 'border-slate-100 bg-slate-50 hover:bg-slate-100'"
+                  >
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: dept.color_hex || '#58b347' }"></span>
+                      <span class="text-xs font-black truncate">{{ dept.name }}</span>
+                    </div>
+                    <span class="text-[10px] font-black text-[var(--acc)]">➔</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Akceptacja w Zlecenie Serwisowe (#QP-XXX-001) -->
             <button
+              v-if="!isHotlineStage(sub) && canVerifyInTargetDept(sub)"
               type="button"
-              @click="openDispatchModal(sub)"
+              @click="openApproveModal(sub)"
               class="h-9 px-4 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[10.5px] font-black uppercase tracking-wider shadow-sm cursor-pointer transition-all flex items-center gap-1.5"
             >
-              <span>➔ Przekaż na dział...</span>
+              <span>✓ Akceptuj → Zlecenie</span>
             </button>
-          </div>
-
-          <!-- WARIANT 2: ETAP WERYFIKACJI W DZIALE DOCELOWYM (NP. SERWIS -> ZLECENIE) -->
-          <div
-            v-else-if="!isHotlineStage(sub)"
-            class="flex items-center gap-1.5 ml-auto flex-wrap"
-          >
-            <!-- Koordynator może zmienić dział docelowy, dopóki zgłoszenie nie stało się zleceniem -->
-            <button
-              v-if="canHotlineTriage && String(sub.verification_status).toUpperCase() !== 'REJECTED'"
-              type="button"
-              @click="openDispatchModal(sub)"
-              class="h-9 px-3 rounded-xl border text-[10px] font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
-              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300 hover:border-[var(--acc)]' : 'bg-white border-slate-200 text-slate-600 hover:border-[var(--acc)]'"
-            >
-              ⇄ Zmień dział
-            </button>
-
-            <template v-if="canVerifyInTargetDept(sub)">
-              <button
-                v-if="String(sub.verification_status).toUpperCase() !== 'REJECTED'"
-                type="button"
-                @click="openDecisionModal(sub, 'REJECT')"
-                class="h-9 px-3 rounded-xl border border-rose-500/35 bg-rose-500/10 hover:bg-rose-600 text-rose-500 hover:text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors"
-              >
-                ✕ Odrzuć
-              </button>
-
-              <button
-                v-if="String(sub.verification_status).toUpperCase() !== 'REJECTED'"
-                type="button"
-                @click="openDecisionModal(sub, 'REQUEST_INFO')"
-                class="h-9 px-3 rounded-xl border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500 text-amber-600 dark:text-amber-300 hover:text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors"
-              >
-                ? Do uzupełnienia
-              </button>
-
-              <button
-                type="button"
-                @click="openApproveModal(sub)"
-                class="h-9 px-4 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[10.5px] font-black uppercase tracking-wider shadow-sm cursor-pointer transition-all flex items-center gap-1.5"
-              >
-                <span>✓ Akceptuj → Zlecenie</span>
-              </button>
-            </template>
           </div>
         </div>
       </div>
     </div>
-
     <!-- =================================================================== -->
     <!-- MODAL A: KOORDYNATOR INFOLINII — ROZDZIELENIE ZGŁOSZENIA NA DZIAŁ    -->
     <!-- =================================================================== -->
@@ -753,6 +778,52 @@ const { isDark, accentCssVars, ensureReferenceData, findStationByQp, suggestStat
 
 const isMutating = ref(false)
 const showApproveQpDrop = ref(false)
+const openDispatchSubId = ref('')
+const quickSubDispatchNote = ref('')
+
+const dropdownDepartmentOptions = computed(() => {
+  const list = [...targetDepartmentOptions.value]
+  list.push({
+    dept_key: 'INFOLINIA',
+    name: 'Zwrot do Call Center (Infolinia)',
+    color_hex: '#d97706'
+  })
+  return list
+})
+
+const toggleSubDispatchDrop = (subId) => {
+  openDispatchSubId.value = openDispatchSubId.value === subId ? '' : subId
+  quickSubDispatchNote.value = ''
+}
+
+const quickDispatchFromCard = async (sub, deptKey) => {
+  if (!sub || !deptKey || isMutating.value) return
+  const note = quickSubDispatchNote.value.trim()
+  openDispatchSubId.value = ''
+  quickSubDispatchNote.value = ''
+  isMutating.value = true
+  try {
+    if (deptKey === 'INFOLINIA') {
+      await store.reviewSubmission({
+        ticketId: sub.id,
+        action: 'REQUEST_HOTLINE_INFO',
+        note: note || 'Prośba o dopytanie i uzupełnienie danych w Call Center'
+      })
+      emit('notify', `Zwrócono zgłoszenie #${sub.ticket_number} do Call Center!`)
+    } else {
+      await hotlineStore.dispatchThreadToDepartment({
+        threadId: sub.id,
+        targetDepartment: deptKey,
+        note
+      })
+      emit('notify', `Przekazano zgłoszenie #${sub.ticket_number} na dział: ${getDeptDisplayName(deptKey)}!`)
+    }
+  } catch (err) {
+    emit('notify', err?.message || 'Błąd przekazywania zgłoszenia.')
+  } finally {
+    isMutating.value = false
+  }
+}
 
 const getMeta = (sub) => parseSubmissionMeta(sub)
 const isHotlineStage = (sub) => isHotlineTriageStage(sub)

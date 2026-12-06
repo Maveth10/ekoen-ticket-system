@@ -1,6 +1,7 @@
 <template>
   <div
     :style="accentCssVars"
+    @click="isDispatchDropdownOpen = false"
     class="flex flex-col w-full h-full relative z-10 overflow-hidden font-sans transition-colors duration-300"
     :class="[
       isDark ? 'bg-[#0b1120] text-slate-100' : 'bg-[#f4f6f8] text-slate-800',
@@ -8,13 +9,12 @@
     ]"
   >
     <!-- =================================================================== -->
-    <!-- WIDOK A: LISTA WĄTKÓW ZGŁOSZEŃ (STYL V3 — TABELA NA PC / KARTY MOB) -->
+    <!-- WIDOK A: LISTA WĄTKÓW ZGŁOSZEŃ (STYL V3 — PEŁNA SZEROKOŚĆ EKRANU)   -->
     <!-- =================================================================== -->
     <div
       v-if="!activeThread"
       class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden hotline-scrollbar flex flex-col pb-12"
     >
-      <!-- NAGŁÓWEK I PASEK PIGUŁEK FILTRÓW -->
       <div
         class="sticky top-0 z-30 backdrop-blur-xl border-b px-3.5 sm:px-6 lg:px-8 pt-3.5 sm:pt-5 pb-3 space-y-3 transition-colors"
         :class="isDark ? 'bg-[#0b1120]/95 border-slate-800' : 'bg-[#f4f6f8]/95 border-slate-200/90'"
@@ -66,7 +66,6 @@
           </div>
         </div>
 
-        <!-- Pigułki szybkich filtrów -->
         <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           <button
             v-for="pill in filterPills"
@@ -87,7 +86,6 @@
           </button>
         </div>
 
-        <!-- Szukajka + Filtr działu docelowego -->
         <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
           <div
             class="relative flex-1 min-w-[200px] flex items-center h-10 rounded-xl border transition-colors focus-within:border-[var(--acc)]"
@@ -123,7 +121,6 @@
         </div>
       </div>
 
-      <!-- LISTA WĄTKÓW -->
       <div class="px-3.5 sm:px-6 lg:px-8 pt-4 flex-1">
         <div
           v-if="hotlineStore.isLoading && hotlineStore.threads.length === 0"
@@ -143,7 +140,7 @@
         </div>
 
         <template v-else>
-          <!-- A1. KARTY MOBILNE (< 768px) -->
+          <!-- KARTY MOBILNE (< 768px) -->
           <div class="md:hidden space-y-2.5">
             <div
               v-for="th in filteredThreads"
@@ -187,9 +184,9 @@
             </div>
           </div>
 
-          <!-- A2. KLASYCZNA TABELA V3 NA DESKTOPIE (>= 768px) -->
+          <!-- TABELA V3 NA DESKTOPIE (>= 768px — PEŁNA SZEROKOŚĆ) -->
           <div
-            class="hidden md:block border rounded-2xl shadow-sm overflow-hidden"
+            class="hidden md:block border rounded-2xl shadow-sm overflow-hidden w-full"
             :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
           >
             <table class="w-full table-fixed text-left border-collapse text-xs">
@@ -198,11 +195,11 @@
                 :class="isDark ? 'bg-[#070b14] border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'"
               >
                 <tr>
-                  <th class="py-3.5 px-4 w-[180px]">Nr Zgłoszenia</th>
-                  <th class="py-3.5 px-3 w-[165px]">Stacja QP / Miasto</th>
+                  <th class="py-3.5 px-4 w-[195px]">Zgłoszenie / Zlecenie</th>
+                  <th class="py-3.5 px-3 w-[175px]">Stacja QP / Miasto</th>
                   <th class="py-3.5 px-4">Temat wątku i Zgłaszający</th>
-                  <th class="py-3.5 px-3 w-[175px]">Dział / Status</th>
-                  <th class="py-3.5 px-4 w-[215px] text-right">Wpisy / Ostatnia aktywność</th>
+                  <th class="py-3.5 px-3 w-[195px]">Dział docelowy / Etap</th>
+                  <th class="py-3.5 px-4 w-[225px] text-right">Wpisy / Ostatnia aktywność</th>
                 </tr>
               </thead>
               <tbody class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
@@ -218,13 +215,11 @@
                     hotlineStore.isThreadUnreadForMyDept(th) ? 'border-l-4 !border-l-rose-500' : ''
                   ]"
                 >
-                  <!-- 1. Nr Zgłoszenia + Zlecenie docelowe -->
                   <td class="py-3.5 px-4 align-middle">
                     <div class="flex items-center gap-1.5 flex-wrap">
                       <span
                         v-if="hotlineStore.isThreadUnreadForMyDept(th)"
                         class="w-2 h-2 rounded-full bg-rose-500 animate-ping shrink-0"
-                        title="Nowe zgłoszenie / aktywność na Twoim dziale"
                       ></span>
                       <span class="font-mono font-black text-[13px] group-hover:text-[var(--acc)] transition-colors" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
                         #{{ th.zgl_number }}
@@ -250,7 +245,6 @@
                     </div>
                   </td>
 
-                  <!-- 2. Stacja QP i Miasto -->
                   <td class="py-3.5 px-3 align-middle">
                     <div v-if="th.qp" class="font-mono font-black text-sm text-[var(--acc)]">
                       {{ th.qp }}
@@ -263,7 +257,6 @@
                     </div>
                   </td>
 
-                  <!-- 3. Temat wątku + Klient + podgląd ostatniego wpisu -->
                   <td class="py-3.5 px-4 align-middle min-w-0">
                     <div class="font-extrabold text-[13px] line-clamp-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
                       {{ th.title }}
@@ -275,7 +268,6 @@
                     </div>
                   </td>
 
-                  <!-- 4. Dział docelowy i etap -->
                   <td class="py-3.5 px-3 align-middle space-y-1">
                     <span
                       class="inline-block px-2.5 py-0.5 rounded-lg border text-[9.5px] font-black uppercase tracking-wider max-w-full truncate"
@@ -288,7 +280,6 @@
                     </div>
                   </td>
 
-                  <!-- 5. Liczba wpisów + podpis ostatniego autora -->
                   <td class="py-3.5 px-4 align-middle text-right">
                     <div class="inline-flex items-center gap-2 justify-end">
                       <span
@@ -316,13 +307,13 @@
     </div>
 
     <!-- =================================================================== -->
-    <!-- WIDOK B: WNĘTRZE WĄTKU / TEMATU FORUM (METRYCZKA + PODPISANE WPISY) -->
+    <!-- WIDOK B: WNĘTRZE WĄTKU — PEŁNA SZEROKOŚĆ EKRANU (FORUM 8 + OŚ 4)    -->
     <!-- =================================================================== -->
     <div v-else class="flex-1 min-h-0 flex flex-col overflow-hidden">
 
-      <!-- GÓRNY PASEK NAWIGACJI I AKCJI KOORDYNATORA / DZIAŁU -->
+      <!-- GÓRNY PASEK NAWIGACJI I AKCJI (Z JEDNYM PRZYCISKIEM DROPDOWN NA DZIAŁY) -->
       <div
-        class="px-3.5 sm:px-6 lg:px-8 py-3 border-b flex items-center justify-between gap-2.5 flex-wrap shrink-0 shadow-2xs"
+        class="px-3.5 sm:px-6 lg:px-8 py-3 border-b flex items-center justify-between gap-2.5 flex-wrap shrink-0 shadow-2xs relative z-40"
         :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
       >
         <div class="flex items-center gap-2 flex-wrap">
@@ -335,7 +326,6 @@
             <span>← Lista wątków</span>
           </button>
 
-          <!-- Szybki powrót do Serwisu, jeśli użytkownik wskoczył tu klikając #ZGL w Zleceniach -->
           <button
             v-if="hotlineStore.returnContext"
             type="button"
@@ -365,7 +355,7 @@
           </div>
         </div>
 
-        <!-- Prawa strona: Powiązane Zlecenie, Przekaż na dział, Podepnij pod inne, Zamknij -->
+        <!-- Prawa strona: Powiązane Zlecenie + JEDEN PRZYCISK DROPDOWN "PRZEKAŻ NA DZIAŁ ▾" + Podepnij + Zamknij -->
         <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap ml-auto">
           <button
             v-if="activeThread.work_order_number"
@@ -386,15 +376,67 @@
             🔗 Podpięto do #{{ activeThread.merged_into_code }} ↗
           </button>
 
-          <!-- Koordynator: Przekaż na wybrany dział (Serwis / inny dział) -->
-          <button
+          <!-- JEDEN PRZYCISK Z DROPDOWNEM WYBORU DZIAŁU DOCELOWEGO -->
+          <div
             v-if="canDispatch && !hotlineStore.isThreadClosed(activeThread) && !activeThread.work_order_number"
-            type="button"
-            @click="openDispatchModal(activeThread)"
-            class="h-9 px-3.5 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[11px] font-black uppercase tracking-wider shadow-xs cursor-pointer transition-all"
+            class="relative"
+            @click.stop
           >
-            ➔ Przekaż na dział...
-          </button>
+            <button
+              type="button"
+              :disabled="isMutatingAction"
+              @click="toggleDispatchDropdown"
+              class="h-9 px-3.5 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[11px] font-black uppercase tracking-wider shadow-xs cursor-pointer transition-all flex items-center gap-2 disabled:opacity-50"
+            >
+              <span>➔ Przekaż na dział</span>
+              <span class="text-[10px] opacity-90 transition-transform" :class="isDispatchDropdownOpen ? 'rotate-180' : ''">▾</span>
+            </button>
+
+            <div
+              v-if="isDispatchDropdownOpen"
+              class="absolute right-0 top-full mt-2 w-80 max-w-[92vw] rounded-2xl border shadow-2xl z-[260] p-3 space-y-2.5 animate-fadeIn"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+            >
+              <div class="flex items-center justify-between px-1 pb-1.5 border-b" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+                <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Wybierz dział docelowy</span>
+                <span class="text-[10px] font-bold text-[var(--acc)] truncate max-w-[130px]">
+                  Teraz: {{ getDeptLabel(activeThread.target_department) }}
+                </span>
+              </div>
+
+              <input
+                v-model="quickDispatchNote"
+                type="text"
+                placeholder="Notatka przewodnia dla działu (opcjonalnie)..."
+                class="w-full h-8 px-2.5 rounded-xl border text-[11px] font-medium focus:outline-none focus:border-[var(--acc)]"
+                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-slate-50 border-slate-200 text-slate-800'"
+              />
+
+              <div class="space-y-1 max-h-64 overflow-y-auto hotline-scrollbar pr-0.5">
+                <button
+                  v-for="dept in dispatchDepartmentList"
+                  :key="dept.dept_key"
+                  type="button"
+                  @click="quickSelectDepartment(dept.dept_key)"
+                  class="w-full px-3 py-2 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2"
+                  :class="String(activeThread.target_department).toUpperCase() === dept.dept_key
+                    ? 'border-[var(--acc)] bg-[var(--acc-soft)]'
+                    : (isDark ? 'border-slate-800 bg-[#0b1120]/60 hover:border-slate-600' : 'border-slate-100 bg-slate-50/70 hover:bg-slate-100')"
+                >
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: dept.color_hex || '#58b347' }"></span>
+                    <div class="min-w-0">
+                      <div class="text-xs font-black truncate">{{ dept.name }}</div>
+                      <div v-if="dept.description" class="text-[10px] text-slate-400 truncate">{{ dept.description }}</div>
+                    </div>
+                  </div>
+                  <span class="text-[10px] font-black shrink-0 text-[var(--acc)]">
+                    {{ String(activeThread.target_department).toUpperCase() === dept.dept_key ? '✓' : '➔' }}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
 
           <!-- Serwis: Bezpośrednia akceptacja w Zlecenie #QP-XXX-001 prosto z wątku -->
           <button
@@ -407,7 +449,6 @@
             ✓ Utwórz zlecenie Serwisu
           </button>
 
-          <!-- Koordynator / Weryfikator: Podepnij pod inne zgłoszenie lub zlecenie -->
           <button
             v-if="canMerge && !hotlineStore.isThreadClosed(activeThread) && !activeThread.work_order_number"
             type="button"
@@ -418,7 +459,6 @@
             🔗 Podepnij pod inne
           </button>
 
-          <!-- Zamknięcie obsłużonego wątku w dziale -->
           <button
             v-if="canCloseDeptThread(activeThread)"
             type="button"
@@ -431,386 +471,500 @@
         </div>
       </div>
 
-      <!-- GŁÓWNY PRZEWIJANY STRUMIEŃ TEMATU (METRYCZKA NA GÓRZE + PODPISANE WPISY) -->
-      <div ref="threadScrollRef" class="flex-1 min-h-0 overflow-y-auto hotline-scrollbar p-3.5 sm:p-6">
-        <div class="max-w-5xl mx-auto space-y-5 pb-4">
-
-          <!-- 1. METRYCZKA ZGŁOSZENIA NA GÓRZE TEMATU -->
-          <div
-            class="rounded-3xl border p-5 sm:p-6 shadow-xs space-y-4"
-            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
+      <!-- PRZEŁĄCZNIK MOBILNY (< 1024px): DYSKUSJA VS OŚ CZASU -->
+      <div
+        class="lg:hidden px-3.5 py-2 border-b shrink-0"
+        :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'"
+      >
+        <div class="grid grid-cols-2 p-1 rounded-xl border gap-1" :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-200/70 border-slate-200'">
+          <button
+            type="button"
+            @click="mobileThreadTab = 'FORUM'"
+            class="py-1.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider cursor-pointer"
+            :class="mobileThreadTab === 'FORUM' ? (isDark ? 'bg-slate-800 text-white' : 'bg-white text-slate-900 shadow-2xs') : 'text-slate-400'"
           >
-            <div class="flex items-start justify-between gap-3 flex-wrap border-b pb-3.5" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
-              <div class="space-y-1.5 min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span
-                    @click="copyText(activeThread.zgl_number)"
-                    class="px-2.5 py-1 rounded-lg border font-mono font-black text-xs cursor-pointer hover:border-[var(--acc)]"
-                    :class="isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-slate-100 border-slate-200 text-slate-900'"
-                  >
-                    #{{ activeThread.zgl_number }}
-                  </span>
+            1. Dane i Dyskusja ({{ combinedForumPosts.length }})
+          </button>
+          <button
+            type="button"
+            @click="mobileThreadTab = 'TIMELINE'"
+            class="py-1.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider cursor-pointer"
+            :class="mobileThreadTab === 'TIMELINE' ? (isDark ? 'bg-slate-800 text-white' : 'bg-white text-slate-900 shadow-2xs') : 'text-slate-400'"
+          >
+            2. Oś czasu życia ({{ fullLifecycleItems.length }})
+          </button>
+        </div>
+      </div>
 
-                  <span class="px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider" :style="getDeptBadgeStyle(activeThread.target_department)">
-                    Dział docelowy: {{ getDeptLabel(activeThread.target_department) }}
-                  </span>
+      <!-- GŁÓWNY OBSZAR ROBOCZY WĄTKU — PEŁNA SZEROKOŚĆ 12 KOLUMN NA DESKTOPIE -->
+      <div class="flex-1 min-h-0 w-full px-3.5 sm:px-6 lg:px-8 py-3.5 sm:py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 overflow-hidden">
 
-                  <span class="px-2 py-0.5 rounded-md bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)] text-[10px] font-black uppercase">
-                    {{ activeThread.category }}
-                  </span>
+        <!-- =============================================================== -->
+        <!-- LEWA / GŁÓWNA KOLUMNA (8/12): METRYCZKA + STRUMIEŃ WPISÓW FORUM -->
+        <!-- =============================================================== -->
+        <div
+          class="lg:col-span-8 min-h-0 flex flex-col gap-3 overflow-hidden"
+          :class="mobileThreadTab !== 'FORUM' ? 'hidden lg:flex' : 'flex'"
+        >
+          <!-- Przewijane wnętrze lewej kolumny -->
+          <div ref="threadScrollRef" class="flex-1 min-h-0 overflow-y-auto hotline-scrollbar space-y-4 pr-1">
 
-                  <span class="text-[11px] font-extrabold uppercase" :class="getThreadStageColor(activeThread)">
-                    • {{ getThreadStageLabel(activeThread) }}
-                  </span>
-                </div>
-
-                <h2 class="text-base sm:text-xl font-black leading-snug" :class="isDark ? 'text-white' : 'text-slate-900'">
-                  {{ activeThread.title }}
-                </h2>
-              </div>
-
-              <div class="text-right text-[11px] font-mono text-slate-400 shrink-0">
-                <div>Utworzono: <strong>{{ formatFullStamp(activeThread.created_at) }}</strong></div>
-                <div v-if="activeThread.submitted_by" class="text-[10px] mt-0.5">
-                  Zgłosił(a): {{ formatAccountName(activeThread.submitted_by) }}
-                </div>
-              </div>
-            </div>
-
-            <!-- Siatka parametrów zgłoszenia (Stacja / Lokalizacja / Kontakt / Dokumentacja) -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-              <!-- Karta A: Stacja QP -->
-              <div class="p-3 rounded-2xl border space-y-1" :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-200/80'">
-                <span class="block text-[9.5px] font-black uppercase tracking-wider text-slate-400">Stacja ładowania</span>
-                <div class="flex items-center gap-2 flex-wrap">
-                  <button
-                    v-if="activeThread.qp"
-                    type="button"
-                    @click="selectedAnalyticsQp = activeThread.qp; showStationAnalytics = true"
-                    class="font-mono font-black text-sm text-[var(--acc)] hover:underline cursor-pointer"
-                  >
-                    {{ activeThread.qp }} ↗
-                  </button>
-                  <span v-else class="font-semibold italic text-slate-400">Bez numeru QP</span>
-
-                  <a
-                    v-if="buildEosUrl(activeThread.qp)"
-                    :href="buildEosUrl(activeThread.qp)"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[9px] font-black"
-                  >E<span class="text-[#58b347]">{}</span>S</a>
-                </div>
-                <div class="text-[11px] font-semibold text-slate-400 truncate">
-                  {{ [activeThread.manufacturer, activeThread.evse && activeThread.evse !== 'ALL' ? `Złącze: ${activeThread.evse}` : ''].filter(Boolean).join(' • ') || 'Model nieokreślony' }}
-                </div>
-              </div>
-
-              <!-- Karta B: Adres i Dostęp -->
-              <div class="p-3 rounded-2xl border space-y-1" :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-200/80'">
-                <span class="block text-[9.5px] font-black uppercase tracking-wider text-slate-400">Lokalizacja i Wejście</span>
-                <div class="font-extrabold leading-snug" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
-                  {{ [activeThread.city, activeThread.street].filter(Boolean).join(', ') || 'Brak podanego adresu' }}
-                </div>
-                <div v-if="activeThread.access_type || activeThread.access_notes" class="text-[10.5px] font-semibold text-amber-500 leading-snug">
-                  🔑 {{ [activeThread.access_type, activeThread.access_notes].filter(Boolean).join(' — ') }}
-                </div>
-              </div>
-
-              <!-- Karta C: Klient i Kontakt -->
-              <div class="p-3 rounded-2xl border space-y-1" :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-200/80'">
-                <span class="block text-[9.5px] font-black uppercase tracking-wider text-slate-400">Klient i Kontakt</span>
-                <div class="font-extrabold truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
-                  {{ activeThread.client || 'EKOEN' }}
-                </div>
-                <div v-if="activeThread.contact_person && activeThread.contact_person !== activeThread.client" class="text-[11px] font-semibold text-slate-400 truncate">
-                  {{ activeThread.contact_person }}
-                </div>
-                <div class="flex items-center gap-2 flex-wrap text-[11px] font-mono">
-                  <a v-if="activeThread.contact_phone" :href="`tel:${String(activeThread.contact_phone).replace(/[^\d+]/g, '')}`" class="font-black text-[var(--acc)] hover:underline">
-                    {{ activeThread.contact_phone }}
-                  </a>
-                  <span v-if="activeThread.contact_email" @click="copyText(activeThread.contact_email)" class="text-slate-400 truncate max-w-[160px] cursor-pointer hover:text-[var(--acc)]">
-                    {{ activeThread.contact_email }}
-                  </span>
-                </div>
-              </div>
-
-              <!-- Karta D: Status operacyjny i Teczka -->
-              <div class="p-3 rounded-2xl border space-y-1.5" :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-200/80'">
-                <span class="block text-[9.5px] font-black uppercase tracking-wider text-slate-400">Realizacja i Pliki</span>
-                <div class="text-[11px] font-bold" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
-                  {{ activeThread.technician_id ? `Serwisant: ${formatAccountName(activeThread.technician_id)}` : (activeThread.ticket_status || 'W obiegu działowym') }}
-                </div>
-                <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
-                  <a
-                    v-if="activeThread.attachments_url"
-                    :href="activeThread.attachments_url"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 text-[10px] font-black uppercase"
-                  >
-                    📁 Teczka Drive ↗
-                  </a>
-                  <a
-                    v-if="activeThread.report_url"
-                    :href="activeThread.report_url"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="px-2.5 py-1 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 text-[10px] font-black uppercase"
-                  >
-                    📄 Protokół PDF ↗
-                  </a>
-                </div>
-              </div>
-            </div>
-
-            <!-- Pierwotny opis zgłoszenia -->
+            <!-- 1. PASEK 5 GŁÓWNYCH ETAPÓW ŻYCIA SPRAWY + METRYCZKA ZGŁOSZENIA -->
             <div
-              class="p-4 rounded-2xl border space-y-1.5"
-              :class="isDark ? 'bg-[#0b1120]/80 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'"
+              class="rounded-2xl border p-4 sm:p-5 shadow-2xs space-y-3.5"
+              :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
             >
-              <div class="flex items-center justify-between">
-                <span class="text-[10px] font-black uppercase tracking-widest text-[var(--acc)]">
-                  Opis otwierający zgłoszenie
-                </span>
-                <button type="button" @click="copyText(activeThread.description)" class="text-[10px] font-bold text-slate-400 hover:text-[var(--acc)] cursor-pointer">
-                  Kopiuj opis
-                </button>
+              <!-- Poziomy pasek postępu (Zgłoszenie -> Zlecenie -> Finał) -->
+              <div class="grid grid-cols-5 gap-1.5 pb-3 border-b" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+                <div v-for="(st, sIdx) in lifecycleMacroSteps" :key="st.key" class="space-y-1 min-w-0">
+                  <div
+                    class="h-1.5 rounded-full transition-all"
+                    :class="st.done
+                      ? 'bg-[var(--acc)]'
+                      : (st.current ? 'bg-amber-400 animate-pulse' : (isDark ? 'bg-slate-800' : 'bg-slate-200'))"
+                  ></div>
+                  <div
+                    class="text-[9px] font-black uppercase tracking-wider truncate"
+                    :class="st.done || st.current ? (isDark ? 'text-slate-200' : 'text-slate-800') : 'text-slate-400'"
+                  >
+                    {{ sIdx + 1 }}. {{ st.label }}
+                  </div>
+                </div>
               </div>
-              <div class="text-xs sm:text-[13px] font-medium whitespace-pre-wrap break-words leading-relaxed" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
-                {{ activeThread.description || 'Brak opisu tekstowego.' }}
+
+              <!-- Tytuł i plakietki wątku -->
+              <div class="flex items-start justify-between gap-3 flex-wrap">
+                <div class="space-y-1.5 min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span
+                      @click="copyText(activeThread.zgl_number)"
+                      class="px-2.5 py-0.5 rounded-lg border font-mono font-black text-xs cursor-pointer hover:border-[var(--acc)]"
+                      :class="isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-slate-100 border-slate-200 text-slate-900'"
+                    >
+                      #{{ activeThread.zgl_number }}
+                    </span>
+
+                    <span class="px-2.5 py-0.5 rounded-lg border text-[10px] font-black uppercase tracking-wider" :style="getDeptBadgeStyle(activeThread.target_department)">
+                      Dział: {{ getDeptLabel(activeThread.target_department) }}
+                    </span>
+
+                    <span class="px-2 py-0.5 rounded-md bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)] text-[10px] font-black uppercase">
+                      {{ activeThread.category }}
+                    </span>
+
+                    <span class="text-[10.5px] font-extrabold uppercase" :class="getThreadStageColor(activeThread)">
+                      • {{ getThreadStageLabel(activeThread) }}
+                    </span>
+                  </div>
+
+                  <h2 class="text-base sm:text-lg font-black leading-snug" :class="isDark ? 'text-white' : 'text-slate-900'">
+                    {{ activeThread.title }}
+                  </h2>
+                </div>
+
+                <div class="text-right text-[10.5px] font-mono text-slate-400 shrink-0">
+                  <div>Utworzono: <strong>{{ formatFullStamp(activeThread.created_at) }}</strong></div>
+                  <div v-if="activeThread.submitted_by">
+                    Zgłosił(a): {{ formatAccountName(activeThread.submitted_by) }}
+                  </div>
+                </div>
+              </div>
+
+              <!-- 4 karty danych zgłoszenia na pełnej szerokości -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 text-xs">
+                <div class="p-3 rounded-xl border space-y-1" :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-200/80'">
+                  <span class="block text-[9.5px] font-black uppercase tracking-wider text-slate-400">Stacja ładowania</span>
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <button
+                      v-if="activeThread.qp"
+                      type="button"
+                      @click="selectedAnalyticsQp = activeThread.qp; showStationAnalytics = true"
+                      class="font-mono font-black text-sm text-[var(--acc)] hover:underline cursor-pointer"
+                    >
+                      {{ activeThread.qp }} ↗
+                    </button>
+                    <span v-else class="font-semibold italic text-slate-400">Bez numeru QP</span>
+                    <a
+                      v-if="buildEosUrl(activeThread.qp)"
+                      :href="buildEosUrl(activeThread.qp)"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[9px] font-black"
+                    >E<span class="text-[#58b347]">{}</span>S</a>
+                  </div>
+                  <div class="text-[10.5px] font-semibold text-slate-400 truncate">
+                    {{ [activeThread.manufacturer, activeThread.evse && activeThread.evse !== 'ALL' ? `Złącze: ${activeThread.evse}` : ''].filter(Boolean).join(' • ') || 'Model nieokreślony' }}
+                  </div>
+                </div>
+
+                <div class="p-3 rounded-xl border space-y-1" :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-200/80'">
+                  <span class="block text-[9.5px] font-black uppercase tracking-wider text-slate-400">Lokalizacja i Wejście</span>
+                  <div class="font-extrabold leading-snug" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                    {{ [activeThread.city, activeThread.street].filter(Boolean).join(', ') || 'Brak podanego adresu' }}
+                  </div>
+                  <div v-if="activeThread.access_type || activeThread.access_notes" class="text-[10.5px] font-semibold text-amber-500 leading-snug">
+                    🔑 {{ [activeThread.access_type, activeThread.access_notes].filter(Boolean).join(' — ') }}
+                  </div>
+                </div>
+
+                <div class="p-3 rounded-xl border space-y-1" :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-200/80'">
+                  <span class="block text-[9.5px] font-black uppercase tracking-wider text-slate-400">Klient i Kontakt</span>
+                  <div class="font-extrabold truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                    {{ activeThread.client || 'EKOEN' }}
+                  </div>
+                  <div v-if="activeThread.contact_person && activeThread.contact_person !== activeThread.client" class="text-[11px] font-semibold text-slate-400 truncate">
+                    {{ activeThread.contact_person }}
+                  </div>
+                  <div class="flex items-center gap-2 flex-wrap text-[11px] font-mono">
+                    <a v-if="activeThread.contact_phone" :href="`tel:${String(activeThread.contact_phone).replace(/[^\d+]/g, '')}`" class="font-black text-[var(--acc)] hover:underline">
+                      {{ activeThread.contact_phone }}
+                    </a>
+                    <span v-if="activeThread.contact_email" @click="copyText(activeThread.contact_email)" class="text-slate-400 truncate max-w-[160px] cursor-pointer hover:text-[var(--acc)]">
+                      {{ activeThread.contact_email }}
+                    </span>
+                  </div>
+                </div>
+
+                <div class="p-3 rounded-xl border space-y-1.5" :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-200/80'">
+                  <span class="block text-[9.5px] font-black uppercase tracking-wider text-slate-400">Realizacja i Pliki</span>
+                  <div class="text-[11px] font-bold" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                    {{ liveLinkedOrder?.technician ? `Serwisant: ${liveLinkedOrder.technician}` : (liveLinkedOrder?.status || activeThread.ticket_status || 'W obiegu działowym') }}
+                  </div>
+                  <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+                    <a
+                      v-if="activeThread.attachments_url"
+                      :href="activeThread.attachments_url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="px-2.5 py-0.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 text-[9.5px] font-black uppercase"
+                    >
+                      📁 Teczka Drive ↗
+                    </a>
+                    <a
+                      v-if="liveLinkedOrder?.reportUrl || activeThread.report_url"
+                      :href="liveLinkedOrder?.reportUrl || activeThread.report_url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="px-2.5 py-0.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 text-[9.5px] font-black uppercase"
+                    >
+                      📄 Protokół PDF ↗
+                    </a>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Opis otwierający -->
+              <div
+                class="p-3.5 rounded-xl border space-y-1"
+                :class="isDark ? 'bg-[#0b1120]/80 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'"
+              >
+                <div class="flex items-center justify-between">
+                  <span class="text-[9.5px] font-black uppercase tracking-widest text-[var(--acc)]">
+                    Opis otwierający zgłoszenie
+                  </span>
+                  <button type="button" @click="copyText(activeThread.description)" class="text-[10px] font-bold text-slate-400 hover:text-[var(--acc)] cursor-pointer">
+                    Kopiuj opis
+                  </button>
+                </div>
+                <div class="text-xs sm:text-[13px] font-medium whitespace-pre-wrap break-words leading-relaxed" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                  {{ activeThread.description || 'Brak opisu tekstowego.' }}
+                </div>
+              </div>
+            </div>
+
+            <!-- 2. DYSKUSJA I PODPISANE WPISY W WĄTKU -->
+            <div class="space-y-2.5 pb-2">
+              <div class="px-1 flex items-center justify-between">
+                <span class="text-[10.5px] font-black uppercase tracking-widest text-slate-400">
+                  Dyskusja i podpisane wpisy działów ({{ combinedForumPosts.length }})
+                </span>
+              </div>
+
+              <div
+                v-if="combinedForumPosts.length === 0"
+                class="p-8 rounded-2xl border border-dashed text-center text-xs font-bold text-slate-400"
+                :class="isDark ? 'border-slate-800 bg-slate-900/40' : 'border-slate-200 bg-white/70'"
+              >
+                Brak komentarzy w wątku — napisz wiadomość poniżej i naciśnij Enter.
+              </div>
+
+              <div
+                v-for="post in combinedForumPosts"
+                :key="post.id"
+                class="rounded-2xl border p-3.5 sm:p-4 transition-all"
+                :class="post.post_type !== 'COMMENT'
+                  ? (isDark ? 'bg-slate-900/65 border-slate-800 border-l-4 !border-l-[var(--acc)]' : 'bg-[var(--acc-soft)] border-[var(--acc-border)] border-l-4 !border-l-[var(--acc)]')
+                  : (isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-2xs')"
+              >
+                <div class="flex items-center justify-between gap-2 flex-wrap mb-2">
+                  <div class="flex items-center gap-2.5 min-w-0 flex-wrap">
+                    <div
+                      class="w-7 h-7 rounded-xl text-white font-black text-[11px] flex items-center justify-center shrink-0 shadow-2xs"
+                      :style="{ backgroundColor: getDeptColorHex(post.author_dept) }"
+                    >
+                      {{ getInitials(post.author_name) }}
+                    </div>
+
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-xs sm:text-[13px] font-black" :class="isDark ? 'text-white' : 'text-slate-900'">
+                        {{ post.author_name }}
+                      </span>
+
+                      <span
+                        v-if="post.author_role"
+                        class="px-2 py-0.5 rounded-md border text-[9px] font-extrabold uppercase tracking-wider"
+                        :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'"
+                      >
+                        {{ post.author_role }}
+                      </span>
+
+                      <span
+                        v-if="post.author_dept"
+                        class="px-2 py-0.5 rounded-md border text-[9px] font-black uppercase tracking-wider"
+                        :style="getDeptBadgeStyle(post.author_dept)"
+                      >
+                        {{ getDeptLabel(post.author_dept) }}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div class="flex items-center gap-1.5 text-[10.5px] font-mono text-slate-400 shrink-0">
+                    <span v-if="post.isPending" class="text-[9.5px] italic text-[var(--acc)]">zapisywanie...</span>
+                    <span>{{ formatFullStamp(post.created_at) }}</span>
+                  </div>
+                </div>
+
+                <div
+                  v-if="post.message"
+                  class="text-xs sm:text-[13px] font-medium whitespace-pre-wrap break-words leading-relaxed pl-0 sm:pl-9.5"
+                  :class="isDark ? 'text-slate-200' : 'text-slate-800'"
+                >
+                  {{ post.message }}
+                </div>
+
+                <div v-if="post.attachment_url" class="mt-2.5 pl-0 sm:pl-9.5">
+                  <img
+                    :src="post.attachment_url"
+                    :alt="post.attachment_name || 'Załącznik'"
+                    @click="lightboxSrc = post.attachment_url"
+                    class="max-h-56 rounded-xl border border-black/15 cursor-zoom-in hover:brightness-95 transition-all object-contain bg-black/5"
+                  />
+                </div>
               </div>
             </div>
           </div>
 
-          <!-- 2. OŚ WPISÓW WĄTKU (PODPISANE KOMENTARZE TECHNIKÓW, INFOLINII I DZIAŁÓW) -->
-          <div class="space-y-3">
-            <div class="px-1 flex items-center justify-between">
-              <span class="text-[10.5px] font-black uppercase tracking-widest text-slate-400">
-                Dyskusja i historia ustaleń w wątku ({{ combinedTimelinePosts.length }})
+          <!-- 3. COMPOSER WPISU PRZYKLEJONY POD DYSKUSJĄ (ENTER WYSYŁA, SHIFT+ENTER NOWA LINIA) -->
+          <div
+            v-if="canReply"
+            @paste="handleReplyPaste"
+            class="rounded-2xl border p-3 shrink-0 space-y-2 shadow-2xs"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          >
+            <div class="flex items-center justify-between gap-2 flex-wrap text-[10.5px]">
+              <div class="text-slate-400 font-semibold">
+                Podpis wpisu:
+                <strong :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ mySignature.name }}</strong>
+                <span class="mx-1">•</span>
+                <span>{{ mySignature.roleLabel }}</span>
+                <span class="mx-1">•</span>
+                <span class="font-black text-[var(--acc)]">{{ mySignature.deptLabel }}</span>
+              </div>
+
+              <div class="hidden xl:flex items-center gap-1 flex-wrap">
+                <button
+                  v-for="chip in quickReplyChips"
+                  :key="chip"
+                  type="button"
+                  @click="appendChipToReply(chip)"
+                  class="px-2 py-0.5 rounded-md border text-[9.5px] font-bold cursor-pointer transition-colors hover:border-[var(--acc)] hover:text-[var(--acc)]"
+                  :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-500'"
+                >
+                  + {{ chip }}
+                </button>
+              </div>
+            </div>
+
+            <div
+              v-if="replyAttachment"
+              class="p-2 rounded-xl border flex items-center gap-3 w-fit"
+              :class="isDark ? 'bg-[#0b1120] border-slate-700' : 'bg-slate-50 border-slate-200'"
+            >
+              <img :src="replyAttachment.preview" class="w-12 h-12 rounded-lg object-cover border border-black/10" />
+              <span class="text-xs font-bold truncate max-w-[200px]">{{ replyAttachment.name }}</span>
+              <button type="button" @click="replyAttachment = null" class="w-6 h-6 rounded-lg text-rose-500 font-black cursor-pointer">✕</button>
+            </div>
+
+            <div class="flex items-end gap-2">
+              <input ref="replyFileInputRef" type="file" accept="image/*" class="hidden" @change="handleReplyFileSelect" />
+              <button
+                type="button"
+                @click="replyFileInputRef?.click()"
+                class="h-10 w-10 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)] transition-colors"
+                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-500'"
+                title="Załącz zdjęcie (lub wklej ze schowka przez Ctrl+V)"
+              >
+                📷
+              </button>
+
+              <textarea
+                v-model="replyText"
+                rows="2"
+                @keydown.enter.exact.prevent="submitForumReply"
+                placeholder="Wpisz komentarz lub ustalenia... (Enter wysyła, Shift+Enter nowa linia, Ctrl+V wkleja zdjęcie)"
+                class="flex-1 px-3.5 py-2 rounded-xl border text-xs font-medium focus:outline-none focus:border-[var(--acc)] resize-none"
+                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
+              ></textarea>
+
+              <button
+                type="button"
+                :disabled="!replyText.trim() && !replyAttachment"
+                @click="submitForumReply"
+                class="h-10 px-5 rounded-xl bg-[var(--acc)] hover:brightness-95 disabled:opacity-40 text-white text-xs font-black uppercase tracking-wider shadow-xs cursor-pointer shrink-0 transition-all"
+              >
+                Dodaj wpis
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- PRAWA KOLUMNA (4/12): TIMELINE ŻYCIA ZGŁOSZENIA I ZLECENIA      -->
+        <!-- =============================================================== -->
+        <div
+          class="lg:col-span-4 min-h-0 flex flex-col gap-3.5 overflow-y-auto hotline-scrollbar pr-0.5"
+          :class="mobileThreadTab !== 'TIMELINE' ? 'hidden lg:flex' : 'flex'"
+        >
+          <!-- KARTA POWIĄZANEGO ZLECENIA SERWISOWEGO (GDY UTWORZONO ZLECENIE) -->
+          <div
+            v-if="liveLinkedOrder"
+            class="rounded-2xl border p-4 shadow-2xs space-y-2.5 shrink-0"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[10px] font-black uppercase tracking-widest text-[var(--acc)]">
+                Utworzone Zlecenie Serwisowe
+              </span>
+              <button
+                type="button"
+                @click="jumpToServiceWorkOrder(liveLinkedOrder.code)"
+                class="px-2.5 py-1 rounded-lg bg-[var(--acc)] hover:brightness-95 text-white font-mono text-[10.5px] font-black cursor-pointer"
+              >
+                #{{ liveLinkedOrder.code }} ↗
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 text-[11px]">
+              <div class="p-2.5 rounded-xl border" :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-200/80'">
+                <span class="block text-[9px] font-black uppercase text-slate-400">Status zlecenia</span>
+                <strong class="font-extrabold" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ liveLinkedOrder.status }}</strong>
+              </div>
+              <div class="p-2.5 rounded-xl border" :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-200/80'">
+                <span class="block text-[9px] font-black uppercase text-slate-400">Inżynier serwisu</span>
+                <strong class="font-extrabold truncate block" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                  {{ liveLinkedOrder.technician || 'Nieprzypisany' }}
+                </strong>
+              </div>
+            </div>
+
+            <div v-if="liveLinkedOrder.plannedVisit || liveLinkedOrder.axonId" class="flex items-center gap-2 flex-wrap text-[10.5px] font-mono font-bold">
+              <span v-if="liveLinkedOrder.plannedVisit" class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-500 border border-sky-500/30">
+                📅 Wizyta: {{ liveLinkedOrder.plannedVisit }}
+              </span>
+              <span v-if="liveLinkedOrder.axonId" class="px-2 py-0.5 rounded bg-slate-500/15 text-slate-400">
+                AC #{{ liveLinkedOrder.axonId }}
+              </span>
+            </div>
+          </div>
+
+          <!-- PEŁNA OŚ CZASU ŻYCIA ZGŁOSZENIA (#ZGL) ORAZ ZLECENIA (#QP) -->
+          <div
+            class="rounded-2xl border p-4 sm:p-5 shadow-2xs flex-1"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          >
+            <div class="flex items-center justify-between gap-2 pb-3 mb-4 border-b" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+              <div>
+                <h3 class="text-xs font-black uppercase tracking-widest" :class="isDark ? 'text-white' : 'text-slate-800'">
+                  Timeline Życia Sprawy
+                </h3>
+                <p class="text-[10.5px] font-semibold text-slate-400 mt-0.5">
+                  Pełna historia od zgłoszenia #{{ activeThread.zgl_number }} po realizację zlecenia
+                </p>
+              </div>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-black bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)]">
+                {{ fullLifecycleItems.length }}
               </span>
             </div>
 
             <div
-              v-if="combinedTimelinePosts.length === 0"
-              class="p-8 rounded-2xl border border-dashed text-center text-xs font-bold text-slate-400"
-              :class="isDark ? 'border-slate-800 bg-slate-900/40' : 'border-slate-200 bg-white/70'"
+              class="relative pl-5 space-y-3.5 before:content-[''] before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-0.5"
+              :class="isDark ? 'before:bg-slate-800' : 'before:bg-slate-200'"
             >
-              Brak wpisów w dyskusji — dodaj pierwszy podpisany komentarz poniżej.
-            </div>
-
-            <div
-              v-for="post in combinedTimelinePosts"
-              :key="post.id"
-              class="rounded-2xl border p-4 transition-all"
-              :class="post.post_type !== 'COMMENT'
-                ? (isDark ? 'bg-slate-900/65 border-slate-800 border-l-4 !border-l-[var(--acc)]' : 'bg-[var(--acc-soft)] border-[var(--acc-border)] border-l-4 !border-l-[var(--acc)]')
-                : (isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-2xs')"
-            >
-              <!-- Nagłówek wpisu z pełnym podpisem autora (Imię i Nazwisko + Rola + Dział + Czas) -->
-              <div class="flex items-center justify-between gap-2 flex-wrap mb-2.5">
-                <div class="flex items-center gap-2.5 min-w-0 flex-wrap">
-                  <div
-                    class="w-8 h-8 rounded-xl text-white font-black text-xs flex items-center justify-center shrink-0 shadow-2xs"
-                    :style="{ backgroundColor: getDeptColorHex(post.author_dept) }"
-                  >
-                    {{ getInitials(post.author_name) }}
-                  </div>
-
-                  <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="text-xs sm:text-[13px] font-black" :class="isDark ? 'text-white' : 'text-slate-900'">
-                      {{ post.author_name }}
-                    </span>
-
-                    <span
-                      v-if="post.author_role"
-                      class="px-2 py-0.5 rounded-md border text-[9.5px] font-extrabold uppercase tracking-wider"
-                      :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'"
-                    >
-                      {{ post.author_role }}
-                    </span>
-
-                    <span
-                      v-if="post.author_dept"
-                      class="px-2 py-0.5 rounded-md border text-[9.5px] font-black uppercase tracking-wider"
-                      :style="getDeptBadgeStyle(post.author_dept)"
-                    >
-                      {{ getDeptLabel(post.author_dept) }}
-                    </span>
-                  </div>
-                </div>
-
-                <div class="flex items-center gap-1.5 text-[10.5px] font-mono text-slate-400 shrink-0">
-                  <span v-if="post.isPending" class="text-[9.5px] italic text-[var(--acc)]">zapisywanie...</span>
-                  <span>{{ formatFullStamp(post.created_at) }}</span>
-                </div>
-              </div>
-
-              <!-- Treść wpisu -->
               <div
-                v-if="post.message"
-                class="text-xs sm:text-[13px] font-medium whitespace-pre-wrap break-words leading-relaxed pl-0 sm:pl-10.5"
-                :class="isDark ? 'text-slate-200' : 'text-slate-800'"
+                v-for="(ev, eIdx) in fullLifecycleItems"
+                :key="eIdx"
+                class="relative"
               >
-                {{ post.message }}
+                <!-- Kropka etapu na osi -->
+                <span
+                  class="absolute -left-5 top-1 w-4 h-4 rounded-full border-2 shadow-2xs"
+                  :class="[
+                    getLifecycleDotClass(ev.stage, eIdx === fullLifecycleItems.length - 1),
+                    isDark ? 'border-slate-900' : 'border-white'
+                  ]"
+                ></span>
+
+                <div
+                  class="p-3 rounded-xl border space-y-1 transition-colors"
+                  :class="eIdx === fullLifecycleItems.length - 1
+                    ? 'bg-[var(--acc-soft)] border-[var(--acc-border)]'
+                    : (isDark ? 'bg-[#0b1120]/75 border-slate-800' : 'bg-slate-50/90 border-slate-200/80')"
+                >
+                  <div class="flex items-center justify-between gap-1.5 flex-wrap">
+                    <span
+                      class="px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase tracking-wider"
+                      :class="ev.phase === 'ORDER'
+                        ? 'bg-[var(--acc)] text-white'
+                        : (isDark ? 'bg-slate-800 text-slate-300' : 'bg-slate-200/80 text-slate-700')"
+                    >
+                      {{ ev.phase === 'ORDER' ? 'ZLECENIE' : 'ZGŁOSZENIE' }}
+                    </span>
+
+                    <span v-if="ev.at" class="text-[10px] font-mono font-bold text-slate-400">
+                      {{ formatFullStamp(ev.at) }}
+                    </span>
+                  </div>
+
+                  <div class="text-xs font-black leading-snug" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                    {{ ev.title }}
+                  </div>
+
+                  <div v-if="ev.desc" class="text-[11px] font-medium leading-relaxed whitespace-pre-line" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                    {{ ev.desc }}
+                  </div>
+
+                  <a
+                    v-if="ev.pdfUrl"
+                    :href="ev.pdfUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-block pt-0.5 text-[10.5px] font-black text-[var(--acc)] hover:underline"
+                  >
+                    📄 Otwórz dokument PDF ↗
+                  </a>
+                </div>
               </div>
-
-              <!-- Załączony zrzut / zdjęcie we wpisie -->
-              <div v-if="post.attachment_url" class="mt-2.5 pl-0 sm:pl-10.5">
-                <img
-                  :src="post.attachment_url"
-                  :alt="post.attachment_name || 'Załącznik'"
-                  @click="lightboxSrc = post.attachment_url"
-                  class="max-h-56 rounded-xl border border-black/15 cursor-zoom-in hover:brightness-95 transition-all object-contain bg-black/5"
-                />
-              </div>
             </div>
-          </div>
-
-        </div>
-      </div>
-
-      <!-- 3. DOLNY PANEL DODAWANIA PODPISANEGO WPISU (DLA SERWISU, INFOLINII I INNYCH DZIAŁÓW) -->
-      <div
-        v-if="canReply"
-        @paste="handleReplyPaste"
-        class="px-3.5 sm:px-6 py-3 border-t shrink-0"
-        :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
-      >
-        <div class="max-w-5xl mx-auto space-y-2">
-          <!-- Podgląd podpisu + szybkie chipy odpowiedzi -->
-          <div class="flex items-center justify-between gap-2 flex-wrap text-[10.5px]">
-            <div class="text-slate-400 font-semibold">
-              Podpis wpisu:
-              <strong :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ mySignature.name }}</strong>
-              <span class="mx-1">•</span>
-              <span>{{ mySignature.roleLabel }}</span>
-              <span class="mx-1">•</span>
-              <span class="font-black text-[var(--acc)]">{{ mySignature.deptLabel }}</span>
-            </div>
-
-            <div class="hidden sm:flex items-center gap-1 flex-wrap">
-              <button
-                v-for="chip in quickReplyChips"
-                :key="chip"
-                type="button"
-                @click="appendChipToReply(chip)"
-                class="px-2 py-0.5 rounded-md border text-[9.5px] font-bold cursor-pointer transition-colors hover:border-[var(--acc)] hover:text-[var(--acc)]"
-                :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-500'"
-              >
-                + {{ chip }}
-              </button>
-            </div>
-          </div>
-
-          <!-- Podgląd wklejonego zdjęcia przed wysyłką -->
-          <div
-            v-if="replyAttachment"
-            class="p-2 rounded-xl border flex items-center gap-3 w-fit"
-            :class="isDark ? 'bg-[#0b1120] border-slate-700' : 'bg-slate-50 border-slate-200'"
-          >
-            <img :src="replyAttachment.preview" class="w-12 h-12 rounded-lg object-cover border border-black/10" />
-            <span class="text-xs font-bold truncate max-w-[200px]">{{ replyAttachment.name }}</span>
-            <button type="button" @click="replyAttachment = null" class="w-6 h-6 rounded-lg text-rose-500 font-black cursor-pointer">✕</button>
-          </div>
-
-          <div class="flex items-end gap-2">
-            <input ref="replyFileInputRef" type="file" accept="image/*" class="hidden" @change="handleReplyFileSelect" />
-            <button
-              type="button"
-              @click="replyFileInputRef?.click()"
-              class="h-10 w-10 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)] transition-colors"
-              :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-500'"
-              title="Załącz zdjęcie (lub wklej ze schowka przez Ctrl+V)"
-            >
-              📷
-            </button>
-
-            <textarea
-              v-model="replyText"
-              rows="2"
-              @keydown.ctrl.enter.prevent="submitForumReply"
-              placeholder="Wpisz ustalenia techniczne, informację dla infolinii lub komentarz działu... (Ctrl+V wkleja zdjęcie)"
-              class="flex-1 px-3.5 py-2 rounded-xl border text-xs font-medium focus:outline-none focus:border-[var(--acc)] resize-none"
-              :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
-            ></textarea>
-
-            <button
-              type="button"
-              :disabled="!replyText.trim() && !replyAttachment"
-              @click="submitForumReply"
-              class="h-10 px-5 rounded-xl bg-[var(--acc)] hover:brightness-95 disabled:opacity-40 text-white text-xs font-black uppercase tracking-wider shadow-xs cursor-pointer shrink-0 transition-all"
-            >
-              Dodaj wpis
-            </button>
           </div>
         </div>
+
       </div>
     </div>
 
     <!-- =================================================================== -->
-    <!-- MODALE OPERACYJNE FORUM INFOLINII                                   -->
+    <!-- MODALE POMOCNICZE (PODPIĘCIE POD INNE + ZAMKNIĘCIE WĄTKU)           -->
     <!-- =================================================================== -->
     <Teleport to="body">
-      <!-- 1. MODAL PRZEKAZANIA WĄTKU NA DZIAŁ (KOORDYNATOR) -->
-      <div
-        v-if="dispatchModal.show"
-        :style="accentCssVars"
-        @click.self="dispatchModal.show = false"
-        class="fixed inset-0 z-[36500] bg-slate-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 font-sans animate-fadeIn"
-      >
-        <form
-          @submit.prevent="submitDispatchModal"
-          class="rounded-t-3xl sm:rounded-3xl shadow-2xl border w-full max-w-lg max-h-[90dvh] overflow-y-auto p-5 sm:p-6 space-y-4"
-          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
-          style="padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));"
-        >
-          <div class="flex items-center justify-between border-b pb-3" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
-            <h3 class="text-sm font-black uppercase tracking-wider">Przekaż wątek #{{ dispatchModal.thread?.zgl_number }} na dział</h3>
-            <button type="button" @click="dispatchModal.show = false" class="w-8 h-8 rounded-xl border text-slate-400 font-black cursor-pointer" :class="isDark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'">✕</button>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button
-              v-for="dept in authStore.ticketTargetDepartments"
-              :key="dept.dept_key"
-              type="button"
-              @click="dispatchModal.targetDept = dept.dept_key"
-              class="p-3 rounded-2xl border-2 text-left cursor-pointer transition-all flex items-start gap-2.5"
-              :class="dispatchModal.targetDept === dept.dept_key
-                ? 'border-[var(--acc)] bg-[var(--acc-soft)]'
-                : (isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-200')"
-            >
-              <span class="w-3 h-3 rounded-full mt-0.5 shrink-0" :style="{ backgroundColor: dept.color_hex || '#58b347' }"></span>
-              <div class="min-w-0">
-                <div class="text-xs font-black truncate">{{ dept.name }}</div>
-                <div class="text-[10px] text-slate-400 line-clamp-2 mt-0.5">{{ dept.description || dept.dept_key }}</div>
-              </div>
-            </button>
-          </div>
-
-          <div>
-            <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Notatka przewodnia dla działu (opcjonalnie)</label>
-            <textarea
-              v-model="dispatchModal.note"
-              rows="3"
-              placeholder="Wskazówki dla wybranego działu (zostaną dopisane jako podpisany post w wątku)..."
-              class="w-full p-3 rounded-xl border text-xs font-medium focus:outline-none focus:border-[var(--acc)] resize-none"
-              :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
-            ></textarea>
-          </div>
-
-          <div class="pt-2 flex justify-end gap-2">
-            <button type="button" @click="dispatchModal.show = false" class="h-10 px-4 rounded-xl border text-xs font-extrabold cursor-pointer" :class="isDark ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'">Anuluj</button>
-            <button type="submit" :disabled="isMutatingAction || !dispatchModal.targetDept" class="h-10 px-6 rounded-xl bg-[var(--acc)] text-white text-xs font-black uppercase tracking-wider cursor-pointer disabled:opacity-50">
-              {{ isMutatingAction ? 'Przekazywanie...' : `➔ Przekaż na: ${getDeptLabel(dispatchModal.targetDept)}` }}
-            </button>
-          </div>
-        </form>
-      </div>
-
-      <!-- 2. MODAL PODPIĘCIA POD INNE ZGŁOSZENIE LUB ZLECENIE -->
       <div
         v-if="mergeModal.show"
         :style="accentCssVars"
@@ -827,7 +981,7 @@
             <div>
               <h3 class="text-sm font-black uppercase tracking-wider">Podepnij #{{ mergeModal.thread?.zgl_number }} pod inną sprawę</h3>
               <p class="text-[11px] font-semibold text-slate-400 mt-0.5">
-                Dane kontaktowe i opis z tego zgłoszenia zostaną automatycznie dopisane jako post w docelowym wątku / zleceniu.
+                Dane kontaktowe i opis z tego zgłoszenia zostaną automatycznie dopisane w docelowym wątku / zleceniu.
               </p>
             </div>
             <button type="button" @click="mergeModal.show = false" class="w-8 h-8 rounded-xl border text-slate-400 font-black cursor-pointer" :class="isDark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'">✕</button>
@@ -877,7 +1031,7 @@
             <input
               v-model="mergeModal.note"
               type="text"
-              placeholder="np. Kolejne zgłoszenie od drugiego kierowcy w tej samej sprawie..."
+              placeholder="np. Kolejne zgłoszenie w tej samej sprawie..."
               class="w-full h-10 px-3.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[var(--acc)]"
               :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
             />
@@ -892,7 +1046,6 @@
         </form>
       </div>
 
-      <!-- 3. MODAL ZAMKNIĘCIA OBSŁUŻONEGO WĄTKU -->
       <div
         v-if="resolveModal.show"
         :style="accentCssVars"
@@ -923,7 +1076,6 @@
         </form>
       </div>
 
-      <!-- LIGHTBOX DLA ZDJĘĆ Z WĄTKU -->
       <div
         v-if="lightboxSrc"
         @click="lightboxSrc = ''"
@@ -933,7 +1085,6 @@
       </div>
     </Teleport>
 
-    <!-- FORMULARZ NOWEGO ZGŁOSZENIA INFOLINII -->
     <TicketsFormModal
       :show="showCreateModal"
       prefilledQp=""
@@ -944,14 +1095,12 @@
       @save="handleCreatedNewHotlineTicket"
     />
 
-    <!-- ANALITYKA STACJI QP -->
     <StationAnalyticsModal
       :show="showStationAnalytics"
       :stationQp="selectedAnalyticsQp"
       @close="showStationAnalytics = false"
     />
 
-    <!-- TOAST -->
     <div
       v-show="toast.show"
       class="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[38000] max-w-[92vw] text-white px-6 py-3 rounded-full shadow-xl text-xs font-black uppercase tracking-widest pointer-events-none"
@@ -967,6 +1116,7 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useHotlineStore } from '../../stores/useHotlineStore'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useTicketsStore } from '../../stores/useTicketsStore'
+import { useScheduleStore } from '../../stores/useScheduleStore'
 import { useTechniciansStore } from '../../stores/useTechniciansStore'
 import { useModalIntelligence } from '../../composables/useModalIntelligence'
 import { formatAccountName } from '../../composables/userFormat'
@@ -977,12 +1127,13 @@ const quickReplyChips = [
   'Skontaktowano się z klientem',
   'Zweryfikowano zdalnie w EOS',
   'Wymagany wyjazd serwisanta',
-  'Proszę o dopytanie o nr QP'
+  'Proszę o dopytanie o adres / nr QP'
 ]
 
 const hotlineStore = useHotlineStore()
 const authStore = useAuthStore()
 const ticketsStore = useTicketsStore()
+const scheduleStore = useScheduleStore()
 const techniciansStore = useTechniciansStore()
 
 const { isDark, activeAccentHex, accentCssVars, effectWrapperClass, hexWithAlpha } = useModalIntelligence()
@@ -994,6 +1145,10 @@ const canMerge = computed(() => authStore.isDev || authStore.can('hotline', 'mer
 
 const mySignature = computed(() => hotlineStore.resolveMySignature())
 const activeThread = computed(() => hotlineStore.activeThread)
+
+const mobileThreadTab = ref('FORUM')
+const isDispatchDropdownOpen = ref(false)
+const quickDispatchNote = ref('')
 
 const showCreateModal = ref(false)
 const showStationAnalytics = ref(false)
@@ -1038,6 +1193,199 @@ const getDeptBadgeStyle = (deptKey) => {
   }
 }
 
+// Lista działów w pojedynczym przycisku Dropdown "Przekaż na dział ▾"
+const dispatchDepartmentList = computed(() => {
+  const base = [...(authStore.ticketTargetDepartments || [])]
+  if (!base.some(d => d.dept_key === 'SERWIS')) {
+    base.unshift({ dept_key: 'SERWIS', name: 'Dział Serwisu i Techniki', color_hex: '#10b981', description: 'Weryfikacja i zlecenia EKOEN' })
+  }
+  base.push({
+    dept_key: 'INFOLINIA',
+    name: 'Zwrot do Call Center (Infolinia)',
+    color_hex: '#d97706',
+    description: 'Cofnij do konsultanta o dopytanie klienta'
+  })
+  return base
+})
+
+const toggleDispatchDropdown = () => {
+  isDispatchDropdownOpen.value = !isDispatchDropdownOpen.value
+  if (isDispatchDropdownOpen.value) quickDispatchNote.value = ''
+}
+
+const quickSelectDepartment = async (deptKey) => {
+  const th = activeThread.value
+  if (!th || !deptKey || isMutatingAction.value) return
+  const note = quickDispatchNote.value.trim()
+  isDispatchDropdownOpen.value = false
+  quickDispatchNote.value = ''
+  isMutatingAction.value = true
+  try {
+    await hotlineStore.dispatchThreadToDepartment({
+      threadId: th.id,
+      targetDepartment: deptKey,
+      note
+    })
+    showToast(`Przekazano wątek na: ${getDeptLabel(deptKey)}!`)
+  } catch (err) {
+    showToast(err?.message || 'Błąd przekazywania wątku.')
+  } finally {
+    isMutatingAction.value = false
+  }
+}
+
+// Żywe powiązanie z utworzonym zleceniem w ticketsStore / scheduleStore (0 ms aktualizacji)
+const liveLinkedOrder = computed(() => {
+  const th = activeThread.value
+  if (!th?.work_order_number) return null
+  const codeLow = String(th.work_order_number).toLowerCase()
+  const pools = [
+    ...(ticketsStore.tickets || []),
+    ...(ticketsStore.moduleMemory?.ekoen || []),
+    ...(ticketsStore.moduleMemory?.historia || [])
+  ]
+  const hit = pools.find(t =>
+    String(t?.ticket_number || t?.ekoen_code || '').toLowerCase() === codeLow ||
+    String(t?.id || '') === String(th.id)
+  )
+
+  const calHit = (scheduleStore.events || [])
+    .filter(ev => String(ev?.ticket_id || '').replace(/^#/, '').toLowerCase() === codeLow)
+    .sort((a, b) => String(b.start_time).localeCompare(String(a.start_time)))[0]
+
+  return {
+    code: th.work_order_number,
+    status: hit?.ticket_status || th.ticket_status || 'Nowe',
+    technician: formatAccountName(hit?.technician_id || th.technician_id || ''),
+    axonId: hit?.axon_ticket_id || th.axon_ticket_id || '',
+    reportUrl: hit?.report_url || th.report_url || '',
+    plannedVisit: calHit ? String(calHit.start_time || '').slice(0, 10) : (th.planned_visit_date || '')
+  }
+})
+
+// Łączy wpisy uzupełnień z historii metadanych oraz podpisane posty z sys_hotline_posts (nic nie znika po 1. wpisie!)
+const combinedForumPosts = computed(() => {
+  const th = activeThread.value
+  if (!th) return []
+
+  const posts = Array.isArray(th.posts) ? [...th.posts] : []
+  const legacySupplements = (th.history || [])
+    .filter(h => h && (h.type === 'SUPPLEMENTED' || h.type === 'INFO_REQUESTED' || h.type === 'HOTLINE_INFO_REQ'))
+    .filter(h => !posts.some(p => p.message && h.text && p.message.includes(h.text)))
+    .map((h, i) => ({
+      id: `leg_sup_${i}`,
+      author_name: formatAccountName(h.actor || 'Infolinia'),
+      author_role: h.type === 'SUPPLEMENTED' ? 'Uzupełnienie danych' : 'Prośba o dane',
+      author_dept: 'INFOLINIA',
+      post_type: h.type === 'SUPPLEMENTED' ? 'COMMENT' : 'SYSTEM_STATUS',
+      message: h.text,
+      created_at: h.at
+    }))
+
+  return [...legacySupplements, ...posts].sort((a, b) =>
+    String(a.created_at || '').localeCompare(String(b.created_at || ''))
+  )
+})
+
+// Pełna Oś Czasu Życia Zgłoszenia i Zlecenia (prawa kolumna)
+const fullLifecycleItems = computed(() => {
+  const th = activeThread.value
+  if (!th) return []
+
+  if (Array.isArray(th.lifecycle) && th.lifecycle.length > 0) {
+    const items = [...th.lifecycle]
+    const liveOrd = liveLinkedOrder.value
+    if (liveOrd?.technician && !items.some(x => x.stage === 'TECH_ASSIGNED')) {
+      items.push({
+        stage: 'TECH_ASSIGNED',
+        phase: 'ORDER',
+        title: `Przypisano serwisanta: ${liveOrd.technician}`,
+        desc: `Status roboczy: ${liveOrd.status}`,
+        at: th.last_activity_at || ''
+      })
+    }
+    if (liveOrd?.plannedVisit && !items.some(x => x.stage === 'VISIT_SCHEDULED')) {
+      items.push({
+        stage: 'VISIT_SCHEDULED',
+        phase: 'ORDER',
+        title: `Wizyta w grafiku: ${liveOrd.plannedVisit}`,
+        desc: liveOrd.technician ? `Serwisant: ${liveOrd.technician}` : '',
+        at: ''
+      })
+    }
+    return items
+  }
+
+  // Fallback dla świeżo utworzonego wątku przed pierwszym odświeżeniem z GAS
+  const fallback = [{
+    stage: 'SUBMITTED',
+    phase: 'ZGL',
+    title: `Utworzono zgłoszenie #${th.zgl_number}`,
+    desc: th.submitted_by ? `Zgłosił(a): ${formatAccountName(th.submitted_by)}` : 'Zarejestrowano w systemie',
+    at: th.created_at
+  }]
+  ;(th.history || []).forEach(h => {
+    if (h.type && h.type !== 'SUBMITTED') {
+      fallback.push({
+        stage: h.type,
+        phase: h.type === 'APPROVED' ? 'ORDER' : 'ZGL',
+        title: h.text || h.type,
+        desc: h.actor ? `Wykonał(a): ${formatAccountName(h.actor)}` : '',
+        at: h.at
+      })
+    }
+  })
+  return fallback
+})
+
+const lifecycleMacroSteps = computed(() => {
+  const th = activeThread.value
+  if (!th) return []
+  const vs = String(th.verification_status || '').toUpperCase()
+  const stages = new Set(fullLifecycleItems.value.map(i => i.stage))
+
+  const routed = vs !== 'HOTLINE_TRIAGE' && vs !== 'HOTLINE_INFO_REQ'
+  const hasOrder = Boolean(th.work_order_number)
+  const hasFieldWork = hasOrder && (
+    Boolean(liveLinkedOrder.value?.plannedVisit) ||
+    stages.has('VISIT_SCHEDULED') ||
+    stages.has('DIAGNOSIS') ||
+    stages.has('PARTS_USED') ||
+    Boolean(th.raw_diagnoza)
+  )
+  const isFinished = hotlineStore.isThreadClosed(th) ||
+    stages.has('REPORT_PDF') ||
+    stages.has('BILLED') ||
+    stages.has('RESOLVED')
+
+  const raw = [
+    { key: 'S1', label: 'Zgłoszenie ZGL', reached: true },
+    { key: 'S2', label: routed ? getDeptLabel(th.target_department) : 'Koordynator', reached: routed },
+    { key: 'S3', label: hasOrder ? `Zlecenie #${th.work_order_number}` : 'Zlecenie', reached: hasOrder },
+    { key: 'S4', label: 'Wizyta i Serwis', reached: hasFieldWork },
+    { key: 'S5', label: 'Raport / Finał', reached: isFinished }
+  ]
+
+  let lastIdx = 0
+  raw.forEach((r, idx) => { if (r.reached) lastIdx = idx })
+  return raw.map((r, idx) => ({
+    ...r,
+    done: isFinished ? true : idx < lastIdx,
+    current: !isFinished && idx === lastIdx
+  }))
+})
+
+const getLifecycleDotClass = (stage, isLast) => {
+  const s = String(stage || '')
+  if (s === 'REJECTED') return 'bg-rose-500'
+  if (s.includes('INFO_REQ')) return 'bg-amber-500'
+  if (s === 'APPROVED' || s === 'APPROVED_TO_ORDER' || s === 'REPORT_PDF' || s === 'BILLED' || s === 'RESOLVED' || s === 'RESOLVED_DEPT') {
+    return 'bg-[var(--acc)]'
+  }
+  if (s === 'VISIT_SCHEDULED' || s === 'DIAGNOSIS' || s === 'PARTS_USED') return 'bg-sky-500'
+  return isLast ? 'bg-[var(--acc)]' : 'bg-slate-400'
+}
+
 const getThreadStageLabel = (th) => {
   const vs = String(th?.verification_status || '').toUpperCase()
   if (th?.work_order_number) return `Zlecenie #${th.work_order_number}`
@@ -1070,9 +1418,7 @@ const filterPills = computed(() => {
   const openCnt = all.filter(t => !hotlineStore.isThreadClosed(t)).length
   const closedCnt = all.filter(t => hotlineStore.isThreadClosed(t)).length
 
-  const pills = [
-    { id: 'ALL', label: 'Wszystkie wątki', count: all.length, alert: false }
-  ]
+  const pills = [{ id: 'ALL', label: 'Wszystkie wątki', count: all.length, alert: false }]
   if (canDispatch.value || myDept === 'INFOLINIA') {
     pills.push({ id: 'TRIAGE', label: 'Do rozdzielenia (CC)', count: triageCnt, alert: triageCnt > 0 })
   }
@@ -1130,35 +1476,23 @@ const adjacentThreads = computed(() => {
   }
 })
 
-// Łączy podpisane posty z sys_hotline_posts oraz starsze wpisy z historii metadanych
-const combinedTimelinePosts = computed(() => {
-  const th = activeThread.value
-  if (!th) return []
-  if (Array.isArray(th.posts) && th.posts.length > 0) return th.posts
-  return (th.history || []).map((h, i) => ({
-    id: `hist_${i}`,
-    author_name: formatAccountName(h.actor || 'System'),
-    author_role: h.type === 'SUBMITTED' ? 'Zgłaszający' : 'System',
-    author_dept: '',
-    post_type: 'SYSTEM_STATUS',
-    message: h.text,
-    created_at: h.at
-  }))
-})
-
 const openThread = (th) => {
   if (!th) return
+  mobileThreadTab.value = 'FORUM'
+  isDispatchDropdownOpen.value = false
   hotlineStore.activeThreadId = th.id
   hotlineStore.markThreadSeen(th)
 }
 
 const closeActiveThread = () => {
+  isDispatchDropdownOpen.value = false
   hotlineStore.activeThreadId = ''
   hotlineStore.returnContext = null
 }
 
 const returnToOriginModule = () => {
   const ctx = hotlineStore.returnContext
+  isDispatchDropdownOpen.value = false
   hotlineStore.activeThreadId = ''
   hotlineStore.returnContext = null
   if (ctx?.returnModule) ticketsStore.activeModule = ctx.returnModule
@@ -1166,9 +1500,7 @@ const returnToOriginModule = () => {
 }
 
 watch(activeThread, (th) => {
-  if (th) {
-    hotlineStore.markThreadSeen(th)
-  }
+  if (th) hotlineStore.markThreadSeen(th)
 })
 
 const jumpToServiceWorkOrder = (orderCode) => {
@@ -1188,14 +1520,10 @@ const jumpToMergedTarget = (th) => {
     String(x.zgl_number).toUpperCase() === code.toUpperCase() ||
     String(x.work_order_number).toUpperCase() === code.toUpperCase()
   )
-  if (targetThread) {
-    openThread(targetThread)
-  } else {
-    jumpToServiceWorkOrder(code)
-  }
+  if (targetThread) openThread(targetThread)
+  else jumpToServiceWorkOrder(code)
 }
 
-// --- DODAWANIE PODPISANEGO WPISU W WĄTKU ---
 const appendChipToReply = (chip) => {
   replyText.value = replyText.value.trim() ? `${replyText.value.trim()} — ${chip}` : chip
 }
@@ -1252,63 +1580,25 @@ const submitForumReply = async () => {
   replyText.value = ''
   replyAttachment.value = null
 
-  nextTick(() => {
-    if (threadScrollRef.value) threadScrollRef.value.scrollTop = threadScrollRef.value.scrollHeight
-  })
-
   try {
     await hotlineStore.addPostOptimistic({
       threadId: activeThread.value.id,
       message: msg,
       attachment: att
     })
+    nextTick(() => {
+      if (threadScrollRef.value) threadScrollRef.value.scrollTop = threadScrollRef.value.scrollHeight
+    })
   } catch (err) {
     showToast(err?.message || 'Błąd zapisu wpisu.', 3200)
   }
 }
 
-// --- AKCJE KOORDYNATORA I DZIAŁÓW ---
-const dispatchModal = ref({ show: false, thread: null, targetDept: 'SERWIS', note: '' })
 const mergeModal = ref({ show: false, thread: null, search: '', targetCode: '', note: '' })
 const resolveModal = ref({ show: false, thread: null, note: '' })
 
-const openDispatchModal = (th) => {
-  const cur = String(th.target_department || '').toUpperCase()
-  dispatchModal.value = {
-    show: true,
-    thread: th,
-    targetDept: (cur && cur !== 'INFOLINIA') ? cur : (authStore.ticketTargetDepartments[0]?.dept_key || 'SERWIS'),
-    note: ''
-  }
-}
-
-const submitDispatchModal = async () => {
-  if (!dispatchModal.value.thread || !dispatchModal.value.targetDept || isMutatingAction.value) return
-  isMutatingAction.value = true
-  try {
-    await hotlineStore.dispatchThreadToDepartment({
-      threadId: dispatchModal.value.thread.id,
-      targetDepartment: dispatchModal.value.targetDept,
-      note: dispatchModal.value.note.trim()
-    })
-    const deptLbl = getDeptLabel(dispatchModal.value.targetDept)
-    dispatchModal.value.show = false
-    showToast(`Przekazano wątek na dział: ${deptLbl}!`)
-  } catch (err) {
-    showToast(err?.message || 'Błąd przekazywania wątku.')
-  } finally {
-    isMutatingAction.value = false
-  }
-}
-
 const openMergeModal = (th) => {
-  mergeModal.value = {
-    show: true,
-    thread: th,
-    search: th.qp || '',
-    targetCode: '',
-    note: ''
-  }
+  mergeModal.value = { show: true, thread: th, search: th.qp || '', targetCode: '', note: '' }
 }
 
 const filteredMergeTargets = computed(() => {
@@ -1357,6 +1647,16 @@ const approveThreadToServiceOrder = async (th) => {
     const newCode = res?.ticketNumber || ticketsStore.computeNextStationTicketNumber(th.qp)
     th.work_order_number = newCode
     th.verification_status = 'APPROVED'
+    th.lifecycle = [
+      ...(th.lifecycle || []),
+      {
+        stage: 'APPROVED',
+        phase: 'ORDER',
+        title: `Utworzono Zlecenie Serwisowe #${newCode}`,
+        desc: `Zaakceptował(a): ${mySignature.value.name}`,
+        at: new Date().toISOString()
+      }
+    ]
     await hotlineStore.addPostOptimistic({
       threadId: th.id,
       message: `Zaakceptowano zgłoszenie do realizacji serwisowej — utworzono zlecenie #${newCode}.`
@@ -1396,7 +1696,6 @@ const submitResolveModal = async () => {
   }
 }
 
-// --- TWORZENIE NOWEGO ZGŁOSZENIA Z PANELU INFOLINII ---
 const openNewThreadModal = () => {
   showCreateModal.value = true
 }
@@ -1438,6 +1737,9 @@ const handleCreatedNewHotlineTicket = (payload) => {
     created_at: nowIso,
     last_activity_at: nowIso,
     history: [],
+    lifecycle: [
+      { stage: 'SUBMITTED', phase: 'ZGL', title: `Utworzono zgłoszenie #${zglCode}`, desc: `Zgłosił(a): ${sig.name}`, at: nowIso }
+    ],
     posts: []
   }
 
@@ -1447,7 +1749,6 @@ const handleCreatedNewHotlineTicket = (payload) => {
   setTimeout(() => hotlineStore.fetchForumData(true), 2200)
 }
 
-// --- FORMATOWANIE POMOCNICZE ---
 const buildEosUrl = (qp) => {
   if (!qp || !/^QP-\d+/i.test(qp)) return ''
   return `https://sm-eos.ocpps.ekoenergetyka.com.pl/management/chargepoint?chargePointId=${encodeURIComponent(qp)}`
@@ -1460,7 +1761,7 @@ const getInitials = (nameStr) => {
 
 const getLastPostPreview = (th) => {
   const last = th.posts?.length ? th.posts[th.posts.length - 1] : null
-  return last?.message ? last.message.replace(/\s+/g, ' ').slice(0, 70) : ''
+  return last?.message ? last.message.replace(/\s+/g, ' ').slice(0, 75) : ''
 }
 
 const getLastActorLabel = (th) => {
@@ -1483,10 +1784,16 @@ const formatFullStamp = (raw) => {
   return d.toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
+const handleKeydown = (e) => {
+  if (e.key === 'Escape' && isDispatchDropdownOpen.value) {
+    isDispatchDropdownOpen.value = false
+  }
+}
+
 const handleHotlineMobileBack = (e) => {
   if (e.defaultPrevented) return
+  if (isDispatchDropdownOpen.value) { e.preventDefault(); isDispatchDropdownOpen.value = false; return }
   if (lightboxSrc.value) { e.preventDefault(); lightboxSrc.value = ''; return }
-  if (dispatchModal.value.show) { e.preventDefault(); dispatchModal.value.show = false; return }
   if (mergeModal.value.show) { e.preventDefault(); mergeModal.value.show = false; return }
   if (resolveModal.value.show) { e.preventDefault(); resolveModal.value.show = false; return }
   if (showCreateModal.value) { e.preventDefault(); showCreateModal.value = false; return }
@@ -1500,11 +1807,12 @@ const handleHotlineMobileBack = (e) => {
 let pollTimer = null
 
 onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
   window.addEventListener('ekoen:mobile-back', handleHotlineMobileBack)
   if (!techniciansStore.technicians?.length) techniciansStore.fetchTechniciansData?.(true)
+  if (!scheduleStore.events?.length) scheduleStore.fetchScheduleData?.(true)
   hotlineStore.fetchForumData(hotlineStore.threads.length > 0)
 
-  // Ustaw domyślny filtr dopasowany do roli, jeśli jeszcze nie wybrano wątku ze skoku
   if (!hotlineStore.activeThreadId) {
     if (canDispatch.value) hotlineStore.activeFilterTab = 'TRIAGE'
     else if (authStore.userDepartment !== 'INFOLINIA' && authStore.userDepartment !== 'SYSTEM') {
@@ -1513,13 +1821,14 @@ onMounted(() => {
   }
 
   pollTimer = setInterval(() => {
-    if (!dispatchModal.value.show && !mergeModal.value.show && !showCreateModal.value) {
+    if (!isDispatchDropdownOpen.value && !mergeModal.value.show && !showCreateModal.value) {
       hotlineStore.fetchForumData(true)
     }
   }, 45000)
 })
 
 onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown)
   window.removeEventListener('ekoen:mobile-back', handleHotlineMobileBack)
   if (pollTimer) clearInterval(pollTimer)
 })

@@ -336,6 +336,7 @@ export const useTicketsStore = defineStore('tickets', {
     },
 
     setupTechTabs() {
+      if (this.activeModule === 'zgloszenia') return
       if (!this.techList || this.techList.length === 0 || !this.hasElevatedOfficeRole()) return
 
       // Spójny identyfikator oparty na nazwie serwisanta — zachowuje zapisaną widoczność kafelków

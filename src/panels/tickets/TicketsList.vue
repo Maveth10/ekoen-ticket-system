@@ -2238,6 +2238,8 @@ import { useTicketsStore, parseSubmissionMeta, isSubmissionCode } from '../../st
 import { useHotlineStore } from '../../stores/useHotlineStore'
 import { useGroupTicketsStore, isMaluchDone } from '../../stores/useGroupTicketsStore'
 import { useScheduleStore } from '../../stores/useScheduleStore'
+import { useTechniciansStore } from '../../stores/useTechniciansStore'
+import { buildInactiveTechLookup } from '../../composables/techStatus'
 import { useBillingsStore } from '../../stores/useBillingsStore'
 import { useStorageStore } from '../../stores/useStorageStore'
 import { useReportsStore } from '../../stores/useReportsStore'
@@ -2320,6 +2322,8 @@ const jumpToHotlineThread = (t, idx = 0) => {
 }
 const gtStore = useGroupTicketsStore()
 const scheduleStore = useScheduleStore()
+const techniciansStore = useTechniciansStore()
+const activeTechGuard = computed(() => buildInactiveTechLookup(techniciansStore.technicians || []))
 const billingsStore = useBillingsStore()
 const storageStore = useStorageStore()
 const reportsStore = useReportsStore()
@@ -2913,7 +2917,8 @@ const activeScheduleTicketId = ref(null)
 const scheduleForm = ref({ date: '', tech: '', mode: 'NEW' })
 
 const availableScheduleTechs = computed(() => {
-  return scheduleStore.techList.length > 0 ? scheduleStore.techList : (store.techList || [])
+  const pool = scheduleStore.techList.length > 0 ? scheduleStore.techList : (store.techList || [])
+  return pool.filter(t => activeTechGuard.value.isTechAllowed(t))
 })
 
 const parseScheduleTimestamp = (raw) => {
@@ -3032,10 +3037,13 @@ const switchScheduleMode = (t, mode) => {
       tech: isTechnician.value ? ownTechVal : resolveTechValue(latest.technician_id || t.technician_id || '')
     }
   } else {
+    const candidateTech = t.technician_id || latest?.technician_id || ''
     scheduleForm.value = {
       mode: 'NEW',
       date: toInputDateStr(new Date()),
-      tech: isTechnician.value ? ownTechVal : resolveTechValue(t.technician_id || latest?.technician_id || '')
+      tech: isTechnician.value
+        ? ownTechVal
+        : (activeTechGuard.value.isTechAllowed(candidateTech) ? resolveTechValue(candidateTech) : '')
     }
   }
 }
@@ -3450,11 +3458,11 @@ const hexToRgba = (hex, alpha) => {
 
 const techLookupMap = computed(() => {
   const map = new Map()
-  availableScheduleTechs.value.forEach(t => {
-    const nm = String(t.name || t || '').toLowerCase().trim()
-    const tid = String(t.id || '').toLowerCase().trim()
-    if (nm) map.set(nm, t)
-    if (tid) map.set(tid, t)
+  ;[...(techniciansStore.technicians || []), ...(scheduleStore.techList || []), ...(store.techList || [])].forEach(t => {
+    const nm = String(t?.name || t || '').toLowerCase().trim()
+    const tid = String(t?.id || '').toLowerCase().trim()
+    if (nm && !map.has(nm)) map.set(nm, t)
+    if (tid && !map.has(tid)) map.set(tid, t)
   })
   return map
 })

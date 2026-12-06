@@ -31,20 +31,21 @@
       </svg>
     </div>
 
-    <!-- PŁYWAJĄCY PASEK EDYCJI (Pojawia się po kliknięciu PPM na kafel) -->
+    <!-- PŁYWAJĄCY PASEK EDYCJI (Desktop + Mobile) -->
     <div
       v-if="isEditMode"
       @click.stop
-      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[120] bg-slate-900/95 backdrop-blur-md text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-white/10 flex items-center gap-3 animate-fadeIn"
+      class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[120] w-max max-w-[94vw] bg-slate-900/95 backdrop-blur-md text-white px-3.5 sm:px-4 py-2.5 rounded-2xl shadow-2xl border border-white/10 flex items-center gap-2.5 sm:gap-3 animate-fadeIn"
+      style="margin-bottom: env(safe-area-inset-bottom, 0px);"
     >
-      <span class="text-[10px] font-black uppercase tracking-widest text-amber-400 pl-1">Tryb edycji</span>
-      <div class="w-px h-4 bg-white/15"></div>
-      <button @click="resetLayout" class="text-[10px] font-black uppercase tracking-widest text-slate-300 hover:text-rose-400 transition-colors px-2 py-1 cursor-pointer">
-        Resetuj układ
+      <span class="text-[10px] font-black uppercase tracking-widest text-amber-400 pl-1 whitespace-nowrap">Tryb edycji</span>
+      <div class="w-px h-4 bg-white/15 shrink-0"></div>
+      <button @click="resetLayout" class="text-[10px] font-black uppercase tracking-widest text-slate-300 hover:text-rose-400 transition-colors px-2 py-1 cursor-pointer whitespace-nowrap">
+        Resetuj
       </button>
       <button
         @click="toggleEditMode"
-        class="text-white text-[10px] font-black uppercase tracking-widest px-4 py-1.5 rounded-xl transition-all cursor-pointer hover:brightness-95"
+        class="text-white text-[10px] font-black uppercase tracking-widest px-3.5 sm:px-4 py-1.5 rounded-xl transition-all cursor-pointer hover:brightness-95 whitespace-nowrap"
         :style="{ backgroundColor: activeAccentHex }"
       >
         Gotowe
@@ -72,7 +73,7 @@
             EKO<span :style="{ color: activeAccentHex }">EN</span>
           </div>
           <div class="text-[11px] font-bold text-slate-400 truncate mt-0.5">
-            {{ formatAccountName(userEmail) || userRole || 'Pulpit mobilny' }}
+            {{ isEditMode ? 'Przeciągnij kafel, aby zmienić kolejność' : (formatAccountName(userEmail) || userRole || 'Pulpit mobilny') }}
           </div>
         </div>
       </div>
@@ -144,7 +145,7 @@
           class="bento-tile group relative rounded-[1.4rem] md:rounded-[1.75rem] p-4 sm:p-5 lg:p-6 overflow-hidden transition-all duration-300 ease-out flex flex-col justify-between border"
           :class="[
             isEditMode
-              ? 'cursor-grab hover:shadow-xl hover:-translate-y-0.5'
+              ? 'cursor-grab hover:shadow-xl hover:-translate-y-0.5 touch-none'
               : 'cursor-pointer lg:hover:-translate-y-1 lg:hover:shadow-xl active:scale-[0.98] touch-pan-y',
             dragState.activeId === tile.id ? 'opacity-0' : 'opacity-100'
           ]"
@@ -169,7 +170,7 @@
             <component v-else :is="iconMap[tile.id]" class="w-full h-full" :stroke-width="1.4" />
           </div>
 
-          <!-- GÓRNA BELKA KAFLA (IKONA Z PLAKIETKĄ POWIADOMIEŃ + LICZNIK / STRZAŁKA) -->
+          <!-- GÓRNA BELKA KAFLA (IKONA Z PLAKIETKĄ POWIADOMIEŃ + PRZYCISK ROZMIARU W EDYCJI / LICZNIK) -->
           <div class="flex justify-between items-start relative z-10 pointer-events-none">
             <div
               class="w-11 h-11 rounded-2xl flex items-center justify-center transition-transform duration-300 group-hover:scale-105 border relative"
@@ -187,8 +188,20 @@
               </span>
             </div>
 
+            <!-- Przycisk zmiany rozmiaru na dotyku i myszce w trybie edycji -->
+            <button
+              v-if="isEditMode"
+              type="button"
+              @pointerdown.stop
+              @click.stop="openTileSettings(tile, $event)"
+              class="pointer-events-auto h-8 px-2.5 rounded-xl bg-slate-950/85 hover:bg-slate-950 text-amber-300 border border-amber-400/50 text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow-md active:scale-95 cursor-pointer z-30"
+              title="Zmień rozmiar kafla"
+            >
+              <span>Rozmiar ▾</span>
+            </button>
+
             <div
-              v-if="getTileLiveBadge(tile.id)"
+              v-else-if="getTileLiveBadge(tile.id)"
               class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black tracking-wider uppercase backdrop-blur-md border"
               :style="getTileVisuals(tile).badgeStyle"
             >
@@ -196,7 +209,7 @@
               <span>{{ getTileLiveBadge(tile.id) }}</span>
             </div>
             <div
-              v-else-if="!isEditMode"
+              v-else
               class="w-8 h-8 rounded-full flex items-center justify-center opacity-0 -translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-300"
               :class="getTileVisuals(tile).effectiveDark ? 'bg-white/10 text-white' : 'bg-slate-900/5 text-slate-600'"
             >
@@ -262,31 +275,44 @@
       </div>
     </div>
 
-    <!-- CONTEXT MENU (Prawe kliknięcie - zmiana kształtu) -->
+    <!-- PRZEZROCZYSTE TŁO ZAMYKAJĄCE MENU ROZMIARU PO DOTKNIĘCIU OBOK -->
     <div
       v-if="contextMenu.show"
-      class="fixed z-[100000] backdrop-blur-xl p-2.5 rounded-2xl shadow-2xl border flex flex-col gap-1 w-52 animate-fadeIn"
+      class="fixed inset-0 z-[99990]"
+      @click.stop="contextMenu.show = false"
+    ></div>
+
+    <!-- CONTEXT MENU (Zmiana kształtu kafla na Desktopie i Mobile) -->
+    <div
+      v-if="contextMenu.show"
+      class="fixed z-[100000] backdrop-blur-xl p-2.5 rounded-2xl shadow-2xl border flex flex-col gap-1 w-56 animate-fadeIn"
       :class="isDark ? 'bg-slate-900/95 border-slate-700 text-slate-100' : 'bg-white/95 border-slate-200/80 text-slate-700'"
       :style="{ top: contextMenu.y + 'px', left: contextMenu.x + 'px' }"
       @click.stop
     >
-      <div class="text-[9px] font-black text-slate-400 uppercase tracking-widest px-2.5 py-1.5 border-b mb-1" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
-        Rozmiar kafla
+      <div class="text-[9px] font-black text-slate-400 uppercase tracking-widest px-2.5 py-1.5 border-b mb-1 flex items-center justify-between" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+        <span>Rozmiar kafla</span>
+        <button type="button" @click="contextMenu.show = false" class="text-xs font-black text-slate-400 hover:text-rose-500 cursor-pointer">✕</button>
       </div>
       <button @click="resizeTile(contextMenu.tileId, 3, 2)" class="text-left px-2.5 py-2 text-xs font-bold rounded-xl transition-colors flex items-center gap-2.5 cursor-pointer" :class="isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'">
-        <div class="w-4 h-4 bg-slate-400 rounded"></div> Mały kwadrat (1/4)
+        <div class="w-4 h-4 bg-slate-400 rounded shrink-0"></div>
+        <span>{{ viewportTier === 'phone' ? 'Pół szerokości (1/2)' : 'Mały kwadrat (1/4)' }}</span>
       </button>
-      <button @click="resizeTile(contextMenu.tileId, 4, 2)" class="text-left px-2.5 py-2 text-xs font-bold rounded-xl transition-colors flex items-center gap-2.5 cursor-pointer" :class="isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'">
-        <div class="w-5 h-4 bg-slate-500 rounded"></div> Kompaktowy (1/3)
+      <button v-if="viewportTier !== 'phone'" @click="resizeTile(contextMenu.tileId, 4, 2)" class="text-left px-2.5 py-2 text-xs font-bold rounded-xl transition-colors flex items-center gap-2.5 cursor-pointer" :class="isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'">
+        <div class="w-5 h-4 bg-slate-500 rounded shrink-0"></div>
+        <span>Kompaktowy (1/3)</span>
       </button>
       <button @click="resizeTile(contextMenu.tileId, 6, 2)" class="text-left px-2.5 py-2 text-xs font-bold rounded-xl transition-colors flex items-center gap-2.5 cursor-pointer" :class="isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'">
-        <div class="w-6 h-4 bg-slate-600 rounded"></div> Średni poziomy (1/2)
+        <div class="w-6 h-4 bg-slate-600 rounded shrink-0"></div>
+        <span>{{ viewportTier === 'phone' ? 'Pełna szerokość (1/1)' : 'Średni poziomy (1/2)' }}</span>
       </button>
       <button @click="resizeTile(contextMenu.tileId, 6, 3)" class="text-left px-2.5 py-2 text-xs font-bold rounded-xl transition-colors flex items-center gap-2.5 cursor-pointer" :class="isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'">
-        <div class="w-6 h-6 rounded" :style="{ backgroundColor: activeAccentHex }"></div> Duży Hero (1/2)
+        <div class="w-6 h-6 rounded shrink-0" :style="{ backgroundColor: activeAccentHex }"></div>
+        <span>{{ viewportTier === 'phone' ? 'Duży Hero (Wysoki)' : 'Duży Hero (1/2)' }}</span>
       </button>
-      <button @click="resizeTile(contextMenu.tileId, 12, 2)" class="text-left px-2.5 py-2 text-xs font-bold rounded-xl transition-colors flex items-center gap-2.5 cursor-pointer" :class="isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'">
-        <div class="w-8 h-4 bg-slate-700 rounded"></div> Pełna szerokość
+      <button v-if="viewportTier !== 'phone'" @click="resizeTile(contextMenu.tileId, 12, 2)" class="text-left px-2.5 py-2 text-xs font-bold rounded-xl transition-colors flex items-center gap-2.5 cursor-pointer" :class="isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'">
+        <div class="w-8 h-4 bg-slate-700 rounded shrink-0"></div>
+        <span>Pełna szerokość</span>
       </button>
     </div>
   </div>
@@ -796,9 +822,18 @@ const bentoAlertCountsMap = computed(() => {
 
 const getTileAlertCount = (tileId) => bentoAlertCountsMap.value[tileId] || 0
 
+const gridContainer = ref(null)
+
+const broadcastBentoOrder = (minimalArr) => {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('ekoen:bento-layout-updated', { detail: minimalArr }))
+  }
+}
+
 const saveLayout = () => {
   const minimal = layout.value.map(({ id, w, h }) => ({ id, w, h }))
   settingsStore.syncModuleState('bentoLayout', minimal, 'ekoen_bento_layout')
+  broadcastBentoOrder(minimal)
 }
 
 const loadLayout = () => {
@@ -855,33 +890,35 @@ const resolveViewportTier = () => {
 const viewportTier = ref(resolveViewportTier())
 const handleViewportResize = () => {
   viewportTier.value = resolveViewportTier()
-  if (viewportTier.value !== 'desktop' && isEditMode.value) {
-    isEditMode.value = false
-    contextMenu.show = false
-  }
+  contextMenu.show = false
 }
 
 const getTileGridSpanStyle = (tile, idx = 0) => {
   if (viewportTier.value === 'phone') {
+    const rowSpan = tile.h >= 3 ? 'span 3' : 'span 2'
     if (tile.w >= 6) {
-      return { gridColumn: 'span 12', gridRow: 'span 2' }
+      return { gridColumn: 'span 12', gridRow: rowSpan }
     }
-    // Jeśli ostatni mniejszy kafel nie ma pary w wierszu, rozciągamy go na pełną szerokość
-    const list = visibleLayout.value
-    const isLast = idx === list.length - 1
-    let smallRunCount = 0
-    for (let i = idx; i >= 0 && list[i].w < 6; i--) smallRunCount++
-    const stretchOrphan = isLast && smallRunCount % 2 === 1
+    if (!isEditMode.value) {
+      const list = visibleLayout.value
+      const isLast = idx === list.length - 1
+      let smallRunCount = 0
+      for (let i = idx; i >= 0 && list[i].w < 6; i--) smallRunCount++
+      if (isLast && smallRunCount % 2 === 1) {
+        return { gridColumn: 'span 12', gridRow: rowSpan }
+      }
+    }
     return {
-      gridColumn: stretchOrphan ? 'span 12' : 'span 6',
-      gridRow: 'span 2'
+      gridColumn: 'span 6',
+      gridRow: rowSpan
     }
   }
 
   if (viewportTier.value === 'tablet') {
-    if (tile.w >= 8) return { gridColumn: 'span 12', gridRow: 'span 2' }
-    if (tile.w >= 6) return { gridColumn: 'span 6', gridRow: 'span 2' }
-    return { gridColumn: 'span 4', gridRow: 'span 2' }
+    const rowSpan = tile.h >= 3 ? 'span 3' : 'span 2'
+    if (tile.w >= 8) return { gridColumn: 'span 12', gridRow: rowSpan }
+    if (tile.w >= 6) return { gridColumn: 'span 6', gridRow: rowSpan }
+    return { gridColumn: 'span 4', gridRow: rowSpan }
   }
 
   return {
@@ -892,6 +929,15 @@ const getTileGridSpanStyle = (tile, idx = 0) => {
 
 const isEditMode = ref(false)
 const contextMenu = reactive({ show: false, x: 0, y: 0, tileId: null })
+let suppressNextTileClick = false
+let longPressTimer = null
+
+const clearLongPressTimer = () => {
+  if (longPressTimer) {
+    clearTimeout(longPressTimer)
+    longPressTimer = null
+  }
+}
 
 const toggleEditMode = () => {
   isEditMode.value = !isEditMode.value
@@ -904,11 +950,12 @@ const disableEditMode = () => {
 }
 
 const openTileSettings = (tile, e) => {
-  if (viewportTier.value !== 'desktop') return
   if (!isEditMode.value) isEditMode.value = true
+  const rawX = e?.clientX ?? (window.innerWidth / 2 - 112)
+  const rawY = e?.clientY ?? (window.innerHeight / 2 - 130)
   contextMenu.tileId = tile.id
-  contextMenu.x = Math.min(e.clientX, window.innerWidth - 220)
-  contextMenu.y = Math.min(e.clientY, window.innerHeight - 230)
+  contextMenu.x = Math.max(12, Math.min(rawX, window.innerWidth - 236))
+  contextMenu.y = Math.max(12, Math.min(rawY, window.innerHeight - 280))
   contextMenu.show = true
 }
 
@@ -920,6 +967,10 @@ const resizeTile = (id, newW, newH) => {
 }
 
 const handleTileClick = (tile) => {
+  if (suppressNextTileClick) {
+    suppressNextTileClick = false
+    return
+  }
   if (isEditMode.value) return
   emit('switch-view', tile.id)
 }
@@ -941,8 +992,50 @@ const physics = reactive({
 
 let rafId = null
 
+const checkAndSwapUnderPoint = (clientX, clientY) => {
+  const elementsUnderCursor = document.elementsFromPoint(clientX, clientY)
+  const targetTileEl = elementsUnderCursor.find(
+    el => el.classList?.contains('bento-tile') && el.dataset.id !== dragState.activeId
+  )
+  if (targetTileEl) {
+    swapTiles(dragState.activeId, targetTileEl.dataset.id)
+  }
+}
+
 const onPointerDown = (tile, e) => {
-  if (!isEditMode.value || e.button !== 0) return
+  // Na urządzeniach dotykowych długie przytrzymanie kafla (0.45 s) włącza tryb edycji Bento
+  if (!isEditMode.value) {
+    if (e.pointerType === 'touch') {
+      clearLongPressTimer()
+      const startX = e.clientX
+      const startY = e.clientY
+      const cancelWatch = () => {
+        clearLongPressTimer()
+        window.removeEventListener('pointermove', moveWatch)
+        window.removeEventListener('pointerup', cancelWatch)
+        window.removeEventListener('pointercancel', cancelWatch)
+      }
+      const moveWatch = (mv) => {
+        if (Math.hypot(mv.clientX - startX, mv.clientY - startY) > 10) {
+          cancelWatch()
+        }
+      }
+      window.addEventListener('pointermove', moveWatch, { passive: true })
+      window.addEventListener('pointerup', cancelWatch, { passive: true })
+      window.addEventListener('pointercancel', cancelWatch, { passive: true })
+
+      longPressTimer = setTimeout(() => {
+        cancelWatch()
+        suppressNextTileClick = true
+        isEditMode.value = true
+        navigator.vibrate?.(25)
+      }, 450)
+    }
+    return
+  }
+
+  if (e.button !== 0 && e.pointerType === 'mouse') return
+  contextMenu.show = false
   e.preventDefault()
   if (e.currentTarget?.setPointerCapture) {
     try { e.currentTarget.setPointerCapture(e.pointerId) } catch (_) {}
@@ -992,14 +1085,7 @@ const onPointerMove = (e) => {
   physics.targetSkewX = Math.max(-8, Math.min(8, tX))
   physics.targetSkewY = Math.max(-8, Math.min(8, tY))
 
-  const elementsUnderCursor = document.elementsFromPoint(e.clientX, e.clientY)
-  const targetTileEl = elementsUnderCursor.find(
-    el => el.classList.contains('bento-tile') && el.dataset.id !== dragState.activeId
-  )
-
-  if (targetTileEl) {
-    swapTiles(dragState.activeId, targetTileEl.dataset.id)
-  }
+  checkAndSwapUnderPoint(e.clientX, e.clientY)
 }
 
 const swapTiles = (id1, id2) => {
@@ -1014,6 +1100,22 @@ const swapTiles = (id1, id2) => {
 
 const physicsLoop = () => {
   if (!dragState.activeId && !physics.isReleasing) return
+
+  // Automatyczne przewijanie listy przy trzymaniu kafla blisko górnej lub dolnej krawędzi ekranu
+  const scroller = gridContainer.value
+  if (scroller && dragState.activeId && !physics.isReleasing) {
+    const sRect = scroller.getBoundingClientRect()
+    const edgeZone = 75
+    if (dragState.currY < sRect.top + edgeZone) {
+      const ratio = Math.min(1, (sRect.top + edgeZone - dragState.currY) / edgeZone)
+      scroller.scrollTop -= Math.ceil(11 * ratio)
+      checkAndSwapUnderPoint(dragState.currX, dragState.currY)
+    } else if (dragState.currY > sRect.bottom - edgeZone) {
+      const ratio = Math.min(1, (dragState.currY - (sRect.bottom - edgeZone)) / edgeZone)
+      scroller.scrollTop += Math.ceil(11 * ratio)
+      checkAndSwapUnderPoint(dragState.currX, dragState.currY)
+    }
+  }
 
   if (physics.isReleasing) {
     physics.targetSkewX = 0
@@ -1053,6 +1155,19 @@ const onPointerUp = () => {
   physics.isReleasing = true
 }
 
+const handleBentoMobileBack = (e) => {
+  if (e.defaultPrevented) return
+  if (contextMenu.show) {
+    e.preventDefault()
+    contextMenu.show = false
+    return
+  }
+  if (isEditMode.value) {
+    e.preventDefault()
+    toggleEditMode()
+  }
+}
+
 let bentoBadgesTimer = null
 
 const refreshBentoAlertSources = () => {
@@ -1075,6 +1190,7 @@ const refreshBentoAlertSources = () => {
 onMounted(() => {
   loadLayout()
   window.addEventListener('resize', handleViewportResize)
+  window.addEventListener('ekoen:mobile-back', handleBentoMobileBack)
 
   if (!ticketsStore.tickets?.length) ticketsStore.fetchTicketsData?.()
   if (!scheduleStore.events?.length) scheduleStore.fetchScheduleData?.(true)
@@ -1085,12 +1201,14 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  clearLongPressTimer()
   if (rafId) cancelAnimationFrame(rafId)
   if (bentoBadgesTimer) {
     clearInterval(bentoBadgesTimer)
     bentoBadgesTimer = null
   }
   window.removeEventListener('resize', handleViewportResize)
+  window.removeEventListener('ekoen:mobile-back', handleBentoMobileBack)
   window.removeEventListener('pointermove', onPointerMove)
   window.removeEventListener('pointerup', onPointerUp)
 })

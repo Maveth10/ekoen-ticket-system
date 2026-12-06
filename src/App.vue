@@ -409,45 +409,61 @@
               </div>
             </div>
 
-            <!-- STAŁA DOLNA BELKA NAWIGACJI TYLKO NA TELEFONACH (< 768px oraz poziomo; w Ofertach zintegrowana z kolejkami Ofert) -->
+            <!-- STAŁA DOLNA BELKA NAWIGACJI NA TELEFONACH (WSZYSTKIE DOSTĘPNE PANELE WG KOLEJNOŚCI Z BENTO) -->
             <nav
               v-if="isPhoneViewport && currentActiveView !== 'dashboard' && currentActiveView !== 'offers' && currentActiveView !== 'analytics'"
               class="shrink-0 border-t backdrop-blur-xl z-[85] select-none"
               :class="isDark ? 'bg-slate-900/96 border-slate-800 text-slate-200' : 'bg-white/96 border-slate-200 text-slate-700 shadow-[0_-8px_24px_rgba(15,23,42,0.06)]'"
               style="padding-bottom: env(safe-area-inset-bottom, 0px);"
             >
-              <div
-                class="grid h-[58px] max-w-md mx-auto px-1.5"
-                :style="{ gridTemplateColumns: `repeat(${mobileDockItems.length}, minmax(0, 1fr))` }"
-              >
-                <button
-                  v-for="item in mobileDockItems"
-                  :key="item.id"
-                  type="button"
-                  @click="changeView(item.id)"
-                  class="relative flex flex-col items-center justify-center gap-0.5 rounded-xl my-1 mx-0.5 transition-all active:scale-95 cursor-pointer"
-                  :class="item.isBento
-                    ? 'text-[var(--acc)] font-black'
-                    : (currentActiveView === item.id
-                      ? 'bg-[var(--acc-soft)] text-[var(--acc)] font-black'
-                      : (isDark ? 'text-slate-400 hover:text-slate-200 font-bold' : 'text-slate-500 hover:text-slate-800 font-bold'))"
+              <div class="flex items-center h-[58px]">
+                <!-- Przypięty po lewej przycisk Menu (Pulpit Bento) -->
+                <div
+                  class="pl-2 pr-1.5 py-1 border-r shrink-0 h-full flex items-center"
+                  :class="isDark ? 'border-slate-800' : 'border-slate-200'"
                 >
-                  <div
-                    class="w-7 h-6 rounded-lg flex items-center justify-center relative"
-                    :class="item.isBento ? 'bg-[var(--acc)] text-white shadow-2xs' : ''"
+                  <button
+                    type="button"
+                    @click="changeView('dashboard')"
+                    class="relative flex flex-col items-center justify-center min-w-[56px] py-1 px-2 rounded-xl text-[var(--acc)] font-black active:scale-95 transition-all cursor-pointer"
                   >
-                    <span class="w-4 h-4" v-html="item.icon"></span>
-                    <span
-                      v-if="item.badge > 0"
-                      class="absolute -top-1 -right-1.5 min-w-[14px] h-[14px] px-1 rounded-full bg-rose-500 text-white text-[8px] font-mono font-black flex items-center justify-center"
-                    >
-                      {{ item.badge > 99 ? '99' : item.badge }}
+                    <div class="w-7 h-6 rounded-lg bg-[var(--acc)] text-white flex items-center justify-center shadow-2xs relative">
+                      <svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+                    </div>
+                    <span class="text-[9px] uppercase tracking-wider mt-0.5 leading-none">Menu</span>
+                  </button>
+                </div>
+
+                <!-- Przewijalna lista wszystkich dostępnych paneli w kolejności z Bento -->
+                <div
+                  ref="mobileDockScrollRef"
+                  class="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto no-scrollbar px-1.5 h-full"
+                >
+                  <button
+                    v-for="item in mobileDockItems"
+                    :key="item.id"
+                    :data-dock-active="currentActiveView === item.id ? 'true' : 'false'"
+                    type="button"
+                    @click="changeView(item.id)"
+                    class="relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 px-2 min-w-[64px] flex-1 shrink-0 transition-all active:scale-95 cursor-pointer"
+                    :class="currentActiveView === item.id
+                      ? 'bg-[var(--acc-soft)] text-[var(--acc)] font-black'
+                      : (isDark ? 'text-slate-400 hover:text-slate-200 font-bold' : 'text-slate-500 hover:text-slate-800 font-bold')"
+                  >
+                    <div class="w-7 h-6 rounded-lg flex items-center justify-center relative">
+                      <span class="w-4 h-4" v-html="item.icon"></span>
+                      <span
+                        v-if="item.badge > 0"
+                        class="absolute -top-1 -right-1.5 min-w-[14px] h-[14px] px-1 rounded-full bg-rose-500 text-white text-[8px] font-mono font-black flex items-center justify-center"
+                      >
+                        {{ item.badge > 99 ? '99' : item.badge }}
+                      </span>
+                    </div>
+                    <span class="text-[9px] uppercase tracking-wider leading-none whitespace-nowrap">
+                      {{ item.label }}
                     </span>
-                  </div>
-                  <span class="text-[9px] uppercase tracking-wider leading-none truncate max-w-full px-0.5">
-                    {{ item.label }}
-                  </span>
-                </button>
+                  </button>
+                </div>
               </div>
             </nav>
           </main>
@@ -630,6 +646,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useAuthStore } from './stores/useAuthStore'
 import { useHotlineStore } from './stores/useHotlineStore'
+import { installActiveTechsGuard } from './composables/techStatus'
 import { useOffersStore } from './stores/useOffersStore'
 import { useTicketsStore } from './stores/useTicketsStore'
 import { useScheduleStore } from './stores/useScheduleStore'
@@ -661,6 +678,7 @@ const isMobileMenuOpen = ref(false)
 
 const authStore = useAuthStore()
 const hotlineStore = useHotlineStore()
+installActiveTechsGuard()
 const offersStore = useOffersStore()
 const ticketsStore = useTicketsStore()
 const scheduleStore = useScheduleStore()
@@ -782,72 +800,141 @@ const handleAppViewportResize = () => {
   }
 }
 
-const mobileDockItems = computed(() => {
-  const canAccess = (key) => (authStore.hasPanelAccess ? authStore.hasPanelAccess(key) : true)
-  const items = [
-    {
-      id: 'dashboard',
-      label: 'Menu',
-      isBento: true,
-      badge: settingsStore.totalFeedbackUnread || 0,
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>'
+const DEFAULT_BENTO_PANEL_ORDER = [
+  'tickets', 'map', 'schedule', 'hotline', 'analytics',
+  'storage', 'clients', 'billings', 'technicians', 'stations',
+  'offers', 'settings'
+]
+
+const readSavedBentoOrderIds = () => {
+  try {
+    const raw = localStorage.getItem('ekoen_bento_layout')
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const ids = parsed.map(x => x?.id).filter(Boolean)
+        if (!ids.includes('hotline')) {
+          const schIdx = ids.indexOf('schedule')
+          if (schIdx > -1) ids.splice(schIdx + 1, 0, 'hotline')
+          else ids.push('hotline')
+        }
+        DEFAULT_BENTO_PANEL_ORDER.forEach(defId => {
+          if (!ids.includes(defId)) ids.push(defId)
+        })
+        return ids
+      }
     }
-  ]
+  } catch (_) {}
+  return [...DEFAULT_BENTO_PANEL_ORDER]
+}
 
-  if (canAccess('hotline') && (authStore.userDepartment === 'INFOLINIA' || hotlineStore.deptBadgeCount > 0)) {
-    items.push({
-      id: 'hotline',
-      label: 'Infolinia',
-      badge: hotlineStore.deptBadgeCount || 0,
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg>'
+const bentoPanelOrder = ref(readSavedBentoOrderIds())
+const mobileDockScrollRef = ref(null)
+
+const onBentoLayoutUpdatedEvent = (ev) => {
+  if (Array.isArray(ev?.detail) && ev.detail.length > 0) {
+    const ids = ev.detail.map(x => x?.id).filter(Boolean)
+    DEFAULT_BENTO_PANEL_ORDER.forEach(defId => {
+      if (!ids.includes(defId)) ids.push(defId)
     })
+    bentoPanelOrder.value = ids
+  } else {
+    bentoPanelOrder.value = readSavedBentoOrderIds()
+  }
+}
+
+watch(() => settingsStore.cloudSyncVersion, () => {
+  bentoPanelOrder.value = readSavedBentoOrderIds()
+})
+
+const DOCK_PANELS_META = {
+  tickets: {
+    label: 'Zgłoszenia',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 10 22 10"/><line x1="9" x2="15" y1="15" y2="15"/></svg>'
+  },
+  map: {
+    label: 'Mapa',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>'
+  },
+  schedule: {
+    label: 'Grafik',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>'
+  },
+  hotline: {
+    label: 'Infolinia',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg>'
+  },
+  analytics: {
+    label: 'Analityka',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>'
+  },
+  storage: {
+    label: 'Magazyn',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>'
+  },
+  clients: {
+    label: 'Klienci',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 8v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8"/><path d="M3 8h18"/><path d="M16 12v-2"/><path d="M8 12v-2"/><path d="M12 16v-6"/></svg>'
+  },
+  billings: {
+    label: 'Rozliczenia',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>'
+  },
+  technicians: {
+    label: 'Technicy',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
+  },
+  stations: {
+    label: 'Stacje',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg>'
+  },
+  offers: {
+    label: 'Oferty',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>'
+  },
+  settings: {
+    label: 'Ustawienia',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>'
+  }
+}
+
+const canAccessMobilePanel = (id) => {
+  if (id === 'settings') return true
+  if (id === 'offers') return Boolean(authStore.offerPermissions?.canViewPanel)
+  return authStore.hasPanelAccess ? authStore.hasPanelAccess(id) : true
+}
+
+const mobileDockItems = computed(() => {
+  const subPool = ticketsStore.moduleMemory?.zgloszenia || ticketsStore.moduleMemory?.ekoen || ticketsStore.tickets || []
+  const myDept = authStore.userDepartment || 'SERWIS'
+  const ticketsBadge = authStore.isDev
+    ? subPool.filter(t => ['HOTLINE_TRIAGE', 'PENDING'].includes(String(t?.verification_status || '').toUpperCase())).length
+    : (authStore.can('tickets', 'hotlineTriage')
+      ? subPool.filter(t => String(t?.verification_status || '').toUpperCase() === 'HOTLINE_TRIAGE').length
+      : (myDept === 'INFOLINIA'
+        ? subPool.filter(t => ['HOTLINE_INFO_REQ', 'INFO_REQUESTED'].includes(String(t?.verification_status || '').toUpperCase())).length
+        : (authStore.can('tickets', 'verify')
+          ? subPool.filter(t => String(t?.verification_status || '').toUpperCase() === 'PENDING' && String(t?.target_department || 'SERWIS').toUpperCase() === myDept).length
+          : 0)))
+
+  const offersBadge = (authStore.isDev || authStore.isAdmin) ? (offersStore.kpiStats?.draftsCount || 0) : 0
+
+  const getBadgeForPanel = (id) => {
+    if (id === 'hotline') return hotlineStore.deptBadgeCount || 0
+    if (id === 'tickets') return ticketsBadge
+    if (id === 'offers') return offersBadge
+    if (id === 'settings') return settingsStore.totalFeedbackUnread || 0
+    return 0
   }
 
-  if (canAccess('tickets')) {
-    const subPool = ticketsStore.moduleMemory?.zgloszenia || ticketsStore.moduleMemory?.ekoen || ticketsStore.tickets || []
-    const myDept = authStore.userDepartment || 'SERWIS'
-    const pendingSubCnt = authStore.isDev
-      ? subPool.filter(t => ['HOTLINE_TRIAGE', 'PENDING'].includes(String(t?.verification_status || '').toUpperCase())).length
-      : (authStore.can('tickets', 'hotlineTriage')
-        ? subPool.filter(t => String(t?.verification_status || '').toUpperCase() === 'HOTLINE_TRIAGE').length
-        : (myDept === 'INFOLINIA'
-          ? subPool.filter(t => ['HOTLINE_INFO_REQ', 'INFO_REQUESTED'].includes(String(t?.verification_status || '').toUpperCase())).length
-          : (authStore.can('tickets', 'verify')
-            ? subPool.filter(t => String(t?.verification_status || '').toUpperCase() === 'PENDING' && String(t?.target_department || 'SERWIS').toUpperCase() === myDept).length
-            : 0)))
-
-    items.push({
-      id: 'tickets',
-      label: 'Zgłoszenia',
-      badge: pendingSubCnt,
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 10 22 10"/><line x1="9" x2="15" y1="15" y2="15"/></svg>'
-    })
-  }
-  if (canAccess('schedule')) {
-    items.push({
-      id: 'schedule',
-      label: 'Grafik',
-      badge: 0,
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>'
-    })
-  }
-  if (canAccess('map')) {
-    items.push({
-      id: 'map',
-      label: 'Mapa',
-      badge: 0,
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>'
-    })
-  }
-  if (canAccess('storage')) {
-    items.push({
-      id: 'storage',
-      label: 'Magazyn',
-      badge: 0,
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>'
-    })
-  }
-  return items
+  return bentoPanelOrder.value
+    .filter(id => DOCK_PANELS_META[id] && canAccessMobilePanel(id))
+    .map(id => ({
+      id,
+      label: DOCK_PANELS_META[id].label,
+      icon: DOCK_PANELS_META[id].icon,
+      badge: getBadgeForPanel(id)
+    }))
 })
 
 const resolveDesktopClassicHome = () => {
@@ -1291,6 +1378,13 @@ const installGasHistoryHandler = () => {
   } catch (_) {}
 }
 
+const scrollActiveMobileDockItemIntoView = () => {
+  nextTick(() => {
+    const activeEl = mobileDockScrollRef.value?.querySelector?.('[data-dock-active="true"]')
+    activeEl?.scrollIntoView?.({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+  })
+}
+
 const changeView = (viewName) => {
   if (viewName === 'offers' && !authStore.offerPermissions.canViewPanel) return
   if (!userGestureHistoryArmed && isAuthenticated.value) {
@@ -1306,6 +1400,7 @@ const changeView = (viewName) => {
     persistActiveView(viewName)
     syncHistoryForActiveView(viewName)
   }
+  scrollActiveMobileDockItemIntoView()
 }
 
 watch(currentActiveView, (nextView) => {
@@ -1313,6 +1408,7 @@ watch(currentActiveView, (nextView) => {
     persistActiveView(nextView)
     syncHistoryForActiveView(nextView)
   }
+  scrollActiveMobileDockItemIntoView()
 })
 
 // Natychmiastowy przeskok z Harmonogramu (lub dowolnego miejsca w aplikacji) prosto do Planera Tras Logistycznych
@@ -1590,6 +1686,7 @@ onMounted(() => {
   })
   const onPassiveViewportTouchEnd = () => scheduleViewportReprobe(110)
   window.__ekoenVpTouchEnd = onPassiveViewportTouchEnd
+  window.addEventListener('ekoen:bento-layout-updated', onBentoLayoutUpdatedEvent)
   window.addEventListener('resize', handleAppViewportResize)
   window.addEventListener('orientationchange', handleAppViewportResize)
   window.addEventListener('focusout', onPassiveViewportTouchEnd)
@@ -1618,6 +1715,7 @@ onBeforeUnmount(() => {
     viewportProbeObserver.disconnect()
     viewportProbeObserver = null
   }
+  window.removeEventListener('ekoen:bento-layout-updated', onBentoLayoutUpdatedEvent)
   window.removeEventListener('resize', handleAppViewportResize)
   window.removeEventListener('orientationchange', handleAppViewportResize)
   if (window.__ekoenVpTouchEnd) {
@@ -1814,6 +1912,9 @@ html, body {
 </style>
 
 <style scoped>
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
 .animate-fadeIn {
   animation: fadeIn 0.3s ease-out;
 }

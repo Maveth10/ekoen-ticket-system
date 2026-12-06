@@ -3252,6 +3252,8 @@ import { useOffersStore } from '../../stores/useOffersStore'
 import { useReportsStore } from '../../stores/useReportsStore'
 import { useStorageStore } from '../../stores/useStorageStore'
 import { useScheduleStore } from '../../stores/useScheduleStore'
+import { useTechniciansStore } from '../../stores/useTechniciansStore'
+import { buildInactiveTechLookup } from '../../composables/techStatus'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useHotlineStore } from '../../stores/useHotlineStore'
@@ -3291,6 +3293,8 @@ const offersStore = useOffersStore()
 const reportsStore = useReportsStore()
 const storageStore = useStorageStore()
 const scheduleStore = useScheduleStore()
+const techniciansStore = useTechniciansStore()
+const activeTechLookup = computed(() => buildInactiveTechLookup(techniciansStore.technicians || []))
 const settingsStore = useSettingsStore()
 const authStore = useAuthStore()
 const hotlineStore = useHotlineStore()
@@ -3410,9 +3414,16 @@ const canManageAttention = computed(() =>
   authStore.isDev || canVerifySubmissions.value || canHotlineTriage.value || authStore.roleLevel <= 3
 )
 
-const availableTechList = computed(() =>
-  scheduleStore.techList?.length > 0 ? scheduleStore.techList : (store.techList || [])
-)
+const allTechsForLookup = computed(() => [
+  ...(techniciansStore.technicians || []),
+  ...(scheduleStore.techList || []),
+  ...(store.techList || [])
+])
+
+const availableTechList = computed(() => {
+  const rawPool = scheduleStore.techList?.length > 0 ? scheduleStore.techList : (store.techList || [])
+  return rawPool.filter(t => activeTechLookup.value.isTechAllowed(t))
+})
 
 const normalizeTechCompare = (val) =>
   String(val || '')
@@ -3917,7 +3928,7 @@ const openStationAnalyticsIfValid = (t) => {
 const getTechName = (techId) => {
   if (!techId || !String(techId).trim()) return ''
   const needle = String(techId).trim().toLowerCase()
-  const hit = availableTechList.value.find(
+  const hit = allTechsForLookup.value.find(
     x => String(x.id || '').toLowerCase() === needle || String(x.name || x || '').toLowerCase() === needle
   )
   return formatAccountName(hit ? (hit.name || hit) : String(techId).trim())
@@ -3940,7 +3951,7 @@ const getV23TechPillStyle = (techId) => {
       : { backgroundColor: '#ffffff', color: '#64748b', borderColor: '#e2e8f0' }
   }
   const needle = String(techId).trim().toLowerCase()
-  const obj = availableTechList.value.find(
+  const obj = allTechsForLookup.value.find(
     x => String(x.id || '').toLowerCase() === needle || String(x.name || x || '').toLowerCase() === needle
   )
   const techColor = obj?.zone_color || obj?.color || '#94a3b8'
@@ -5391,7 +5402,9 @@ const openScheduleModalForTicket = (t) => {
   const todayIso = new Date().toISOString().slice(0, 10)
   quickScheduleInitData.value = {
     ticket_id: code,
-    technician_id: isTechnician.value ? (myTechId.value || myTechName.value || '') : (t.technician_id || ''),
+    technician_id: isTechnician.value
+      ? (myTechId.value || myTechName.value || '')
+      : (activeTechLookup.value.isTechAllowed(t.technician_id) ? (t.technician_id || '') : ''),
     title: [qp, t.city, t.title || t.subject].filter(Boolean).join(' • ') || 'Wizyta serwisowa',
     description: [t.city, t.address || t.street, t.description].filter(Boolean).join('\n'),
     event_type: 'service',
@@ -5932,9 +5945,11 @@ const gtClientsPool = computed(() =>
 )
 const gtAvailableTechNames = computed(() => {
   const s = new Set()
+  const { isTechAllowed } = activeTechLookup.value
   ;[...(gtStore.techs || []), ...(availableTechList.value || [])].forEach((t) => {
+    if (!isTechAllowed(t)) return
     const nm = formatAccountName(t?.name || t)
-    if (nm) s.add(nm)
+    if (nm && isTechAllowed(nm)) s.add(nm)
   })
   return Array.from(s).sort((a, b) => a.localeCompare(b, 'pl'))
 })

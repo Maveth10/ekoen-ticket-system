@@ -807,6 +807,13 @@
                       :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-700'"
                     >
                       <option value="">-- Nieprzypisany (Pula otwarta) --</option>
+                      <option
+                        v-if="internalTarget && form.technician && !availableTechNames.includes(form.technician)"
+                        :value="form.technician"
+                        disabled
+                      >
+                        {{ form.technician }} (Nieaktywny)
+                      </option>
                       <option v-for="tName in availableTechNames" :key="tName" :value="tName">{{ tName }}</option>
                     </select>
                   </div>
@@ -1241,6 +1248,7 @@ import { useAuthStore } from '../stores/useAuthStore'
 import { useSettingsStore } from '../stores/useSettingsStore'
 import { useTheme } from '../composables/useTheme'
 import { useModalIntelligence, normalizeShortQp } from '../composables/useModalIntelligence'
+import { buildInactiveTechLookup } from '../composables/techStatus'
 
 const CATEGORIES = [
   { id: 'AWARIA', label: 'Awaria' },
@@ -1409,44 +1417,63 @@ const switchCreationMode = (nextMode) => {
   }
 }
 
+const activeTechGuard = computed(() =>
+  buildInactiveTechLookup(techniciansStore.technicians || [])
+)
+
 const knownTechs = computed(() => {
   const byId = new Map()
-  const names = new Set()
+  const activeNames = new Set()
+  const { isTechAllowed } = activeTechGuard.value
+
   const reg = (t) => {
     if (!t) return
     if (typeof t === 'string') {
-      if (!/^[0-9a-f-]{24,}$/i.test(t.trim())) names.add(t.trim())
+      const clean = t.trim()
+      if (clean && !/^[0-9a-f-]{24,}$/i.test(clean) && isTechAllowed(clean)) {
+        activeNames.add(clean)
+      }
       return
     }
     const nm = String(t.name || '').trim()
     if (nm) {
-      names.add(nm)
       if (t.id) byId.set(String(t.id).toLowerCase(), nm)
+      if (isTechAllowed(t)) {
+        activeNames.add(nm)
+      }
     }
   }
-  ;(ticketsStore.techList || []).forEach(reg)
+
   ;(techniciansStore.technicians || []).forEach(reg)
+  ;(ticketsStore.techList || []).forEach(reg)
   ;(mapStore.techs || []).forEach(reg)
   ;(scheduleStore.techList || []).forEach(reg)
 
   return {
     byId,
-    names: Array.from(names).sort((a, b) => a.localeCompare(b, 'pl'))
+    names: Array.from(activeNames).sort((a, b) => a.localeCompare(b, 'pl'))
   }
 })
 
-const availableTechNames = computed(() => {
-  const arr = [...knownTechs.value.names]
-  if (form.value.technician && !arr.includes(form.value.technician)) {
-    arr.unshift(form.value.technician)
-  }
-  return arr
-})
+// Wyłącznie aktywni technicy — nieaktywni nigdy nie trafiają na listę wyboru
+const availableTechNames = computed(() => knownTechs.value.names)
 
 const resolveTechName = (raw) => {
   const first = String(raw || '').split(',')[0].trim()
   if (!first) return ''
   return knownTechs.value.byId.get(first.toLowerCase()) || (/^[0-9a-f-]{24,}$/i.test(first) ? '' : first)
+}
+
+// Zwraca pierwszego AKTYWNEGO opiekuna stacji (pomija osoby nieaktywne)
+const resolveActiveTechName = (raw) => {
+  const candidates = String(raw || '').split(/[,;/]+/).map(s => s.trim()).filter(Boolean)
+  for (const tok of candidates) {
+    const resolved = knownTechs.value.byId.get(tok.toLowerCase()) || (/^[0-9a-f-]{24,}$/i.test(tok) ? '' : tok)
+    if (resolved && activeTechGuard.value.isTechAllowed(resolved)) {
+      return resolved
+    }
+  }
+  return ''
 }
 
 // --- LOGIKA WYBORU STACJI DLA MASOWEJ AKCJI (GT) ---
@@ -1466,7 +1493,7 @@ const normalizedMassStations = computed(() => {
       city: String(s.city || '').trim(),
       street: [s.street, s.street_number].filter(Boolean).join(' ').trim(),
       model: String(s.model || '').trim(),
-      technician_id: resolveTechName(s.technician_id || '')
+      technician_id: resolveActiveTechName(s.technician_id || '')
     })
   })
   return Array.from(map.values())
@@ -1835,7 +1862,9 @@ const loadHistoryTicketIntoForm = (ht, mode = 'EDIT') => {
   form.value.qpId = qpVal
   form.value.evse = detectedEvse
   form.value.manufacturer = mdl
-  form.value.technician = resolveTechName(r.technician_id || r.technician) || resolveTechName(stRef?.techName)
+  form.value.technician = mode === 'REOPEN'
+    ? (resolveActiveTechName(r.technician_id || r.technician) || resolveActiveTechName(stRef?.techName))
+    : (resolveTechName(r.technician_id || r.technician) || resolveActiveTechName(stRef?.techName))
   form.value.city = r.city || stRef?.city || ''
   form.value.street = r.street || r.address || stRef?.street || ''
   form.value.zip = r.zip || r.postcode || stRef?.raw?.postcode || ''
@@ -1882,7 +1911,7 @@ const applyStation = (st, skipConflictCheck = false) => {
   form.value.street = st.street || ''
   form.value.zip = st.raw?.postcode || st.raw?.zip || ''
   if (!internalTarget.value) {
-    form.value.technician = resolveTechName(st.techName)
+    form.value.technician = resolveActiveTechName(st.techName)
   }
 
   const mdl = (st.model && st.model !== '-') ? st.model : ''
@@ -2016,6 +2045,7 @@ const removeFile = (idx) => {
 watch(() => props.show, (isOpen) => {
   if (!isOpen) return
   ensureReferenceData()
+  if (!techniciansStore.technicians?.length) techniciansStore.fetchTechniciansData?.(true)
   ticketsStore.ensureAllTicketPoolsLoaded?.()
   gtStore.fetchGroupTickets?.(true)
 

@@ -205,16 +205,22 @@ export const useHotlineStore = defineStore('hotline', () => {
     }
   }
 
+  const getSimulatedRoleParam = () => {
+    const auth = useAuthStore()
+    return auth.isSimulatingRole ? auth.userRole : ''
+  }
+
   // Dodaje podpisany wpis w 0 ms (Technik / Infolinia / Koordynator / Inny dział)
   const addPostOptimistic = async ({ threadId, message, attachment = null }) => {
     const idx = threads.value.findIndex(t => t.id === threadId || t.zgl_number === threadId)
     if (idx === -1) throw new Error('Nie znaleziono wątku.')
 
+    const targetUuid = threads.value[idx].id
     const sig = resolveMySignature()
     const nowIso = new Date().toISOString()
     const tempPost = {
-      id: `tmp_hp_${Date.now()}`,
-      thread_id: threads.value[idx].id,
+      id: `tmp_hp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      thread_id: targetUuid,
       zgl_number: threads.value[idx].zgl_number,
       author_email: sig.email,
       author_name: sig.name,
@@ -228,32 +234,35 @@ export const useHotlineStore = defineStore('hotline', () => {
       isPending: true
     }
 
-    const prevPosts = [...(threads.value[idx].posts || [])]
-    threads.value[idx].posts = [...prevPosts, tempPost]
+    threads.value[idx].posts = [...(threads.value[idx].posts || []), tempPost]
     threads.value[idx].last_activity_at = nowIso
     markThreadSeen(threads.value[idx])
     persistCache()
 
+    const simRole = getSimulatedRoleParam()
     activeWrites++
     try {
       const res = await enqueueSyncTask('hotline', () =>
         runGas('addHotlineForumPost', {
-          threadId: threads.value[idx].id,
-          zglNumber: threads.value[idx].zgl_number,
+          threadId: targetUuid,
+          zglNumber: threads.value[idx]?.zgl_number || '',
           message: tempPost.message,
+          simulatedRole: simRole,
           attachment: attachment ? { name: attachment.name, mimeType: attachment.mimeType, data: attachment.data } : null
         }),
       {
         onRollback: () => {
-          const rIdx = threads.value.findIndex(t => t.id === threadId)
-          if (rIdx > -1) threads.value[rIdx].posts = prevPosts
+          const rIdx = threads.value.findIndex(t => t.id === targetUuid)
+          if (rIdx > -1) {
+            threads.value[rIdx].posts = (threads.value[rIdx].posts || []).filter(p => p.id !== tempPost.id)
+          }
         }
       })
 
       if (res?.post) {
-        const hitIdx = threads.value.findIndex(t => t.id === threadId)
+        const hitIdx = threads.value.findIndex(t => t.id === targetUuid)
         if (hitIdx > -1) {
-          threads.value[hitIdx].posts = threads.value[hitIdx].posts.map(p =>
+          threads.value[hitIdx].posts = (threads.value[hitIdx].posts || []).map(p =>
             p.id === tempPost.id ? res.post : p
           )
           persistCache()
@@ -265,7 +274,7 @@ export const useHotlineStore = defineStore('hotline', () => {
     }
   }
 
-  // Koordynator przekazuje wątek na dział (np. SERWIS lub dowolny dział z sys_departments)
+  // Przekazanie wątku jednym kliknięciem z dropdownu na wybrany dział
   const dispatchThreadToDepartment = async ({ threadId, targetDepartment, note = '', overrides = {} }) => {
     const auth = useAuthStore()
     const ticketsStore = useTicketsStore()
@@ -275,8 +284,11 @@ export const useHotlineStore = defineStore('hotline', () => {
     const backup = JSON.parse(JSON.stringify(threads.value[idx]))
     const sig = resolveMySignature()
     const cleanDept = String(targetDepartment || 'SERWIS').toUpperCase()
-    const deptName = auth.departmentsMap?.[cleanDept]?.name || cleanDept
+    const deptName = cleanDept === 'INFOLINIA'
+      ? 'Infolinia / Call Center'
+      : (auth.departmentsMap?.[cleanDept]?.name || cleanDept)
     const nowIso = new Date().toISOString()
+    const nowShort = nowIso.slice(0, 16).replace('T', ' ')
 
     const sysPost = {
       id: `tmp_disp_${Date.now()}`,
@@ -293,26 +305,40 @@ export const useHotlineStore = defineStore('hotline', () => {
       created_at: nowIso
     }
 
+    const nextVerStat = cleanDept === 'INFOLINIA' ? 'HOTLINE_INFO_REQ' : 'PENDING'
+
     Object.assign(threads.value[idx], overrides, {
       ...(overrides.qp_id !== undefined ? { qp: overrides.qp_id } : {}),
       target_department: cleanDept,
-      verification_status: 'PENDING',
+      verification_status: nextVerStat,
       verification_note: note,
-      status: 'DO_WERYFIKACJI',
-      ticket_status: 'Do weryfikacji',
+      status: cleanDept === 'INFOLINIA' ? 'DO_UZUPELNIENIA_CC' : 'DO_WERYFIKACJI',
+      ticket_status: cleanDept === 'INFOLINIA' ? 'Do uzupełnienia (CC)' : 'Do weryfikacji',
       dispatched_at: nowIso,
       last_activity_at: nowIso,
-      posts: [...(threads.value[idx].posts || []), sysPost]
+      posts: [...(threads.value[idx].posts || []), sysPost],
+      lifecycle: [
+        ...(threads.value[idx].lifecycle || []),
+        {
+          stage: 'DISPATCHED',
+          phase: 'ZGL',
+          title: `Przekazano na dział: ${deptName}`,
+          desc: [note, `Wykonał(a): ${sig.name}`].filter(Boolean).join(' • '),
+          at: nowShort
+        }
+      ]
     })
     persistCache()
 
+    const simRole = getSimulatedRoleParam()
     activeWrites++
     try {
       const res = await runGas('dispatchHotlineThread', {
         threadId,
         targetDepartment: cleanDept,
         note,
-        overrides
+        overrides,
+        simulatedRole: simRole
       })
       ticketsStore.fetchTicketsData?.(true)
       return res
@@ -325,7 +351,7 @@ export const useHotlineStore = defineStore('hotline', () => {
     }
   }
 
-  // Koordynator podpina zgłoszenie pod inne istniejące zgłoszenie ZGL lub zlecenie QP-XXX-001
+  // Podpięcie zgłoszenia pod inne istniejące zgłoszenie ZGL lub zlecenie QP-XXX-001
   const mergeThreadIntoAnother = async ({ sourceThreadId, targetCodeOrId, note = '' }) => {
     const ticketsStore = useTicketsStore()
     const idx = threads.value.findIndex(t => t.id === sourceThreadId)
@@ -335,6 +361,7 @@ export const useHotlineStore = defineStore('hotline', () => {
     const sig = resolveMySignature()
     const cleanTargetCode = String(targetCodeOrId || '').replace(/^#/, '').trim().toUpperCase()
     const nowIso = new Date().toISOString()
+    const nowShort = nowIso.slice(0, 16).replace('T', ' ')
 
     threads.value[idx] = {
       ...threads.value[idx],
@@ -357,13 +384,29 @@ export const useHotlineStore = defineStore('hotline', () => {
           message: `Podpięto ten wątek pod istniejące zgłoszenie / zlecenie #${cleanTargetCode}${note ? '\nUwaga: ' + note : ''}`,
           created_at: nowIso
         }
+      ],
+      lifecycle: [
+        ...(threads.value[idx].lifecycle || []),
+        {
+          stage: 'MERGED',
+          phase: 'ZGL',
+          title: `Podpięto pod #${cleanTargetCode}`,
+          desc: [note, `Wykonał(a): ${sig.name}`].filter(Boolean).join(' • '),
+          at: nowShort
+        }
       ]
     }
     persistCache()
 
+    const simRole = getSimulatedRoleParam()
     activeWrites++
     try {
-      const res = await runGas('mergeHotlineThread', { sourceThreadId, targetCodeOrId: cleanTargetCode, note })
+      const res = await runGas('mergeHotlineThread', {
+        sourceThreadId,
+        targetCodeOrId: cleanTargetCode,
+        note,
+        simulatedRole: simRole
+      })
       await fetchForumData(true)
       ticketsStore.fetchTicketsData?.(true)
       return res
@@ -376,13 +419,14 @@ export const useHotlineStore = defineStore('hotline', () => {
     }
   }
 
-  // Zamknięcie wątku obsłużonego przez dział docelowy (np. Handlowy / Księgowość / Infolinia)
+  // Zamknięcie wątku obsłużonego przez dział docelowy
   const resolveDepartmentThread = async ({ threadId, note = '' }) => {
     const idx = threads.value.findIndex(t => t.id === threadId)
     if (idx === -1) return
     const backup = JSON.parse(JSON.stringify(threads.value[idx]))
     const sig = resolveMySignature()
     const nowIso = new Date().toISOString()
+    const nowShort = nowIso.slice(0, 16).replace('T', ' ')
 
     threads.value[idx] = {
       ...threads.value[idx],
@@ -405,14 +449,25 @@ export const useHotlineStore = defineStore('hotline', () => {
           message: `Oznaczono wątek jako obsłużony i zamknięty: ${note || 'Zrealizowano.'}`,
           created_at: nowIso
         }
+      ],
+      lifecycle: [
+        ...(threads.value[idx].lifecycle || []),
+        {
+          stage: 'RESOLVED_DEPT',
+          phase: 'ORDER',
+          title: 'Wątek obsłużony i zamknięty',
+          desc: [note, `Wykonał(a): ${sig.name}`].filter(Boolean).join(' • '),
+          at: nowShort
+        }
       ]
     }
     markThreadSeen(threads.value[idx])
     persistCache()
 
+    const simRole = getSimulatedRoleParam()
     activeWrites++
     try {
-      return await runGas('resolveHotlineDeptThread', { threadId, note })
+      return await runGas('resolveHotlineDeptThread', { threadId, note, simulatedRole: simRole })
     } catch (err) {
       threads.value.splice(idx, 1, backup)
       persistCache()
