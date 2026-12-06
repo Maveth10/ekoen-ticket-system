@@ -2,7 +2,7 @@
   <div
     id="app-root"
     :style="[accentCssVars, appRootViewportStyle]"
-    class="font-sans fixed left-0 right-0 w-full overflow-hidden flex flex-row transition-colors duration-300"
+    class="font-sans relative w-full overflow-hidden flex flex-col transition-colors duration-300"
     :class="isDark ? 'bg-[#0b1120] text-slate-100' : 'bg-[#f4f6f8] text-slate-800'"
   >
     <!-- Niewidoczna sonda pełnej ramki do pomiaru realnie widocznej części ekranu telefonu (także wewnątrz iframe GAS) -->
@@ -19,7 +19,7 @@
     <!-- ========================================== -->
     <div
       v-if="!isAuthenticated"
-      class="fixed inset-0 z-[999999] flex flex-col items-center justify-center font-sans p-4 transition-colors"
+      class="absolute inset-0 z-[999999] flex flex-col items-center justify-center font-sans p-4 transition-colors"
       :class="isDark ? 'bg-[#0b1120]' : 'bg-slate-50'"
     >
       <div class="absolute inset-0 overflow-hidden pointer-events-none">
@@ -204,8 +204,65 @@
     <!-- ========================================== -->
     <template v-if="isAuthenticated">
 
-      <!-- WIDOK A: PANEL WEWNĘTRZNY -->
-      <template v-if="['DEV', 'ADMIN', 'MANAGER', 'DISPATCHER', 'TECHNICIAN', 'HOTLINE', 'AUDITOR', 'SUBCONTRACTOR', 'EMPLOYEE'].includes(userRole)">
+      <!-- DISCORD-STYLE PASEK PODGLĄDU APLIKACJI JAKO INNA ROLA / UŻYTKOWNIK (TYLKO REALNY DEV) -->
+      <div
+        v-if="authStore.isSimulatingRole"
+        class="shrink-0 w-full bg-indigo-600 text-white px-3 sm:px-5 py-1.5 z-[250] shadow-md border-b border-indigo-400/40 flex items-center justify-between gap-2 flex-wrap text-xs select-none"
+      >
+        <div class="flex items-center gap-2 min-w-0 flex-wrap">
+          <span class="px-2 py-0.5 rounded-md bg-white/20 font-black text-[9.5px] uppercase tracking-widest shrink-0">
+            Podgląd widoku
+          </span>
+
+          <select
+            :value="authStore.userRole"
+            @change="onChangeSimulatedRole($event.target.value)"
+            class="h-7 px-2.5 rounded-lg bg-indigo-950/70 border border-indigo-300/40 text-white text-[11px] font-black uppercase tracking-wider outline-none cursor-pointer"
+          >
+            <option
+              v-for="rOpt in authStore.rolesList.filter(r => r.role_key !== 'DEV')"
+              :key="rOpt.role_key"
+              :value="rOpt.role_key"
+              class="bg-slate-900 text-white"
+            >
+              Rola: {{ rOpt.label }} ({{ rOpt.role_key }})
+            </option>
+          </select>
+
+          <span
+            v-if="authStore.previewState?.targetEmail"
+            class="px-2 py-0.5 rounded-lg bg-indigo-950/55 border border-indigo-300/30 font-mono text-[10.5px] font-bold truncate max-w-[200px]"
+          >
+            Konto: {{ authStore.previewState.targetEmail }}
+          </span>
+
+          <span class="hidden md:inline text-[11px] font-semibold text-indigo-100 truncate">
+            • {{ authStore.isClientPortalRole ? 'Widok Portalu Klienta B2B' : `Widzisz dokładnie te panele i przyciski, do których ma dostęp ta rola` }}
+          </span>
+        </div>
+
+        <div class="flex items-center gap-1.5 ml-auto shrink-0">
+          <button
+            type="button"
+            @click="exitRolePreviewToIam"
+            class="h-7 px-2.5 rounded-lg bg-indigo-950/55 hover:bg-indigo-950 border border-indigo-300/35 text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors hidden sm:inline-flex items-center"
+          >
+            Edytuj tę rolę
+          </button>
+          <button
+            type="button"
+            @click="exitRolePreview"
+            class="h-7 px-3 rounded-lg bg-white text-indigo-900 hover:bg-indigo-50 text-[10.5px] font-black uppercase tracking-wider shadow-xs cursor-pointer transition-all"
+          >
+            ✕ Wróć do DEV
+          </button>
+        </div>
+      </div>
+
+      <div class="flex-1 min-h-0 w-full relative overflow-hidden flex flex-row">
+
+      <!-- WIDOK A: PANEL WEWNĘTRZNY (OBSŁUGUJE WSZYSTKIE ROLE WEWNĘTRZNE I WŁASNE ROLE DEV) -->
+      <template v-if="!authStore.isClientPortalRole">
         <div class="flex h-full w-full relative">
 
           <!-- 1. PASEK BOCZNY DESKTOP (>= 1024px: zawsze w Klasycznym ORAZ dla Ofert/Analityki w Bento Desktop) -->
@@ -261,8 +318,8 @@
               }"
             >
               <CompactView
-                :userRole="userRole"
-                :userEmail="userEmail"
+                :userRole="authStore.userRole"
+                :userEmail="authStore.user?.email || userEmail"
                 @switch-view="changeView"
                 @toggle-ui="setUiMode('classic')"
                 @logout="handleLogout"
@@ -383,9 +440,11 @@
       </template>
 
       <!-- WIDOK B: PORTAL KLIENTA -->
-      <template v-else-if="['CLIENT', 'CLIENT VIP', 'CLIENT REGULAR'].includes(userRole)">
-        <ClientPortal class="w-full h-full" :userEmail="userEmail" :isGuest="isGuest" @logout="handleLogout" />
+      <template v-else>
+        <ClientPortal class="w-full h-full" :userEmail="authStore.user?.email || userEmail" :isGuest="isGuest" @logout="handleLogout" />
       </template>
+
+      </div>
 
       <!-- GLOBALNY POPUP NOWEJ WIADOMOŚCI W CZACIE FEEDBACKOWYM -->
       <Teleport to="body">
@@ -621,8 +680,8 @@ const isVirtualKeyboardLikelyOpen = (visH, fullH) => {
 const applyMeasuredVisibleViewport = (topPx, heightPx, fullFrameH = 0) => {
   if (!heightPx || heightPx < 200) return
   if (isVirtualKeyboardLikelyOpen(heightPx, fullFrameH || window.innerHeight)) return
-  visibleViewportTop.value = Math.max(0, Math.round(topPx))
-  visibleViewportHeight.value = Math.round(heightPx)
+  visibleViewportTop.value = Math.max(0, Math.floor(topPx))
+  visibleViewportHeight.value = Math.floor(heightPx)
 }
 
 const syncFromVisualViewport = () => {
@@ -680,12 +739,12 @@ const initViewportProbeObserver = () => {
 const appRootViewportStyle = computed(() => {
   if (visibleViewportHeight.value > 200) {
     return {
-      top: `${visibleViewportTop.value}px`,
+      marginTop: `${visibleViewportTop.value}px`,
       height: `${visibleViewportHeight.value}px`
     }
   }
   return {
-    top: '0px',
+    marginTop: '0px',
     height: '100dvh'
   }
 })
@@ -845,6 +904,9 @@ const onWindowEdgeTouchStart = (e) => {
     startY: t.clientY,
     startTime: Date.now()
   }
+  window.addEventListener('touchmove', onWindowEdgeTouchMove, { passive: false })
+  window.addEventListener('touchend', onWindowEdgeTouchEnd, { passive: true })
+  window.addEventListener('touchcancel', onWindowEdgeTouchEnd, { passive: true })
 }
 
 const onWindowEdgeTouchMove = (e) => {
@@ -884,6 +946,9 @@ const onWindowEdgeTouchEnd = (e) => {
   }
   edgeSwipeState.active = false
   edgeSwipeState.locked = false
+  window.removeEventListener('touchmove', onWindowEdgeTouchMove)
+  window.removeEventListener('touchend', onWindowEdgeTouchEnd)
+  window.removeEventListener('touchcancel', onWindowEdgeTouchEnd)
 }
 
 // --- STANY NAWIGACJI I OFFSETU JĘZYCZKA BENTO WZGLĘDEM SIDEBARA ---
@@ -956,6 +1021,54 @@ const enforceDefaultGreenForNonDev = () => {
     }
   }
 }
+
+const ensureAccessibleViewForSimulatedRole = () => {
+  if (!isAuthenticated.value || authStore.isClientPortalRole) return
+  const cur = currentActiveView.value
+  if (cur === 'dashboard' || cur === 'settings') return
+  if (cur === 'offers' && !authStore.offerPermissions.canViewPanel) {
+    currentActiveView.value = resolveHomeView()
+    return
+  }
+  if (!authStore.hasPanelAccess(cur)) {
+    const fallbackOrder = ['map', 'tickets', 'schedule', 'stations', 'storage', 'clients', 'technicians', 'billings', 'analytics']
+    const firstAllowed = fallbackOrder.find(k => authStore.hasPanelAccess(k)) || 'settings'
+    currentActiveView.value = (isMobileViewport.value || uiMode.value === 'modern') ? 'dashboard' : firstAllowed
+  }
+}
+
+const onChangeSimulatedRole = (nextRoleKey) => {
+  authStore.startRolePreview({ role: nextRoleKey, panels: '@ROLE', targetEmail: '' })
+}
+
+const exitRolePreview = () => {
+  const ret = authStore.stopRolePreview()
+  settingsStore.loadSettings()
+  if (ret && VALID_INTERNAL_VIEWS.has(ret)) {
+    changeView(ret)
+  }
+}
+
+const exitRolePreviewToIam = () => {
+  const inspectedRole = authStore.userRole
+  authStore.stopRolePreview()
+  settingsStore.loadSettings()
+  try { sessionStorage.setItem('ekoen_iam_focus_role', inspectedRole) } catch (_) {}
+  changeView('settings')
+  window.dispatchEvent(new CustomEvent('ekoen:open-iam-role', { detail: inspectedRole }))
+}
+
+watch(
+  () => [authStore.userRole, authStore.user?.panels, authStore.isSimulatingRole],
+  () => {
+    enforceDefaultGreenForNonDev()
+    if (authStore.isSimulatingRole) {
+      ensureAccessibleViewForSimulatedRole()
+    } else if (authStore.isRealDev) {
+      settingsStore.loadSettings()
+    }
+  }
+)
 enforceDefaultGreenForNonDev()
 
 const ACTIVE_VIEW_STORAGE_KEY = 'ekoen_active_view'
@@ -1262,7 +1375,7 @@ const TRASH_TRACKED_DELETE_FNS = new Set([
 ])
 
 const getActiveTrashActor = () =>
-  authStore.user?.email || authStore.user?.username || userEmail.value || ''
+  authStore.realUser?.email || authStore.user?.email || userEmail.value || ''
 
 const wrapGasRunnerWithActor = (runner) => {
   if (!runner || typeof runner !== 'object' || runner.__trashActorWrapped) return runner
@@ -1439,9 +1552,6 @@ onMounted(() => {
   window.visualViewport?.addEventListener('scroll', handleAppViewportResize)
   window.addEventListener('pointerdown', armHistoryOnFirstUserGesture, true)
   window.addEventListener('touchstart', onWindowEdgeTouchStart, { passive: true })
-  window.addEventListener('touchmove', onWindowEdgeTouchMove, { passive: false })
-  window.addEventListener('touchend', onWindowEdgeTouchEnd, { passive: true })
-  window.addEventListener('touchcancel', onWindowEdgeTouchEnd, { passive: true })
   window.addEventListener('ekoen:open-logistics', handleOpenLogisticsJump)
   window.addEventListener('ekoen:switch-view', handleGlobalSwitchView)
   window.addEventListener('ekoen:clear-tech-shortcut', handleExternalClearTechShortcut)
@@ -1595,28 +1705,22 @@ function grantAccess(userData, isSessionRestore = false) {
     localStorage.setItem('ekoen_auth_token', String(userData.token))
   }
 
-  authStore.user = {
+  authStore.applyExternalLoginSession({
     username: resolvedEmail,
     email: resolvedEmail,
     role: normalizedRole,
-    panels: userData.panels || '*',
+    panels: userData.panels !== undefined ? userData.panels : '@ROLE',
+    roleDef: userData.roleDef || null,
     settings: parsedSettings
-  }
-
-  localStorage.setItem('ekoen_user_session', JSON.stringify({
-    username: resolvedEmail,
-    email: resolvedEmail,
-    role: normalizedRole,
-    panels: authStore.user.panels
-  }))
-  sessionStorage.setItem('user_panels', authStore.user.panels)
+  })
 
   if (parsedSettings && Object.keys(parsedSettings).length > 0) {
     settingsStore.hydrateAllFromCloud(parsedSettings)
   }
   enforceDefaultGreenForNonDev()
   settingsStore.pullCloudSettings(resolvedEmail)
-  if (!['CLIENT', 'CLIENT VIP', 'CLIENT REGULAR'].includes(normalizedRole)) {
+  authStore.refreshMyPermissions()
+  if (!authStore.isClientPortalRole) {
     settingsStore.initFeedbackSync()
   }
 
@@ -1652,10 +1756,8 @@ html, body {
   margin: 0;
   padding: 0;
   width: 100%;
-  height: 100%;
-  height: 100dvh;
-  overflow: hidden;
-  overscroll-behavior: none;
+  overflow-x: hidden;
+  overscroll-behavior-y: auto;
 }
 
 .ekoen-panel-slot > * {

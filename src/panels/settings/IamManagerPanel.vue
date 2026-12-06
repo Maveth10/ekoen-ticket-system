@@ -1,0 +1,1041 @@
+<template>
+  <div class="p-4 sm:p-8 animate-fadeIn space-y-5">
+    <!-- NAGŁÓWEK MODUŁU IAM (DEV) -->
+    <div class="flex items-start justify-between gap-3 flex-wrap">
+      <div>
+        <h2 class="text-base sm:text-lg font-black flex items-center gap-2.5" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+          <svg class="w-5 h-5 text-[var(--acc)] shrink-0" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>Użytkownicy, Role i Matryca Uprawnień (IAM)</span>
+        </h2>
+        <p class="text-xs text-slate-400 font-semibold mt-1">
+          Twórz własne role, konfiguruj szczegółowe uprawnienia w każdym z 10 paneli i testuj widok aplikacji jednym kliknięciem.
+        </p>
+      </div>
+
+      <div class="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
+        <div
+          class="flex p-1 rounded-xl border flex-1 sm:flex-initial"
+          :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-100 border-slate-200'"
+        >
+          <button
+            type="button"
+            @click="activeSubTab = 'roles'"
+            class="flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap"
+            :class="activeSubTab === 'roles' ? 'bg-[var(--acc)] text-white shadow-2xs' : 'text-slate-400 hover:text-slate-200'"
+          >
+            Role i Matryca ({{ authStore.rolesList.length }})
+          </button>
+          <button
+            type="button"
+            @click="activeSubTab = 'users'"
+            class="flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap"
+            :class="activeSubTab === 'users' ? 'bg-[var(--acc)] text-white shadow-2xs' : 'text-slate-400 hover:text-slate-200'"
+          >
+            Użytkownicy ({{ authStore.iamUsers.length }})
+          </button>
+        </div>
+
+        <button
+          type="button"
+          :disabled="authStore.isIamLoading"
+          @click="authStore.fetchIamData(false)"
+          class="h-9 px-3 rounded-xl border text-xs font-extrabold hover:border-[var(--acc)] hover:text-[var(--acc)] transition-colors cursor-pointer shrink-0"
+          :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
+          title="Odśwież listę ról i użytkowników z bazy"
+        >
+          ↻
+        </button>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- ZAKŁADKA A: KREATOR RÓL I MATRYCA UPRAWNIEŃ W 10 PANELACH           -->
+    <!-- =================================================================== -->
+    <div v-if="activeSubTab === 'roles'" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- LEWA KOLUMNA: LISTA RÓL + TWORZENIE NOWEJ ROLI -->
+      <div class="lg:col-span-4 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-black uppercase tracking-widest text-slate-400">
+            Zdefiniowane role ({{ authStore.rolesList.length }})
+          </span>
+          <button
+            type="button"
+            @click="startCreateNewRole()"
+            class="px-3 py-1.5 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer shadow-xs"
+          >
+            + Nowa rola
+          </button>
+        </div>
+
+        <!-- Poziomy pasek na telefonie / pionowa lista na PC -->
+        <div class="flex lg:flex-col gap-2 overflow-x-auto lg:overflow-visible no-scrollbar pb-1 lg:pb-0">
+          <div
+            v-for="r in authStore.rolesList"
+            :key="r.role_key"
+            @click="selectRoleForEdit(r)"
+            class="min-w-[205px] lg:min-w-0 p-3 rounded-2xl border cursor-pointer transition-all flex items-center justify-between gap-2.5 shrink-0"
+            :class="roleDraft.role_key === r.role_key && !isCreatingNewRole
+              ? 'border-[var(--acc)] bg-[var(--acc-soft)] shadow-2xs'
+              : (isDark ? 'bg-[#0b1120]/70 border-slate-800 hover:border-slate-700' : 'bg-slate-50/90 border-slate-200 hover:bg-white')"
+          >
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: r.color_hex || '#58b347' }"></span>
+                <span class="text-xs font-black truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                  {{ r.label }}
+                </span>
+              </div>
+              <div class="flex items-center gap-1.5 mt-1 text-[10px] font-mono text-slate-400">
+                <span class="font-bold">{{ r.role_key }}</span>
+                <span>•</span>
+                <span>L{{ r.level ?? 6 }}</span>
+                <span>•</span>
+                <span>{{ countUsersWithRole(r.role_key) }} kont</span>
+              </div>
+            </div>
+
+            <button
+              v-if="r.role_key !== 'DEV'"
+              type="button"
+              @click.stop="triggerDiscordPreview({ role: r.role_key })"
+              class="px-2 py-1 rounded-lg border text-[9.5px] font-black uppercase tracking-wider shrink-0 transition-colors cursor-pointer"
+              :class="isDark
+                ? 'bg-indigo-500/15 border-indigo-500/40 text-indigo-300 hover:bg-indigo-600 hover:text-white'
+                : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-600 hover:text-white'"
+              :title="`Podejrzyj aplikację jako rola ${r.label}`"
+            >
+              Podgląd
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PRAWA KOLUMNA: EDYTOR WYBRANEJ ROLI I MATRYCA 10 PANELI -->
+      <div
+        class="lg:col-span-8 rounded-2xl border p-4 sm:p-5 space-y-5"
+        :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50/70 border-slate-200'"
+      >
+        <!-- Pasek tytułowy edytora roli + przycisk Podglądu Discord -->
+        <div class="flex items-center justify-between gap-3 flex-wrap pb-3.5 border-b" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <input
+              type="color"
+              v-model="roleDraft.color_hex"
+              :disabled="isEditingLockedDev"
+              class="w-9 h-9 rounded-xl border-0 p-0.5 cursor-pointer bg-transparent shrink-0"
+              title="Wybierz kolor plakietki roli"
+            />
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h3 class="text-sm sm:text-base font-black truncate" :class="isDark ? 'text-white' : 'text-slate-900'">
+                  {{ isCreatingNewRole ? 'Tworzenie nowej roli' : roleDraft.label }}
+                </h3>
+                <span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-black" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'">
+                  {{ roleDraft.role_key || 'NOWA_ROLA' }}
+                </span>
+              </div>
+              <p class="text-[11px] font-semibold text-slate-400 mt-0.5">
+                {{ isEditingLockedDev ? 'Rola nadrzędna Poziomu 0 — posiada pełny dostęp administracyjny i deweloperski.' : 'Zaznacz poniżej dokładnie te moduły i akcje, które mają być dostępne dla tej roli.' }}
+              </p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 flex-wrap ml-auto">
+            <button
+              v-if="!isCreatingNewRole && !isEditingLockedDev"
+              type="button"
+              @click="triggerDiscordPreview({ role: roleDraft.role_key })"
+              class="h-9 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black uppercase tracking-wider shadow-sm cursor-pointer transition-all flex items-center gap-1.5"
+            >
+              <span>👁 Podgląd jako: {{ roleDraft.label }}</span>
+            </button>
+
+            <button
+              v-if="!isCreatingNewRole"
+              type="button"
+              @click="cloneCurrentRole"
+              class="h-9 px-3 rounded-xl border text-[11px] font-extrabold hover:border-[var(--acc)] hover:text-[var(--acc)] cursor-pointer transition-colors"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
+            >
+              Klonuj rolę
+            </button>
+
+            <button
+              v-if="!isCreatingNewRole && roleDraft.is_system !== 'TAK' && !isEditingLockedDev"
+              type="button"
+              @click="promptDeleteRole"
+              class="h-9 px-3 rounded-xl border border-rose-500/35 bg-rose-500/10 hover:bg-rose-600 text-rose-500 hover:text-white text-[11px] font-black uppercase cursor-pointer transition-colors"
+            >
+              Usuń rolę
+            </button>
+          </div>
+        </div>
+
+        <!-- Pola podstawowe roli -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div class="sm:col-span-5">
+            <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Nazwa wyświetlana roli *</label>
+            <input
+              v-model="roleDraft.label"
+              :disabled="isEditingLockedDev"
+              @input="onRoleLabelInput"
+              type="text"
+              placeholder="np. Księgowość / Starszy Serwisant"
+              class="w-full h-10 px-3.5 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)]"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+            />
+          </div>
+
+          <div class="sm:col-span-3">
+            <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Kod systemowy</label>
+            <input
+              v-model="roleDraft.role_key"
+              :disabled="!isCreatingNewRole"
+              type="text"
+              placeholder="np. KSIEGOWOSC"
+              class="w-full h-10 px-3 rounded-xl border font-mono text-xs font-black uppercase focus:outline-none focus:border-[var(--acc)] disabled:opacity-60"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
+            />
+          </div>
+
+          <div class="sm:col-span-2">
+            <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Poziom (1–12)</label>
+            <input
+              v-model.number="roleDraft.level"
+              :disabled="isEditingLockedDev"
+              type="number"
+              min="1"
+              max="15"
+              class="w-full h-10 px-3 rounded-xl border font-mono text-xs font-black text-center focus:outline-none focus:border-[var(--acc)]"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+            />
+          </div>
+
+          <div class="sm:col-span-2">
+            <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Typ portalu</label>
+            <select
+              v-model="roleDraft.portal_type"
+              :disabled="isEditingLockedDev"
+              class="w-full h-10 px-2.5 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+            >
+              <option value="INTERNAL">Wewnętrzny</option>
+              <option value="CLIENT_PORTAL">Portal Klienta</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Szybkie szablony uprawnień -->
+        <div v-if="!isEditingLockedDev && roleDraft.portal_type !== 'CLIENT_PORTAL'" class="flex items-center justify-between gap-2 flex-wrap">
+          <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Szybki szablon matrycy:</span>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button
+              v-for="pr in [
+                { id: 'FULL', label: 'Pełny (Admin)' },
+                { id: 'DISPATCHER', label: 'Dyspozytor' },
+                { id: 'HOTLINE', label: 'Infolinia' },
+                { id: 'TECHNICIAN', label: 'Technik' },
+                { id: 'AUDITOR', label: 'Tylko odczyt' },
+                { id: 'CLIENT', label: 'Wyczyść wszystko' }
+              ]"
+              :key="pr.id"
+              type="button"
+              @click="applyPresetToDraft(pr.id)"
+              class="px-2.5 py-1 rounded-lg border text-[10px] font-extrabold cursor-pointer transition-colors hover:border-[var(--acc)] hover:text-[var(--acc)]"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+            >
+              {{ pr.label }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Info dla ról Portalu Klienta -->
+        <div
+          v-if="roleDraft.portal_type === 'CLIENT_PORTAL'"
+          class="p-4 rounded-2xl border border-sky-500/35 bg-sky-500/10 text-xs font-bold leading-relaxed"
+          :class="isDark ? 'text-sky-200' : 'text-sky-900'"
+        >
+          Konto z typem <strong>Portal Klienta B2B</strong> po zalogowaniu trafia wyłącznie do odizolowanego Portalu Klienta (widzi tylko swoje stacje QP, oś czasu postępu prac i formularz nowego zgłoszenia do weryfikacji — bez dostępu do wewnętrznych tabel EKOEN).
+        </div>
+
+        <!-- MATRYCA MOŻLIWOŚCI W KAŻDYM Z 10 PANELI -->
+        <div v-else class="space-y-2.5">
+          <div
+            v-for="mod in SYSTEM_MODULES_SCHEMA"
+            :key="mod.key"
+            class="rounded-2xl border p-3.5 transition-colors"
+            :class="roleDraft.permissions?.[mod.key]?.view
+              ? (isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-2xs')
+              : (isDark ? 'bg-slate-900/40 border-slate-800/80 opacity-65' : 'bg-slate-100/70 border-slate-200/70 opacity-70')"
+          >
+            <div class="flex items-center justify-between gap-2 mb-2.5">
+              <label class="flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  :disabled="isEditingLockedDev"
+                  :checked="Boolean(roleDraft.permissions?.[mod.key]?.view)"
+                  @change="toggleModuleView(mod.key, $event.target.checked)"
+                  class="w-4 h-4 rounded accent-[var(--acc)]"
+                />
+                <span class="text-xs font-black uppercase tracking-wider" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                  {{ mod.label }}
+                </span>
+              </label>
+
+              <button
+                v-if="!isEditingLockedDev"
+                type="button"
+                @click="toggleAllActionsInModule(mod)"
+                class="text-[10px] font-extrabold text-[var(--acc)] hover:underline cursor-pointer"
+              >
+                {{ areAllModuleActionsOn(mod) ? 'Odznacz moduł' : 'Wszystkie w module' }}
+              </button>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                v-for="act in mod.actions"
+                :key="act.key"
+                type="button"
+                :disabled="isEditingLockedDev"
+                @click="toggleModuleAction(mod.key, act.key)"
+                class="px-2.5 py-1.5 rounded-xl border text-[10.5px] font-bold transition-all cursor-pointer disabled:cursor-default flex items-center gap-1.5"
+                :class="roleDraft.permissions?.[mod.key]?.[act.key]
+                  ? 'border-[var(--acc)] bg-[var(--acc-soft)] text-[var(--acc)] font-black'
+                  : (isDark ? 'border-slate-800 bg-[#0b1120] text-slate-400 hover:border-slate-700' : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-white')"
+              >
+                <span class="w-1.5 h-1.5 rounded-full" :class="roleDraft.permissions?.[mod.key]?.[act.key] ? 'bg-[var(--acc)]' : 'bg-slate-400/50'"></span>
+                <span>{{ act.label }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Zapis roli -->
+        <div v-if="!isEditingLockedDev" class="pt-3 border-t flex items-center justify-end gap-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
+          <button
+            v-if="isCreatingNewRole"
+            type="button"
+            @click="selectRoleForEdit(authStore.rolesList[1] || authStore.rolesList[0])"
+            class="h-10 px-4 rounded-xl border text-xs font-extrabold cursor-pointer"
+            :class="isDark ? 'border-slate-700 text-slate-300' : 'border-slate-200 bg-white text-slate-600'"
+          >
+            Anuluj
+          </button>
+          <button
+            type="button"
+            :disabled="isSavingRole || !roleDraft.label.trim()"
+            @click="handleSaveRole"
+            class="h-10 px-6 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-50 transition-all"
+          >
+            {{ isSavingRole ? 'Zapisywanie...' : (isCreatingNewRole ? 'Utwórz nową rolę' : 'Zapisz uprawnienia roli') }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- ZAKŁADKA B: KONTA UŻYTKOWNIKÓW (ZMIANA RÓL, RESET HASEŁ, PODGLĄD)    -->
+    <!-- =================================================================== -->
+    <div v-else class="space-y-4">
+      <div
+        class="p-3.5 rounded-2xl border flex flex-wrap items-center gap-2.5"
+        :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200'"
+      >
+        <div class="flex-1 min-w-[200px] relative">
+          <input
+            v-model="userSearchQuery"
+            type="search"
+            placeholder="Szukaj po adresie e-mail, loginie lub roli..."
+            class="w-full h-9 px-3.5 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)]"
+            :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
+          />
+        </div>
+
+        <select
+          v-model="userRoleFilter"
+          class="h-9 px-3 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+          :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-700'"
+        >
+          <option value="ALL">Wszystkie role ({{ authStore.iamUsers.length }})</option>
+          <option v-for="r in authStore.rolesList" :key="'flt_' + r.role_key" :value="r.role_key">
+            {{ r.label }} ({{ countUsersWithRole(r.role_key) }})
+          </option>
+        </select>
+
+        <button
+          type="button"
+          @click="openUserModal(null)"
+          class="h-9 px-4 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider cursor-pointer shadow-xs whitespace-nowrap"
+        >
+          + Dodaj użytkownika
+        </button>
+      </div>
+
+      <!-- WIDOK KART NA TELEFONIE (< 768px) -->
+      <div class="md:hidden space-y-2.5">
+        <div
+          v-for="u in filteredUsers"
+          :key="'mu_' + u.id"
+          class="p-3.5 rounded-2xl border space-y-3"
+          :class="isDark ? 'bg-[#0b1120]/75 border-slate-800' : 'bg-white border-slate-200 shadow-2xs'"
+        >
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-xs font-black truncate" :class="isDark ? 'text-white' : 'text-slate-900'">
+                {{ formatAccountName(u.email) }}
+              </div>
+              <div class="text-[10.5px] font-mono text-slate-400 truncate">{{ u.email }}</div>
+            </div>
+            <span
+              class="px-2 py-0.5 rounded-md text-[9px] font-black uppercase border shrink-0"
+              :class="u.status === 'SUSPENDED'
+                ? 'bg-rose-500/15 text-rose-400 border-rose-500/35'
+                : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35'"
+            >
+              {{ u.status === 'SUSPENDED' ? 'Zawieszone' : 'Aktywne' }}
+            </span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <select
+              :value="u.role"
+              :disabled="isOwnDevAccount(u.email)"
+              @change="quickChangeUserRole(u, $event.target.value)"
+              class="h-9 px-2.5 rounded-xl border text-xs font-black focus:outline-none focus:border-[var(--acc)] disabled:opacity-60"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+            >
+              <option v-for="r in authStore.rolesList" :key="r.role_key" :value="r.role_key">{{ r.label }}</option>
+            </select>
+
+            <button
+              v-if="!isOwnDevAccount(u.email)"
+              type="button"
+              @click="triggerDiscordPreview({ role: u.role, panels: u.allowed_panels, targetEmail: u.email })"
+              class="h-9 px-3 rounded-xl bg-indigo-600 text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer"
+            >
+              👁 Podgląd konta
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between gap-2 pt-2 border-t text-[10.5px]" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+            <span class="text-slate-400 font-semibold">
+              Hasło: <strong :class="u.hasPassword ? 'text-emerald-500' : 'text-amber-500'">{{ u.hasPassword ? 'Ustawione' : '1. logowanie' }}</strong>
+            </span>
+            <div class="flex items-center gap-1.5">
+              <button type="button" @click="openUserModal(u)" class="px-2.5 py-1 rounded-lg border font-bold cursor-pointer" :class="isDark ? 'border-slate-700 text-slate-200' : 'border-slate-200 text-slate-700'">Edytuj</button>
+              <button v-if="u.hasPassword" type="button" @click="promptResetPassword(u)" class="px-2.5 py-1 rounded-lg border font-bold text-amber-500 cursor-pointer" :class="isDark ? 'border-slate-700' : 'border-slate-200'">Reset hasła</button>
+              <button v-if="!isOwnDevAccount(u.email)" type="button" @click="promptDeleteUser(u)" class="px-2 py-1 rounded-lg border font-bold text-rose-500 cursor-pointer" :class="isDark ? 'border-slate-700' : 'border-slate-200'">✕</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TABELA UŻYTKOWNIKÓW NA DESKTOPIE (>= 768px) -->
+      <div class="hidden md:block rounded-2xl border overflow-hidden" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="border-b text-[10px] font-black uppercase tracking-widest" :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'">
+            <tr>
+              <th class="py-3 px-4">Użytkownik / E-mail</th>
+              <th class="py-3 px-3 w-56">Przypisana Rola</th>
+              <th class="py-3 px-3 w-40">Zakres paneli</th>
+              <th class="py-3 px-3 w-28">Status</th>
+              <th class="py-3 px-3 w-36">Hasło / Logowanie</th>
+              <th class="py-3 px-4 w-56 text-right">Akcje DEV</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
+            <tr
+              v-for="(u, idx) in filteredUsers"
+              :key="u.id"
+              class="transition-colors hover:bg-[var(--acc-soft)]"
+              :class="isDark ? (idx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800/75') : (idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/90')"
+            >
+              <td class="py-3 px-4">
+                <div class="font-extrabold" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                  {{ formatAccountName(u.email) }}
+                </div>
+                <div class="font-mono text-[10.5px] text-slate-400">{{ u.email }}</div>
+              </td>
+
+              <td class="py-3 px-3">
+                <select
+                  :value="u.role"
+                  :disabled="isOwnDevAccount(u.email)"
+                  @change="quickChangeUserRole(u, $event.target.value)"
+                  class="w-full h-8 px-2.5 rounded-xl border text-[11px] font-black focus:outline-none focus:border-[var(--acc)] cursor-pointer disabled:opacity-60"
+                  :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                >
+                  <option v-for="r in authStore.rolesList" :key="r.role_key" :value="r.role_key">
+                    {{ r.label }} ({{ r.role_key }})
+                  </option>
+                </select>
+              </td>
+
+              <td class="py-3 px-3">
+                <span
+                  class="px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold inline-block max-w-[145px] truncate"
+                  :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'"
+                  :title="u.allowed_panels || '@ROLE'"
+                >
+                  {{ formatPanelsBadge(u.allowed_panels) }}
+                </span>
+              </td>
+
+              <td class="py-3 px-3">
+                <button
+                  type="button"
+                  :disabled="isOwnDevAccount(u.email)"
+                  @click="toggleUserStatus(u)"
+                  class="px-2.5 py-1 rounded-lg border text-[9.5px] font-black uppercase tracking-wider cursor-pointer disabled:cursor-default"
+                  :class="u.status === 'SUSPENDED'
+                    ? 'bg-rose-500/15 text-rose-400 border-rose-500/35'
+                    : 'bg-emerald-500/15 text-emerald-500 border-emerald-500/35'"
+                >
+                  {{ u.status === 'SUSPENDED' ? 'Zawieszone' : 'Aktywne' }}
+                </button>
+              </td>
+
+              <td class="py-3 px-3 text-[10.5px]">
+                <div class="font-bold" :class="u.hasPassword ? 'text-emerald-500' : 'text-amber-500'">
+                  {{ u.hasPassword ? '✓ Hasło aktywne' : '○ Czeka na hasło' }}
+                </div>
+                <div class="font-mono text-[9.5px] text-slate-400 truncate">
+                  {{ u.last_login ? u.last_login.slice(0, 16).replace('T', ' ') : 'Brak logowania' }}
+                </div>
+              </td>
+
+              <td class="py-3 px-4 text-right whitespace-nowrap">
+                <div class="inline-flex items-center gap-1.5 justify-end">
+                  <button
+                    v-if="!isOwnDevAccount(u.email)"
+                    type="button"
+                    @click="triggerDiscordPreview({ role: u.role, panels: u.allowed_panels, targetEmail: u.email })"
+                    class="px-2.5 py-1.5 rounded-lg border text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+                    :class="isDark
+                      ? 'bg-indigo-500/15 border-indigo-500/40 text-indigo-300 hover:bg-indigo-600 hover:text-white'
+                      : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-600 hover:text-white'"
+                    title="Podejrzyj aplikację z dokładnymi uprawnieniami i tożsamością tego użytkownika"
+                  >
+                    👁 Podgląd
+                  </button>
+                  <button
+                    type="button"
+                    @click="openUserModal(u)"
+                    class="px-2.5 py-1.5 rounded-lg border text-[10px] font-extrabold hover:border-[var(--acc)] hover:text-[var(--acc)] cursor-pointer transition-colors"
+                    :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
+                  >
+                    Edytuj
+                  </button>
+                  <button
+                    v-if="u.hasPassword"
+                    type="button"
+                    @click="promptResetPassword(u)"
+                    class="px-2 py-1.5 rounded-lg border text-[10px] font-extrabold text-amber-500 hover:bg-amber-500 hover:text-white cursor-pointer transition-colors"
+                    :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
+                    title="Wyczyść hasło — wymusi ustawienie nowego hasła przy kolejnym logowaniu"
+                  >
+                    🔑
+                  </button>
+                  <button
+                    v-if="!isOwnDevAccount(u.email)"
+                    type="button"
+                    @click="promptDeleteUser(u)"
+                    class="px-2 py-1.5 rounded-lg border text-[10px] font-black text-rose-500 hover:bg-rose-600 hover:text-white cursor-pointer transition-colors"
+                    :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
+                    title="Przenieś konto do kosza sys_trash"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- MODAL TWORZENIA / EDYCJI KONTA UŻYTKOWNIKA -->
+    <Teleport to="body">
+      <div
+        v-if="showUserEditModal"
+        @click.self="showUserEditModal = false"
+        class="fixed inset-0 z-[36500] bg-slate-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 font-sans animate-fadeIn"
+      >
+        <form
+          @submit.prevent="handleSaveUserModal"
+          class="rounded-t-3xl sm:rounded-3xl shadow-2xl border w-full max-w-lg max-h-[90dvh] overflow-y-auto p-5 sm:p-6 space-y-4"
+          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+          style="padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));"
+        >
+          <div class="flex items-center justify-between border-b pb-3" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+            <h3 class="text-sm font-black uppercase tracking-wider">
+              {{ userModalForm.id ? 'Edycja konta użytkownika' : 'Nowe konto w systemie' }}
+            </h3>
+            <button type="button" @click="showUserEditModal = false" class="w-8 h-8 rounded-xl border text-slate-400 font-black cursor-pointer" :class="isDark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'">✕</button>
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Adres E-mail / Login *</label>
+            <input
+              v-model="userModalForm.email"
+              :disabled="isOwnDevAccount(userModalForm.email) && Boolean(userModalForm.id)"
+              type="text"
+              required
+              placeholder="imie.nazwisko@ekoen.pl"
+              class="w-full h-10 px-3.5 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)]"
+              :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+            />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Rola systemowa</label>
+              <select
+                v-model="userModalForm.role"
+                :disabled="isOwnDevAccount(userModalForm.email) && Boolean(userModalForm.id)"
+                class="w-full h-10 px-3 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)]"
+                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+              >
+                <option v-for="r in authStore.rolesList" :key="r.role_key" :value="r.role_key">{{ r.label }}</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Status konta</label>
+              <select
+                v-model="userModalForm.status"
+                :disabled="isOwnDevAccount(userModalForm.email) && Boolean(userModalForm.id)"
+                class="w-full h-10 px-3 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)]"
+                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+              >
+                <option value="ACTIVE">ACTIVE (Aktywne)</option>
+                <option value="SUSPENDED">SUSPENDED (Zawieszone)</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+              {{ userModalForm.id ? 'Ustaw nowe hasło (zostaw puste bez zmian)' : 'Hasło początkowe (puste = użytkownik sam ustawi przy 1. logowaniu)' }}
+            </label>
+            <input
+              v-model="userModalForm.new_password"
+              type="text"
+              minlength="4"
+              placeholder="Opcjonalnie min. 4 znaki..."
+              class="w-full h-10 px-3.5 rounded-xl border font-mono text-xs font-bold focus:outline-none focus:border-[var(--acc)]"
+              :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+            />
+          </div>
+
+          <!-- Tryb widocznych paneli dla tego użytkownika -->
+          <div class="space-y-2">
+            <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400">Widoczne panele nawigacji</label>
+            <select
+              v-model="userModalForm.panelsMode"
+              class="w-full h-10 px-3 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)]"
+              :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+            >
+              <option value="ROLE">Zgodnie z matrycą przypisanej roli (Zalecane)</option>
+              <option value="ALL">Pełny dostęp do wszystkich paneli (@ALL)</option>
+              <option value="CUSTOM">Indywidualna lista paneli dla tej osoby...</option>
+            </select>
+
+            <div v-if="userModalForm.panelsMode === 'CUSTOM'" class="grid grid-cols-2 gap-1.5 pt-1">
+              <label
+                v-for="m in SYSTEM_MODULES_SCHEMA"
+                :key="'up_' + m.key"
+                class="p-2 rounded-xl border text-[11px] font-bold flex items-center gap-2 cursor-pointer"
+                :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
+              >
+                <input type="checkbox" :value="m.key" v-model="userModalForm.customPanelsArr" class="rounded accent-[var(--acc)]" />
+                <span class="truncate">{{ m.label }}</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="pt-3 border-t flex justify-end gap-2" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+            <button type="button" @click="showUserEditModal = false" class="h-10 px-4 rounded-xl border text-xs font-extrabold cursor-pointer" :class="isDark ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'">Anuluj</button>
+            <button type="submit" :disabled="isSavingUser" class="h-10 px-6 rounded-xl bg-[var(--acc)] text-white text-xs font-black uppercase tracking-wider cursor-pointer disabled:opacity-50">
+              {{ isSavingUser ? 'Zapisywanie...' : 'Zapisz konto' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </Teleport>
+
+    <ConfirmModal
+      :show="iamConfirm.show"
+      :message="iamConfirm.message"
+      @cancel="iamConfirm.show = false"
+      @confirm="executeIamConfirm"
+    />
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import {
+  useAuthStore,
+  SYSTEM_MODULES_SCHEMA,
+  createPermissionsPreset
+} from '../../stores/useAuthStore'
+import { useModalIntelligence } from '../../composables/useModalIntelligence'
+import { formatAccountName } from '../../composables/userFormat'
+import ConfirmModal from '../../common/ConfirmModal.vue'
+
+const emit = defineEmits(['notify'])
+
+const authStore = useAuthStore()
+const { isDark } = useModalIntelligence()
+
+const activeSubTab = ref('roles')
+const isCreatingNewRole = ref(false)
+const isSavingRole = ref(false)
+const isSavingUser = ref(false)
+
+const userSearchQuery = ref('')
+const userRoleFilter = ref('ALL')
+const showUserEditModal = ref(false)
+
+const iamConfirm = ref({ show: false, message: '', onConfirm: null })
+const executeIamConfirm = () => {
+  if (iamConfirm.value.onConfirm) iamConfirm.value.onConfirm()
+  iamConfirm.value.show = false
+}
+
+const ensureCompletePermissions = (rawPerms = {}) => {
+  const base = createPermissionsPreset('CLIENT')
+  SYSTEM_MODULES_SCHEMA.forEach(mod => {
+    const incomingMod = rawPerms?.[mod.key] || {}
+    mod.actions.forEach(act => {
+      if (typeof incomingMod[act.key] === 'boolean') {
+        base[mod.key][act.key] = incomingMod[act.key]
+      }
+    })
+  })
+  return base
+}
+
+const roleDraft = ref({
+  role_key: 'TECHNICIAN',
+  label: 'Inżynier Serwisu (Technik)',
+  portal_type: 'INTERNAL',
+  level: 5,
+  color_hex: '#10b981',
+  is_system: 'TAK',
+  permissions: createPermissionsPreset('TECHNICIAN')
+})
+
+const isEditingLockedDev = computed(() =>
+  !isCreatingNewRole.value && roleDraft.value.role_key === 'DEV'
+)
+
+const selectRoleForEdit = (r) => {
+  if (!r) return
+  isCreatingNewRole.value = false
+  roleDraft.value = {
+    role_key: r.role_key,
+    label: r.label || r.role_key,
+    portal_type: r.portal_type === 'CLIENT_PORTAL' ? 'CLIENT_PORTAL' : 'INTERNAL',
+    level: r.level ?? 5,
+    color_hex: r.color_hex || '#58b347',
+    is_system: r.is_system || 'NIE',
+    permissions: r.role_key === 'DEV'
+      ? createPermissionsPreset('FULL')
+      : ensureCompletePermissions(r.permissions)
+  }
+}
+
+const startCreateNewRole = (basePerms = null, baseLabel = '') => {
+  isCreatingNewRole.value = true
+  roleDraft.value = {
+    role_key: '',
+    label: baseLabel,
+    portal_type: 'INTERNAL',
+    level: 4,
+    color_hex: '#0284c7',
+    is_system: 'NIE',
+    permissions: basePerms ? ensureCompletePermissions(basePerms) : createPermissionsPreset('EMPLOYEE')
+  }
+}
+
+const cloneCurrentRole = () => {
+  const copyPerms = JSON.parse(JSON.stringify(roleDraft.value.permissions || {}))
+  startCreateNewRole(copyPerms, `${roleDraft.value.label} (Kopia)`)
+  onRoleLabelInput()
+}
+
+const onRoleLabelInput = () => {
+  if (!isCreatingNewRole.value) return
+  roleDraft.value.role_key = String(roleDraft.value.label || '')
+    .replace(/[łŁ]/g, 'L')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 24)
+}
+
+const applyPresetToDraft = (presetId) => {
+  roleDraft.value.permissions = createPermissionsPreset(presetId)
+}
+
+const toggleModuleView = (modKey, checked) => {
+  if (!roleDraft.value.permissions[modKey]) roleDraft.value.permissions[modKey] = {}
+  roleDraft.value.permissions[modKey].view = checked
+  if (!checked) {
+    Object.keys(roleDraft.value.permissions[modKey]).forEach(k => {
+      roleDraft.value.permissions[modKey][k] = false
+    })
+  }
+}
+
+const toggleModuleAction = (modKey, actKey) => {
+  if (!roleDraft.value.permissions[modKey]) roleDraft.value.permissions[modKey] = {}
+  const nextVal = !roleDraft.value.permissions[modKey][actKey]
+  roleDraft.value.permissions[modKey][actKey] = nextVal
+  if (actKey === 'view' && !nextVal) {
+    Object.keys(roleDraft.value.permissions[modKey]).forEach(k => {
+      roleDraft.value.permissions[modKey][k] = false
+    })
+  } else if (actKey !== 'view' && nextVal) {
+    roleDraft.value.permissions[modKey].view = true
+  }
+}
+
+const areAllModuleActionsOn = (mod) =>
+  mod.actions.every(a => Boolean(roleDraft.value.permissions?.[mod.key]?.[a.key]))
+
+const toggleAllActionsInModule = (mod) => {
+  const turnOff = areAllModuleActionsOn(mod)
+  mod.actions.forEach(a => {
+    roleDraft.value.permissions[mod.key][a.key] = !turnOff
+  })
+}
+
+const handleSaveRole = async () => {
+  if (!roleDraft.value.label.trim()) return
+  isSavingRole.value = true
+  try {
+    const saved = await authStore.saveRole(roleDraft.value)
+    isCreatingNewRole.value = false
+    if (saved) selectRoleForEdit(saved)
+    emit('notify', `Zapisano rolę „${roleDraft.value.label}” i zaktualizowano matrycę!`)
+  } catch (err) {
+    emit('notify', err?.message || 'Błąd zapisu roli.')
+  } finally {
+    isSavingRole.value = false
+  }
+}
+
+const promptDeleteRole = () => {
+  const targetKey = roleDraft.value.role_key
+  iamConfirm.value = {
+    show: true,
+    message: `Usunąć własną rolę „${roleDraft.value.label}” (${targetKey})? Konta z tą rolą zostaną przełączone na EMPLOYEE.`,
+    onConfirm: async () => {
+      try {
+        await authStore.deleteRole(targetKey, 'EMPLOYEE')
+        selectRoleForEdit(authStore.rolesList[1] || authStore.rolesList[0])
+        emit('notify', `Usunięto rolę ${targetKey}.`)
+      } catch (err) {
+        emit('notify', err?.message || 'Nie udało się usunąć roli.')
+      }
+    }
+  }
+}
+
+// --- PODGLĄD APLIKACJI JAKO ROLA / UŻYTKOWNIK (DISCORD STYLE) ---
+const triggerDiscordPreview = (payload) => {
+  authStore.startRolePreview(payload, 'settings')
+  emit('notify', `Włączono podgląd aplikacji jako: ${payload.targetEmail || payload.role}`)
+}
+
+// --- ZARZĄDZANIE KONTAMI UŻYTKOWNIKÓW ---
+const isOwnDevAccount = (email) =>
+  String(email || '').trim().toLowerCase() === String(authStore.realUser?.email || '').trim().toLowerCase()
+
+const countUsersWithRole = (roleKey) =>
+  (authStore.iamUsers || []).filter(u => String(u.role || '').toUpperCase() === String(roleKey || '').toUpperCase()).length
+
+const filteredUsers = computed(() => {
+  const q = userSearchQuery.value.trim().toLowerCase()
+  return (authStore.iamUsers || []).filter(u => {
+    if (userRoleFilter.value !== 'ALL' && String(u.role).toUpperCase() !== userRoleFilter.value) return false
+    if (!q) return true
+    const nice = formatAccountName(u.email).toLowerCase()
+    return u.email.toLowerCase().includes(q) || nice.includes(q) || String(u.role).toLowerCase().includes(q)
+  })
+})
+
+const formatPanelsBadge = (rawPanels) => {
+  const clean = String(rawPanels || '').trim()
+  if (!clean || clean === '*' || clean.toUpperCase() === '@ROLE') return 'Wg matrycy roli'
+  if (clean.toUpperCase() === '@ALL') return 'Pełny (@ALL)'
+  return clean
+}
+
+const quickChangeUserRole = async (userRow, nextRole) => {
+  try {
+    await authStore.saveUserAccount({
+      ...userRow,
+      role: nextRole
+    })
+    emit('notify', `Zmieniono rolę dla ${userRow.email} → ${nextRole}`)
+  } catch (err) {
+    emit('notify', err?.message || 'Błąd zmiany roli użytkownika.')
+  }
+}
+
+const toggleUserStatus = async (userRow) => {
+  const nextStatus = userRow.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED'
+  try {
+    await authStore.saveUserAccount({
+      ...userRow,
+      status: nextStatus
+    })
+    emit('notify', nextStatus === 'SUSPENDED' ? `Zawieszono konto ${userRow.email}` : `Odblokowano konto ${userRow.email}`)
+  } catch (err) {
+    emit('notify', err?.message || 'Błąd zmiany statusu konta.')
+  }
+}
+
+const userModalForm = ref({
+  id: '',
+  email: '',
+  role: 'TECHNICIAN',
+  status: 'ACTIVE',
+  new_password: '',
+  panelsMode: 'ROLE',
+  customPanelsArr: []
+})
+
+const openUserModal = (u = null) => {
+  if (!u) {
+    userModalForm.value = {
+      id: '',
+      email: '',
+      role: 'TECHNICIAN',
+      status: 'ACTIVE',
+      new_password: '',
+      panelsMode: 'ROLE',
+      customPanelsArr: ['map', 'stations', 'tickets', 'schedule', 'storage']
+    }
+  } else {
+    const rawP = String(u.allowed_panels || '').trim()
+    let pMode = 'ROLE'
+    let customArr = ['map', 'tickets', 'schedule']
+    if (rawP.toUpperCase() === '@ALL') {
+      pMode = 'ALL'
+    } else if (rawP && rawP !== '*' && rawP.toUpperCase() !== '@ROLE') {
+      pMode = 'CUSTOM'
+      customArr = rawP.split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
+    }
+    userModalForm.value = {
+      id: u.id,
+      email: u.email,
+      role: u.role || 'EMPLOYEE',
+      status: u.status || 'ACTIVE',
+      new_password: '',
+      panelsMode: pMode,
+      customPanelsArr: customArr
+    }
+  }
+  showUserEditModal.value = true
+}
+
+const handleSaveUserModal = async () => {
+  const f = userModalForm.value
+  if (!f.email.trim()) return
+  isSavingUser.value = true
+  try {
+    const resolvedPanels = f.panelsMode === 'ALL'
+      ? '@ALL'
+      : (f.panelsMode === 'CUSTOM' ? f.customPanelsArr.join(',') : '@ROLE')
+
+    await authStore.saveUserAccount({
+      id: f.id,
+      email: f.email.trim().toLowerCase(),
+      role: f.role,
+      status: f.status,
+      new_password: f.new_password,
+      allowed_panels: resolvedPanels
+    })
+    showUserEditModal.value = false
+    emit('notify', `Zapisano konto ${f.email.trim().toLowerCase()}!`)
+  } catch (err) {
+    emit('notify', err?.message || 'Błąd zapisu konta.')
+  } finally {
+    isSavingUser.value = false
+  }
+}
+
+const promptResetPassword = (u) => {
+  iamConfirm.value = {
+    show: true,
+    message: `Wyczyścić obecne hasło dla „${u.email}”? Przy następnym logowaniu użytkownik wpisze sam login i ustawi nowe hasło.`,
+    onConfirm: async () => {
+      try {
+        await authStore.resetUserPassword(u.id || u.email)
+        emit('notify', `Zresetowano hasło dla ${u.email}!`)
+      } catch (err) {
+        emit('notify', err?.message || 'Błąd resetowania hasła.')
+      }
+    }
+  }
+}
+
+const promptDeleteUser = (u) => {
+  iamConfirm.value = {
+    show: true,
+    message: `Usunąć konto „${u.email}” (trafi do Kosza sys_trash z możliwością przywrócenia)?`,
+    onConfirm: async () => {
+      try {
+        await authStore.deleteUserAccount(u.id || u.email)
+        emit('notify', `Przeniesiono konto ${u.email} do Kosza.`)
+      } catch (err) {
+        emit('notify', err?.message || 'Błąd usuwania konta.')
+      }
+    }
+  }
+}
+
+const handleFocusRoleEvent = (ev) => {
+  const rKey = String(ev?.detail || '').toUpperCase()
+  const found = authStore.rolesList.find(r => r.role_key === rKey)
+  if (found) {
+    activeSubTab.value = 'roles'
+    selectRoleForEdit(found)
+  }
+}
+
+onMounted(async () => {
+  window.addEventListener('ekoen:open-iam-role', handleFocusRoleEvent)
+  await authStore.fetchIamData(authStore.iamUsers.length > 0)
+
+  let initialKey = 'TECHNICIAN'
+  try {
+    const fromPreview = sessionStorage.getItem('ekoen_iam_focus_role')
+    if (fromPreview) {
+      initialKey = fromPreview.toUpperCase()
+      sessionStorage.removeItem('ekoen_iam_focus_role')
+    }
+  } catch (_) {}
+
+  const target = authStore.rolesList.find(r => r.role_key === initialKey) || authStore.rolesList[1] || authStore.rolesList[0]
+  if (target) selectRoleForEdit(target)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('ekoen:open-iam-role', handleFocusRoleEvent)
+})
+</script>
+
+<style scoped>
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+</style>

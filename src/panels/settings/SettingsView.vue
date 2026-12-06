@@ -7,41 +7,53 @@
       effectWrapperClass
     ]"
   >
-    <!-- NAGŁÓWEK EKRANU -->
+    <!-- NAGŁÓWEK EKRANU (KOMPAKTOWY NA TELEFONIE) -->
     <div
-      class="px-4 sm:px-8 py-4 sm:py-6 shrink-0 border-b flex items-center justify-between gap-4 flex-wrap"
+      class="px-3.5 sm:px-8 py-2.5 sm:py-5 shrink-0 border-b flex items-center justify-between gap-2.5 flex-wrap"
       :class="isDark ? 'border-slate-800 bg-[#0b1120]' : 'border-slate-200/70 bg-[#f4f6f8]'"
     >
-      <div>
-        <h1 class="text-xl sm:text-2xl font-black tracking-tight" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+      <div class="min-w-0">
+        <h1 class="text-base sm:text-2xl font-black tracking-tight truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
           Ustawienia Systemu
         </h1>
-        <p class="text-xs sm:text-sm font-bold text-slate-400 mt-0.5">
-          Personalizacja interfejsu, polityka mobilna, parametry modułów i bezpieczeństwo konta.
+        <p class="hidden sm:block text-xs sm:text-sm font-bold text-slate-400 mt-0.5">
+          Personalizacja interfejsu, role i uprawnienia, kokpit terenowy i bezpieczeństwo konta.
         </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          v-if="authStore.isRealDev && !authStore.isSimulatingRole"
+          type="button"
+          @click="activeTab = 'iam'"
+          class="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl border text-[10px] sm:text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors hover:border-[var(--acc)]"
+          :class="activeTab === 'iam'
+            ? 'border-[var(--acc)] bg-[var(--acc-soft)] text-[var(--acc)]'
+            : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-600')"
+        >
+          Rola: <strong class="text-[var(--acc)]">{{ authStore.activeRoleDef?.label || authStore.userRole }}</strong>
+        </button>
         <span
-          class="px-3 py-1.5 rounded-xl border text-[10.5px] font-black uppercase tracking-wider"
+          v-else
+          class="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl border text-[10px] sm:text-[10.5px] font-black uppercase tracking-wider"
           :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
         >
-          Rola: <strong class="text-[var(--acc)]">{{ authStore.user?.role || 'PRACOWNIK' }}</strong>
+          Rola: <strong class="text-[var(--acc)]">{{ authStore.activeRoleDef?.label || authStore.user?.role || 'PRACOWNIK' }}</strong>
         </span>
       </div>
     </div>
 
     <!-- GŁÓWNY KONTENER (KOLUMNA NA MOBILE/TABLET, WIERSZ NA DESKTOPIE) -->
-    <div class="flex flex-col lg:flex-row flex-1 overflow-hidden px-3.5 sm:px-6 lg:px-8 py-4 sm:py-6 gap-4 lg:gap-8 max-w-[1440px] w-full mx-auto min-h-0">
+    <div class="flex flex-col lg:flex-row flex-1 overflow-hidden px-2.5 sm:px-6 lg:px-8 py-2.5 sm:py-6 gap-2.5 sm:gap-4 lg:gap-8 max-w-[1440px] w-full mx-auto min-h-0">
 
-      <!-- MENU ZAKŁADEK (POZIOME PASKI NA MOBILE, LEWA KOLUMNA NA DESKTOPIE) -->
-      <div class="lg:w-64 shrink-0 flex lg:flex-col gap-2 overflow-x-auto no-scrollbar pb-1 lg:pb-0">
+      <!-- MENU ZAKŁADEK (KOMPAKTOWE PIGUŁKI NA MOBILE, LEWA KOLUMNA NA DESKTOPIE) -->
+      <div class="lg:w-64 shrink-0 flex lg:flex-col gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0">
         <button
           v-for="tab in tabs"
           :key="tab.id"
           type="button"
           @click="activeTab = tab.id"
-          class="settings-card flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-3 sm:py-3.5 rounded-xl font-extrabold text-[11px] sm:text-[12px] uppercase tracking-widest transition-all duration-200 cursor-pointer whitespace-nowrap shrink-0 border"
+          class="settings-card flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-2 sm:py-3.5 rounded-xl font-extrabold text-[10.5px] sm:text-[12px] uppercase tracking-wider sm:tracking-widest transition-all duration-200 cursor-pointer whitespace-nowrap shrink-0 border"
           :class="activeTab === tab.id
             ? (isDark ? 'bg-slate-900 text-[var(--acc)] border-[var(--acc)] shadow-sm' : 'bg-white text-[var(--acc)] border-[var(--acc)] shadow-sm')
             : (isDark ? 'text-slate-400 border-transparent hover:bg-slate-900/60 hover:text-slate-200' : 'text-slate-500 border-transparent hover:bg-slate-200/60 hover:text-slate-800')"
@@ -168,7 +180,7 @@
                   @click="activeTab = 'mobile'"
                   class="text-[11px] font-black uppercase tracking-wider text-[var(--acc)] hover:underline cursor-pointer"
                 >
-                  Konfiguruj widoki mobilne / Mockup →
+                  Otwórz Kokpit Terenowy LIVE →
                 </button>
               </div>
             </div>
@@ -480,8 +492,8 @@
                         </div>
                       </div>
 
-                      <!-- 6 pól numerycznych: H°, S%, B% oraz R, G, B -->
-                      <div class="grid grid-cols-6 gap-1.5">
+                      <!-- 6 pól numerycznych: H°, S%, B% oraz R, G, B (3×2 na telefonie, 6×1 na PC) -->
+                      <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
                         <div
                           v-for="hsbItem in [
                             { key: 'h', label: 'H°', max: 360, val: Math.round(pickerHsv.h) },
@@ -691,325 +703,23 @@
         </div>
 
         <!-- ================================================================ -->
-        <!-- ZAKŁADKA 2: TRYB TERENOWY — MOBILE & TABLET (+ INTERAKTYWNY MOCKUP) -->
+        <!-- ZAKŁADKA IAM (DEV): UŻYTKOWNICY, ROLE I PODGLĄD DISCORD          -->
         <!-- ================================================================ -->
-        <div v-else-if="activeTab === 'mobile'" class="p-5 sm:p-8 animate-fadeIn space-y-6">
-          <div class="flex items-start justify-between gap-4 flex-wrap">
-            <div>
-              <h2 class="text-base sm:text-lg font-black flex items-center gap-2.5" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
-                <svg class="w-5 h-5 text-[var(--acc)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
-                Polityka Mobile / Tablet & Dedykowany Tryb Terenowy
-              </h2>
-              <p class="text-xs text-slate-400 font-semibold mt-1 max-w-2xl">
-                Blokada wysuwanego pulpitu Modern na ekranach dotykowych oraz konfiguracja i podgląd dedykowanych widoków terenowych dla serwisantów.
-              </p>
-            </div>
-          </div>
+        <IamManagerPanel
+          v-else-if="activeTab === 'iam' && authStore.isRealDev"
+          @notify="showToast"
+        />
 
-          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-
-            <!-- LEWA KOLUMNA: REGUŁY BLOKADY I FUNKCJE TERENOWE (Z ZEBRĄ) -->
-            <div class="xl:col-span-6 space-y-4">
-              <div
-                class="p-4 sm:p-5 rounded-2xl border space-y-3"
-                :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200'"
-              >
-                <div class="text-[10.5px] font-black uppercase tracking-widest text-[var(--acc)]">
-                  1. Zachowanie na telefonach i tabletach (&lt; 1024px)
-                </div>
-
-                <label
-                  v-for="(pol, pIdx) in [
-                    { id: 'BLOCK_MODERN', title: 'Zablokuj widok Modern (Bento) na mobile/tablecie', desc: 'Wyłącza boczny uchwyt Bento na ekranach dotykowych, chroniąc przed przypadkowym wysunięciem podczas przesuwania map i tabel.' },
-                    { id: 'FIELD_DEDICATED', title: 'Zablokuj Modern + uruchamiaj Kokpit Terenowy (Wkrótce)', desc: 'Automatycznie przełącza telefony i tablety serwisantów w uproszczony interfejs zadaniowy widoczny na makiecie obok.' },
-                    { id: 'UNLOCKED', title: 'Brak blokady (Swobodny wybór Klasyczny / Modern)', desc: 'Pozwala ręcznie testować oba tryby pulpitu niezależnie od rozdzielczości ekranu.' }
-                  ]"
-                  :key="pol.id"
-                  class="block p-3.5 rounded-xl border cursor-pointer transition-all"
-                  :class="extPrefs.mobilePolicy === pol.id
-                    ? 'border-[var(--acc)] bg-[var(--acc-soft)]'
-                    : getZebraItemClass(pIdx)"
-                >
-                  <div class="flex items-start gap-3">
-                    <input
-                      type="radio"
-                      :value="pol.id"
-                      v-model="extPrefs.mobilePolicy"
-                      @change="onMobilePolicyRadioChange"
-                      class="mt-1 accent-[var(--acc)]"
-                    />
-                    <div>
-                      <div class="text-xs font-black" :class="extPrefs.mobilePolicy === pol.id ? 'text-[var(--acc)]' : ''">{{ pol.title }}</div>
-                      <div class="text-[11px] text-slate-400 font-medium mt-0.5 leading-relaxed">{{ pol.desc }}</div>
-                    </div>
-                  </div>
-                </label>
-              </div>
-
-              <!-- Moduły dedykowanego widoku mobilnego -->
-              <div
-                class="rounded-2xl border overflow-hidden divide-y"
-                :class="isDark ? 'border-slate-800 divide-slate-800' : 'border-slate-200 divide-slate-200'"
-              >
-                <div
-                  class="px-4 py-3 text-[10px] font-black uppercase tracking-widest text-slate-400"
-                  :class="isDark ? 'bg-[#0b1120]' : 'bg-slate-100'"
-                >
-                  2. Planowane moduły Kokpitu Terenowego (Konfiguracja funkcji)
-                </div>
-
-                <label
-                  v-for="(feat, fIdx) in mobileFeatureToggles"
-                  :key="feat.key"
-                  class="px-4 py-3 flex items-center justify-between gap-3 cursor-pointer transition-colors hover:bg-[var(--acc-soft)]"
-                  :class="getZebraRowBg(fIdx)"
-                >
-                  <div class="min-w-0">
-                    <div class="text-xs font-extrabold flex items-center gap-2">
-                      <span>{{ feat.title }}</span>
-                      <span v-if="feat.tag" class="px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)]">
-                        {{ feat.tag }}
-                      </span>
-                    </div>
-                    <div class="text-[10.5px] text-slate-400 mt-0.5 leading-snug">{{ feat.desc }}</div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    v-model="extPrefs.mobileFeatures[feat.key]"
-                    @change="saveExtPrefs"
-                    class="w-4 h-4 rounded accent-[var(--acc)] shrink-0"
-                  />
-                </label>
-              </div>
-            </div>
-
-            <!-- PRAWA KOLUMNA: INTERAKTYWNY MOCKUP TELEFONU I TABLETU SERWISANTA -->
-            <div class="xl:col-span-6 flex flex-col items-center">
-              <div class="w-full flex items-center justify-between gap-2 mb-3 flex-wrap">
-                <span class="text-[10.5px] font-black uppercase tracking-widest text-slate-400">
-                  Interaktywna makieta widoku docelowego:
-                </span>
-                <div
-                  class="flex p-1 rounded-xl border"
-                  :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-100 border-slate-200'"
-                >
-                  <button
-                    type="button"
-                    @click="mockupDevice = 'phone'"
-                    class="px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider cursor-pointer transition-all"
-                    :class="mockupDevice === 'phone' ? 'bg-[var(--acc)] text-white' : 'text-slate-400 hover:text-slate-200'"
-                  >
-                    📱 Smartfon
-                  </button>
-                  <button
-                    type="button"
-                    @click="mockupDevice = 'tablet'"
-                    class="px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider cursor-pointer transition-all"
-                    :class="mockupDevice === 'tablet' ? 'bg-[var(--acc)] text-white' : 'text-slate-400 hover:text-slate-200'"
-                  >
-                    📟 Tablet (Auto)
-                  </button>
-                </div>
-              </div>
-
-              <!-- OBUDOWA URZĄDZENIA (SYMULATOR UI) -->
-              <div
-                class="border-[6px] rounded-[34px] shadow-2xl overflow-hidden transition-all duration-300 flex flex-col"
-                :class="[
-                  isDark ? 'border-slate-800 bg-[#0b1120]' : 'border-slate-900 bg-slate-50',
-                  mockupDevice === 'phone' ? 'w-full max-w-[360px] min-h-[540px]' : 'w-full min-h-[470px]'
-                ]"
-              >
-                <!-- Górny pasek statusu telefonu/tabletu -->
-                <div class="px-4 py-2.5 bg-slate-950 text-white flex items-center justify-between text-[10px] font-mono font-bold">
-                  <span>09:42 • EKOEN FIELD</span>
-                  <div class="flex items-center gap-2">
-                    <span class="px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-[8.5px] font-black">
-                      {{ mockupTab === 'offline' ? 'OFFLINE BUFOR (3)' : 'GPS + LTE OK' }}
-                    </span>
-                  </div>
-                </div>
-
-                <!-- Wnętrze ekranu (Split-View na Tablecie lub pojedynczy ekran na Smartfonie) -->
-                <div class="flex-1 p-3.5 flex flex-col gap-3" :class="mockupDevice === 'tablet' ? 'sm:grid sm:grid-cols-12 sm:gap-3.5' : ''">
-
-                  <!-- Kolumna boczna widoczna od razu w trybie Tabletu -->
-                  <div
-                    v-if="mockupDevice === 'tablet'"
-                    class="sm:col-span-5 rounded-2xl border p-3 flex flex-col justify-between gap-2"
-                    :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
-                  >
-                    <div class="space-y-2">
-                      <div class="text-[9.5px] font-black uppercase tracking-widest text-[var(--acc)]">Trasa dnia (3 przystanki)</div>
-                      <div
-                        v-for="(st, sIdx) in [
-                          { nr: 1, qp: 'QP-20536', city: 'Wrocław, Legnicka', time: '09:30–11:30', active: true },
-                          { nr: 2, qp: 'QP-19827', city: 'Bielany Wr. • HUB', time: '12:15–14:15', active: false },
-                          { nr: 3, qp: 'QP-24512', city: 'Opole, Oleska', time: '15:30–17:00', active: false }
-                        ]"
-                        :key="st.nr"
-                        class="p-2 rounded-xl border text-[10.5px]"
-                        :class="st.active
-                          ? 'border-[var(--acc)] bg-[var(--acc-soft)]'
-                          : (isDark ? (sIdx % 2 === 0 ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-800 border-slate-700') : 'bg-slate-50 border-slate-200')"
-                      >
-                        <div class="flex justify-between font-mono font-black">
-                          <span :class="st.active ? 'text-[var(--acc)]' : ''">{{ st.nr }}. {{ st.qp }}</span>
-                          <span class="text-[9.5px] text-slate-400">{{ st.time }}</span>
-                        </div>
-                        <div class="text-[10px] text-slate-400 truncate mt-0.5">{{ st.city }}</div>
-                      </div>
-                    </div>
-
-                    <div class="p-2 rounded-xl bg-slate-950 text-white text-[10px] font-bold flex items-center justify-between">
-                      <span>Pozostało dziś: 148 km</span>
-                      <span class="text-[var(--acc)] font-black">Nawiguj ↗</span>
-                    </div>
-                  </div>
-
-                  <!-- Główny ekran zadaniowy makiety -->
-                  <div :class="mockupDevice === 'tablet' ? 'sm:col-span-7' : 'flex-1'" class="flex flex-col justify-between gap-2.5">
-
-                    <!-- EKRAN A: MÓJ DZIEŃ / AKTYWNA WIZYTA -->
-                    <div v-if="mockupTab === 'day'" class="space-y-2.5 animate-fadeIn">
-                      <div class="p-3.5 rounded-2xl border border-[var(--acc)] bg-[var(--acc-soft)] space-y-2">
-                        <div class="flex items-center justify-between">
-                          <span class="px-2 py-0.5 rounded bg-[var(--acc)] text-white font-mono font-black text-[10px]">TERAZ • #6155</span>
-                          <span class="px-2 py-0.5 rounded bg-red-500/15 text-red-500 border border-red-500/30 font-mono font-black text-[9.5px]">SLA: 6h</span>
-                        </div>
-                        <div class="font-mono font-black text-sm" :class="isDark ? 'text-white' : 'text-slate-900'">
-                          QP-20536 • Axon Easy 180
-                        </div>
-                        <div class="text-[11px] font-semibold text-slate-400">
-                          📍 Wrocław, ul. Legnicka 58 • Orlen Charge
-                        </div>
-                        <div class="grid grid-cols-2 gap-1.5 pt-1">
-                          <button type="button" @click="mockCheckIn = !mockCheckIn" class="h-10 rounded-xl bg-[var(--acc)] text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer shadow-xs">
-                            {{ mockCheckIn ? '⏹ Zakończ (01:14)' : '▶ Start pracy (GPS)' }}
-                          </button>
-                          <button type="button" @click="showToast('Symulacja: Otwieranie nawigacji Google Maps')" class="h-10 rounded-xl border font-black text-[10.5px] uppercase cursor-pointer" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-300 text-slate-800'">
-                            📍 Nawiguj
-                          </button>
-                        </div>
-                      </div>
-
-                      <div
-                        class="p-3 rounded-2xl border space-y-1.5 text-[11px]"
-                        :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
-                      >
-                        <div class="text-[9.5px] font-black uppercase tracking-wider text-slate-400">Objaw ze zgłoszenia:</div>
-                        <p class="font-semibold leading-snug" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
-                          Błąd izolacji złącza CCS2 #1 po starcie sesji powyżej 120 kW. Sprawdzić wtyczkę i stycznik DC.
-                        </p>
-                      </div>
-                    </div>
-
-                    <!-- EKRAN B: AUTO-MAGAZYN 1-TAP -->
-                    <div v-else-if="mockupTab === 'parts'" class="space-y-2.5 animate-fadeIn">
-                      <button
-                        type="button"
-                        @click="showToast('Symulacja: Uruchomiono kamerę skanera kodów SKU / QR')"
-                        class="w-full h-10 rounded-xl bg-[var(--acc)] text-white text-[10.5px] font-black uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer shadow-xs"
-                      >
-                        <span>📷 Skanuj kod QR / SKU części z auta</span>
-                      </button>
-
-                      <div class="rounded-2xl border divide-y overflow-hidden" :class="isDark ? 'bg-slate-900 border-slate-800 divide-slate-800' : 'bg-white border-slate-200 divide-slate-200'">
-                        <div
-                          v-for="(mp, idx) in mockVanParts"
-                          :key="mp.sku"
-                          class="p-2.5 flex items-center justify-between gap-2 text-[11px]"
-                          :class="getZebraRowBg(idx)"
-                        >
-                          <div class="min-w-0">
-                            <div class="font-mono font-black text-[10px] text-[var(--acc)]">{{ mp.sku }}</div>
-                            <div class="font-bold truncate">{{ mp.name }}</div>
-                          </div>
-                          <div class="flex items-center gap-1.5 shrink-0">
-                            <span class="px-2 py-0.5 rounded border font-mono font-black text-xs" :class="isDark ? 'bg-[#0b1120] border-slate-700' : 'bg-slate-50 border-slate-200'">
-                              {{ mp.qty }} szt.
-                            </span>
-                            <button
-                              type="button"
-                              :disabled="mp.qty <= 0"
-                              @click="mp.qty = Math.max(0, mp.qty - 1); showToast(`Przypisano ${mp.sku} do zlecenia #6155`)"
-                              class="h-8 px-2.5 rounded-lg bg-[var(--acc)] disabled:opacity-40 text-white text-[9.5px] font-black uppercase cursor-pointer"
-                            >
-                              Zużyj -1
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <!-- EKRAN C: SZYBKI PROTOKÓŁ & PODPIS KLIENTA -->
-                    <div v-else-if="mockupTab === 'report'" class="space-y-2.5 animate-fadeIn">
-                      <div class="p-3 rounded-2xl border space-y-2" :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'">
-                        <div class="text-[10px] font-black uppercase tracking-wider text-[var(--acc)]">Checklista pomiarowa 5.1 (Dotykowa)</div>
-                        <label v-for="chk in ['Oględziny przewodów CCS2 i blokady', 'Pomiar rezystancji izolacji Riso > 50 MΩ', 'Próbne ładowanie testowe EV']" :key="chk" class="flex items-center gap-2 text-[11px] font-bold cursor-pointer">
-                          <input type="checkbox" checked class="accent-[var(--acc)] w-4 h-4 rounded" />
-                          <span>{{ chk }}</span>
-                        </label>
-                      </div>
-
-                      <div
-                        @click="mockSigned = !mockSigned"
-                        class="p-3 rounded-2xl border-2 border-dashed text-center cursor-pointer transition-colors"
-                        :class="mockSigned
-                          ? 'border-[var(--acc)] bg-[var(--acc-soft)]'
-                          : (isDark ? 'border-slate-700 bg-slate-900' : 'border-slate-300 bg-white')"
-                      >
-                        <div class="text-[9.5px] font-black uppercase tracking-widest text-slate-400 mb-1">Podpis odbiorcy na ekranie</div>
-                        <div v-if="mockSigned" class="font-serif italic text-lg text-[var(--acc)] py-1 select-none">Jan Kowalski ✓</div>
-                        <div v-else class="text-[11px] font-bold text-slate-400 py-2">Kliknij, aby zasymulować podpis rysikiem / palcem</div>
-                      </div>
-                    </div>
-
-                    <!-- EKRAN D: KOLEJKA OFFLINE -->
-                    <div v-else class="space-y-2.5 animate-fadeIn">
-                      <div class="p-3.5 rounded-2xl border border-amber-500/40 bg-amber-500/10 space-y-1.5">
-                        <div class="text-[10.5px] font-black uppercase text-amber-500">Brak zasięgu w garażu podziemnym</div>
-                        <p class="text-[11px] font-semibold" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
-                          Wszystkie operacje zapisują się w pamięci telefonu (`0 ms`) i wyślą się automatycznie po odzyskaniu sieci LTE.
-                        </p>
-                      </div>
-                      <div class="rounded-2xl border p-3 space-y-1.5 text-[10.5px] font-mono" :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'">
-                        <div class="flex justify-between"><span>1. Zużycie SKU-CCS-250A x1</span><span class="text-amber-500 font-bold">W kolejce</span></div>
-                        <div class="flex justify-between"><span>2. Zdjęcia tabliczki QP (3x)</span><span class="text-amber-500 font-bold">W kolejce</span></div>
-                        <div class="flex justify-between"><span>3. Wstępne rozliczenie 2.5 RBH</span><span class="text-amber-500 font-bold">W kolejce</span></div>
-                      </div>
-                    </div>
-
-                    <!-- Dolny pasek nawigacji mobilnej pod kciuk (Bottom Bar) -->
-                    <div
-                      class="grid grid-cols-4 gap-1 p-1.5 rounded-2xl border mt-auto"
-                      :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'"
-                    >
-                      <button
-                        v-for="mNav in [
-                          { id: 'day', label: 'Wizyta', ico: '⚡' },
-                          { id: 'parts', label: 'Auto SKU', ico: '📦' },
-                          { id: 'report', label: 'Protokół', ico: '✍️' },
-                          { id: 'offline', label: 'Offline', ico: '📡' }
-                        ]"
-                        :key="mNav.id"
-                        type="button"
-                        @click="mockupTab = mNav.id"
-                        class="py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[9.5px] font-black transition-all cursor-pointer"
-                        :class="mockupTab === mNav.id ? 'bg-[var(--acc)] text-white' : 'text-slate-400 hover:text-slate-200'"
-                      >
-                        <span class="text-xs leading-none">{{ mNav.ico }}</span>
-                        <span>{{ mNav.label }}</span>
-                      </button>
-                    </div>
-
-                  </div>
-                </div>
-              </div>
-            </div>
-
-          </div>
-        </div>
+        <!-- ================================================================ -->
+        <!-- ZAKŁADKA 2: PRAWDZIWY KOKPIT TERENOWY & POLITYKA MOBILE          -->
+        <!-- ================================================================ -->
+        <FieldCockpitPanel
+          v-else-if="activeTab === 'mobile'"
+          :extPrefs="extPrefs"
+          @save-prefs="saveExtPrefs"
+          @switch-policy="onMobilePolicyRadioChange"
+          @notify="showToast"
+        />
 
         <!-- ================================================================ -->
         <!-- ZAKŁADKA 3: NAWIGACJA I DOMYŚLNE PARAMETRY OPERACYJNE            -->
@@ -1608,6 +1318,55 @@
               </div>
             </div>
 
+            <!-- Karty mobilne Kosza (< 768px) -->
+            <div v-else-if="isPhoneLayout" class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
+              <div
+                v-for="item in filteredTrashItems"
+                :key="'mtr_' + item.id"
+                class="p-3.5 space-y-2.5 text-xs"
+              >
+                <div class="flex items-start justify-between gap-2">
+                  <label class="flex items-center gap-2 min-w-0 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      :checked="selectedTrashIds.includes(item.id)"
+                      @change="toggleSelectTrashOne(item.id)"
+                      class="w-4 h-4 rounded accent-[var(--acc)] shrink-0"
+                    />
+                    <span class="px-2 py-0.5 rounded-md border text-[9px] font-black uppercase truncate" :class="getTrashModuleBadgeClass(item.source_table)">
+                      {{ item.module_label }}
+                    </span>
+                    <span class="font-mono font-black text-[var(--acc)] truncate">#{{ item.record_id }}</span>
+                  </label>
+                  <span class="text-[10px] font-mono text-slate-400 shrink-0">{{ formatTrashDate(item.deleted_at).slice(0, 16) }}</span>
+                </div>
+
+                <div @click="toggleExpandTrashPreview(item.id)" class="font-bold leading-snug cursor-pointer" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                  {{ item.record_label }}
+                </div>
+
+                <div v-if="expandedTrashId === item.id" class="grid grid-cols-1 gap-1.5 pt-1">
+                  <div
+                    v-for="(val, key) in (item.preview || {})"
+                    :key="key"
+                    class="p-2 rounded-xl border text-[10.5px]"
+                    :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'"
+                  >
+                    <span class="text-[9px] font-mono font-black uppercase text-slate-400 block">{{ key }}</span>
+                    <span class="break-words">{{ val }}</span>
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 pt-1">
+                  <span class="text-[10.5px] text-slate-400 truncate">{{ formatTrashActor(item.deleted_by) }}</span>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" :disabled="isTrashMutating" @click="restoreTrashSelection([item.id])" class="px-2.5 py-1.5 rounded-lg bg-[var(--acc)] text-white text-[10px] font-black uppercase cursor-pointer">↺ Przywróć</button>
+                    <button type="button" :disabled="isTrashMutating" @click="confirmPurgeTrashSelection([item.id])" class="px-2.5 py-1.5 rounded-lg border text-rose-500 text-[10px] font-black uppercase cursor-pointer" :class="isDark ? 'border-slate-700' : 'border-rose-200'">✕</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div v-else class="overflow-x-auto custom-scrollbar">
               <table class="w-full text-left border-collapse text-xs">
                 <thead
@@ -2005,12 +1764,15 @@
           <!-- ============================================================ -->
           <div
             v-else-if="authStore.isDev && changelogSubTab === 'inbox'"
-            class="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[540px] lg:h-[64vh]"
+            class="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[460px] lg:h-[64vh]"
           >
             <!-- LEWA KOLUMNA: LISTA WĄTKÓW PRACOWNIKÓW -->
             <div
-              class="lg:col-span-4 rounded-2xl border flex flex-col overflow-hidden"
-              :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200'"
+              class="lg:col-span-4 rounded-2xl border flex-col overflow-hidden"
+              :class="[
+                mobileDevChatOpen && activeDevThread ? 'hidden lg:flex' : 'flex',
+                isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50 border-slate-200'
+              ]"
             >
               <div class="p-3 border-b flex items-center justify-between gap-2" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
                 <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">
@@ -2094,8 +1856,11 @@
 
             <!-- PRAWA KOLUMNA: KONWERSACJA Z WYBRANYM UŻYTKOWNIKIEM + WKLEJANIE SCREENÓW -->
             <div
-              class="lg:col-span-8 rounded-2xl border flex flex-col overflow-hidden min-h-[420px]"
-              :class="isDark ? 'bg-[#0b1120]/50 border-slate-800' : 'bg-white border-slate-200'"
+              class="lg:col-span-8 rounded-2xl border flex-col overflow-hidden min-h-[420px]"
+              :class="[
+                !mobileDevChatOpen ? 'hidden lg:flex' : 'flex',
+                isDark ? 'bg-[#0b1120]/50 border-slate-800' : 'bg-white border-slate-200'
+              ]"
             >
               <div
                 v-if="!activeDevThread"
@@ -2105,12 +1870,20 @@
               </div>
 
               <template v-else>
-                <!-- Górna belka aktywnego wątku (bez wzmianki o tabeli) -->
+                <!-- Górna belka aktywnego wątku -->
                 <div
-                  class="px-4 py-3 border-b flex items-center justify-between gap-2 shrink-0"
+                  class="px-3.5 sm:px-4 py-3 border-b flex items-center justify-between gap-2 shrink-0"
                   :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'"
                 >
-                  <div class="min-w-0">
+                  <button
+                    type="button"
+                    @click="mobileDevChatOpen = false"
+                    class="lg:hidden px-2.5 py-1 rounded-lg border text-[10.5px] font-black uppercase shrink-0 cursor-pointer"
+                    :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
+                  >
+                    ← Lista
+                  </button>
+                  <div class="min-w-0 flex-1">
                     <div class="text-xs font-black truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
                       {{ formatAccountName(activeDevThread.userEmail) }}
                     </div>
@@ -2229,16 +2002,16 @@
       </div>
     </div>
 
-    <!-- POWIADOMIENIE TOAST -->
+    <!-- POWIADOMIENIE TOAST (uniesione nad dolną belkę na telefonie) -->
     <div
       v-show="toast.show"
-      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
+      class="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[38000] max-w-[92vw] text-white px-6 sm:px-8 py-3.5 rounded-full flex items-center justify-center gap-3 border border-white/15 transition-all duration-300 pointer-events-none"
       :style="{
         backgroundColor: activeAccentHex,
         boxShadow: `0 10px 30px ${hexWithAlpha(activeAccentHex, 0.45)}`
       }"
     >
-      <svg class="w-5 h-5 shrink-0 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6L9 17l-5-5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg class="w-5 h-5 shrink-0 text-white" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6L9 17l-5-5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span class="text-xs sm:text-[13px] font-black uppercase tracking-widest truncate">{{ toast.msg }}</span>
     </div>
 
@@ -2251,17 +2024,18 @@
       @change="handleFeedbackFileSelect"
     />
 
-    <!-- OKNO CZATU FEEDBACKU / POMYSŁÓW DLA UŻYTKOWNIKA -->
+    <!-- OKNO CZATU FEEDBACKU / POMYSŁÓW DLA UŻYTKOWNIKA (BOTTOM SHEET NA TELEFONIE) -->
     <Teleport to="body">
       <div
         v-if="showUserFeedbackModal"
         :style="accentCssVars"
         @click.self="showUserFeedbackModal = false"
-        class="fixed inset-0 z-[2140] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4 font-sans animate-fadeIn"
+        class="fixed inset-0 z-[36400] bg-slate-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 font-sans animate-fadeIn"
       >
         <div
-          class="rounded-3xl shadow-2xl border w-full max-w-2xl h-[80vh] max-h-[720px] overflow-hidden flex flex-col"
+          class="rounded-t-3xl sm:rounded-3xl shadow-2xl border w-full max-w-2xl h-[88dvh] sm:h-[80vh] max-h-[760px] overflow-hidden flex flex-col"
           :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+          style="padding-bottom: env(safe-area-inset-bottom, 0px);"
         >
           <!-- Nagłówek modala czatu -->
           <div
@@ -2461,6 +2235,8 @@ import { formatAccountName } from '../../composables/userFormat'
 import { idbClearAllCache, idbEstimateSizeKb } from '../../composables/storageShield'
 import SystemCredits from '../../common/SystemCredits.vue'
 import ConfirmModal from '../../common/ConfirmModal.vue'
+import IamManagerPanel from './IamManagerPanel.vue'
+import FieldCockpitPanel from './FieldCockpitPanel.vue'
 
 const PANEL_VIEWS_STORAGE_KEY = 'ekoen_panel_views'
 const EXTENDED_SETTINGS_KEY = 'EKOEN_EXTENDED_SETTINGS'
@@ -2494,11 +2270,14 @@ const executeConfirm = () => {
 
 // Wykrywanie telefonu / tabletu na żywo (< 1024px lub ekran dotykowy coarse)
 const isMobileOrTabletViewport = ref(false)
+const isPhoneLayout = ref(false)
 const updateViewportCheck = () => {
   if (typeof window === 'undefined') return
-  const smallScreen = window.innerWidth < 1024
+  const w = window.innerWidth
+  const smallScreen = w < 1024
   const coarsePointer = window.matchMedia?.('(pointer: coarse)')?.matches || false
   isMobileOrTabletViewport.value = smallScreen || coarsePointer
+  isPhoneLayout.value = w < 768
 }
 
 // Rozszerzone preferencje systemowe synchronizowane z localStorage i chmurą sys_users
@@ -3386,6 +3165,7 @@ const newChangelogForm = ref({ version: '', category: 'NOWOŚĆ', title: '', des
 
 const showUserFeedbackModal = ref(false)
 const selectedDevThreadEmail = ref('')
+const mobileDevChatOpen = ref(false)
 const feedbackDraftText = ref('')
 const pendingFeedbackImage = ref(null)
 const feedbackFileInputRef = ref(null)
@@ -3487,6 +3267,7 @@ const switchDevChangelogSubTab = (sub) => {
 
 const selectDevFeedbackThread = (email) => {
   selectedDevThreadEmail.value = email
+  mobileDevChatOpen.value = true
   syncActiveFeedbackPointer()
   scrollDevChatToBottom()
 }
@@ -3643,6 +3424,39 @@ const submitFeedbackMessage = (senderRole, targetEmail) => {
 
 const activeTab = ref('appearance')
 
+const handleOpenIamRoleJump = () => {
+  if (authStore.isRealDev) {
+    activeTab.value = 'iam'
+  }
+}
+
+try {
+  if (sessionStorage.getItem('ekoen_iam_focus_role') && authStore.isRealDev) {
+    activeTab.value = 'iam'
+  }
+} catch (_) {}
+
+const handleSettingsMobileBack = (e) => {
+  if (e.defaultPrevented) return
+  if (feedbackLightbox.value.show) { e.preventDefault(); feedbackLightbox.value.show = false; return }
+  if (showUserFeedbackModal.value) { e.preventDefault(); showUserFeedbackModal.value = false; return }
+  if (confirmModal.value.show) { e.preventDefault(); confirmModal.value.show = false; return }
+  if (activeTab.value === 'changelog' && changelogSubTab.value === 'inbox' && mobileDevChatOpen.value) {
+    e.preventDefault()
+    mobileDevChatOpen.value = false
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('ekoen:open-iam-role', handleOpenIamRoleJump)
+  window.addEventListener('ekoen:mobile-back', handleSettingsMobileBack)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('ekoen:open-iam-role', handleOpenIamRoleJump)
+  window.removeEventListener('ekoen:mobile-back', handleSettingsMobileBack)
+})
+
 const consumePendingFeedbackJump = () => {
   const jmp = store.pendingFeedbackJump
   if (!jmp) return
@@ -3653,6 +3467,7 @@ const consumePendingFeedbackJump = () => {
     changelogSubTab.value = 'inbox'
     if (jmp.threadEmail) {
       selectedDevThreadEmail.value = jmp.threadEmail
+      mobileDevChatOpen.value = true
     }
     syncActiveFeedbackPointer()
     scrollDevChatToBottom()
@@ -3663,6 +3478,12 @@ const consumePendingFeedbackJump = () => {
 
 watch(() => store.pendingFeedbackJump, (jmp) => {
   if (jmp) consumePendingFeedbackJump()
+})
+
+watch(() => authStore.isSimulatingRole, (sim) => {
+  if (sim && (activeTab.value === 'iam' || activeTab.value === 'trash')) {
+    activeTab.value = 'appearance'
+  }
 })
 
 watch(activeTab, (tabId) => {
@@ -3693,8 +3514,8 @@ const tabs = computed(() => {
     },
     {
       id: 'mobile',
-      name: 'Tryb Terenowy',
-      badge: 'Mockup',
+      name: 'Kokpit Terenowy',
+      badge: 'LIVE',
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>'
     },
     {
@@ -3722,6 +3543,13 @@ const tabs = computed(() => {
   ]
 
   if (authStore.isDev) {
+    base.splice(1, 0, {
+      id: 'iam',
+      name: 'Role i Konta',
+      badge: 'DEV',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>'
+    })
+
     base.push({
       id: 'trash',
       name: 'Archiwum / Kosz',
