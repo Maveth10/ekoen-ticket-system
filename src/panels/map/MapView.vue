@@ -211,7 +211,7 @@
             <button
               v-if="canManage"
               type="button"
-              @click="openAddStation"
+              @click="openAddStation()"
               class="map-ui-card h-8 px-3 rounded-xl border backdrop-blur-xl shadow-md text-[10.5px] font-black uppercase tracking-wider shrink-0 active:scale-95 transition-all cursor-pointer"
               :class="isDark ? 'bg-slate-900/92 border-slate-700 text-slate-200' : 'bg-white/94 border-slate-200 text-slate-700'"
             >
@@ -236,7 +236,7 @@
         <div class="hidden lg:contents">
           <button
             v-if="canManage"
-            @click="openAddStation"
+            @click="openAddStation()"
             class="map-ui-card shrink-0 box-border backdrop-blur-xl border shadow-lg px-3.5 sm:px-4 rounded-xl font-bold hover:border-[var(--acc)] hover:text-[var(--acc)] transition-all flex items-center gap-2 text-[12.5px] sm:text-[13px] h-[40px] sm:h-[42px] whitespace-nowrap cursor-pointer"
             :class="isDark ? 'bg-slate-900/92 border-slate-700 text-slate-200' : 'bg-white/92 border-slate-200/90 text-slate-700 hover:bg-white'"
           >
@@ -831,6 +831,7 @@
       @toggleVisibility="handleToggleVisibility"
       @createNewAreaVue="createNewAreaVue"
       @refreshData="refreshMapVue"
+      @drawingStateChanged="syncDrawingBoundariesVisibility"
       @savingStateChanged="(val) => isSavingZone = val"
     />
 
@@ -1002,6 +1003,16 @@
       @save="saveNewTicket"
     />
 
+    <ConfirmModal
+      :show="mapConfirmModal.show"
+      :title="mapConfirmModal.title"
+      :message="mapConfirmModal.message"
+      :confirmText="mapConfirmModal.confirmText"
+      :variant="mapConfirmModal.variant"
+      @cancel="mapConfirmModal.show = false"
+      @confirm="executeMapConfirm"
+    />
+
     <!-- POWIADOMIENIE TOAST (na mobile uniesione nad Dolny Dok) -->
     <div
       v-show="toast.show"
@@ -1032,8 +1043,10 @@ import StationFormModal from '../../modals/StationFormModal.vue'
 import StationAnalyticsModal from '../../modals/StationAnalyticsModal.vue'
 import StationInfoPanel from '../../components/StationInfoPanel.vue'
 import TicketsFormModal from '../../modals/TicketsFormModal.vue'
+import ConfirmModal from '../../common/ConfirmModal.vue'
 import LogisticsRouteView from './LogisticsRouteView.vue'
 
+import * as turf from '@turf/turf'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import MapboxDraw from '@mapbox/mapbox-gl-draw'
@@ -1587,10 +1600,17 @@ function handleContextMenuAction(action) {
 }
 
 function openAddStation(lat = null, lng = null) {
-  const finalLat = typeof lat === 'number' ? lat : (contextMenu.value.lat || null)
-  const finalLng = typeof lng === 'number' ? lng : (contextMenu.value.lng || null)
+  const hasExplicitCoords = typeof lat === 'number' && !isNaN(lat) && typeof lng === 'number' && !isNaN(lng)
   if (stationFormModalRef.value) {
-    stationFormModalRef.value.open(false, finalLat, finalLng)
+    stationFormModalRef.value.open(
+      false,
+      hasExplicitCoords ? Number(lat.toFixed(6)) : null,
+      hasExplicitCoords ? Number(lng.toFixed(6)) : null
+    )
+    if (!hasExplicitCoords && stationFormModalRef.value.form) {
+      stationFormModalRef.value.form.gps_lat = ''
+      stationFormModalRef.value.form.gps_lng = ''
+    }
   }
 }
 
@@ -1660,26 +1680,65 @@ function handleToggleVisibility(id, type) {
   }
 }
 
-// Optymistyczne czyszczenie obrysu w 0 ms przez kolejkę FIFO w useMapStore
+const mapConfirmModal = ref({
+  show: false,
+  title: 'Wymagane potwierdzenie',
+  message: '',
+  confirmText: 'Zatwierdź',
+  variant: 'danger',
+  onConfirm: null
+})
+
+function executeMapConfirm() {
+  const fn = mapConfirmModal.value.onConfirm
+  mapConfirmModal.value.show = false
+  mapConfirmModal.value.onConfirm = null
+  if (typeof fn === 'function') fn()
+}
+
+// Optymistyczne czyszczenie obrysu w 0 ms przez kolejkę FIFO w useMapStore (z apkowym ConfirmModal)
 function clearSectorGeom(id, type) {
-  if (!confirm('Czy na pewno chcesz całkowicie wyczyścić obrys z mapy? To nie usunie rekordu z bazy.')) return
-  store.saveGeometryToCloud(
-    id,
-    type === 'technician' ? 'tech' : 'area',
-    '',
-    () => showToast('Wyczyszczono obrys strefy!'),
-    (err) => showToast(`Cofnięto zmianę: ${err?.message || err}`, 3200)
-  )
+  const entity = type === 'technician'
+    ? (store.techs || []).find(t => String(t.id) === String(id))
+    : (store.areas || []).find(a => String(a.id) === String(id))
+  const label = entity?.name ? ` (${entity.name})` : ''
+
+  mapConfirmModal.value = {
+    show: true,
+    title: 'Wyczyścić obrys z mapy?',
+    message: `Czy na pewno chcesz wyczyścić obrys terytorium${label} z mapy? Sam rekord w bazie pozostanie nienaruszony.`,
+    confirmText: 'Wyczyść obrys',
+    variant: 'danger',
+    onConfirm: () => {
+      store.saveGeometryToCloud(
+        id,
+        type === 'technician' ? 'tech' : 'area',
+        '',
+        () => showToast('Wyczyszczono obrys strefy!'),
+        (err) => showToast(`Cofnięto zmianę: ${err?.message || err}`, 3200)
+      )
+    }
+  }
 }
 
 function deleteEntityCompletely(id, type) {
-  if (!confirm('UWAGA! Czy trwale i bezpowrotnie USUNĄĆ ten element z bazy danych?')) return
-  if (type === 'area') {
-    store.deleteAreaFromCloud(
-      id,
-      () => showToast('Obszar analityczny usunięty!'),
-      (err) => showToast(`Błąd usuwania: ${err?.message || err}`, 3200)
-    )
+  if (type !== 'area') return
+  const areaObj = (store.areas || []).find(a => String(a.id) === String(id))
+  const label = areaObj?.name ? ` „${areaObj.name}”` : ''
+
+  mapConfirmModal.value = {
+    show: true,
+    title: 'Usunąć obszar analityczny?',
+    message: `Czy na pewno chcesz usunąć obszar${label} z bazy danych?`,
+    confirmText: 'Usuń obszar',
+    variant: 'danger',
+    onConfirm: () => {
+      store.deleteAreaFromCloud(
+        id,
+        () => showToast('Obszar analityczny usunięty!'),
+        (err) => showToast(`Błąd usuwania: ${err?.message || err}`, 3200)
+      )
+    }
   }
 }
 
@@ -1926,7 +1985,7 @@ const enrichedStationsIndex = computed(() => {
 
     list.push({
       raw: s,
-      id: s.id,
+      id: s.id || shortQp || String(s.public_id || ''),
       shortQp: shortQp || String(s.public_id || s.id),
       lat,
       lng,
@@ -2151,8 +2210,11 @@ function updateDynamicClusterPaint() {
   if (map.value.getLayer('regions-fill')) {
     map.value.setPaintProperty('regions-fill', 'fill-color', okColor)
   }
-  if (map.value.getLayer('boundaries-glow')) {
-    map.value.setPaintProperty('boundaries-glow', 'line-color', okColor)
+  if (map.value.getLayer('country-borders-glow')) {
+    map.value.setPaintProperty('country-borders-glow', 'line-color', okColor)
+  }
+  if (map.value.getLayer('country-borders-halo')) {
+    map.value.setPaintProperty('country-borders-halo', 'line-color', okColor)
   }
 }
 
@@ -2252,6 +2314,46 @@ function updateSectorMap() {
   }
 }
 
+const hoveredCountryBorderIds = ref([])
+let lastCountryBorderTap = { code: '', ts: 0, x: -999, y: -999 }
+
+function clearAllBoundaryHovers() {
+  if (!map.value) return
+  if (map.value.getSource('regions-data')) {
+    hoveredBoundaryIds.value.forEach(id => {
+      try { map.value.setFeatureState({ source: 'regions-data', id }, { hover: false }) } catch (_) {}
+    })
+  }
+  hoveredBoundaryIds.value = []
+
+  if (map.value.getSource('country-borders-data')) {
+    hoveredCountryBorderIds.value.forEach(bId => {
+      try { map.value.setFeatureState({ source: 'country-borders-data', id: bId }, { hover: false }) } catch (_) {}
+    })
+  }
+  hoveredCountryBorderIds.value = []
+}
+
+function syncDrawingBoundariesVisibility(isDrawingNow = false) {
+  if (!map.value) return
+  const showLines = Boolean(isDrawingNow && sectorEditorRef.value?.getDrawMethod?.() === 'click')
+  if (map.value.getLayer('regions-internal-outline')) {
+    map.value.setPaintProperty(
+      'regions-internal-outline',
+      'line-opacity',
+      showLines
+        ? ['case', ['boolean', ['feature-state', 'hover'], false], 0.95, 0.42]
+        : 0.0
+    )
+  }
+  if (map.value.getLayer('country-borders-base')) {
+    map.value.setPaintProperty('country-borders-base', 'line-opacity', showLines ? 0.72 : 0.0)
+  }
+  if (!showLines) {
+    clearAllBoundaryHovers()
+  }
+}
+
 function initMap(preserveCamera = null) {
   if (!mapContainer.value || map.value) return
 
@@ -2265,10 +2367,12 @@ function initMap(preserveCamera = null) {
     center: preserveCamera?.center || [19.14, 51.91],
     zoom: preserveCamera?.zoom ?? 5.5,
     pitch: 0,
+    clickTolerance: 16,
     dragRotate: false,
     doubleClickZoom: false
   })
 
+  // Tworzymy instancję MapboxDraw, ale NIE dodajemy jej na start (SectorEditor podpina ją wyłącznie w trybie "Wskaźnik")
   if (typeof MapboxDraw !== 'undefined') {
     const customTheme = MapboxDraw.lib.theme.map(s => {
       const style = JSON.parse(JSON.stringify(s))
@@ -2282,7 +2386,6 @@ function initMap(preserveCamera = null) {
       defaultMode: 'simple_select',
       styles: customTheme
     })
-    map.value.addControl(draw.value)
   }
 
   map.value.on('load', async () => {
@@ -2290,6 +2393,7 @@ function initMap(preserveCamera = null) {
     map.value.addSource('saved-sectors', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
     map.value.addSource('saved-regions', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
     map.value.addSource('active-base-zone', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+    map.value.addSource('manual-sketch-data', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
 
     map.value.addSource('stations-data', {
       type: 'geojson',
@@ -2316,6 +2420,34 @@ function initMap(preserveCamera = null) {
 
     const okThemeColor = activeAccentHex.value
 
+    // Warstwy podglądu ręcznego rysowania wielokątów (tryb "Rysuj" na telefonie i PC)
+    map.value.addLayer({
+      id: 'manual-sketch-fill',
+      type: 'fill',
+      source: 'manual-sketch-data',
+      filter: ['==', ['get', 'kind'], 'poly'],
+      paint: { 'fill-color': okThemeColor, 'fill-opacity': 0.28 }
+    })
+    map.value.addLayer({
+      id: 'manual-sketch-line',
+      type: 'line',
+      source: 'manual-sketch-data',
+      filter: ['in', ['get', 'kind'], ['literal', ['poly', 'line']]],
+      paint: { 'line-color': okThemeColor, 'line-width': 3, 'line-dasharray': [2, 1.5] }
+    })
+    map.value.addLayer({
+      id: 'manual-sketch-points',
+      type: 'circle',
+      source: 'manual-sketch-data',
+      filter: ['==', ['get', 'kind'], 'pt'],
+      paint: {
+        'circle-radius': ['case', ['==', ['get', 'isFirst'], 1], 8, 5.5],
+        'circle-color': ['case', ['==', ['get', 'isFirst'], 1], '#f59e0b', okThemeColor],
+        'circle-stroke-width': 2.5,
+        'circle-stroke-color': '#ffffff'
+      }
+    })
+
     map.value.addLayer({
       id: 'clusters',
       type: 'circle',
@@ -2341,6 +2473,19 @@ function initMap(preserveCamera = null) {
     })
 
     map.value.addLayer({ id: 'cluster-count', type: 'symbol', source: 'stations-data', filter: ['has', 'point_count'], layout: { 'text-field': '{point_count_abbreviated}', 'text-font': ['Open Sans Regular', 'Arial Unicode MS Regular'], 'text-size': 13 }, paint: { 'text-color': '#ffffff' } })
+
+    // Niewidoczna szersza strefa trafienia palcem dla pojedynczych stacji (20px promienia)
+    map.value.addLayer({
+      id: 'unclustered-point-hitbox',
+      type: 'circle',
+      source: 'stations-data',
+      filter: ['!', ['has', 'point_count']],
+      paint: {
+        'circle-radius': 20,
+        'circle-color': '#000000',
+        'circle-opacity': 0
+      }
+    })
 
     map.value.addLayer({
       id: 'unclustered-point',
@@ -2435,21 +2580,11 @@ function initMap(preserveCamera = null) {
 
     let lastClusterClickMs = 0
 
-    const handleClusterInteraction = async (e) => {
+    const openClusterFeature = async (clusterFeature) => {
       const now = Date.now()
-      if (now - lastClusterClickMs < 180) return
+      if (now - lastClusterClickMs < 200 || !clusterFeature) return
       lastClusterClickMs = now
 
-      if (e.originalEvent) e.originalEvent.stopPropagation()
-
-      const bbox = [
-        [e.point.x - 6, e.point.y - 6],
-        [e.point.x + 6, e.point.y + 6]
-      ]
-      const rendered = map.value.queryRenderedFeatures(bbox, { layers: ['clusters'] })
-      if (!rendered.length) return
-
-      const clusterFeature = rendered[0]
       const clusterId = Number(clusterFeature.properties.cluster_id)
       const totalInCluster = Number(clusterFeature.properties.point_count) || 100
       const coords = clusterFeature.geometry.coordinates.slice()
@@ -2490,14 +2625,6 @@ function initMap(preserveCamera = null) {
       })
     }
 
-    map.value.on('click', 'clusters', handleClusterInteraction)
-    map.value.on('click', 'cluster-count', handleClusterInteraction)
-
-    ;['clusters', 'cluster-count', 'unclustered-point', 'unclustered-point-label'].forEach(layerId => {
-      map.value.on('mouseenter', layerId, () => { map.value.getCanvas().style.cursor = 'pointer' })
-      map.value.on('mouseleave', layerId, () => { map.value.getCanvas().style.cursor = '' })
-    })
-
     const focusClickedStationFeature = (feat) => {
       if (!feat) return
       openStationInfoPanel(feat.properties.id)
@@ -2510,16 +2637,226 @@ function initMap(preserveCamera = null) {
       }
     }
 
-    map.value.on('click', 'unclustered-point', (e) => {
-      if (e.originalEvent) e.originalEvent.stopPropagation()
-      focusClickedStationFeature(e.features?.[0])
+    ;['clusters', 'cluster-count', 'unclustered-point-hitbox', 'unclustered-point', 'unclustered-point-label'].forEach(layerId => {
+      map.value.on('mouseenter', layerId, () => {
+        if (!sectorEditorRef.value?.isDrawing?.()) map.value.getCanvas().style.cursor = 'pointer'
+      })
+      map.value.on('mouseleave', layerId, () => {
+        if (!sectorEditorRef.value?.isDrawing?.()) map.value.getCanvas().style.cursor = ''
+      })
     })
-    map.value.on('click', 'unclustered-point-label', (e) => {
-      if (e.originalEvent) e.originalEvent.stopPropagation()
-      focusClickedStationFeature(e.features?.[0])
+
+    // Zunifikowany silnik kliknięć (Mysz + Dotyk) dla Stacji, Klastrów, Województw, Granic Państw i Rysowania
+    let lastHandledTapTs = 0
+    let lastHandledTapPt = { x: -999, y: -999 }
+    let lastHandledTapSrc = ''
+
+    const handleUnifiedMapTap = (pt, lngLat, srcType = 'click') => {
+      if (!map.value || !pt || !lngLat) return
+      const now = Date.now()
+      if (now - lastHandledTapTs < 340 && srcType !== lastHandledTapSrc && Math.hypot(pt.x - lastHandledTapPt.x, pt.y - lastHandledTapPt.y) < 26) {
+        return
+      }
+      lastHandledTapTs = now
+      lastHandledTapPt = { x: pt.x, y: pt.y }
+      lastHandledTapSrc = srcType
+
+      const isTouch = srcType === 'touch'
+
+      // 1. AKTYWNY EDYTOR TERYTORIÓW (Rysuj / Regiony / Wskaźnik)
+      if (sectorEditorRef.value?.isDrawing?.()) {
+        const method = sectorEditorRef.value.getDrawMethod?.()
+        if (method === 'manual') {
+          sectorEditorRef.value.addManualVertex?.([lngLat.lng, lngLat.lat])
+          return
+        }
+        if (method === 'edit') {
+          return
+        }
+        if (method === 'click') {
+          const outerPad = isTouch ? 14 : 9
+          const innerPad = isTouch ? 11 : 7
+
+          // 1A. Sprawdzenie zewnętrznych granic państw (country-borders-hitbox)
+          if (map.value.getLayer('country-borders-hitbox')) {
+            const cBox = [[pt.x - outerPad, pt.y - outerPad], [pt.x + outerPad, pt.y + outerPad]]
+            const cHits = map.value.queryRenderedFeatures(cBox, { layers: ['country-borders-hitbox'] })
+            const countryCodes = Array.from(new Set(cHits.map(f => f.properties?.countryCode).filter(Boolean)))
+            const borderIds = Array.from(new Set(cHits.map(f => Number(f.properties?.borderId)).filter(Boolean)))
+
+            // Wspólna granica 2 państw -> 1x klik zaznacza oba państwa!
+            if (countryCodes.length >= 2) {
+              clearAllBoundaryHovers()
+              borderIds.forEach(bId => map.value.setFeatureState({ source: 'country-borders-data', id: bId }, { hover: true }))
+              hoveredCountryBorderIds.value = borderIds
+              lastCountryBorderTap = { code: '', ts: 0, x: -999, y: -999 }
+              sectorEditorRef.value.selectCountriesBulk?.(countryCodes)
+              return
+            }
+
+            // Granica zewnętrzna 1 państwa -> podświetl od razu, a przy 2x kliknięciu zaznacz cały kraj!
+            if (countryCodes.length === 1) {
+              clearAllBoundaryHovers()
+              borderIds.forEach(bId => map.value.setFeatureState({ source: 'country-borders-data', id: bId }, { hover: true }))
+              hoveredCountryBorderIds.value = borderIds
+
+              const isDouble =
+                lastCountryBorderTap.code === countryCodes[0] &&
+                (now - lastCountryBorderTap.ts < 450) &&
+                Math.hypot(pt.x - lastCountryBorderTap.x, pt.y - lastCountryBorderTap.y) < 38
+
+              if (isDouble) {
+                lastCountryBorderTap = { code: '', ts: 0, x: -999, y: -999 }
+                sectorEditorRef.value.selectCountriesBulk?.(countryCodes)
+              } else {
+                lastCountryBorderTap = { code: countryCodes[0], ts: now, x: pt.x, y: pt.y }
+              }
+              return
+            }
+          }
+
+          // 1B. Wnętrze kraju: województwo (1x klik = 1 woj.) lub wspólna granica województw (1x klik = sąsiadujące woj.)
+          lastCountryBorderTap = { code: '', ts: 0, x: -999, y: -999 }
+          if (map.value.getLayer('regions-fill')) {
+            const rBox = [[pt.x - innerPad, pt.y - innerPad], [pt.x + innerPad, pt.y + innerPad]]
+            const rHits = map.value.queryRenderedFeatures(rBox, { layers: ['regions-fill'] })
+            const rIds = Array.from(new Set(rHits.map(f => Number(f.properties?.customId)).filter(Boolean)))
+            if (rIds.length >= 2) {
+              sectorEditorRef.value.selectRegionsBulk?.(rIds)
+            } else if (rIds.length === 1) {
+              sectorEditorRef.value.toggleRegionSelection?.(rIds[0])
+            }
+          }
+          return
+        }
+      }
+
+      // 2. ZWYKŁY TRYB MAPY: Wybór stacji (StationInfoPanel) lub rozbicie klastra
+      const stationPad = isTouch ? 22 : 8
+      const sBox = [[pt.x - stationPad, pt.y - stationPad], [pt.x + stationPad, pt.y + stationPad]]
+
+      const stLayers = ['unclustered-point-hitbox', 'unclustered-point', 'unclustered-point-label'].filter(l => map.value.getLayer(l))
+      const stHits = stLayers.length ? map.value.queryRenderedFeatures(sBox, { layers: stLayers }) : []
+      if (stHits.length > 0) {
+        let bestFeat = stHits[0]
+        let bestDist = Infinity
+        stHits.forEach(f => {
+          if (Array.isArray(f.geometry?.coordinates)) {
+            const px = map.value.project(f.geometry.coordinates)
+            const d = Math.hypot(px.x - pt.x, px.y - pt.y)
+            if (d < bestDist) {
+              bestDist = d
+              bestFeat = f
+            }
+          }
+        })
+        contextMenu.value.show = false
+        isSearchDropdownOpen.value = false
+        activeMenu.value = null
+        focusClickedStationFeature(bestFeat)
+        return
+      }
+
+      const clLayers = ['clusters', 'cluster-count'].filter(l => map.value.getLayer(l))
+      const clHits = clLayers.length ? map.value.queryRenderedFeatures(sBox, { layers: clLayers }) : []
+      if (clHits.length > 0) {
+        contextMenu.value.show = false
+        isSearchDropdownOpen.value = false
+        activeMenu.value = null
+        openClusterFeature(clHits[0])
+        return
+      }
+
+      contextMenu.value.show = false
+      isSearchDropdownOpen.value = false
+      activeMenu.value = null
+      if (isTouch && stationInfoPanelRef.value?.isOpen) {
+        stationInfoPanelRef.value.close()
+      }
+    }
+
+    map.value.on('click', (e) => {
+      handleUnifiedMapTap(e.point, e.lngLat, 'click')
+    })
+
+    map.value.on('dblclick', (e) => {
+      if (sectorEditorRef.value?.isDrawing?.() && sectorEditorRef.value.getDrawMethod?.() === 'click' && lastCountryBorderTap.code) {
+        e.preventDefault()
+        const code = lastCountryBorderTap.code
+        lastCountryBorderTap = { code: '', ts: 0, x: -999, y: -999 }
+        sectorEditorRef.value.selectCountriesBulk?.([code])
+      }
+    })
+
+    // Bezpośredni detektor dotknięcia na płótnie (odporny na iframe GAS i mobilne przeglądarki)
+    const canvasContainer = map.value.getCanvasContainer()
+    let touchTapStart = null
+    canvasContainer.addEventListener('touchstart', (ev) => {
+      if (ev.touches.length === 1) {
+        touchTapStart = {
+          x: ev.touches[0].clientX,
+          y: ev.touches[0].clientY,
+          ts: Date.now()
+        }
+      } else {
+        touchTapStart = null
+      }
+    }, { passive: true })
+
+    canvasContainer.addEventListener('touchend', (ev) => {
+      if (!touchTapStart || ev.touches.length > 0 || ev.changedTouches.length !== 1 || !map.value) {
+        touchTapStart = null
+        return
+      }
+      const t = ev.changedTouches[0]
+      const dt = Date.now() - touchTapStart.ts
+      const dist = Math.hypot(t.clientX - touchTapStart.x, t.clientY - touchTapStart.y)
+      touchTapStart = null
+
+      if (dt < 400 && dist < 16) {
+        const rect = canvasContainer.getBoundingClientRect()
+        const pt = { x: t.clientX - rect.left, y: t.clientY - rect.top }
+        const lngLat = map.value.unproject([pt.x, pt.y])
+        handleUnifiedMapTap(pt, lngLat, 'touch')
+      }
+    }, { passive: true })
+
+    // Podświetlanie granic państw, wspólnych granic województw oraz wnętrza województw przy ruchu kursora
+    map.value.on('mousemove', (e) => {
+      if (!sectorEditorRef.value?.isDrawing?.() || sectorEditorRef.value.getDrawMethod?.() !== 'click') {
+        if (hoveredBoundaryIds.value.length || hoveredCountryBorderIds.value.length) {
+          clearAllBoundaryHovers()
+        }
+        return
+      }
+
+      const pt = e.point
+      if (map.value.getLayer('country-borders-hitbox')) {
+        const cBox = [[pt.x - 9, pt.y - 9], [pt.x + 9, pt.y + 9]]
+        const cHits = map.value.queryRenderedFeatures(cBox, { layers: ['country-borders-hitbox'] })
+        if (cHits.length > 0) {
+          clearAllBoundaryHovers()
+          const bIds = Array.from(new Set(cHits.map(f => Number(f.properties?.borderId)).filter(Boolean)))
+          bIds.forEach(bId => map.value.setFeatureState({ source: 'country-borders-data', id: bId }, { hover: true }))
+          hoveredCountryBorderIds.value = bIds
+          map.value.getCanvas().style.cursor = 'pointer'
+          return
+        }
+      }
+
+      if (map.value.getLayer('regions-fill')) {
+        const rBox = [[pt.x - 7, pt.y - 7], [pt.x + 7, pt.y + 7]]
+        const rHits = map.value.queryRenderedFeatures(rBox, { layers: ['regions-fill'] })
+        clearAllBoundaryHovers()
+        const rIds = Array.from(new Set(rHits.map(f => Number(f.properties?.customId)).filter(Boolean)))
+        rIds.forEach(id => map.value.setFeatureState({ source: 'regions-data', id }, { hover: true }))
+        hoveredBoundaryIds.value = rIds
+        map.value.getCanvas().style.cursor = rIds.length > 0 ? 'pointer' : ''
+      }
     })
 
     map.value.on('contextmenu', (e) => {
+      if (sectorEditorRef.value?.isDrawing?.()) return
       if (e.originalEvent) e.originalEvent.preventDefault()
       const rect = mapContainer.value?.getBoundingClientRect() || { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
       const rawX = (e.originalEvent?.clientX ?? e.point.x) - rect.left
@@ -2531,11 +2868,6 @@ function initMap(preserveCamera = null) {
         lat: e.lngLat.lat,
         lng: e.lngLat.lng
       }
-    })
-    map.value.on('click', () => {
-      contextMenu.value.show = false
-      isSearchDropdownOpen.value = false
-      activeMenu.value = null
     })
 
     syncLabelLayerStyle()
@@ -2572,22 +2904,67 @@ async function loadGeoJsonBoundaries() {
   try {
     const responses = await Promise.all(COUNTRY_SOURCES.map(fetchGeoJSONHybrid))
     const combinedFeatures = []
+    const outerCountryBorderFeatures = []
+    const dissolvedCountriesPolys = []
     let globalId = 1
 
-    responses.forEach(({ code, data }) => {
-      if (data && data.features) {
-        data.features.forEach(f => {
-          combinedFeatures.push({
-            ...f,
-            id: globalId,
-            properties: { ...f.properties, customId: globalId, countryCode: code }
-          })
-          globalId++
+    responses.forEach(({ code, data }, cIdx) => {
+      if (!data || !Array.isArray(data.features) || data.features.length === 0) return
+      const countryRegs = []
+
+      data.features.forEach(f => {
+        const feat = {
+          ...f,
+          id: globalId,
+          properties: { ...f.properties, customId: globalId, countryCode: code }
+        }
+        combinedFeatures.push(feat)
+        countryRegs.push(feat)
+        globalId++
+      })
+
+      // Zespolenie województw danego kraju w czysty obrys granicy zewnętrznej państwa (bez granic wewnętrznych)
+      try {
+        const fc = turf.featureCollection(countryRegs.map(rf => {
+          const cl = JSON.parse(JSON.stringify(rf))
+          cl.properties = { c: code }
+          return cl
+        }))
+        const buffered = turf.buffer(fc, 0.02, { units: 'kilometers' })
+        const dissolved = turf.dissolve(buffered, { propertyName: 'c' })
+        const outerRings = []
+
+        ;(dissolved?.features || []).forEach(df => {
+          dissolvedCountriesPolys.push(df)
+          const g = df.geometry
+          if (g?.type === 'Polygon' && g.coordinates?.[0]) {
+            outerRings.push(g.coordinates[0])
+          } else if (g?.type === 'MultiPolygon') {
+            g.coordinates.forEach(poly => {
+              if (poly?.[0]) outerRings.push(poly[0])
+            })
+          }
         })
+
+        if (outerRings.length > 0) {
+          const borderId = cIdx + 1
+          outerCountryBorderFeatures.push({
+            type: 'Feature',
+            id: borderId,
+            properties: { borderId, countryCode: code },
+            geometry: {
+              type: 'MultiLineString',
+              coordinates: outerRings
+            }
+          })
+        }
+      } catch (dissErr) {
+        console.warn('Błąd generowania obrysu kraju ' + code, dissErr)
       }
     })
 
     cachedRegionsFeatures.value = combinedFeatures
+    countryPolygons.value = dissolvedCountriesPolys
     if (!map.value || map.value.getSource('regions-data')) return
 
     map.value.addSource('regions-data', {
@@ -2596,89 +2973,93 @@ async function loadGeoJsonBoundaries() {
       promoteId: 'customId'
     })
 
-    const beforeClustersLayer = map.value.getLayer('clusters') ? 'clusters' : undefined
+    map.value.addSource('country-borders-data', {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: outerCountryBorderFeatures },
+      promoteId: 'borderId'
+    })
 
+    const beforeClustersLayer = map.value.getLayer('clusters') ? 'clusters' : undefined
+    const isActivelyClickingRegions = Boolean(sectorEditorRef.value?.isDrawing?.() && sectorEditorRef.value?.getDrawMethod?.() === 'click')
+
+    // 1. Wypełnienie i wewnętrzne granice województw
     map.value.addLayer({
       id: 'regions-fill',
       type: 'fill',
       source: 'regions-data',
       paint: {
         'fill-color': activeAccentHex.value,
-        'fill-opacity': ['case', ['boolean', ['feature-state', 'selected'], false], 0.6, ['boolean', ['feature-state', 'hover'], false], 0.3, 0.0]
+        'fill-opacity': [
+          'case',
+          ['boolean', ['feature-state', 'selected'], false], 0.56,
+          ['boolean', ['feature-state', 'hover'], false], 0.28,
+          0.0
+        ]
       }
     }, beforeClustersLayer)
 
     map.value.addLayer({
-      id: 'boundaries-hitbox',
+      id: 'regions-internal-outline',
       type: 'line',
       source: 'regions-data',
       paint: {
-        'line-width': 30,
-        'line-color': 'transparent'
+        'line-color': [
+          'case',
+          ['boolean', ['feature-state', 'hover'], false], activeAccentHex.value,
+          (isDark.value ? '#94a3b8' : '#64748b')
+        ],
+        'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 3, 1.1],
+        'line-opacity': isActivelyClickingRegions
+          ? ['case', ['boolean', ['feature-state', 'hover'], false], 0.95, 0.42]
+          : 0.0
+      }
+    }, beforeClustersLayer)
+
+    // 2. Zewnętrzne granice państw (podświetlane w całości po najechaniu / dotknięciu)
+    map.value.addLayer({
+      id: 'country-borders-base',
+      type: 'line',
+      source: 'country-borders-data',
+      paint: {
+        'line-color': isDark.value ? '#cbd5e1' : '#334155',
+        'line-width': 2.2,
+        'line-opacity': isActivelyClickingRegions ? 0.72 : 0.0
       }
     }, beforeClustersLayer)
 
     map.value.addLayer({
-      id: 'boundaries-glow',
+      id: 'country-borders-halo',
       type: 'line',
-      source: 'regions-data',
+      source: 'country-borders-data',
       paint: {
-        'line-width': 4,
         'line-color': activeAccentHex.value,
-        'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 1, 0.0]
+        'line-width': 12,
+        'line-blur': 4,
+        'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.45, 0.0]
       }
     }, beforeClustersLayer)
 
-    map.value.on('mousemove', 'regions-fill', (e) => {
-      if (!sectorEditorRef.value || !sectorEditorRef.value.isDrawing() || sectorEditorRef.value.getDrawMethod() !== 'click' || e.features.length === 0) return
-      map.value.getCanvas().style.cursor = 'pointer'
-      const fId = e.features[0].properties.customId
-      if (hoveredStateId.value !== null && hoveredStateId.value !== fId) map.value.setFeatureState({ source: 'regions-data', id: hoveredStateId.value }, { hover: false })
-      hoveredStateId.value = fId
-      map.value.setFeatureState({ source: 'regions-data', id: fId }, { hover: true })
-    })
-
-    map.value.on('mouseleave', 'regions-fill', () => {
-      if (hoveredStateId.value !== null) { map.value.setFeatureState({ source: 'regions-data', id: hoveredStateId.value }, { hover: false }); hoveredStateId.value = null }
-      if (sectorEditorRef.value && sectorEditorRef.value.getDrawMethod() === 'click') map.value.getCanvas().style.cursor = ''
-    })
-
-    map.value.on('click', 'regions-fill', (e) => {
-      if (!sectorEditorRef.value || !sectorEditorRef.value.isDrawing() || sectorEditorRef.value.getDrawMethod() !== 'click') return
-      if (e.features && e.features.length > 0) {
-        sectorEditorRef.value.toggleRegionSelection(e.features[0].properties.customId)
+    map.value.addLayer({
+      id: 'country-borders-glow',
+      type: 'line',
+      source: 'country-borders-data',
+      paint: {
+        'line-color': activeAccentHex.value,
+        'line-width': 4.5,
+        'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 1.0, 0.0]
       }
-    })
+    }, beforeClustersLayer)
 
-    map.value.on('mousemove', 'boundaries-hitbox', (e) => {
-      if (!sectorEditorRef.value || !sectorEditorRef.value.isDrawing() || sectorEditorRef.value.getDrawMethod() !== 'click' || e.features.length === 0) return
-      map.value.getCanvas().style.cursor = 'pointer'
-      const currentIds = Array.from(new Set(e.features.map(f => f.properties.customId)))
-      hoveredBoundaryIds.value.forEach(id => { if (!currentIds.includes(id)) map.value.setFeatureState({ source: 'regions-data', id }, { hover: false }) })
-      currentIds.forEach(id => { map.value.setFeatureState({ source: 'regions-data', id }, { hover: true }) })
-      hoveredBoundaryIds.value = currentIds
-    })
-
-    map.value.on('mouseleave', 'boundaries-hitbox', () => {
-      hoveredBoundaryIds.value.forEach(id => { map.value.setFeatureState({ source: 'regions-data', id }, { hover: false }) })
-      hoveredBoundaryIds.value = []
-      if (sectorEditorRef.value && sectorEditorRef.value.getDrawMethod() === 'click') map.value.getCanvas().style.cursor = ''
-    })
-
-    map.value.on('dblclick', 'boundaries-hitbox', (e) => {
-      if (!sectorEditorRef.value || !sectorEditorRef.value.isDrawing() || sectorEditorRef.value.getDrawMethod() !== 'click') return
-      e.preventDefault()
-      if (e.features && e.features.length > 0) {
-        const clickedCountryCode = e.features[0].properties.countryCode
-        cachedRegionsFeatures.value.forEach((f) => {
-          if (f.properties.countryCode === clickedCountryCode) {
-            if (sectorEditorRef.value && typeof sectorEditorRef.value.toggleRegionSelection === 'function') {
-              sectorEditorRef.value.toggleRegionSelection(f.properties.customId, true)
-            }
-          }
-        })
+    map.value.addLayer({
+      id: 'country-borders-hitbox',
+      type: 'line',
+      source: 'country-borders-data',
+      paint: {
+        'line-width': 22,
+        'line-color': 'transparent',
+        'line-opacity': 0
       }
-    })
+    }, beforeClustersLayer)
   } catch (err) {
     console.error('Błąd podczas ładowania GeoJSON granic:', err)
   }
@@ -2726,6 +3107,7 @@ watch(mapMode, (nextMode) => {
 
 const handleMapMobileBack = (e) => {
   if (e.defaultPrevented) return
+  if (mapConfirmModal.value.show) { e.preventDefault(); mapConfirmModal.value.show = false; return }
   if (showAnalyticsModal.value) { e.preventDefault(); showAnalyticsModal.value = false; return }
   if (showAddTicketModal.value) { e.preventDefault(); showAddTicketModal.value = false; return }
   if (contextMenu.value.show) { e.preventDefault(); contextMenu.value.show = false; return }

@@ -146,11 +146,14 @@
             :class="isDark ? 'bg-[#0b1120]/80 border-slate-800 text-slate-300' : 'bg-emerald-50/70 border-emerald-200/80 text-emerald-950'"
           >
             <template v-if="drawMethod === 'click'">
-              <div>Dotknij województw/regionów na mapie lub użyj szybkiego wyboru całego kraju:</div>
+              <div>
+                <b>Województwa:</b> 1× klik w środek lub we wspólną granicę.<br />
+                <b>Państwa:</b> 2× klik granicy kraju = cały kraj • 1× klik wspólnej granicy 2 państw = oba kraje.
+              </div>
               <div class="flex items-center gap-1.5 flex-wrap">
                 <button
                   type="button"
-                  @click="selectAllCountry('PL')"
+                  @click="selectCountriesBulk(['PL'])"
                   class="flex-1 py-1.5 px-2.5 rounded-lg border text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors"
                   :class="isDark ? 'bg-slate-900 border-slate-700 text-[var(--acc)] hover:border-[var(--acc)]' : 'bg-white border-emerald-200 text-[var(--acc)] hover:bg-emerald-100/60'"
                 >
@@ -159,7 +162,7 @@
                 <button
                   v-if="hasSlovakiaRegions"
                   type="button"
-                  @click="selectAllCountry('SK')"
+                  @click="selectCountriesBulk(['SK'])"
                   class="flex-1 py-1.5 px-2.5 rounded-lg border text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors"
                   :class="isDark ? 'bg-slate-900 border-slate-700 text-sky-400 hover:border-sky-400' : 'bg-white border-sky-200 text-sky-700 hover:bg-sky-50'"
                 >
@@ -179,14 +182,37 @@
 
             <template v-else-if="drawMethod === 'manual'">
               <div class="flex items-center justify-between gap-2">
-                <span>Stawiaj kolejne punkty na mapie (min. 3), a następnie kliknij <b>Zapisz</b>.</span>
+                <span>
+                  Dotykaj mapy, aby stawiać punkty (<b>{{ currentSketchPts.length }} pkt</b><template v-if="manualPolygons.length > 0">, zamknięte: {{ manualPolygons.length }}</template>).
+                </span>
+              </div>
+              <div class="flex items-center gap-1.5 flex-wrap">
                 <button
                   type="button"
+                  :disabled="currentSketchPts.length === 0"
+                  @click="undoManualVertex"
+                  class="px-2.5 py-1.5 rounded-lg border text-[9.5px] font-black uppercase cursor-pointer disabled:opacity-40"
+                  :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
+                >
+                  ↶ Cofnij pkt
+                </button>
+                <button
+                  v-if="currentSketchPts.length >= 3"
+                  type="button"
+                  @click="finishCurrentManualLoop"
+                  class="px-2.5 py-1.5 rounded-lg border text-[9.5px] font-black uppercase cursor-pointer"
+                  :class="isDark ? 'bg-slate-900 border-slate-700 text-[var(--acc)]' : 'bg-white border-emerald-200 text-[var(--acc)]'"
+                >
+                  + Kolejna figura
+                </button>
+                <button
+                  v-if="currentSketchPts.length > 0 || manualPolygons.length > 0"
+                  type="button"
                   @click="resetManualSketch"
-                  class="px-2.5 py-1 rounded-lg border text-[9.5px] font-black uppercase text-rose-500 shrink-0 cursor-pointer"
+                  class="ml-auto px-2.5 py-1.5 rounded-lg border text-[9.5px] font-black uppercase text-rose-500 cursor-pointer"
                   :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
                 >
-                  Resetuj szkic
+                  Resetuj
                 </button>
               </div>
             </template>
@@ -264,7 +290,7 @@
                   :key="sw"
                   type="button"
                   @click="newColor = sw"
-                  class="w-4.5 h-4.5 rounded-full border border-black/15 cursor-pointer hover:scale-110 transition-transform"
+                  class="w-5 h-5 rounded-full border border-black/15 cursor-pointer hover:scale-110 transition-transform"
                   :style="{ backgroundColor: sw }"
                 ></button>
               </div>
@@ -889,8 +915,119 @@ onBeforeUnmount(() => {
 })
 
 // ==========================================
-// LOGIKA RYSOWANIA WEWNĄTRZ KOMPONENTU
+// LOGIKA RYSOWANIA (DOTYK + MYSZ) I ZARZĄDZANIE MAPBOX-DRAW
 // ==========================================
+const manualPolygons = ref([])
+const currentSketchPts = ref([])
+const editedDrawFeaturesSnapshot = ref([])
+let isDrawControlMounted = false
+
+const syncManualSketchToMap = () => {
+  if (!props.mapInstance || !props.mapInstance.getSource('manual-sketch-data')) return
+  const features = []
+
+  manualPolygons.value.forEach(ring => {
+    if (ring.length >= 4) {
+      features.push({
+        type: 'Feature',
+        properties: { kind: 'poly' },
+        geometry: { type: 'Polygon', coordinates: [ring] }
+      })
+    }
+  })
+
+  const pts = currentSketchPts.value
+  if (pts.length >= 3) {
+    features.push({
+      type: 'Feature',
+      properties: { kind: 'poly' },
+      geometry: { type: 'Polygon', coordinates: [[...pts, pts[0]]] }
+    })
+  } else if (pts.length === 2) {
+    features.push({
+      type: 'Feature',
+      properties: { kind: 'line' },
+      geometry: { type: 'LineString', coordinates: pts }
+    })
+  }
+
+  pts.forEach((coord, idx) => {
+    features.push({
+      type: 'Feature',
+      properties: { kind: 'pt', isFirst: idx === 0 ? 1 : 0 },
+      geometry: { type: 'Point', coordinates: coord }
+    })
+  })
+
+  props.mapInstance.getSource('manual-sketch-data').setData({
+    type: 'FeatureCollection',
+    features
+  })
+}
+
+const addManualVertex = (lngLatArr) => {
+  if (!Array.isArray(lngLatArr) || lngLatArr.length < 2) return
+  const pts = currentSketchPts.value
+
+  // Dotknięcie pierwszego wierzchołka (gdy są min. 3 punkty) domyka figurę
+  if (pts.length >= 3 && props.mapInstance) {
+    try {
+      const p0Px = props.mapInstance.project(pts[0])
+      const curPx = props.mapInstance.project(lngLatArr)
+      if (Math.hypot(p0Px.x - curPx.x, p0Px.y - curPx.y) <= 20) {
+        finishCurrentManualLoop()
+        return
+      }
+    } catch (_) {}
+  }
+
+  currentSketchPts.value = [...pts, [Number(lngLatArr[0]), Number(lngLatArr[1])]]
+  syncManualSketchToMap()
+}
+
+const undoManualVertex = () => {
+  if (currentSketchPts.value.length > 0) {
+    currentSketchPts.value = currentSketchPts.value.slice(0, -1)
+    syncManualSketchToMap()
+  }
+}
+
+const finishCurrentManualLoop = () => {
+  if (currentSketchPts.value.length >= 3) {
+    manualPolygons.value = [...manualPolygons.value, [...currentSketchPts.value, currentSketchPts.value[0]]]
+    currentSketchPts.value = []
+    syncManualSketchToMap()
+  }
+}
+
+function resetManualSketch() {
+  manualPolygons.value = []
+  currentSketchPts.value = []
+  syncManualSketchToMap()
+}
+
+const attachDrawControlIfNeeded = () => {
+  if (!props.mapInstance || !props.drawInstance || isDrawControlMounted) return
+  try {
+    props.mapInstance.addControl(props.drawInstance)
+    isDrawControlMounted = true
+  } catch (_) {}
+}
+
+const detachDrawControlIfMounted = (keepSnapshot = true) => {
+  if (!props.mapInstance || !props.drawInstance || !isDrawControlMounted) return
+  try {
+    if (keepSnapshot) {
+      const all = props.drawInstance.getAll()
+      if (all?.features?.length > 0) {
+        editedDrawFeaturesSnapshot.value = all.features
+      }
+    }
+    props.drawInstance.deleteAll()
+    props.mapInstance.removeControl(props.drawInstance)
+  } catch (_) {}
+  isDrawControlMounted = false
+}
 
 function initStartDrawingNew() {
   const cleanName = newName.value.trim()
@@ -915,6 +1052,12 @@ const startEditing = (zoneOrId, isAppend) => {
 function startDrawingNew(name, color, mode, targetType, sectorId) {
   editorNotice.value = ''
   isMobileMinimized.value = false
+  manualPolygons.value = []
+  currentSketchPts.value = []
+  editedDrawFeaturesSnapshot.value = []
+  syncManualSketchToMap()
+  detachDrawControlIfMounted(false)
+
   activeDrawContext.value = { mode, techName: name, color, targetType, sectorId }
   isDrawingActive.value = true
   selectedRegionIds.value = new Set()
@@ -925,8 +1068,6 @@ function startDrawingNew(name, color, mode, targetType, sectorId) {
       props.mapInstance.setFeatureState({ source: 'regions-data', id: f.properties.customId }, { selected: false })
     })
   }
-
-  if (props.drawInstance) props.drawInstance.deleteAll()
 
   let baseGeom = null
   if (mode === 'update' && sectorId) {
@@ -955,9 +1096,14 @@ function startDrawingNew(name, color, mode, targetType, sectorId) {
 }
 
 function editExisting(sector, targetType, isAppend) {
-  if (!props.drawInstance || !sector.zone_geometry) return
+  if (!sector?.zone_geometry) return
   editorNotice.value = ''
   isMobileMinimized.value = false
+  manualPolygons.value = []
+  currentSketchPts.value = []
+  editedDrawFeaturesSnapshot.value = []
+  syncManualSketchToMap()
+
   activeDrawContext.value = {
     mode: isAppend ? 'append' : 'update',
     techName: sector.name,
@@ -971,8 +1117,6 @@ function editExisting(sector, targetType, isAppend) {
   const parsedGeom = typeof sector.zone_geometry === 'string' ? JSON.parse(sector.zone_geometry) : sector.zone_geometry
   baseEditGeom.value = parsedGeom
 
-  props.drawInstance.deleteAll()
-
   if (props.mapInstance && props.mapInstance.getSource('active-base-zone')) {
     props.mapInstance.getSource('active-base-zone').setData(parsedGeom || { type: 'FeatureCollection', features: [] })
   }
@@ -983,9 +1127,12 @@ function editExisting(sector, targetType, isAppend) {
   }
 
   if (isAppend) {
+    detachDrawControlIfMounted(false)
     setDrawMethod('click')
   } else {
+    attachDrawControlIfNeeded()
     try {
+      props.drawInstance.deleteAll()
       const featureIds = props.drawInstance.add(parsedGeom)
       if (featureIds && featureIds.length > 0) {
         setDrawMethod('edit', 'direct_select', { featureId: featureIds[0] })
@@ -1002,37 +1149,38 @@ function editExisting(sector, targetType, isAppend) {
 function setDrawMethod(method, forceMode, forceOptions) {
   drawMethod.value = method
   setTimeout(() => {
-    if (!props.drawInstance || !props.mapInstance) return
-    if (forceMode) {
-      props.drawInstance.changeMode(forceMode, forceOptions)
-    } else if (method === 'edit') {
-      props.drawInstance.changeMode('simple_select')
+    if (!props.mapInstance) return
+    if (method === 'edit') {
+      attachDrawControlIfNeeded()
+      if (props.drawInstance) {
+        if (editedDrawFeaturesSnapshot.value.length > 0 && props.drawInstance.getAll().features.length === 0) {
+          try { props.drawInstance.add({ type: 'FeatureCollection', features: editedDrawFeaturesSnapshot.value }) } catch (_) {}
+        }
+        if (forceMode) props.drawInstance.changeMode(forceMode, forceOptions)
+        else props.drawInstance.changeMode('simple_select')
+      }
       props.mapInstance.getCanvas().style.cursor = ''
     } else if (method === 'manual') {
-      props.drawInstance.changeMode('draw_polygon')
+      detachDrawControlIfMounted(true)
       props.mapInstance.getCanvas().style.cursor = 'crosshair'
+      syncManualSketchToMap()
     } else if (method === 'click') {
-      try { props.drawInstance.changeMode('static') } catch (_) { props.drawInstance.changeMode('simple_select') }
+      detachDrawControlIfMounted(true)
       props.mapInstance.getCanvas().style.cursor = ''
     }
+    emit('drawingStateChanged', isDrawingActive.value)
   }, 10)
-}
-
-function resetManualSketch() {
-  if (!props.drawInstance) return
-  props.drawInstance.deleteAll()
-  setDrawMethod('manual')
 }
 
 function setDrawOperation(op) {
   const val = String(op).toLowerCase().trim()
   drawOperation.value = val
-  geoLog('Zmiana operacji rysowania na:', val)
 
   if (val.includes('diff') || val.includes('sub') || val.includes('inter') || val.includes('remov')) {
     if (activeDrawContext.value && activeDrawContext.value.mode === 'update') {
       activeDrawContext.value.mode = 'append'
-      if (props.drawInstance) props.drawInstance.deleteAll()
+      editedDrawFeaturesSnapshot.value = []
+      if (isDrawControlMounted && props.drawInstance) props.drawInstance.deleteAll()
     }
   }
 
@@ -1056,14 +1204,15 @@ function cancelDrawing() {
   isMobileMinimized.value = false
   baseEditGeom.value = null
   editorNotice.value = ''
+  manualPolygons.value = []
+  currentSketchPts.value = []
+  editedDrawFeaturesSnapshot.value = []
+
+  syncManualSketchToMap()
+  detachDrawControlIfMounted(false)
 
   if (props.mapInstance && props.mapInstance.getSource('active-base-zone')) {
     props.mapInstance.getSource('active-base-zone').setData({ type: 'FeatureCollection', features: [] })
-  }
-
-  if (props.drawInstance) {
-    props.drawInstance.deleteAll()
-    props.drawInstance.changeMode('simple_select')
   }
 
   clearSelectedRegions()
@@ -1072,36 +1221,79 @@ function cancelDrawing() {
     props.mapInstance.setFilter('saved-sectors-layer', null)
     props.mapInstance.setFilter('saved-sectors-outline', null)
   }
+  if (props.mapInstance) {
+    props.mapInstance.getCanvas().style.cursor = ''
+  }
   emit('drawingStateChanged', false)
 }
 
-function selectAllCountry(code = 'PL') {
-  if (!props.mapInstance || !props.cachedRegionsFeatures.length) return
-  setDrawMethod('click')
+// Zaznaczanie / odznaczanie grupy województw (np. przy kliknięciu wspólnej granicy województw)
+const selectRegionsBulk = (idsArray = []) => {
+  const cleanIds = (idsArray || []).map(Number).filter(Boolean)
+  if (!cleanIds.length) return
   const next = new Set(selectedRegionIds.value)
-  props.cachedRegionsFeatures.forEach((f) => {
-    if (f.properties.countryCode === code) {
-      const fId = f.properties.customId
-      next.add(fId)
-      props.mapInstance.setFeatureState({ source: 'regions-data', id: fId }, { selected: true })
+  const allAlreadySelected = cleanIds.every(id => next.has(id))
+
+  cleanIds.forEach(id => {
+    if (allAlreadySelected) {
+      next.delete(id)
+      props.mapInstance?.setFeatureState({ source: 'regions-data', id }, { selected: false })
+    } else {
+      next.add(id)
+      props.mapInstance?.setFeatureState({ source: 'regions-data', id }, { selected: true })
     }
   })
   selectedRegionIds.value = next
 }
 
+// Zaznaczanie / odznaczanie całych państw (2x klik granicy państwa lub 1x klik wspólnej granicy 2 państw)
+const selectCountriesBulk = (countryCodes = []) => {
+  if (!props.mapInstance || !props.cachedRegionsFeatures.length) return
+  const codeSet = new Set((countryCodes || []).map(c => String(c || '').toUpperCase()).filter(Boolean))
+  if (!codeSet.size) return
+
+  const matchingIds = props.cachedRegionsFeatures
+    .filter(f => codeSet.has(String(f.properties?.countryCode || '').toUpperCase()))
+    .map(f => Number(f.properties.customId))
+    .filter(Boolean)
+
+  selectRegionsBulk(matchingIds)
+}
+
 function saveDrawing() {
   editorNotice.value = ''
 
-  // Na ekranach dotykowych domknij otwarty szkic wielokąta (jeśli ma >= 3 wierzchołki) przed odczytem
-  if (drawMethod.value === 'manual' && props.drawInstance) {
-    try { props.drawInstance.changeMode('simple_select') } catch (_) {}
+  if (currentSketchPts.value.length > 0 && currentSketchPts.value.length < 3 && manualPolygons.value.length === 0 && selectedRegionIds.value.size === 0) {
+    notifyEditor('Postaw co najmniej 3 punkty na mapie, aby utworzyć wielokąt.')
+    return
   }
 
-  const drawData = props.drawInstance ? props.drawInstance.getAll() : { features: [] }
+  const closedManualFeatures = []
+  manualPolygons.value.forEach(ring => {
+    if (ring.length >= 4) {
+      closedManualFeatures.push({
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'Polygon', coordinates: [ring] }
+      })
+    }
+  })
+  if (currentSketchPts.value.length >= 3) {
+    closedManualFeatures.push({
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'Polygon', coordinates: [[...currentSketchPts.value, currentSketchPts.value[0]]] }
+    })
+  }
 
-  if (drawData.features.length === 0 && selectedRegionIds.value.size === 0 && activeDrawContext.value?.mode !== 'update') {
+  const drawBoxFeatures = isDrawControlMounted && props.drawInstance
+    ? (props.drawInstance.getAll()?.features || [])
+    : editedDrawFeaturesSnapshot.value
+
+  const newDrawnFeatures = [...drawBoxFeatures, ...closedManualFeatures]
+
+  if (newDrawnFeatures.length === 0 && selectedRegionIds.value.size === 0 && activeDrawContext.value?.mode !== 'update') {
     notifyEditor('Zaznacz regiony na mapie lub narysuj wielokąt (min. 3 punkty).')
-    if (drawMethod.value === 'manual') setDrawMethod('manual')
     return
   }
 
@@ -1111,7 +1303,6 @@ function saveDrawing() {
   setTimeout(() => {
     try {
       const ctx = activeDrawContext.value
-      const newDrawnFeatures = drawData.features
       const selectedRegions = Array.from(selectedRegionIds.value)
         .map(id => props.cachedRegionsFeatures.find(x => x.properties.customId === id))
         .filter(Boolean)
@@ -1172,7 +1363,9 @@ function saveDrawing() {
       // 4. Operacje logiczne na istniejącej strefie
       let finalPoly = null
       const op = drawOperation.value.toLowerCase()
-      const basePoly = baseEditGeom.value
+      const basePoly = (ctx.mode === 'update' && newDrawnFeatures.length > 0 && selectedRegions.length === 0)
+        ? null
+        : baseEditGeom.value
 
       if (!modifierPoly) {
         finalPoly = basePoly
@@ -1286,19 +1479,23 @@ function saveDrawing() {
   }, 80)
 }
 
-// WYSTAWIENIE FUNKCJI DLA MAPVIEW (W TYM cancelDrawing ORAZ forceSelect)
 defineExpose({
   toggleRegionSelection: (id, forceSelect = false) => {
+    const numId = Number(id)
+    if (!numId) return
     const next = new Set(selectedRegionIds.value)
-    if (!forceSelect && next.has(id)) {
-      next.delete(id)
-      props.mapInstance?.setFeatureState({ source: 'regions-data', id }, { selected: false })
+    if (!forceSelect && next.has(numId)) {
+      next.delete(numId)
+      props.mapInstance?.setFeatureState({ source: 'regions-data', id: numId }, { selected: false })
     } else {
-      next.add(id)
-      props.mapInstance?.setFeatureState({ source: 'regions-data', id }, { selected: true })
+      next.add(numId)
+      props.mapInstance?.setFeatureState({ source: 'regions-data', id: numId }, { selected: true })
     }
     selectedRegionIds.value = next
   },
+  selectRegionsBulk,
+  selectCountriesBulk,
+  addManualVertex,
   getDrawMethod: () => drawMethod.value,
   isDrawing: () => isDrawingActive.value,
   cancelDrawing

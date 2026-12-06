@@ -219,24 +219,32 @@
             </div>
           </template>
 
-          <!-- 2. BENTO BOX: Automatyczne na telefonie/tablecie (< 1024px) oraz wybieralne na PC (uiMode === 'modern') -->
+          <!-- 2. BENTO BOX: Wyciągane języczkiem lub gestem od lewej krawędzi na telefonie/tablecie oraz PC (uiMode === 'modern') -->
           <template v-if="isMobileViewport || uiMode === 'modern'">
+            <!-- Przyciemnienie tła podczas wyciągania szuflady Bento -->
             <div
-              v-if="!isMobileViewport && isDraggingTab && tabDragX > 0"
-              class="fixed inset-0 z-[90] bg-slate-900/35 pointer-events-none"
-              :style="{ opacity: Math.min(1, tabDragX / 300) }"
+              v-if="isDraggingTab && tabDragX > 0"
+              class="fixed inset-0 z-[90] bg-slate-950/45 pointer-events-none"
+              :style="{ opacity: Math.min(1, tabDragX / 260) }"
+            ></div>
+
+            <!-- Czuła strefa dotyku przy lewej krawędzi ekranu na telefonach i tabletach (działa także nad mapą) -->
+            <div
+              v-if="isMobileViewport && currentActiveView !== 'dashboard'"
+              id="bento-left-edge-zone"
+              class="fixed left-0 inset-y-0 w-3.5 z-[94] touch-pan-y"
             ></div>
 
             <div
               class="fixed inset-0 z-[95] shadow-2xl will-change-transform"
               :class="[
                 isDraggingTab ? '' : 'transition-transform duration-300 cubic-bezier(0.16, 1, 0.3, 1)',
-                isMobileViewport && currentActiveView !== 'dashboard' ? 'pointer-events-none' : ''
+                currentActiveView !== 'dashboard' && !isDraggingTab ? 'pointer-events-none' : ''
               ]"
               :style="{
                 transform: currentActiveView === 'dashboard'
                   ? 'translate3d(0, 0, 0)'
-                  : `translate3d(calc(-100% + ${isMobileViewport ? 0 : tabDragX}px), 0, 0)`
+                  : `translate3d(calc(-100% + ${tabDragX}px), 0, 0)`
               }"
             >
               <CompactView
@@ -247,18 +255,23 @@
                 @logout="handleLogout"
               />
 
-              <!-- Języczek wysuwania Bento wyłącznie na komputerze -->
+              <!-- Języczek wysuwania Bento (kliknij lub wyciągnij do środka ekranu) -->
               <div
-                v-if="!isMobileViewport && currentActiveView !== 'dashboard'"
+                v-if="currentActiveView !== 'dashboard'"
                 @pointerdown="onTabPointerDown"
-                class="absolute left-full top-1/2 -translate-y-1/2 flex items-center cursor-grab active:cursor-grabbing select-none group touch-none"
-                title="Kliknij lub przeciągnij, aby wysunąć Pulpit Bento"
+                class="absolute left-full top-1/2 -translate-y-1/2 flex items-center cursor-grab active:cursor-grabbing select-none group touch-none pointer-events-auto"
+                title="Kliknij lub przeciągnij do środka ekranu, aby wysunąć Pulpit Bento"
               >
                 <div
-                  class="hover:bg-[var(--acc)] hover:text-white border border-l-0 hover:border-[var(--acc)] shadow-lg rounded-r-2xl py-4 pl-2 pr-2.5 flex flex-col items-center gap-2 transition-all duration-200 group-hover:pl-3.5 backdrop-blur-md"
+                  class="relative hover:bg-[var(--acc)] hover:text-white border border-l-0 hover:border-[var(--acc)] shadow-lg rounded-r-2xl py-3.5 sm:py-4 pl-1.5 sm:pl-2 pr-2 sm:pr-2.5 flex flex-col items-center gap-2 transition-all duration-200 group-hover:pl-3.5 backdrop-blur-md"
                   :class="isDark ? 'bg-slate-900/95 text-slate-300 border-slate-700' : 'bg-white/95 text-slate-500 border-slate-200'"
                 >
-                  <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <span
+                    v-if="settingsStore.totalFeedbackUnread > 0"
+                    class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 animate-pulse"
+                    :class="isDark ? 'ring-slate-900' : 'ring-white'"
+                  ></span>
+                  <svg class="w-4 h-4 shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                     <rect x="3" y="3" width="7" height="7" rx="1.5"/>
                     <rect x="14" y="3" width="7" height="7" rx="1.5"/>
                     <rect x="14" y="14" width="7" height="7" rx="1.5"/>
@@ -303,45 +316,7 @@
               </div>
             </div>
 
-            <!-- DOLNY DOK NAWIGACJI MOBILNEJ POD KCIUK (< 1024px, gdy otwarty jest moduł) -->
-            <nav
-              v-if="isMobileViewport && currentActiveView !== 'dashboard'"
-              class="shrink-0 border-t backdrop-blur-xl z-[85] select-none"
-              :class="isDark ? 'bg-slate-900/95 border-slate-800 text-slate-200' : 'bg-white/95 border-slate-200 text-slate-700 shadow-[0_-8px_24px_rgba(15,23,42,0.06)]'"
-              style="padding-bottom: env(safe-area-inset-bottom, 0px);"
-            >
-              <div class="grid h-[62px] max-w-xl mx-auto px-2" :style="{ gridTemplateColumns: `repeat(${mobileDockItems.length}, minmax(0, 1fr))` }">
-                <button
-                  v-for="item in mobileDockItems"
-                  :key="item.id"
-                  type="button"
-                  @click="changeView(item.id)"
-                  class="relative flex flex-col items-center justify-center gap-1 rounded-2xl my-1 mx-0.5 transition-all active:scale-95 cursor-pointer"
-                  :class="item.isBento
-                    ? 'text-[var(--acc)] font-black'
-                    : (currentActiveView === item.id
-                      ? 'bg-[var(--acc-soft)] text-[var(--acc)] font-black'
-                      : (isDark ? 'text-slate-400 hover:text-slate-200 font-bold' : 'text-slate-500 hover:text-slate-800 font-bold'))"
-                >
-                  <div
-                    class="w-7 h-7 rounded-xl flex items-center justify-center relative transition-transform"
-                    :class="item.isBento ? 'bg-[var(--acc)] text-white shadow-sm' : ''"
-                  >
-                    <span class="w-4 h-4" v-html="item.icon"></span>
-                    <span
-                      v-if="item.badge > 0"
-                      class="absolute -top-1 -right-1.5 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-500 text-white text-[8.5px] font-mono font-black flex items-center justify-center"
-                    >
-                      {{ item.badge > 99 ? '99' : item.badge }}
-                    </span>
-                  </div>
-                  <span class="text-[9.5px] uppercase tracking-wider leading-none truncate max-w-full px-1">
-                    {{ item.label }}
-                  </span>
-                </button>
-              </div>
-            </nav>
-          </main>
+            </main>
         </div>
       </template>
 
@@ -405,8 +380,7 @@
         <div
           v-if="activeShortcutTech && currentActiveView !== 'dashboard'"
           :style="accentCssVars"
-          class="fixed left-1/2 -translate-x-1/2 z-[2100] font-sans flex flex-col items-center transition-all"
-          :class="isMobileViewport ? 'bottom-[74px]' : 'bottom-5'"
+          class="fixed bottom-4 sm:bottom-5 left-1/2 -translate-x-1/2 z-[2100] font-sans flex flex-col items-center transition-all"
         >
           <!-- Rozwijana ściągawka wszystkich zbindowanych slotów Alt+1..9 -->
           <div
@@ -489,7 +463,7 @@
           class="fixed z-[2050] h-9 px-3.5 rounded-full border shadow-lg backdrop-blur-xl flex items-center gap-2 text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-all hover:scale-[1.03] hover:border-[var(--acc)]"
           :class="[
             isDark ? 'bg-slate-900/90 border-slate-700 text-slate-200' : 'bg-white/95 border-slate-200 text-slate-700',
-            isMobileViewport && currentActiveView !== 'dashboard' ? 'bottom-[74px] right-3' : 'bottom-4 right-4'
+            'bottom-3.5 right-3.5 sm:bottom-4 sm:right-4'
           ]"
           title="Otwórz Globalny Rentgen DEV 360° (dwukrotny Shift lub Ctrl+/)"
         >
@@ -592,61 +566,20 @@ const setUiMode = (mode) => {
   }
 }
 
-const mobileDockItems = computed(() => {
-  const canAccess = (key) => (authStore.hasPanelAccess ? authStore.hasPanelAccess(key) : true)
-  const items = [
-    {
-      id: 'dashboard',
-      label: 'Bento',
-      isBento: true,
-      badge: settingsStore.totalFeedbackUnread || 0,
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>'
-    }
-  ]
-
-  if (canAccess('tickets')) {
-    items.push({
-      id: 'tickets',
-      label: 'Zgłoszenia',
-      badge: 0,
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 10 22 10"/><line x1="9" x2="15" y1="15" y2="15"/></svg>'
-    })
-  }
-  if (canAccess('schedule')) {
-    items.push({
-      id: 'schedule',
-      label: 'Grafik',
-      badge: 0,
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>'
-    })
-  }
-  if (canAccess('map')) {
-    items.push({
-      id: 'map',
-      label: 'Mapa',
-      badge: 0,
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>'
-    })
-  }
-  if (canAccess('storage')) {
-    items.push({
-      id: 'storage',
-      label: 'Magazyn',
-      badge: 0,
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>'
-    })
-  }
-  return items
-})
-
-// --- LOGIKA JĘZYCZKA BENTO ---
+// --- LOGIKA JĘZYCZKA BENTO ORAZ GESTU PRZECIĄGNIĘCIA OD LEWEJ KRAWĘDZI EKRANU ---
 const isDraggingTab = ref(false)
 const tabDragX = ref(0)
 let tabStartX = 0
+let tabStartY = 0
+let tabStartTime = 0
+let tabMaxTravel = 0
 
 const onTabPointerDown = (e) => {
   isDraggingTab.value = true
   tabStartX = e.clientX
+  tabStartY = e.clientY
+  tabStartTime = Date.now()
+  tabMaxTravel = 0
   tabDragX.value = 0
 
   window.addEventListener('pointermove', onTabPointerMove)
@@ -657,21 +590,91 @@ const onTabPointerDown = (e) => {
 const onTabPointerMove = (e) => {
   if (!isDraggingTab.value) return
   const dx = e.clientX - tabStartX
+  const dy = e.clientY - tabStartY
+  tabMaxTravel = Math.max(tabMaxTravel, Math.hypot(dx, dy))
   tabDragX.value = Math.max(0, Math.min(window.innerWidth, dx))
 }
 
-const onTabPointerUp = () => {
+const onTabPointerUp = (e) => {
   window.removeEventListener('pointermove', onTabPointerMove)
   window.removeEventListener('pointerup', onTabPointerUp)
   window.removeEventListener('pointercancel', onTabPointerUp)
 
-  const threshold = Math.min(200, window.innerWidth * 0.25)
-  if (tabDragX.value < 6 || tabDragX.value > threshold) {
-    currentActiveView.value = 'dashboard'
+  const dt = Math.max(1, Date.now() - tabStartTime)
+  const vx = tabDragX.value / dt
+  const threshold = Math.min(180, window.innerWidth * 0.24)
+  const isTap = e?.type !== 'pointercancel' && tabMaxTravel < 10
+  const isSwipeOpen = e?.type !== 'pointercancel' && (tabDragX.value > threshold || (vx > 0.45 && tabDragX.value > 35))
+
+  if (isTap || isSwipeOpen) {
+    changeView('dashboard')
   }
 
   isDraggingTab.value = false
   tabDragX.value = 0
+}
+
+// Gest wyciągnięcia Bento z dowolnego miejsca lewej krawędzi ekranu do środka (Mobile / Tablet)
+let edgeSwipeState = { active: false, locked: false, startX: 0, startY: 0, startTime: 0 }
+
+const onWindowEdgeTouchStart = (e) => {
+  if (!isAuthenticated.value || currentActiveView.value === 'dashboard' || isDraggingTab.value) return
+  if (!isMobileViewport.value && uiMode.value !== 'modern') return
+  if (!e.touches || e.touches.length !== 1) return
+
+  const t = e.touches[0]
+  if (t.clientX > 28) return
+
+  // Nie przechwytuj gestu, gdy otwarty jest pełnoekranowy modal w <body> poza #main-content-area
+  const inAllowedSurface = e.target?.closest?.('#bento-left-edge-zone') || e.target?.closest?.('#main-content-area')
+  if (!inAllowedSurface) return
+
+  edgeSwipeState = {
+    active: true,
+    locked: false,
+    startX: t.clientX,
+    startY: t.clientY,
+    startTime: Date.now()
+  }
+}
+
+const onWindowEdgeTouchMove = (e) => {
+  if (!edgeSwipeState.active || !e.touches || e.touches.length !== 1) return
+  const t = e.touches[0]
+  const dx = t.clientX - edgeSwipeState.startX
+  const dy = t.clientY - edgeSwipeState.startY
+
+  if (!edgeSwipeState.locked) {
+    if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) {
+      edgeSwipeState.active = false
+      return
+    }
+    if (dx > 10 && dx > Math.abs(dy) * 1.15) {
+      edgeSwipeState.locked = true
+      isDraggingTab.value = true
+    }
+  }
+
+  if (edgeSwipeState.locked) {
+    if (e.cancelable) e.preventDefault()
+    tabDragX.value = Math.max(0, Math.min(window.innerWidth, dx))
+  }
+}
+
+const onWindowEdgeTouchEnd = (e) => {
+  if (!edgeSwipeState.active) return
+  if (edgeSwipeState.locked) {
+    const dt = Math.max(1, Date.now() - edgeSwipeState.startTime)
+    const vx = tabDragX.value / dt
+    const threshold = Math.min(180, window.innerWidth * 0.24)
+    if (e?.type !== 'touchcancel' && (tabDragX.value > threshold || (vx > 0.42 && tabDragX.value > 35))) {
+      changeView('dashboard')
+    }
+    isDraggingTab.value = false
+    tabDragX.value = 0
+  }
+  edgeSwipeState.active = false
+  edgeSwipeState.locked = false
 }
 
 // --- STANY NAWIGACJI ---
@@ -1159,6 +1162,10 @@ onMounted(() => {
   installGasHistoryHandler()
   window.addEventListener('resize', handleAppViewportResize)
   window.addEventListener('pointerdown', armHistoryOnFirstUserGesture, true)
+  window.addEventListener('touchstart', onWindowEdgeTouchStart, { passive: true })
+  window.addEventListener('touchmove', onWindowEdgeTouchMove, { passive: false })
+  window.addEventListener('touchend', onWindowEdgeTouchEnd, { passive: true })
+  window.addEventListener('touchcancel', onWindowEdgeTouchEnd, { passive: true })
   window.addEventListener('ekoen:open-logistics', handleOpenLogisticsJump)
   window.addEventListener('ekoen:switch-view', handleGlobalSwitchView)
   window.addEventListener('ekoen:clear-tech-shortcut', handleExternalClearTechShortcut)
@@ -1176,6 +1183,10 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('resize', handleAppViewportResize)
   window.removeEventListener('pointerdown', armHistoryOnFirstUserGesture, true)
+  window.removeEventListener('touchstart', onWindowEdgeTouchStart)
+  window.removeEventListener('touchmove', onWindowEdgeTouchMove)
+  window.removeEventListener('touchend', onWindowEdgeTouchEnd)
+  window.removeEventListener('touchcancel', onWindowEdgeTouchEnd)
   window.removeEventListener('ekoen:open-logistics', handleOpenLogisticsJump)
   window.removeEventListener('ekoen:switch-view', handleGlobalSwitchView)
   window.removeEventListener('ekoen:clear-tech-shortcut', handleExternalClearTechShortcut)

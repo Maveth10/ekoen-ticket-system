@@ -1,12 +1,12 @@
 <template>
   <div
-    class="absolute inset-x-0 bottom-0 top-auto lg:top-0 lg:right-0 lg:bottom-0 lg:left-auto z-[450] w-full sm:max-w-lg sm:mx-auto lg:mx-0 lg:max-w-md rounded-t-3xl lg:rounded-none border-t lg:border-t-0 lg:border-l backdrop-blur-2xl shadow-[0_-16px_40px_rgba(0,0,0,0.32)] lg:shadow-2xl transition-all duration-300 ease-out flex flex-col overflow-hidden font-sans select-none"
+    class="absolute inset-x-0 bottom-0 top-auto lg:top-0 lg:right-0 lg:bottom-0 lg:left-auto z-[520] w-full sm:max-w-lg sm:mx-auto lg:mx-0 lg:max-w-md rounded-t-3xl lg:rounded-none border-t lg:border-t-0 lg:border-l backdrop-blur-2xl shadow-[0_-16px_40px_rgba(0,0,0,0.35)] lg:shadow-2xl transition-all duration-300 ease-out flex flex-col overflow-hidden font-sans select-none"
     :class="[
       isOpen
-        ? 'translate-y-0 lg:translate-x-0'
+        ? 'translate-y-0 translate-x-0 pointer-events-auto'
         : 'translate-y-full lg:translate-y-0 lg:translate-x-full pointer-events-none',
-      isMobileSheetExpanded ? 'max-h-[88dvh] lg:max-h-none' : 'max-h-[58dvh] lg:max-h-none',
-      isDark ? 'bg-slate-900/96 border-slate-800 text-slate-100' : 'bg-white/96 border-slate-200 text-slate-800',
+      isMobileSheetExpanded ? 'h-[86dvh] max-h-[86dvh] lg:h-auto lg:max-h-none' : 'h-[60dvh] max-h-[60dvh] lg:h-auto lg:max-h-none',
+      isDark ? 'bg-slate-900/98 border-slate-800 text-slate-100' : 'bg-white/98 border-slate-200 text-slate-800',
       effectClass
     ]"
     :style="accentVars"
@@ -94,7 +94,7 @@
       </div>
 
       <div
-        class="flex-1 overflow-y-auto p-4 space-y-2.5 custom-scrollbar"
+        class="flex-1 min-h-0 overflow-y-auto p-4 space-y-2.5 custom-scrollbar"
         :class="isDark ? 'bg-[#0b1120]' : 'bg-[#f4f6f8]'"
       >
         <div v-if="filteredClusterStations.length === 0" class="py-12 text-center text-xs font-bold text-slate-400">
@@ -222,36 +222,36 @@
 
       <!-- Główne akcje operacyjne -->
       <div
-        class="px-4 py-2.5 lg:px-6 lg:py-4 border-b grid grid-cols-2 gap-2.5 lg:gap-3 shrink-0"
+        class="px-4 py-2.5 lg:px-6 lg:py-3.5 border-b grid grid-cols-2 gap-2.5 lg:gap-3 shrink-0"
         :class="isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-100 bg-white'"
       >
         <button
           type="button"
           @click="openNav"
-          class="sip-outline-btn flex items-center justify-center gap-2 p-2.5 lg:p-3 rounded-xl border-2 transition-all group shadow-2xs active:scale-95 cursor-pointer"
+          class="sip-outline-btn h-10 lg:h-11 px-3 flex items-center justify-center gap-2 rounded-xl border-2 transition-all group shadow-2xs active:scale-95 cursor-pointer"
           :style="{ borderColor: activeAccentHex, color: activeAccentHex }"
         >
-          <svg class="w-4.5 h-4.5 lg:w-5 lg:h-5 group-hover:-translate-y-0.5 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          <svg class="w-4 h-4 lg:w-5 lg:h-5 shrink-0 group-hover:-translate-y-0.5 transition-transform" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
           <span class="text-[11px] font-black uppercase tracking-widest">Nawiguj</span>
         </button>
 
         <button
           type="button"
           @click="$emit('openTicket', station?.id)"
-          class="sip-accent-btn flex items-center justify-center gap-2 p-2.5 lg:p-3 rounded-xl text-white transition-all group active:scale-95 cursor-pointer hover:brightness-95"
+          class="sip-accent-btn h-10 lg:h-11 px-3 flex items-center justify-center gap-2 rounded-xl text-white transition-all group active:scale-95 cursor-pointer hover:brightness-95"
           :style="{
             backgroundColor: activeAccentHex,
             boxShadow: `0 6px 18px -4px ${hexToRgba(activeAccentHex, 0.4)}`
           }"
         >
-          <svg class="w-4.5 h-4.5 lg:w-5 lg:h-5 group-hover:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          <span class="text-[11px] font-black uppercase tracking-widest whitespace-nowrap">+ Zgłoszenie</span>
+          <svg class="w-4 h-4 lg:w-5 lg:h-5 shrink-0 group-hover:scale-110 transition-transform" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span class="text-[11px] font-black uppercase tracking-widest whitespace-nowrap">Zgłoszenie</span>
         </button>
       </div>
 
       <!-- Zawartość szczegółowa -->
       <div
-        class="p-4 lg:p-6 overflow-y-auto flex-1 space-y-4 lg:space-y-5 custom-scrollbar"
+        class="p-4 lg:p-6 overflow-y-auto flex-1 min-h-0 space-y-4 lg:space-y-5 custom-scrollbar"
         :class="isDark ? 'bg-[#0b1120]' : 'bg-[#f4f6f8]'"
       >
         <!-- Zaplanowana wizyta z Harmonogramu (jeśli istnieje) -->
@@ -481,6 +481,7 @@
       <div
         class="p-3.5 lg:p-5 border-t flex gap-2.5 shrink-0"
         :class="isDark ? 'border-slate-800 bg-slate-950/60' : 'border-slate-100 bg-white'"
+        style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));"
       >
         <button
           v-if="isGasEnv"
@@ -963,7 +964,14 @@ function openStationDriveFolder() {
 }
 
 function open(stationId, keepClusterHistory = false) {
-  const found = store.stations.find(s => String(s.id) === String(stationId))
+  const needle = String(stationId || '').trim().toLowerCase()
+  if (!needle) return
+  const found = store.stations.find(s => {
+    const sid = String(s.id || '').trim().toLowerCase()
+    const pub = String(s.public_id || s.name || '').trim().toLowerCase()
+    const shortPub = pub.includes('-') ? pub.split('-').slice(0, 2).join('-') : pub
+    return sid === needle || pub === needle || shortPub === needle
+  })
   if (found) {
     if (!keepClusterHistory) clusterStations.value = []
     station.value = found
