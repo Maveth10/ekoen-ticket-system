@@ -151,6 +151,46 @@
         </div>
 
         <!-- ============================================================ -->
+        <!-- PRZEŁĄCZNIK WIDOKU NA TELEFONIE I TABLECIE (< 1024px)        -->
+        <!-- ============================================================ -->
+        <div
+          class="lg:hidden px-3.5 py-2 border-b shrink-0"
+          :class="isDark ? 'bg-slate-900/95 border-slate-800' : 'bg-slate-50 border-slate-200'"
+        >
+          <div
+            class="grid grid-cols-2 p-1 rounded-xl border gap-1"
+            :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-200/70 border-slate-200'"
+          >
+            <button
+              type="button"
+              @click="mobileCreatorTab = 'FORM'"
+              class="py-1.5 px-2.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5 truncate"
+              :class="mobileCreatorTab === 'FORM'
+                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                : 'text-slate-400'"
+            >
+              <span class="truncate">1. Formularz</span>
+              <span
+                class="px-1.5 py-0.2 rounded-full text-[9.5px] font-mono text-white shrink-0"
+                :style="{ backgroundColor: activeAccentHex }"
+              >
+                {{ formatMoney(totalNetto) }}
+              </span>
+            </button>
+            <button
+              type="button"
+              @click="switchToMobilePreview"
+              class="py-1.5 px-2.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer truncate"
+              :class="mobileCreatorTab === 'PREVIEW'
+                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                : 'text-slate-400'"
+            >
+              2. Podgląd PDF
+            </button>
+          </div>
+        </div>
+
+        <!-- ============================================================ -->
         <!-- CIAŁO 2-KOLUMNOWE                                            -->
         <!-- ============================================================ -->
         <div class="flex-1 flex flex-col lg:grid lg:grid-cols-12 gap-4 p-3 sm:p-4 overflow-hidden min-h-0">
@@ -161,7 +201,7 @@
             :class="mobileCreatorTab !== 'FORM' ? 'hidden lg:block' : 'block'"
           >
 
-            <!-- BANER TRYBU HISTORYCZNEGO LUB EDYCJI -->
+            <!-- BANER TRYBU HISTORYCZNEGO LUB EDYCJI (+ PODPINANIE SZKICU DO OES) -->
             <div
               v-if="isViewingHistorical"
               class="px-4 py-2.5 rounded-2xl border flex items-center justify-between flex-wrap gap-2"
@@ -192,21 +232,41 @@
               :style="{ backgroundColor: `${activeAccentHex}12`, borderColor: `${activeAccentHex}35` }"
             >
               <div class="text-xs font-bold" :class="isDark ? 'text-slate-200' : 'text-slate-800'">
-                Edycja oferty <span class="font-mono font-black" :style="{ color: activeAccentHex }">{{ parentOfferRef?.offer_number || parentOfferRef?.id }}</span>.
-                <label v-if="existingHasAssignedNumber" class="inline-flex items-center gap-1.5 ml-2 text-[11px] font-semibold text-slate-400 cursor-pointer select-none">
-                  <input type="checkbox" v-model="autoBumpRevisionOnSave" class="rounded" :style="{ accentColor: activeAccentHex }" />
-                  <span>Podbij sufiks rewizji (<strong class="font-mono">{{ nextRevisionPreview }}</strong>) przy zapisie</span>
-                </label>
+                <template v-if="existingHasAssignedNumber">
+                  Edycja oferty <span class="font-mono font-black" :style="{ color: activeAccentHex }">{{ parentOfferRef?.offer_number }}</span>.
+                  <label class="inline-flex items-center gap-1.5 ml-2 text-[11px] font-semibold text-slate-400 cursor-pointer select-none">
+                    <input type="checkbox" v-model="autoBumpRevisionOnSave" class="rounded" :style="{ accentColor: activeAccentHex }" />
+                    <span>Podbij sufiks rewizji (<strong class="font-mono">{{ nextRevisionPreview }}</strong>) przy zapisie</span>
+                  </label>
+                </template>
+                <template v-else>
+                  Edycja szkicu roboczego <span class="font-mono font-black text-amber-500">bez numeru OES</span> — możesz wystawić z niego nową ofertę lub podpiąć pod istniejącą OES.
+                </template>
               </div>
-              <button
-                v-if="existingHasAssignedNumber"
-                type="button"
-                @click="assignFreshNumber"
-                class="px-3 py-1 rounded-lg text-white text-[10px] font-black uppercase tracking-wider cursor-pointer transition-all hover:brightness-95"
-                :style="{ backgroundColor: activeAccentHex }"
-              >
-                Nadaj nowy numer OES
-              </button>
+
+              <div class="flex items-center gap-2 ml-auto">
+                <button
+                  v-if="!existingHasAssignedNumber && parentOfferRef"
+                  type="button"
+                  @click="emit('open-merge', parentOfferRef)"
+                  class="px-3 py-1.5 rounded-xl border text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+                  :class="isDark
+                    ? 'border-violet-500/50 bg-violet-500/20 hover:bg-violet-500 text-violet-200 hover:text-white'
+                    : 'border-violet-300 bg-violet-50 hover:bg-violet-600 text-violet-800 hover:text-white'"
+                >
+                  Podepnij do istniejącej OES
+                </button>
+
+                <button
+                  v-if="existingHasAssignedNumber"
+                  type="button"
+                  @click="assignFreshNumber"
+                  class="px-3 py-1 rounded-lg text-white text-[10px] font-black uppercase tracking-wider cursor-pointer transition-all hover:brightness-95"
+                  :style="{ backgroundColor: activeAccentHex }"
+                >
+                  Nadaj nowy numer OES
+                </button>
+              </div>
             </div>
 
             <!-- ======================================================== -->
@@ -480,7 +540,7 @@
             </div>
 
             <!-- ======================================================== -->
-            <!-- SEKCJA 2: STACJE QP I ZAKRES PRAC                        -->
+            <!-- SEKCJA 2: STACJE QP / TYP ZAKRESU OFERTY I ZAKRES PRAC   -->
             <!-- ======================================================== -->
             <div
               class="rounded-2xl border p-4 shadow-2xs space-y-3"
@@ -489,9 +549,10 @@
               <div class="flex items-center justify-between border-b pb-2 flex-wrap gap-2" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
                 <div class="flex items-center gap-2 flex-wrap">
                   <span class="text-[11px] font-black uppercase tracking-widest" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
-                    2. Obiekty / Stacje QP i Zakres prac
+                    2. Przedmiot / Obiekt oferty i Zakres prac
                   </span>
                   <span
+                    v-if="form.scopeType === 'STATION'"
                     class="px-2 py-0.5 rounded-full text-[9.5px] font-extrabold border"
                     :class="hasAnyValidQp
                       ? (isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' : 'bg-emerald-50 text-emerald-700 border-emerald-200')
@@ -503,7 +564,7 @@
 
                 <div v-if="!isViewingHistorical" class="flex items-center gap-1.5 flex-wrap">
                   <button
-                    v-if="hasAnyValidQp"
+                    v-if="form.scopeType === 'STATION' && hasAnyValidQp"
                     type="button"
                     @click="clearStationsToNoQp"
                     class="px-2.5 py-1 rounded-lg border text-[10px] font-bold cursor-pointer transition-colors hover:text-amber-500"
@@ -512,7 +573,19 @@
                   >
                     Bez QP
                   </button>
+
                   <button
+                    v-if="(form.scopeType === 'CLIENT_LOCATION' || form.scopeType === 'OTHER') && form.clientAddress.trim()"
+                    type="button"
+                    @click="copyBuyerAddressToScope"
+                    class="px-2.5 py-1 rounded-lg border text-[10px] font-bold cursor-pointer transition-colors"
+                    :class="isDark ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-sky-300' : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-sky-700'"
+                  >
+                    Użyj adresu nabywcy
+                  </button>
+
+                  <button
+                    v-if="form.scopeType === 'STATION'"
                     type="button"
                     @click="showPasteStations = !showPasteStations"
                     class="px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors"
@@ -520,20 +593,53 @@
                   >
                     Wklej z Excela
                   </button>
+
                   <button
                     type="button"
                     @click="addStationRow()"
                     class="px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider cursor-pointer transition-all"
                     :style="{ borderColor: `${activeAccentHex}50`, backgroundColor: `${activeAccentHex}14`, color: activeAccentHex }"
                   >
-                    + Stacja
+                    {{ activeScopeMeta.addBtnLabel }}
                   </button>
                 </div>
               </div>
 
-              <!-- Box wklejania stacji z Excela -->
+              <!-- Pasek wyboru czego dotyczy oferta (5 trybów zakresu) -->
               <div
-                v-if="showPasteStations && !isViewingHistorical"
+                class="p-2 rounded-xl border flex items-center justify-between gap-2 flex-wrap transition-colors"
+                :class="[
+                  hasDiff('scopeType')
+                    ? (hoveredKey === 'scopeType' ? swapThemeClass : diffActiveClass)
+                    : (isDark ? 'bg-slate-950/70 border-slate-800' : 'bg-slate-50/90 border-slate-200/80')
+                ]"
+                @mouseenter="setHover('scopeType')"
+                @mouseleave="clearHover('scopeType')"
+              >
+                <span class="text-[10px] font-black uppercase tracking-wider text-slate-400 px-1 shrink-0">
+                  {{ isSwapped('scopeType') ? `W v${prevVersionNo}: ${getScopeLabelById(baselinePrevForm?.scopeType)}` : 'Czego dotyczy oferta:' }}
+                </span>
+                <div class="flex items-center gap-1 flex-wrap">
+                  <button
+                    v-for="sc in scopeOptions"
+                    :key="sc.id"
+                    type="button"
+                    :disabled="isViewingHistorical"
+                    @click="form.scopeType = sc.id"
+                    class="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer disabled:cursor-default border"
+                    :class="form.scopeType === sc.id
+                      ? 'text-white shadow-2xs border-transparent'
+                      : (isDark ? 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200' : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900')"
+                    :style="form.scopeType === sc.id ? { backgroundColor: activeAccentHex } : {}"
+                  >
+                    {{ sc.label }}
+                  </button>
+                </div>
+              </div>
+
+              <!-- Box wklejania stacji z Excela (w trybie Stacje QP) -->
+              <div
+                v-if="showPasteStations && form.scopeType === 'STATION' && !isViewingHistorical"
                 class="p-3 rounded-xl border space-y-2"
                 :class="isDark ? 'bg-slate-950 border-slate-800' : 'bg-slate-50 border-slate-200'"
               >
@@ -557,7 +663,15 @@
                 <option v-for="mName in chargerModelSuggestions" :key="mName" :value="mName" />
               </datalist>
 
-              <!-- Wiersze stacji (responsywne 2-liniowe karty na mobile / 1-wierszowe 1:1 na PC) -->
+              <!-- Etykiety kolumn dopasowane do wybranego trybu zakresu (PC) -->
+              <div class="hidden sm:grid grid-cols-12 gap-2 px-1 text-[9.5px] font-black uppercase tracking-wider text-slate-400">
+                <div class="col-span-3">{{ activeScopeMeta.col1Label }}</div>
+                <div class="col-span-5">{{ activeScopeMeta.col2Label }}</div>
+                <div class="col-span-3">{{ activeScopeMeta.col3Label }}</div>
+                <div class="col-span-1"></div>
+              </div>
+
+              <!-- Wiersze obiektów / stacji / zakresu (responsywne na mobile i 1:1 na PC) -->
               <div class="space-y-2 sm:space-y-1.5">
                 <div
                   v-for="(st, idx) in form.stations"
@@ -565,7 +679,7 @@
                   class="grid grid-cols-12 gap-2 items-center relative p-2 sm:p-0 rounded-xl sm:rounded-none border sm:border-0"
                   :class="isDark ? 'bg-slate-950/40 sm:bg-transparent border-slate-800' : 'bg-slate-50/70 sm:bg-transparent border-slate-200/70'"
                 >
-                  <!-- QP (opcjonalne) -->
+                  <!-- Kolumna 1: QP / Obiekt / Model / Etap / Dotyczy -->
                   <div
                     class="col-span-6 sm:col-span-3 sm:order-1 relative"
                     @click.stop
@@ -577,23 +691,25 @@
                     <input
                       v-model="st.qp"
                       :readonly="isViewingHistorical"
-                      @focus="!isViewingHistorical && (activeStationUid = st.uid)"
+                      :list="form.scopeType === 'MODEL' ? 'ekoChargerModelsList' : undefined"
+                      @focus="!isViewingHistorical && form.scopeType === 'STATION' && (activeStationUid = st.uid)"
                       @input="onStationRowQpInput(st)"
                       type="text"
-                      placeholder="Brak QP (opcjonalnie)"
-                      class="ocm-input w-full h-8 px-2.5 rounded-lg border text-xs font-black font-mono focus:outline-none transition-colors"
+                      :placeholder="activeScopeMeta.col1Placeholder"
+                      class="ocm-input w-full h-8 px-2.5 rounded-lg border text-xs font-extrabold focus:outline-none transition-colors"
                       :class="[
-                        isDark ? 'bg-slate-950 border-slate-700 placeholder:font-sans placeholder:font-semibold placeholder:text-slate-500' : 'bg-white border-slate-200 placeholder:font-sans placeholder:font-semibold placeholder:text-slate-400',
+                        form.scopeType === 'STATION' ? 'font-mono font-black' : '',
+                        isDark ? 'bg-slate-950 border-slate-700 text-slate-100 placeholder:font-sans placeholder:font-semibold placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800 placeholder:font-sans placeholder:font-semibold placeholder:text-slate-400',
                         getStationDiffClass(idx, 'qp')
                       ]"
-                      :style="!hasStationDiff(idx, 'qp') ? { color: activeAccentHex } : {}"
+                      :style="(!hasStationDiff(idx, 'qp') && form.scopeType === 'STATION') ? { color: activeAccentHex } : {}"
                     />
                     <div v-if="isStationSwapped(idx, 'qp')" class="ocm-swap-box h-8 px-2.5 rounded-lg font-mono font-black" :class="swapThemeClass">
                       <span class="truncate">{{ getStationPrevText(idx, 'qp') }}</span>
                     </div>
 
                     <div
-                      v-if="activeStationUid === st.uid && !isViewingHistorical && getStationRowSuggestions(st.qp).length > 0"
+                      v-if="form.scopeType === 'STATION' && activeStationUid === st.uid && !isViewingHistorical && getStationRowSuggestions(st.qp).length > 0"
                       class="absolute left-0 top-full mt-1 w-80 max-w-[calc(100vw-2.5rem)] rounded-2xl border shadow-2xl z-40 max-h-52 overflow-y-auto creator-scrollbar divide-y"
                       :class="isDark ? 'bg-slate-900 border-slate-700 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'"
                     >
@@ -616,7 +732,7 @@
                     </div>
                   </div>
 
-                  <!-- Model ładowarki -->
+                  <!-- Kolumna 3: Model / Szczegóły / Ilość -->
                   <div
                     class="col-span-5 sm:col-span-3 sm:order-3 relative"
                     @mouseenter="setHover(`st_${idx}_model`)"
@@ -627,9 +743,9 @@
                     <input
                       v-model="st.model"
                       :readonly="isViewingHistorical"
-                      list="ekoChargerModelsList"
+                      :list="(form.scopeType === 'STATION' || form.scopeType === 'BULK_ACTION') ? 'ekoChargerModelsList' : undefined"
                       type="text"
-                      placeholder="Model (opcjonalnie)"
+                      :placeholder="activeScopeMeta.col3Placeholder"
                       class="ocm-input w-full h-8 px-2.5 rounded-lg border text-xs font-semibold focus:outline-none transition-colors"
                       :class="[
                         isDark ? 'bg-slate-950 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600',
@@ -641,18 +757,18 @@
                     </div>
                   </div>
 
-                  <!-- Usuń wiersz stacji -->
+                  <!-- Przycisk usunięcia wiersza -->
                   <div class="col-span-1 sm:col-span-1 sm:order-4 text-right">
                     <button
                       v-if="!isViewingHistorical"
                       type="button"
                       @click="removeStationRow(idx)"
                       class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 font-black text-xs cursor-pointer"
-                      title="Usuń wiersz stacji"
+                      title="Usuń wiersz"
                     >✕</button>
                   </div>
 
-                  <!-- Lokalizacja sparowana 1:1 z powyższym QP -->
+                  <!-- Kolumna 2: Lokalizacja / Adres / Obszar -->
                   <div
                     class="col-span-12 sm:col-span-5 sm:order-2 relative"
                     @mouseenter="setHover(`st_${idx}_location`)"
@@ -664,7 +780,7 @@
                       v-model="st.location"
                       :readonly="isViewingHistorical"
                       type="text"
-                      placeholder="Lokalizacja / Miasto, ulica (opcjonalnie)"
+                      :placeholder="activeScopeMeta.col2Placeholder"
                       class="ocm-input w-full h-8 px-2.5 rounded-lg border text-xs font-semibold focus:outline-none transition-colors"
                       :class="[
                         isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700',
@@ -678,7 +794,7 @@
                   </div>
                 </div>
 
-                <!-- Informacja o usuniętych stacjach względem poprzedniej wersji -->
+                <!-- Informacja o usuniętych pozycjach zakresu względem poprzedniej wersji -->
                 <div
                   v-if="stationComparison.removed.length > 0"
                   class="px-3 py-1.5 rounded-xl border border-dashed text-[10.5px] font-bold flex items-center gap-2 flex-wrap"
@@ -762,7 +878,7 @@
                       @focus="!isViewingHistorical && (showTicketDropdown = true)"
                       @input="onTicketIdsInput"
                       type="text"
-                      placeholder="np. 83340, EE_014"
+                      placeholder="np. 83340, QP-20536-001"
                       class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-bold font-mono focus:outline-none transition-colors"
                       :class="[
                         isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700',
@@ -777,7 +893,7 @@
 
                   <div
                     v-if="showTicketDropdown && !isViewingHistorical && ticketSuggestionsList.length > 0"
-                    class="absolute right-0 top-full mt-1 w-80 rounded-2xl border shadow-2xl z-40 max-h-52 overflow-y-auto creator-scrollbar divide-y"
+                    class="absolute right-0 top-full mt-1 w-80 max-w-[calc(100vw-2.5rem)] rounded-2xl border shadow-2xl z-40 max-h-52 overflow-y-auto creator-scrollbar divide-y"
                     :class="isDark ? 'bg-slate-900 border-slate-700 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'"
                   >
                     <button
@@ -1375,7 +1491,7 @@
                 class="px-3.5 py-1.5 rounded-xl border-2 text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
                 :style="{ borderColor: activeAccentHex, color: activeAccentHex }"
               >
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="w-3.5 h-3.5" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                 <span>{{ isGeneratingPreview ? 'Generowanie...' : 'Generuj podgląd PDF' }}</span>
               </button>
             </div>
@@ -1404,7 +1520,7 @@
                 <svg class="w-12 h-12 text-slate-400/50 mx-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
                 <div class="text-xs font-extrabold text-slate-500">Kliknij „Generuj podgląd PDF”</div>
                 <p class="text-[11px] text-slate-400 leading-relaxed">
-                  Sprawdzisz tutaj układ tabeli cenowej, danych nabywcy i warunków przed zapisaniem dokumentu na Dysku Google.
+                  Sprawdzisz tutaj układ tabeli cenowej, wybranego zakresu oraz danych nabywcy przed zapisaniem dokumentu na Dysku Google.
                 </p>
                 <p v-if="previewError" class="text-[11px] font-bold text-rose-500 pt-1">{{ previewError }}</p>
               </div>
@@ -1427,6 +1543,9 @@
             </template>
             <template v-else-if="hasAnyValidQp">
               Plik PDF trafi automatycznie do teczki <span class="font-mono" :class="isDark ? 'text-slate-300' : 'text-slate-600'">Stacje / {{ primaryFirstQp }} / Oferty</span>.
+            </template>
+            <template v-else-if="form.scopeType !== 'STATION'">
+              Tryb zakresu: <strong :class="isDark ? 'text-slate-200' : 'text-slate-700'">{{ getScopeLabelById(form.scopeType) }}</strong> — plik PDF trafi do Teczki Sprawy na Dysku Google.
             </template>
             <template v-else>
               Oferta bez przypisanego numeru QP — stację QP możesz dopisać w dowolnym momencie później.
@@ -1462,7 +1581,6 @@
             </template>
 
             <template v-else>
-              <!-- Zapisz jako Szkic (bez zużywania numeru OES) -->
               <button
                 v-if="!existingHasAssignedNumber"
                 type="button"
@@ -1477,7 +1595,6 @@
                 Zapisz szkic
               </button>
 
-              <!-- Zapisz Ofertę OES bez generowania PDF -->
               <button
                 type="button"
                 :disabled="isSubmitting"
@@ -1489,7 +1606,6 @@
                 {{ existingHasAssignedNumber ? 'Zapisz zmiany' : 'Zapisz OES' }}
               </button>
 
-              <!-- Zapisz Ofertę i wygeneruj PDF -->
               <button
                 type="button"
                 :disabled="isSubmitting"
@@ -1548,7 +1664,7 @@ const props = defineProps({
   prefillTicket: { type: Object, default: null }
 })
 
-const emit = defineEmits(['close', 'saved', 'delete-version'])
+const emit = defineEmits(['close', 'saved', 'delete-version', 'open-merge'])
 
 const store = useOffersStore()
 const auth = useAuthStore()
@@ -1595,6 +1711,7 @@ const form = ref({
   clientNip: '',
   clientAddress: '',
   clientContact: '',
+  scopeType: 'STATION',
   stations: [],
   projectName: '',
   eepOrder: '',
@@ -1650,21 +1767,26 @@ const formatShortDateTime = (raw) => {
   return d.toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-// Normalizuje dowolny rekord oferty lub węzeł historyczny do struktury formularza (z parowaniem QP ↔ Adres 1:1)
+// Normalizuje dowolny rekord oferty lub węzeł historyczny do struktury formularza (z obsługą 5 typów zakresu)
 const normalizeRecordToFormModel = (rec, pre = null, allowLookupFill = false) => {
   const snap = parseOfferSnapshotSafe(rec?.snapshot || rec?.snapshot_json)
   const defaultAuthor = formatAccountName(auth.user?.username || auth.user?.email) || 'Biuro EKOEN'
+
+  const resolvedScopeType = rec
+    ? store.resolveOfferScopeType(rec)
+    : (pre?.scope_type ? String(pre.scope_type).toUpperCase() : 'STATION')
+  const isStationMode = resolvedScopeType === 'STATION'
 
   let clientName = snap?.clientName || rec?.client_name || pre?.client_name || ''
   const stationsList = []
 
   const extractedPairs = store.extractOfferStationsPairs(
     rec || pre || {},
-    allowLookupFill ? findStationByQp : null
+    allowLookupFill && isStationMode ? findStationByQp : null
   )
 
   extractedPairs.forEach(p => {
-    const dbSt = allowLookupFill && p.qp ? findStationByQp(p.qp) : null
+    const dbSt = allowLookupFill && isStationMode && p.qp ? findStationByQp(p.qp) : null
     if (!clientName && dbSt?.clientName) clientName = dbSt.clientName
     stationsList.push({
       uid: nextUid(),
@@ -1674,7 +1796,9 @@ const normalizeRecordToFormModel = (rec, pre = null, allowLookupFill = false) =>
     })
   })
 
-  if (stationsList.length === 0) stationsList.push({ uid: nextUid(), qp: '', location: '', model: '' })
+  if (stationsList.length === 0) {
+    stationsList.push({ uid: nextUid(), qp: '', location: '', model: '' })
+  }
 
   const itemsList = []
   if (snap?.items && snap.items.length > 0) {
@@ -1717,6 +1841,7 @@ const normalizeRecordToFormModel = (rec, pre = null, allowLookupFill = false) =>
     clientNip: snap?.clientNip || rec?.client_nip || pre?.clientNip || '',
     clientAddress: snap?.clientAddress || rec?.client_address || pre?.clientAddress || '',
     clientContact: snap?.clientContact || rec?.client_contact || pre?.clientContact || '',
+    scopeType: resolvedScopeType,
     stations: stationsList,
     projectName: snap?.projectName || rec?.project_name || pre?.project_name || '',
     eepOrder: snap?.eepOrder || rec?.eep_order || pre?.eep_order || '',
@@ -1945,7 +2070,7 @@ const changedFieldsCount = computed(() => {
   if (!baselinePrevForm.value) return 0
   const scalarKeys = [
     'offerNumber', 'offerDate', 'validUntil', 'clientName', 'clientNip',
-    'author', 'clientAddress', 'clientContact', 'projectName', 'eepOrder',
+    'author', 'clientAddress', 'clientContact', 'scopeType', 'projectName', 'eepOrder',
     'ticketIds', 'offerDescription', 'internalNotes', 'isCollectiveInvoice',
     'executionTerm', 'statusOffer', 'extraNotes'
   ]
@@ -1964,7 +2089,7 @@ const changedFieldsCount = computed(() => {
 })
 
 // ============================================================================
-// POZOSTAŁA LOGIKA KREATORA OFERT + PRZEŁĄCZANIE I PRZYWRACANIE WERSJI
+// POZOSTAŁA LOGIKA KREATORA OFERT + 5 TYPÓW ZAKRESU + ZAPIS SZKICU / OES / PDF
 // ============================================================================
 const isEditingExisting = ref(false)
 const existingHasAssignedNumber = ref(false)
@@ -1984,6 +2109,9 @@ const mobileCreatorTab = ref('FORM')
 const isGeneratingPreview = ref(false)
 const isSubmitting = ref(false)
 const previewMode = ref('')
+const previewPdfSrc = ref('')
+const previewHtmlDoc = ref('')
+const previewError = ref('')
 
 const switchToMobilePreview = () => {
   mobileCreatorTab.value = 'PREVIEW'
@@ -1991,9 +2119,6 @@ const switchToMobilePreview = () => {
     handleGeneratePreview()
   }
 }
-const previewPdfSrc = ref('')
-const previewHtmlDoc = ref('')
-const previewError = ref('')
 
 const closePopovers = () => {
   activeAutocompleteUid.value = ''
@@ -2002,10 +2127,83 @@ const closePopovers = () => {
   showTicketDropdown.value = false
 }
 
+const scopeOptions = computed(() => store.OFFER_SCOPE_TYPES || [
+  { id: 'STATION', label: 'Stacje QP', col1Label: 'Numer QP', col2Label: 'Lokalizacja stacji', col3Label: 'Model ładowarki' },
+  { id: 'CLIENT_LOCATION', label: 'Lokalizacja klienta', col1Label: 'Obiekt / Miejscowość', col2Label: 'Adres / Miejsce prac', col3Label: 'Szczegóły' },
+  { id: 'MODEL', label: 'Model / Sprzęt', col1Label: 'Model / Urządzenie', col2Label: 'Lokalizacja / Dostawa', col3Label: 'Ilość / Wersja' },
+  { id: 'BULK_ACTION', label: 'Masowa akcja', col1Label: 'Etap / Zakres akcji', col2Label: 'Obszar / Region', col3Label: 'Model / Szczegóły' },
+  { id: 'OTHER', label: 'Inne / Części', col1Label: 'Dotyczy (np. Części)', col2Label: 'Miejsce dostawy / Opis', col3Label: 'Uwagi' }
+])
+
+const getScopeLabelById = (typeId) =>
+  scopeOptions.value.find(s => s.id === typeId)?.label || 'Stacje QP'
+
+const activeScopeMeta = computed(() => {
+  const sc = form.value.scopeType || 'STATION'
+  if (sc === 'CLIENT_LOCATION') {
+    return {
+      id: 'CLIENT_LOCATION',
+      addBtnLabel: '+ Lokalizacja',
+      col1Label: 'Obiekt / Miejscowość',
+      col2Label: 'Adres / Miejsce prac',
+      col3Label: 'Szczegóły',
+      col1Placeholder: 'np. Gruczno / Zajezdnia MPK / Baza...',
+      col2Placeholder: 'Adres lub miejsce wykonania prac',
+      col3Placeholder: 'Szczegóły / Uwagi'
+    }
+  }
+  if (sc === 'MODEL') {
+    return {
+      id: 'MODEL',
+      addBtnLabel: '+ Urządzenie',
+      col1Label: 'Model / Urządzenie',
+      col2Label: 'Lokalizacja / Dostawa',
+      col3Label: 'Ilość / Wersja',
+      col1Placeholder: 'np. Axon Easy 180 / Mobilka / SPM1B',
+      col2Placeholder: 'Lokalizacja / Miejsce dostawy',
+      col3Placeholder: 'Ilość / Konfiguracja'
+    }
+  }
+  if (sc === 'BULK_ACTION') {
+    return {
+      id: 'BULK_ACTION',
+      addBtnLabel: '+ Etap akcji',
+      col1Label: 'Etap / Zakres akcji',
+      col2Label: 'Obszar / Region',
+      col3Label: 'Modele / Szczegóły',
+      col1Placeholder: 'np. Etap I — 4 stacje / Przegląd sieci',
+      col2Placeholder: 'Obszar / Kraj / Region (np. Polska)',
+      col3Placeholder: 'Modele / Szczegóły'
+    }
+  }
+  if (sc === 'OTHER') {
+    return {
+      id: 'OTHER',
+      addBtnLabel: '+ Pozycja zakresu',
+      col1Label: 'Dotyczy (np. Części)',
+      col2Label: 'Miejsce dostawy / Opis',
+      col3Label: 'Uwagi',
+      col1Placeholder: 'np. Części zamienne / Wysyłka / Custom',
+      col2Placeholder: 'Miejsce dostawy / Dodatkowy opis',
+      col3Placeholder: 'Uwagi (opcjonalnie)'
+    }
+  }
+  return {
+    id: 'STATION',
+    addBtnLabel: '+ Stacja',
+    col1Label: 'Numer QP (opcjonalnie)',
+    col2Label: 'Lokalizacja stacji',
+    col3Label: 'Model ładowarki',
+    col1Placeholder: 'Brak QP (opcjonalnie)',
+    col2Placeholder: 'Lokalizacja stacji (Miasto, ulica)',
+    col3Placeholder: 'np. Axon Easy 180'
+  }
+})
+
 const modalHeading = computed(() => {
   if (props.isCopy && props.initialOffer) return 'Nowa Oferta na bazie poprzedniej'
   if (isViewingHistorical.value) return `Wersja historyczna v${viewingVersionNo.value}`
-  if (isEditingExisting.value) return 'Edycja Oferty Handlowej'
+  if (isEditingExisting.value) return existingHasAssignedNumber.value ? 'Edycja Oferty Handlowej' : 'Wycena Szkicu Roboczego'
   return 'Kreator Oferty Handlowej EKOEN'
 })
 
@@ -2037,7 +2235,6 @@ const nextRevisionPreview = computed(() =>
   incrementRevisionString(form.value.offerNumber)
 )
 
-// Przełączanie wersji na górnym pasku w modalu (0 ms)
 const switchInspectedVersion = (node) => {
   if (!node) return
   hoveredKey.value = ''
@@ -2075,7 +2272,6 @@ const switchInspectedVersion = (node) => {
   form.value = hydrated
 }
 
-// Przywrócenie wybranej historycznej wersji jako aktywnej do dalszej edycji i zapisu
 const restoreHistoricalVersionToEdit = () => {
   if (!parentOfferRef.value) return
   const restoredNum = parentOfferRef.value.offer_number && parentOfferRef.value.offer_number !== '-'
@@ -2137,13 +2333,14 @@ const assignFreshNumber = () => {
   form.value.offerNumber = buildDynamicOfferNumber(form.value.clientName)
 }
 
-// --- STACJE QP (Z PEŁNĄ OBSŁUGĄ OFERT BEZ QP) ---
-const validStationsCount = computed(() =>
-  (form.value.stations || []).filter(s => {
+// --- STACJE QP I ZAKRES PRZEDMIOTOWY ---
+const validStationsCount = computed(() => {
+  if (form.value.scopeType !== 'STATION') return 0
+  return (form.value.stations || []).filter(s => {
     const q = String(s?.qp || '').trim()
     return Boolean(q && q !== '-')
   }).length
-)
+})
 
 const hasAnyValidQp = computed(() => validStationsCount.value > 0)
 
@@ -2156,6 +2353,17 @@ const clearStationsToNoQp = () => {
   }]
 }
 
+const copyBuyerAddressToScope = () => {
+  const addr = form.value.clientAddress.trim()
+  if (!addr) return
+  if (form.value.stations.length === 0) addStationRow()
+  const first = form.value.stations[0]
+  if (!first.location) first.location = addr
+  if (!first.qp && form.value.clientName.trim()) {
+    first.qp = `Obiekt — ${form.value.clientName.trim()}`
+  }
+}
+
 const addStationRow = (qp = '', location = '', model = '') => {
   form.value.stations.push({ uid: nextUid(), qp, location, model: model === '-' ? '' : model })
 }
@@ -2165,8 +2373,10 @@ const removeStationRow = (idx) => {
   if (form.value.stations.length === 0) addStationRow()
 }
 
-const getStationRowSuggestions = (qpQuery) =>
-  suggestStations(qpQuery, form.value.clientName, 8)
+const getStationRowSuggestions = (qpQuery) => {
+  if (form.value.scopeType !== 'STATION') return []
+  return suggestStations(qpQuery, form.value.clientName, 8)
+}
 
 const applyStationToRow = (rowObj, st) => {
   rowObj.qp = st.qp
@@ -2183,6 +2393,7 @@ const applyStationToRow = (rowObj, st) => {
 }
 
 const onStationRowQpInput = (rowObj) => {
+  if (form.value.scopeType !== 'STATION') return
   activeStationUid.value = rowObj.uid
   const hit = findStationByQp(rowObj.qp)
   if (hit) {
@@ -2200,6 +2411,7 @@ const parsePastedStations = () => {
     showPasteStations.value = false
     return
   }
+  form.value.scopeType = 'STATION'
   const lines = raw.replace(/\r/g, '').split('\n').map(l => l.trim()).filter(Boolean)
   if (form.value.stations.length === 1 && !form.value.stations[0].qp && !form.value.stations[0].location) {
     form.value.stations = []
@@ -2211,7 +2423,7 @@ const parsePastedStations = () => {
     addStationRow(
       dbHit?.qp || qpVal,
       (cols[1] || '').trim() || dbHit?.location || '',
-      (cols[2] || '').trim() || dbHit?.model || '-'
+      (cols[2] || '').trim() || dbHit?.model || ''
     )
   })
   pasteStationsRaw.value = ''
@@ -2219,7 +2431,9 @@ const parsePastedStations = () => {
 }
 
 // --- ZGŁOSZENIA + IMPORT CZĘŚCI Z DIAGNOZY ---
-const primaryFirstQp = computed(() => form.value.stations[0]?.qp || '')
+const primaryFirstQp = computed(() =>
+  form.value.scopeType === 'STATION' ? (form.value.stations[0]?.qp || '') : ''
+)
 const ticketSuggestionsList = computed(() => suggestTickets(form.value.ticketIds, primaryFirstQp.value, 8))
 
 const applyTicketToOffer = (tk) => {
@@ -2231,15 +2445,16 @@ const applyTicketToOffer = (tk) => {
   if (!form.value.offerDescription && tk.description) form.value.offerDescription = tk.description
   if (!form.value.clientName && tk.clientName) applyClientSuggestion({ name: tk.clientName })
 
-  if (tk.qp) {
+  if (tk.qp && /(?:QP|ST)-\d+/i.test(tk.qp)) {
+    form.value.scopeType = 'STATION'
     const stHit = findStationByQp(tk.qp)
     const firstRow = form.value.stations[0]
     if (firstRow && !firstRow.qp) {
       firstRow.qp = tk.qp
       firstRow.location = tk.location || stHit?.location || ''
-      firstRow.model = (tk.model && tk.model !== '-') ? tk.model : (stHit?.model || '-')
+      firstRow.model = (tk.model && tk.model !== '-') ? tk.model : (stHit?.model && stHit.model !== '-' ? stHit.model : '')
     } else if (!form.value.stations.some(s => s.qp.toUpperCase() === tk.qp.toUpperCase())) {
-      addStationRow(tk.qp, tk.location || stHit?.location || '', tk.model || stHit?.model || '-')
+      addStationRow(tk.qp, tk.location || stHit?.location || '', tk.model || stHit?.model || '')
     }
   }
 }
@@ -2379,7 +2594,6 @@ const initForm = () => {
   autoBumpRevisionOnSave.value = hasNum
   assignNewNumberFlag.value = !hasNum
 
-  // Jeśli edytujemy/przeglądamy ofertę z historią wersji
   if (o && !props.isCopy && Array.isArray(o.versions) && o.versions.length > 0) {
     const chain = inspection?.chain?.length ? inspection.chain : store.getOfferVersionChain(o)
     versionChain.value = chain
@@ -2402,7 +2616,6 @@ const initForm = () => {
 
   form.value = hydrated
 
-  // Dla istniejącej wyceny v1 (jeszcze bez archiwalnych wersji) ustawiamy stan bazowy, by żywe zmiany też świeciły na zielono
   if (o && !props.isCopy && isAlreadyInitializedOffer(o)) {
     prevVersionNo.value = 1
     baselinePrevForm.value = JSON.parse(JSON.stringify(hydrated))
@@ -2447,7 +2660,8 @@ const sanitizeSingleStationLine = (val) =>
   String(val || '').replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim()
 
 const buildPayload = (saveAsDraft = false, applyRevisionBump = false) => {
-  // Gwarantowane parowanie 1:1 bez znaków nowej linii wewnątrz pojedynczej stacji lub adresu
+  const scopeType = String(form.value.scopeType || 'STATION').toUpperCase()
+
   const cleanStations = form.value.stations
     .map(s => ({
       qp: sanitizeSingleStationLine(s.qp),
@@ -2500,6 +2714,7 @@ const buildPayload = (saveAsDraft = false, applyRevisionBump = false) => {
     clientNip: form.value.clientNip.trim(),
     clientAddress: form.value.clientAddress.trim(),
     clientContact: form.value.clientContact.trim(),
+    scopeType,
     stations: cleanStations,
     projectName: form.value.projectName.trim(),
     eepOrder: form.value.eepOrder.trim(),
@@ -2527,6 +2742,7 @@ const buildPayload = (saveAsDraft = false, applyRevisionBump = false) => {
     client_nip: snapshotObj.clientNip,
     client_address: snapshotObj.clientAddress,
     client_contact: snapshotObj.clientContact,
+    scope_type: scopeType,
     station_qp: stationQpStr,
     station_location: stationLocStr,
     ticket_ids: form.value.ticketIds.trim(),
@@ -2551,9 +2767,25 @@ const buildPayload = (saveAsDraft = false, applyRevisionBump = false) => {
 const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 const buildLocalPreviewHtml = (p) => {
-  const stRows = (p.stations.length ? p.stations : [{ qp: 'Do ustalenia', location: '-', model: '-' }]).map(s =>
-    `<tr><td style="padding:5px 7px;border:1px solid #cbd5e1;font-family:monospace;font-weight:700;">${esc(s.qp === '-' ? 'Do ustalenia' : s.qp)}</td><td style="padding:5px 7px;border:1px solid #cbd5e1;">${esc(s.location)}</td><td style="padding:5px 7px;border:1px solid #cbd5e1;">${esc(s.model)}</td></tr>`
-  ).join('')
+  const scType = String(p.scopeType || p.scope_type || 'STATION').toUpperCase()
+  const hdrMap = {
+    STATION: { title: 'Obiekty / Stacje objęte ofertą', c1: 'Numer QP', c2: 'Lokalizacja', c3: 'Model / Uwagi', mono: true },
+    CLIENT_LOCATION: { title: 'Miejsce realizacji / Lokalizacja klienta', c1: 'Obiekt / Miejsce', c2: 'Adres / Lokalizacja', c3: 'Szczegóły', mono: false },
+    MODEL: { title: 'Urządzenia / Modele objęte ofertą', c1: 'Model / Sprzęt', c2: 'Lokalizacja / Dostawa', c3: 'Ilość / Wersja', mono: false },
+    BULK_ACTION: { title: 'Zakres akcji zbiorczej / Projekt', c1: 'Etap / Zakres akcji', c2: 'Obszar / Region', c3: 'Model / Uwagi', mono: false },
+    OTHER: { title: 'Zakres podmiotowy / Dotyczy', c1: 'Dotyczy', c2: 'Miejsce dostawy / Szczegóły', c3: 'Uwagi', mono: false }
+  }[scType] || { title: 'Obiekty / Stacje objęte ofertą', c1: 'Numer QP', c2: 'Lokalizacja', c3: 'Model / Uwagi', mono: true }
+
+  const hasRows = Array.isArray(p.stations) && p.stations.length > 0
+  const stRows = (hasRows ? p.stations : [{ qp: scType === 'STATION' ? 'Do ustalenia' : '-', location: '-', model: '-' }]).map(s => {
+    const col1Val = scType === 'STATION' && (!s.qp || s.qp === '-') ? 'Do ustalenia' : (s.qp || '-')
+    const col1Style = hdrMap.mono ? 'padding:5px 7px;border:1px solid #cbd5e1;font-family:monospace;font-weight:700;' : 'padding:5px 7px;border:1px solid #cbd5e1;font-weight:700;'
+    return `<tr><td style="${col1Style}">${esc(col1Val)}</td><td style="padding:5px 7px;border:1px solid #cbd5e1;">${esc(s.location)}</td><td style="padding:5px 7px;border:1px solid #cbd5e1;">${esc(s.model)}</td></tr>`
+  }).join('')
+
+  const scopeTableHtml = (scType === 'OTHER' && !hasRows)
+    ? ''
+    : `<div class="st">${esc(hdrMap.title)}</div><table class="t"><thead><tr><th>${esc(hdrMap.c1)}</th><th>${esc(hdrMap.c2)}</th><th>${esc(hdrMap.c3)}</th></tr></thead><tbody>${stRows}</tbody></table>`
 
   const itRows = p.items.map((it, i) =>
     `<tr><td style="padding:6px;border:1px solid #cbd5e1;text-align:center;">${i + 1}</td><td style="padding:6px;border:1px solid #cbd5e1;">${esc(it.name)}</td><td style="padding:6px;border:1px solid #cbd5e1;text-align:center;">${it.qty}</td><td style="padding:6px;border:1px solid #cbd5e1;text-align:right;white-space:nowrap;">${formatMoney(it.unitPln)}</td><td style="padding:6px;border:1px solid #cbd5e1;text-align:right;font-weight:700;white-space:nowrap;">${formatMoney(it.totalPln)}</td></tr>`
@@ -2587,8 +2819,7 @@ const buildLocalPreviewHtml = (p) => {
     </tr></table>
     ${p.projectName ? `<div style="font-size:13px;font-weight:800;margin-bottom:6px;">Przedmiot: ${esc(p.projectName)}</div>` : ''}
     ${p.offerDescription ? `<div style="padding:8px 10px;background:#f8fafc;border-left:4px solid #16a34a;white-space:pre-line;margin-bottom:10px;">${esc(p.offerDescription)}</div>` : ''}
-    <div class="st">Obiekty / Stacje</div>
-    <table class="t"><thead><tr><th>QP</th><th>Lokalizacja</th><th>Model</th></tr></thead><tbody>${stRows}</tbody></table>
+    ${scopeTableHtml}
     <div class="st">Wycena pozycji</div>
     <table class="t"><thead><tr><th>Lp.</th><th>Pozycja</th><th>Ilość</th><th style="text-align:right;">Cena jedn.</th><th style="text-align:right;">Wartość netto</th></tr></thead><tbody>${itRows}</tbody></table>
     <table class="tot">

@@ -543,6 +543,7 @@
       @close="handleCloseCreatorModal"
       @saved="onCreatorSaved"
       @delete-version="promptDeleteOfferVersion"
+      @open-merge="handleMergeFromCreator"
     />
   </div>
 </template>
@@ -1410,6 +1411,12 @@ const onDraftSaved = () => {
 const openMergeModal = (draft) => {
   mergeDraftOffer.value = draft
   showMergeModal.value = true
+}
+
+const handleMergeFromCreator = (draftOffer) => {
+  if (!draftOffer) return
+  handleCloseCreatorModal()
+  openMergeModal(draftOffer)
 }
 
 const openCaseFolderModal = (offer) => {

@@ -16,7 +16,7 @@
       >
         <!-- Nagłówek -->
         <div
-          class="px-6 py-4 border-b flex items-center justify-between gap-3 shrink-0"
+          class="px-5 sm:px-6 py-4 border-b flex items-center justify-between gap-3 shrink-0"
           :class="isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-100 bg-white'"
         >
           <div class="flex items-center gap-3 min-w-0">
@@ -24,17 +24,17 @@
               class="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
               :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
             >
-              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+              <svg class="w-5 h-5" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
             </div>
             <div class="min-w-0">
               <h3 class="text-sm font-black uppercase tracking-widest truncate" :class="isDark ? 'text-white' : 'text-slate-800'">
                 Szybkie zlecenie robocze (Do wyceny)
               </h3>
               <p class="text-[11px] font-semibold text-slate-400 mt-0.5 truncate">
-                <template v-if="detectedDraftModel">
+                <template v-if="detectedDraftModel && draftForm.scope_type === 'STATION'">
                   Wykryty model stacji: <span class="font-bold" :style="{ color: activeAccentHex }">{{ detectedDraftModel }}</span>
                 </template>
-                <template v-else>Wpisz numer QP lub ID zgłoszenia, aby pobrać dane automatycznie</template>
+                <template v-else>Wybierz czego dotyczy szkic — stację QP możesz też dopisać później</template>
               </p>
             </div>
           </div>
@@ -49,7 +49,7 @@
         <!-- Formularz -->
         <form
           @submit.prevent="submitDraftForm"
-          class="p-6 space-y-4 overflow-y-auto modal-scrollbar flex-1"
+          class="p-5 sm:p-6 space-y-4 overflow-y-auto modal-scrollbar flex-1"
           :class="isDark ? 'bg-[#0b1120]/60' : 'bg-[#f8fafc]'"
         >
           <!-- Klient z podpowiedziami -->
@@ -84,21 +84,51 @@
             </div>
           </div>
 
-          <!-- Stacja QP (opcjonalna) + Lokalizacja -->
+          <!-- Wybór typu przedmiotu wyceny (5 opcji) -->
+          <div>
+            <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Czego dotyczy szkic?</label>
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                v-for="sc in (store.OFFER_SCOPE_TYPES || [])"
+                :key="sc.id"
+                type="button"
+                @click="draftForm.scope_type = sc.id"
+                class="px-2.5 py-1 rounded-xl border text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                :class="draftForm.scope_type === sc.id
+                  ? 'text-white border-transparent shadow-2xs'
+                  : (isDark ? 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200' : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900')"
+                :style="draftForm.scope_type === sc.id ? { backgroundColor: activeAccentHex } : {}"
+              >
+                {{ sc.label }}
+              </button>
+            </div>
+          </div>
+
+          <datalist id="draftChargerModelsList">
+            <option v-for="mName in chargerModelSuggestions" :key="mName" :value="mName" />
+          </datalist>
+
+          <!-- Dynamiczne pola Obiektu / Stacji QP / Lokalizacji / Modelu / Akcji -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="relative" @click.stop>
-              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Stacja QP (opcjonalnie)</label>
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
+                {{ activeDraftScopeMeta.col1Label }}
+              </label>
               <input
                 v-model="draftForm.station_qp"
-                @focus="activeDraftDrop = 'qp'"
+                :list="draftForm.scope_type === 'MODEL' ? 'draftChargerModelsList' : undefined"
+                @focus="draftForm.scope_type === 'STATION' && (activeDraftDrop = 'qp')"
                 @input="onDraftQpInput"
                 type="text"
-                placeholder="Brak QP (dopisz później)..."
-                class="aux-input w-full h-10 px-3.5 rounded-xl border text-xs font-black font-mono focus:outline-none transition-colors"
-                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:font-sans placeholder:font-semibold placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800 placeholder:font-sans placeholder:font-semibold placeholder:text-slate-400'"
+                :placeholder="activeDraftScopeMeta.col1Placeholder"
+                class="aux-input w-full h-10 px-3.5 rounded-xl border text-xs font-extrabold focus:outline-none transition-colors"
+                :class="[
+                  draftForm.scope_type === 'STATION' ? 'font-mono font-black' : '',
+                  isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:font-sans placeholder:font-semibold placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800 placeholder:font-sans placeholder:font-semibold placeholder:text-slate-400'
+                ]"
               />
               <div
-                v-if="activeDraftDrop === 'qp' && stationSuggestions.length > 0"
+                v-if="draftForm.scope_type === 'STATION' && activeDraftDrop === 'qp' && stationSuggestions.length > 0"
                 class="absolute left-0 top-full mt-1 w-80 max-w-[calc(100vw-2.5rem)] rounded-2xl border shadow-2xl z-40 max-h-52 overflow-y-auto modal-scrollbar divide-y"
                 :class="isDark ? 'bg-slate-900 border-slate-700 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'"
               >
@@ -122,11 +152,13 @@
             </div>
 
             <div>
-              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Lokalizacja</label>
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
+                {{ activeDraftScopeMeta.col2Label }}
+              </label>
               <input
                 v-model="draftForm.station_location"
                 type="text"
-                placeholder="Miasto, ulica"
+                :placeholder="activeDraftScopeMeta.col2Placeholder"
                 class="aux-input w-full h-10 px-3.5 rounded-xl border text-xs font-bold focus:outline-none transition-colors"
                 :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
               />
@@ -142,13 +174,13 @@
                 @focus="activeDraftDrop = 'ticket'"
                 @input="onDraftTicketInput"
                 type="text"
-                placeholder="np. 83340 lub EKO-2026-014"
+                placeholder="np. 83340 lub QP-20536-001"
                 class="aux-input w-full h-10 px-3.5 rounded-xl border text-xs font-bold font-mono focus:outline-none transition-colors"
                 :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
               />
               <div
                 v-if="activeDraftDrop === 'ticket' && ticketSuggestions.length > 0"
-                class="absolute left-0 top-full mt-1 w-80 rounded-2xl border shadow-2xl z-40 max-h-52 overflow-y-auto modal-scrollbar divide-y"
+                class="absolute left-0 top-full mt-1 w-80 max-w-[calc(100vw-2.5rem)] rounded-2xl border shadow-2xl z-40 max-h-52 overflow-y-auto modal-scrollbar divide-y"
                 :class="isDark ? 'bg-slate-900 border-slate-700 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'"
               >
                 <button
@@ -182,7 +214,7 @@
             </div>
           </div>
 
-          <!-- Tytuł prac + Szybkie chipy Ekoenergetyka -->
+          <!-- Tytuł prac + Szybkie chipy -->
           <div>
             <div class="flex items-center justify-between mb-1.5">
               <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400">Tytuł / Przedmiot prac</label>
@@ -277,7 +309,7 @@
     </div>
 
     <!-- ========================================================== -->
-    <!-- 2. MODAL: WŁĄCZENIE SZKICU DO ISTNIEJĄCEJ OFERTY OES       -->
+    <!-- 2. MODAL: PODPIĘCIE SZKICU DO ISTNIEJĄCEJ OFERTY OES       -->
     <!-- ========================================================== -->
     <div
       v-if="showMerge"
@@ -290,7 +322,7 @@
         :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
       >
         <div
-          class="px-6 py-4 border-b flex items-center justify-between gap-3 shrink-0"
+          class="px-5 sm:px-6 py-4 border-b flex items-center justify-between gap-3 shrink-0"
           :class="isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-100 bg-white'"
         >
           <div class="flex items-center gap-3">
@@ -298,14 +330,14 @@
               class="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
               :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
             >
-              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+              <svg class="w-5 h-5" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
             </div>
             <div>
               <h3 class="text-sm font-black uppercase tracking-widest" :class="isDark ? 'text-white' : 'text-slate-800'">
-                Włącz zlecenie robocze do oferty OES
+                Podepnij szkic / zlecenie do oferty OES
               </h3>
               <p class="text-[11px] font-semibold text-slate-400 mt-0.5">
-                Połączy stacje QP oraz powiązane zgłoszenia w jedną ofertę zbiorczą
+                Dołączy obiekty/stacje oraz powiązane zgłoszenia do wybranej oferty OES
               </p>
             </div>
           </div>
@@ -319,7 +351,7 @@
         </div>
 
         <div
-          class="p-6 space-y-4 overflow-y-auto modal-scrollbar flex-1"
+          class="p-5 sm:p-6 space-y-4 overflow-y-auto modal-scrollbar flex-1"
           :class="isDark ? 'bg-[#0b1120]/60' : 'bg-[#f8fafc]'"
         >
           <div
@@ -327,16 +359,17 @@
             class="p-3.5 rounded-2xl border text-xs"
             :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
           >
-            <span class="text-slate-400 font-black uppercase text-[9.5px] tracking-wider block mb-0.5">Łączona pozycja robocza:</span>
+            <span class="text-slate-400 font-black uppercase text-[9.5px] tracking-wider block mb-0.5">Podpinany szkic / pozycja:</span>
             <span class="font-black" :class="isDark ? 'text-white' : 'text-slate-800'">{{ mergeDraftOffer.client_name || 'Brak klienta' }}</span>
-            <span v-if="mergeDraftOffer.station_qp" class="ml-2 font-mono font-black" :style="{ color: activeAccentHex }">{{ mergeDraftOffer.station_qp }}</span>
+            <span v-if="mergeDraftOffer.project_name" class="ml-2 text-slate-400 font-bold">• {{ mergeDraftOffer.project_name }}</span>
+            <span class="ml-2 font-mono font-black" :style="{ color: activeAccentHex }">{{ formatCandidateStations(mergeDraftOffer) }}</span>
             <span v-if="mergeDraftOffer.ticket_ids" class="ml-2 font-mono font-bold text-sky-500">#{{ mergeDraftOffer.ticket_ids }}</span>
           </div>
 
           <input
             v-model="mergeSearchQuery"
             type="text"
-            placeholder="Filtruj oferty docelowe po numerze OES, kliencie lub QP..."
+            placeholder="Filtruj oferty docelowe po numerze OES, kliencie, zakresie lub QP..."
             class="aux-input w-full h-10 px-3.5 rounded-xl border text-xs font-bold focus:outline-none transition-colors"
             :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
           />
@@ -388,8 +421,9 @@
         </div>
 
         <div
-          class="px-6 py-4 border-t flex justify-end gap-2.5 shrink-0"
+          class="px-5 sm:px-6 py-4 border-t flex justify-end gap-2.5 shrink-0"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
+          style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));"
         >
           <button
             type="button"
@@ -406,7 +440,7 @@
             class="px-6 py-2.5 rounded-xl text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-45 hover:brightness-95 transition-all"
             :style="{ backgroundColor: activeAccentHex }"
           >
-            Połącz z wybraną ofertą
+            Podepnij pod wybraną ofertę
           </button>
         </div>
       </div>
@@ -619,6 +653,7 @@ const settingsStore = useSettingsStore()
 const { isDark, primaryColor } = useTheme()
 const {
   ensureReferenceData,
+  chargerModelSuggestions,
   suggestClients,
   suggestStations,
   findStationByQp,
@@ -637,13 +672,14 @@ const accentVars = computed(() => ({ '--aux-accent': activeAccentHex.value }))
 const formatMoney = (val) =>
   (Number(val) || 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' zł'
 
-// 1. Szkic roboczy + inteligentne podpowiedzi
+// 1. Szkic roboczy + 5 typów przedmiotu wyceny + inteligentne podpowiedzi
 const draftClientInputRef = ref(null)
 const activeDraftDrop = ref('')
 const detectedDraftModel = ref('')
 
 const draftForm = ref({
   client_name: '',
+  scope_type: 'STATION',
   station_qp: '',
   station_location: '',
   ticket_ids: '',
@@ -654,9 +690,57 @@ const draftForm = ref({
   is_collective: false
 })
 
+const activeDraftScopeMeta = computed(() => {
+  const sc = draftForm.value.scope_type || 'STATION'
+  if (sc === 'CLIENT_LOCATION') {
+    return {
+      col1Label: 'Obiekt / Miejscowość',
+      col1Placeholder: 'np. Gruczno / Zajezdnia MPK...',
+      col2Label: 'Adres / Miejsce prac',
+      col2Placeholder: 'Ulica, miasto...'
+    }
+  }
+  if (sc === 'MODEL') {
+    return {
+      col1Label: 'Model / Sprzęt',
+      col1Placeholder: 'np. Axon Easy 180 / Mobilka / SPM1B',
+      col2Label: 'Lokalizacja / Dostawa',
+      col2Placeholder: 'np. Wrocław / Magazyn klienta...'
+    }
+  }
+  if (sc === 'BULK_ACTION') {
+    return {
+      col1Label: 'Etap / Zakres akcji',
+      col1Placeholder: 'np. Etap I — 4 stacje / Przegląd sieci',
+      col2Label: 'Obszar / Region',
+      col2Placeholder: 'np. Polska / woj. mazowieckie...'
+    }
+  }
+  if (sc === 'OTHER') {
+    return {
+      col1Label: 'Dotyczy (opcjonalnie)',
+      col1Placeholder: 'np. Części zamienne / Wysyłka / Custom',
+      col2Label: 'Miejsce dostawy / Szczegóły',
+      col2Placeholder: 'Opcjonalnie...'
+    }
+  }
+  return {
+    col1Label: 'Stacja QP (opcjonalnie)',
+    col1Placeholder: 'Brak QP (dopisz później)...',
+    col2Label: 'Lokalizacja stacji',
+    col2Placeholder: 'Miasto, ulica'
+  }
+})
+
 const clientSuggestions = computed(() => suggestClients(draftForm.value.client_name, 8))
-const stationSuggestions = computed(() => suggestStations(draftForm.value.station_qp, draftForm.value.client_name, 8))
-const ticketSuggestions = computed(() => suggestTickets(draftForm.value.ticket_ids, draftForm.value.station_qp, 8))
+const stationSuggestions = computed(() =>
+  draftForm.value.scope_type === 'STATION'
+    ? suggestStations(draftForm.value.station_qp, draftForm.value.client_name, 8)
+    : []
+)
+const ticketSuggestions = computed(() =>
+  suggestTickets(draftForm.value.ticket_ids, draftForm.value.scope_type === 'STATION' ? draftForm.value.station_qp : '', 8)
+)
 
 const pickDraftClient = (c) => {
   draftForm.value.client_name = c.name
@@ -664,6 +748,7 @@ const pickDraftClient = (c) => {
 }
 
 const pickDraftStation = (st) => {
+  draftForm.value.scope_type = 'STATION'
   draftForm.value.station_qp = st.qp
   if (st.location) draftForm.value.station_location = st.location
   if (!draftForm.value.client_name && st.clientName) draftForm.value.client_name = st.clientName
@@ -675,6 +760,10 @@ const pickDraftStation = (st) => {
 }
 
 const onDraftQpInput = () => {
+  if (draftForm.value.scope_type !== 'STATION') {
+    detectedDraftModel.value = ''
+    return
+  }
   activeDraftDrop.value = 'qp'
   const exact = findStationByQp(draftForm.value.station_qp)
   if (exact) {
@@ -688,7 +777,10 @@ const onDraftQpInput = () => {
 
 const pickDraftTicket = (tk) => {
   draftForm.value.ticket_ids = tk.code
-  if (tk.qp) draftForm.value.station_qp = tk.qp
+  if (tk.qp && /(?:QP|ST)-\d+/i.test(tk.qp)) {
+    draftForm.value.scope_type = 'STATION'
+    draftForm.value.station_qp = tk.qp
+  }
   if (tk.location) draftForm.value.station_location = tk.location
   if (!draftForm.value.client_name && tk.clientName) draftForm.value.client_name = tk.clientName
   if (!draftForm.value.eep_order && tk.eepOrder) draftForm.value.eep_order = tk.eepOrder
@@ -706,7 +798,10 @@ const onDraftTicketInput = () => {
   activeDraftDrop.value = 'ticket'
   const hit = findTicketByCode(draftForm.value.ticket_ids)
   if (hit) {
-    if (!draftForm.value.station_qp && hit.qp) draftForm.value.station_qp = hit.qp
+    if (!draftForm.value.station_qp && hit.qp && /(?:QP|ST)-\d+/i.test(hit.qp)) {
+      draftForm.value.scope_type = 'STATION'
+      draftForm.value.station_qp = hit.qp
+    }
     if (!draftForm.value.station_location && hit.location) draftForm.value.station_location = hit.location
     if (!draftForm.value.client_name && hit.clientName) draftForm.value.client_name = hit.clientName
     if (!draftForm.value.project_name && hit.title) draftForm.value.project_name = hit.title
@@ -720,11 +815,13 @@ watch(
     ensureReferenceData()
     activeDraftDrop.value = ''
     const p = props.draftPrefill || {}
-    const stHit = p.station_qp ? findStationByQp(p.station_qp) : null
+    const initScope = p.scope_type ? String(p.scope_type).toUpperCase() : 'STATION'
+    const stHit = (initScope === 'STATION' && p.station_qp) ? findStationByQp(p.station_qp) : null
     detectedDraftModel.value = (stHit?.model && stHit.model !== '-') ? stHit.model : ''
 
     draftForm.value = {
       client_name: p.client_name || stHit?.clientName || '',
+      scope_type: initScope,
       station_qp: p.station_qp || '',
       station_location: p.station_location || stHit?.location || '',
       ticket_ids: p.ticket_ids || '',
@@ -755,7 +852,7 @@ const submitDraftForm = async () => {
   }
 }
 
-// 2. Włączenie szkicu do OES
+// 2. Podpięcie szkicu pod istniejącą ofertę OES
 const mergeSearchQuery = ref('')
 const selectedMergeTargetId = ref('')
 
@@ -774,6 +871,16 @@ const isSameMergeClient = (cand) => {
   return String(cand.client_name || '').trim().toLowerCase() === srcClient
 }
 
+const formatCandidateStations = (cand) => {
+  const scType = store.resolveOfferScopeType(cand)
+  const scLabel = (store.OFFER_SCOPE_TYPES || []).find(s => s.id === scType)?.shortBadge || ''
+  const pairs = store.extractOfferStationsPairs(cand)
+  const labels = pairs.map(p => p.qp || p.location).filter(Boolean)
+  if (labels.length === 0) return scType === 'STATION' ? 'Bez QP' : scLabel
+  const base = labels.length <= 2 ? labels.join(', ') : `${labels[0]}, ${labels[1]} (+${labels.length - 2})`
+  return scType !== 'STATION' ? `[${scLabel}] ${base}` : base
+}
+
 const mergeCandidates = computed(() => {
   const q = mergeSearchQuery.value.toLowerCase().trim()
   const draftId = props.mergeDraftOffer?.id
@@ -786,19 +893,11 @@ const mergeCandidates = computed(() => {
   )
 
   const filtered = q
-    ? list.filter(x => `${x.offer_number} ${x.client_name} ${x.station_qp} ${x.offer_date}`.toLowerCase().includes(q))
+    ? list.filter(x => `${x.offer_number} ${x.client_name} ${x.station_qp} ${x.project_name || ''} ${x.offer_date}`.toLowerCase().includes(q))
     : list
 
   return [...filtered].sort((a, b) => (isSameMergeClient(b) ? 1 : 0) - (isSameMergeClient(a) ? 1 : 0))
 })
-
-const formatCandidateStations = (cand) => {
-  const pairs = store.extractOfferStationsPairs(cand)
-  const qps = pairs.map(p => p.qp).filter(Boolean)
-  if (qps.length === 0) return 'Bez QP'
-  if (qps.length <= 2) return qps.join(', ')
-  return `${qps[0]}, ${qps[1]} (+${qps.length - 2})`
-}
 
 const confirmMergeOffer = async () => {
   if (!props.mergeDraftOffer || !selectedMergeTargetId.value) return
