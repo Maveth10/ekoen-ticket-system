@@ -954,9 +954,8 @@
                         class="tfm-input w-full border rounded-xl px-3 py-2 text-xs font-extrabold focus:outline-none cursor-pointer"
                         :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
                       >
-                        <option value="INFOLINIA">Poczekalnia Koordynatora Infolinii</option>
                         <option v-for="d in authStore.ticketTargetDepartments" :key="d.dept_key" :value="d.dept_key">
-                          Dział: {{ d.name }}
+                          {{ d.name }}
                         </option>
                       </select>
                     </div>
@@ -1224,8 +1223,10 @@
                   : (creationMode === 'MASS'
                     ? (isSubmittingMass ? 'Tworzenie akcji...' : `Utwórz Akcję GT (${massSelectedStationsMap.size})`)
                     : (isCallCenterConsultant
-                      ? 'Przekaż do Koordynatora (ZGL)'
-                      : (isSubmissionCreateMode ? `Wyślij zgłoszenie → ${form.target_department || 'SERWIS'}` : 'Utwórz Zlecenie')))
+                      ? `Przekaż: ${authStore.departmentsMap?.INFOLINIA?.name || 'Infolinia i Obsługa Zgłoszeń'}`
+                      : (isSubmissionCreateMode
+                        ? `Wyślij → ${authStore.departmentsMap?.[form.target_department]?.name || 'Dział Serwisu i Techniki'}`
+                        : 'Utwórz Zlecenie')))
                 }}
               </span>
               <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>

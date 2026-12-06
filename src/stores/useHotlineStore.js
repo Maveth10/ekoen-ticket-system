@@ -435,9 +435,7 @@ export const useHotlineStore = defineStore('hotline', () => {
     const backup = JSON.parse(JSON.stringify(threads.value[idx]))
     const sig = resolveMySignature()
     const cleanDept = String(targetDepartment || 'SERWIS').toUpperCase()
-    const deptName = cleanDept === 'INFOLINIA'
-      ? 'Infolinia / Call Center'
-      : (auth.departmentsMap?.[cleanDept]?.name || cleanDept)
+    const deptName = auth.departmentsMap?.[cleanDept]?.name || cleanDept
     const nowIso = new Date().toISOString()
     const nowShort = nowIso.slice(0, 16).replace('T', ' ')
 
@@ -456,7 +454,10 @@ export const useHotlineStore = defineStore('hotline', () => {
       created_at: nowIso
     }
 
-    const nextVerStat = cleanDept === 'INFOLINIA' ? 'HOTLINE_INFO_REQ' : 'PENDING'
+    const curVs = String(threads.value[idx].verification_status || '').toUpperCase()
+    const nextVerStat = cleanDept === 'INFOLINIA'
+      ? (curVs === 'HOTLINE_TRIAGE' ? 'HOTLINE_INFO_REQ' : 'HOTLINE_TRIAGE')
+      : 'PENDING'
 
     Object.assign(threads.value[idx], overrides, {
       ...(overrides.qp_id !== undefined ? { qp: overrides.qp_id } : {}),

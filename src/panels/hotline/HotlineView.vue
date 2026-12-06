@@ -142,9 +142,8 @@
               :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
             >
               <option value="ALL">Wszystkie działy</option>
-              <option value="INFOLINIA">Koordynator Infolinii</option>
               <option v-for="d in authStore.ticketTargetDepartments" :key="d.dept_key" :value="d.dept_key">
-                Dział: {{ d.name }}
+                {{ d.name }}
               </option>
             </select>
 
@@ -263,11 +262,11 @@
               class="absolute right-0 top-full mt-2 w-80 max-w-[92vw] rounded-2xl border shadow-2xl z-[260] p-3 space-y-2.5 animate-fadeIn"
               :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
             >
-              <div class="flex items-center justify-between px-1 pb-1.5 border-b" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
-                <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Wybierz dział docelowy</span>
-                <span class="text-[10px] font-bold text-[var(--acc)] truncate max-w-[130px]">
+              <div class="px-1 pb-2 border-b space-y-0.5" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+                <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Wybierz dział docelowy</div>
+                <div class="text-[11px] font-extrabold text-[var(--acc)] truncate">
                   Teraz: {{ getDeptLabel(activeThread.target_department) }}
-                </span>
+                </div>
               </div>
 
               <input
@@ -1375,24 +1374,11 @@ const getHeaderStatusPill = (th) => {
 }
 
 const getDeptLabel = (deptKey) => {
-  const k = String(deptKey || '').toUpperCase()
-  if (!k || k === 'INFOLINIA') return 'Koordynator Infolinii'
+  const k = String(deptKey || 'INFOLINIA').toUpperCase()
   return authStore.departmentsMap?.[k]?.name || k
 }
 
-const dispatchDepartmentList = computed(() => {
-  const base = [...(authStore.ticketTargetDepartments || [])]
-  if (!base.some(d => d.dept_key === 'SERWIS')) {
-    base.unshift({ dept_key: 'SERWIS', name: 'Dział Serwisu i Techniki', color_hex: '#10b981', description: 'Weryfikacja i zlecenia EKOEN' })
-  }
-  base.push({
-    dept_key: 'INFOLINIA',
-    name: 'Zwrot do Call Center (Infolinia)',
-    color_hex: '#d97706',
-    description: 'Cofnij do konsultanta o dopytanie klienta'
-  })
-  return base
-})
+const dispatchDepartmentList = computed(() => authStore.ticketTargetDepartments || [])
 
 const toggleDispatchDropdown = () => {
   isDispatchDropdownOpen.value = !isDispatchDropdownOpen.value

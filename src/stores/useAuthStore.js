@@ -415,13 +415,19 @@ export const useAuthStore = defineStore('auth', () => {
     })
   })
 
-  // Lista działów, na które Koordynator Infolinii może przekierować zgłoszenie (z SERWIS na 1. miejscu)
+  // Działy przyjmujące zgłoszenia z sys_departments (bez SYSTEM i PORTAL_B2B — pełne nazwy z kolumny B)
   const ticketTargetDepartments = computed(() =>
     departmentsList.value
-      .filter(d => d.is_ticket_target !== 'NIE' && d.dept_key !== 'SYSTEM' && d.dept_key !== 'PORTAL_B2B' && d.dept_key !== 'INFOLINIA')
+      .filter(d =>
+        String(d.is_ticket_target || 'TAK').toUpperCase() !== 'NIE' &&
+        d.dept_key !== 'SYSTEM' &&
+        d.dept_key !== 'PORTAL_B2B'
+      )
       .sort((a, b) => {
         if (a.dept_key === 'SERWIS') return -1
         if (b.dept_key === 'SERWIS') return 1
+        if (a.dept_key === 'INFOLINIA') return -1
+        if (b.dept_key === 'INFOLINIA') return 1
         return String(a.name).localeCompare(String(b.name), 'pl')
       })
   )
@@ -965,8 +971,7 @@ export const useAuthStore = defineStore('auth', () => {
     error,
     departmentsMap,
     departmentsList,
-    ticketTargetDepartments: ticketTargetRoles,
-    ticketTargetRoles,
+    ticketTargetDepartments,
     rolesMap,
     rolesList,
     iamUsers,

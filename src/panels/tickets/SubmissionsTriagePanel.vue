@@ -877,15 +877,7 @@ const showApproveQpDrop = ref(false)
 const openDispatchSubId = ref('')
 const quickSubDispatchNote = ref('')
 
-const dropdownDepartmentOptions = computed(() => {
-  const list = [...targetDepartmentOptions.value]
-  list.push({
-    dept_key: 'INFOLINIA',
-    name: 'Zwrot do Call Center (Infolinia)',
-    color_hex: '#d97706'
-  })
-  return list
-})
+const dropdownDepartmentOptions = computed(() => targetDepartmentOptions.value)
 
 const toggleSubDispatchDrop = (subId) => {
   openDispatchSubId.value = openDispatchSubId.value === subId ? '' : subId
@@ -934,12 +926,12 @@ const targetDepartmentOptions = computed(() => {
 })
 
 const getDeptDisplayName = (deptKey) => {
-  const k = String(deptKey || '').toUpperCase()
-  return authStore.departmentsMap?.[k]?.name || k || 'SERWIS'
+  const k = String(deptKey || 'INFOLINIA').toUpperCase()
+  return authStore.departmentsMap?.[k]?.name || k
 }
 
 const getTargetDeptLabel = (sub) => {
-  if (isHotlineStage(sub)) return 'Koordynator Infolinii'
+  if (isHotlineStage(sub)) return getDeptDisplayName('INFOLINIA')
   return getDeptDisplayName(getSubmissionTargetDept(sub))
 }
 
