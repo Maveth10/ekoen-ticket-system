@@ -1802,7 +1802,7 @@
                   <th class="py-3.5 px-4 w-[195px] cursor-pointer hover:text-[#58b347]" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-100'" @click="sortBy('station')">Numer QP / Postęp</th>
                   <th class="py-3.5 px-4 cursor-pointer hover:text-[#58b347]" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-100'" @click="sortBy('description')">Tytuł Zgłoszenia</th>
                   <th class="py-3.5 px-4 w-[195px] cursor-pointer hover:text-[#58b347]" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-100'" @click="sortBy('tech_parts')">Technik / Zespół</th>
-                  <th class="py-3.5 px-5 w-[190px] rounded-tr-2xl text-right" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-100'">Status</th>
+                  <th class="py-3.5 px-5 w-[225px] rounded-tr-2xl text-right" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-100'">Status</th>
                 </tr>
               </thead>
 
@@ -2137,11 +2137,11 @@
                       <span v-else class="text-[11px] italic text-slate-400">Nie przypisano</span>
                     </td>
 
-                    <!-- 5. Status + strzałka -->
+                    <!-- 5. Status (równa pigułka z czarnym napisem) + strzałka -->
                     <td class="py-3.5 px-5 align-middle text-right">
                       <div class="inline-flex items-center gap-2.5 justify-end">
                         <span
-                          class="px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider"
+                          class="inline-flex items-center justify-center w-[172px] h-7 px-3 rounded-full border text-[10px] font-extrabold uppercase tracking-wider whitespace-nowrap text-center leading-none shadow-2xs"
                           :class="getStatusBadgeClass(getV23RowStatus(ticket).effectiveStatus)"
                         >
                           {{ getV23RowStatus(ticket).effectiveStatus }}
@@ -3978,13 +3978,26 @@ const getV23RowStatus = (t) => {
 
 const getStatusBadgeClass = (statusVal) => {
   const s = String(statusVal || '').toLowerCase()
-  if (s === 'nowe' || s === 'nowy') return 'bg-pink-50 text-pink-700 border-pink-200'
-  if (s.includes('części') || s.includes('czesci')) return 'bg-purple-50 text-purple-700 border-purple-200'
-  if (s.includes('realizacj')) return 'bg-sky-50 text-sky-700 border-sky-200'
-  if (s.includes('wykonano')) return 'bg-[#f0f7f1] text-[#2c6623] border-[#58b347]/40'
-  if (s.includes('wstępnie') || s.includes('wstepnie')) return 'bg-orange-50 text-orange-700 border-orange-200'
-  if (s.includes('rozliczone')) return 'bg-emerald-50 text-emerald-800 border-emerald-300'
-  return 'bg-slate-50 text-slate-600 border-slate-200'
+  const dark = isDark.value
+  if (s === 'nowe' || s === 'nowy') {
+    return dark ? 'bg-pink-500/25 text-white border-pink-400/50' : 'bg-pink-100/90 text-slate-900 border-pink-300'
+  }
+  if (s.includes('części') || s.includes('czesci')) {
+    return dark ? 'bg-purple-500/25 text-white border-purple-400/50' : 'bg-purple-100/90 text-slate-900 border-purple-300'
+  }
+  if (s.includes('realizacj')) {
+    return dark ? 'bg-sky-500/25 text-white border-sky-400/50' : 'bg-sky-100/90 text-slate-900 border-sky-300'
+  }
+  if (s.includes('wykonano')) {
+    return dark ? 'bg-emerald-500/25 text-white border-emerald-400/50' : 'bg-[#dff1dc] text-slate-900 border-[#58b347]/55'
+  }
+  if (s.includes('wstępnie') || s.includes('wstepnie')) {
+    return dark ? 'bg-amber-500/25 text-white border-amber-400/50' : 'bg-amber-100/95 text-slate-900 border-amber-300'
+  }
+  if (s.includes('rozliczone')) {
+    return dark ? 'bg-emerald-600/30 text-white border-emerald-400/60' : 'bg-emerald-200/85 text-slate-900 border-emerald-400'
+  }
+  return dark ? 'bg-slate-800 text-white border-slate-600' : 'bg-slate-100 text-slate-900 border-slate-300'
 }
 
 const isHighPriorityTicket = (t) => {

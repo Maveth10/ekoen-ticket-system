@@ -3,12 +3,19 @@ import { ref, computed } from 'vue'
 import { useAuthStore } from './useAuthStore'
 import { useTicketsStore } from './useTicketsStore'
 import { useTechniciansStore } from './useTechniciansStore'
+import { useSettingsStore } from './useSettingsStore'
 import { idbGetCache, idbSetCache } from '../composables/storageShield'
 import { enqueueSyncTask } from '../composables/useModalIntelligence'
 import { formatAccountName } from '../composables/userFormat'
 
 const HOTLINE_IDB_KEY = 'CACHE_HOTLINE_FORUM_V1'
+const HOTLINE_UI_KEY = 'EKOEN_HOTLINE_UI'
 const READ_MAP_PREFIX = 'EKOEN_HOTLINE_SEEN_V1_'
+
+const ICON_TICKETS = 'PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iMyIgeT0iNCIgd2lkdGg9IjE4IiBoZWlnaHQ9IjE4IiByeD0iMiIgcnk9IjIiLz48bGluZSB4MT0iMTYiIHkxPSIyIiB4Mj0iMTYiIHkyPSI2Ii8+PGxpbmUgeDE9IjgiIHkxPSIyIiB4Mj0iOCIgeTE9IjYiLz48bGluZSB4MT0iMyIgeTE9IjEwIiB4Mj0iMjEiIHkyPSIxMCIvPjwvc3ZnPg=='
+const ICON_DUPLICATES = 'PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iOSIgeT0iOSIgd2lkdGg9IjEzIiBoZWlnaHQ9IjEzIiByeD0iMiIgcnk9IjIiLz48cGF0aCBkPSJNNSAxNUg0YTIgMiAwIDAgMS0yLTJWNGEyIDIgMCAwIDEgMi0yaDlhMiAyIDAgMCAxIDIgMnYxIi8+PC9zdmc+'
+const ICON_CLOCK = 'PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiLz48cG9seWxpbmUgcG9pbnRzPSIxMiA2IDEyIDEyIDE2IDE0Ii8+PC9zdmc+'
+const ICON_ALERT = 'PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0ibTIxLjczIDE4LTgtMTRhMiAyIDAgMCAwLTMuNDggMGwtOCAxNEEyIDIgMCAwIDAgNCAyMWgxNmEyIDIgMCAwIDAgMS43My0zWiIvPjxsaW5lIHgxPSIxMiIgeTE9IjkiIHgyPSIxMiIgeTI9IjEzIi8+PGxpbmUgeDE9IjEyIiB5MT0iMTciIHgyPSIxMi4wMSIgeTI9IjE3Ii8+PC9zdmc+'
 
 const isGasEnv = () => typeof google !== 'undefined' && Boolean(google.script?.run)
 
@@ -38,9 +45,14 @@ export const useHotlineStore = defineStore('hotline', () => {
   const mergeCandidates = ref([])
   const isLoading = ref(false)
   const activeThreadId = ref('')
-  const activeFilterTab = ref('ALL')
-  const searchQuery = ref('')
+
+  // Stan dla UniversalKpi oraz UniversalSearch
+  const activeScope = ref('active') // 'active' | 'closed' | 'all'
+  const activeTabs = ref(['ALL'])
+  const kpiTabs = ref([])
+  const searchQueriesMain = ref([{ id: 'hq_m_' + Date.now(), logic: 'AND', text: '' }])
   const deptFilter = ref('ALL')
+
   const returnContext = ref(null)
   const seenTimestampsMap = ref({})
 
@@ -78,7 +90,6 @@ export const useHotlineStore = defineStore('hotline', () => {
     } catch (_) {}
   }
 
-  // Rozwiązuje pełny podpis zalogowanego autora (Imię i Nazwisko technika z Kadr lub z konta + Rola + Dział)
   const resolveMySignature = () => {
     const auth = useAuthStore()
     const techStore = useTechniciansStore()
@@ -107,7 +118,6 @@ export const useHotlineStore = defineStore('hotline', () => {
     return stLow.includes('zakończ') || stLow.includes('zamknięt') || stLow.includes('rozliczone') || stLow.includes('odrzucon') || stLow.includes('podpięto')
   }
 
-  // Sprawdza, czy wątek przekazany na dział aktualnego użytkownika ma nieodczytane przekazanie lub nowy wpis
   const isThreadUnreadForMyDept = (th) => {
     const auth = useAuthStore()
     if (!th || !auth.user || auth.isClientPortalRole) return false
@@ -117,17 +127,14 @@ export const useHotlineStore = defineStore('hotline', () => {
     const myMail = String(auth.user.email || '').toLowerCase()
     const vs = String(th.verification_status || '').toUpperCase()
 
-    // 1. Dla Koordynatora Infolinii: każde nowe zgłoszenie z Call Center w HOTLINE_TRIAGE świeci plakietką
     if (auth.can('hotline', 'dispatch') || auth.can('tickets', 'hotlineTriage')) {
       if (vs === 'HOTLINE_TRIAGE') return true
     }
 
-    // 2. Dla Call Center: zwroty o uzupełnienie świecą plakietką
     if (myDept === 'INFOLINIA' && !auth.can('hotline', 'dispatch')) {
       if (vs === 'HOTLINE_INFO_REQ') return true
     }
 
-    // 3. Dla wszystkich innych działów (Serwis, Handlowy, Księgowość itd.): plakietka gdy przekazano na ich dział!
     if (String(th.target_department || '').toUpperCase() !== myDept) return false
     if (vs === 'HOTLINE_TRIAGE' || vs === 'HOTLINE_INFO_REQ') return false
 
@@ -142,11 +149,156 @@ export const useHotlineStore = defineStore('hotline', () => {
     return actTs > seenAt
   }
 
-  // Liczba wątków wyświetlana na plakietce (Sidebar / Bento / Mobile Dock) dla aktualnego działu
   const deptBadgeCount = computed(() => {
     loadSeenMap()
     return threads.value.filter(th => isThreadUnreadForMyDept(th)).length
   })
+
+  // --- KONFIGURACJA KAFLI KPI DLA PANELU INFOLINII ---
+  const getDefaultTabs = () => {
+    const auth = useAuthStore()
+    const myDept = auth.userDepartment || 'SERWIS'
+    const canDispatch = auth.isDev || auth.can('hotline', 'dispatch') || auth.can('tickets', 'hotlineTriage')
+
+    const list = [
+      { id: 'ALL', name: 'WSZYSTKIE WĄTKI', filter: 'ALL', color: '#58b347', icon: ICON_TICKETS, customQueries: [] }
+    ]
+
+    if (canDispatch || myDept === 'INFOLINIA') {
+      list.push({
+        id: 'HL_TRIAGE',
+        name: 'DO ROZDZIELENIA (CC)',
+        filter: 'SYSTEM',
+        color: '#f59e0b',
+        icon: ICON_CLOCK,
+        customQueries: [{ id: 'hq_triage', logic: 'AND', text: 'HL_STATUS:TRIAGE' }]
+      })
+    }
+
+    if (myDept !== 'INFOLINIA' && myDept !== 'SYSTEM') {
+      list.push({
+        id: 'HL_MY_DEPT',
+        name: 'NA TWÓJ DZIAŁ',
+        filter: 'SYSTEM',
+        color: '#0ea5e9',
+        icon: ICON_TICKETS,
+        customQueries: [{ id: 'hq_mydept', logic: 'AND', text: 'HL_STATUS:MY_DEPT' }]
+      })
+    }
+
+    list.push(
+      {
+        id: 'HL_UNREAD',
+        name: 'NOWE AKTYWNOŚCI',
+        filter: 'SYSTEM',
+        color: '#ef4444',
+        icon: ICON_ALERT,
+        customQueries: [{ id: 'hq_unread', logic: 'AND', text: 'HL_STATUS:UNREAD' }]
+      },
+      {
+        id: 'HL_NEEDS_INFO',
+        name: 'DO UZUPEŁNIENIA',
+        filter: 'SYSTEM',
+        color: '#eab308',
+        icon: ICON_ALERT,
+        customQueries: [{ id: 'hq_info', logic: 'AND', text: 'HL_STATUS:NEEDS_INFO' }]
+      },
+      {
+        id: 'HL_WITH_ORDER',
+        name: 'PRZEKAZANE W ZLECENIA',
+        filter: 'SYSTEM',
+        color: '#10b981',
+        icon: ICON_TICKETS,
+        customQueries: [{ id: 'hq_ord', logic: 'AND', text: 'HL_STATUS:WITH_ORDER' }]
+      },
+      {
+        id: 'HL_MERGED',
+        name: 'PODPIĘTE SPRAWY',
+        filter: 'SYSTEM',
+        color: '#8b5cf6',
+        icon: ICON_DUPLICATES,
+        customQueries: [{ id: 'hq_mrg', logic: 'AND', text: 'HL_STATUS:MERGED' }]
+      }
+    )
+
+    return list
+  }
+
+  const loadTabsConfiguration = () => {
+    const defaults = getDefaultTabs()
+    const validSystemIds = new Set(defaults.map(d => d.id))
+
+    try {
+      const localStore = JSON.parse(localStorage.getItem(HOTLINE_UI_KEY) || '{}') || {}
+      if (localStore.active_scope) activeScope.value = localStore.active_scope
+
+      let savedTabs = Array.isArray(localStore.kpi_tabs) ? [...localStore.kpi_tabs] : []
+      savedTabs = savedTabs.filter(t => t && (t.filter === 'CUSTOM' || validSystemIds.has(t.id)))
+
+      if (savedTabs.length > 0) {
+        savedTabs = savedTabs.map(tab => {
+          const defEq = defaults.find(d => d.id === tab.id)
+          if (defEq && (defEq.filter === 'SYSTEM' || defEq.filter === 'ALL')) {
+            return { ...tab, name: defEq.name, filter: defEq.filter, customQueries: defEq.customQueries }
+          }
+          return tab
+        })
+        defaults.forEach(dTab => {
+          if (!savedTabs.some(s => s.id === dTab.id)) savedTabs.push(dTab)
+        })
+        kpiTabs.value = savedTabs
+      } else {
+        kpiTabs.value = defaults
+      }
+
+      const allowedTabIds = new Set(kpiTabs.value.map(t => t.id))
+      const savedActive = Array.isArray(localStore.active_tabs)
+        ? localStore.active_tabs.filter(id => allowedTabIds.has(id))
+        : []
+      activeTabs.value = savedActive.length > 0 ? savedActive : ['ALL']
+    } catch (_) {
+      kpiTabs.value = defaults
+      activeTabs.value = ['ALL']
+    }
+  }
+
+  const saveTabsConfiguration = () => {
+    try {
+      const auth = useAuthStore()
+      const existing = JSON.parse(localStorage.getItem(HOTLINE_UI_KEY) || '{}') || {}
+      const updated = {
+        ...existing,
+        active_scope: activeScope.value,
+        active_tabs: activeTabs.value,
+        kpi_tabs: kpiTabs.value
+      }
+      localStorage.setItem(HOTLINE_UI_KEY, JSON.stringify(updated))
+      if (!auth.isSimulatingRole) {
+        const settingsStore = useSettingsStore()
+        settingsStore.syncModuleState('hotlineUi', updated, HOTLINE_UI_KEY)
+      }
+    } catch (_) {}
+  }
+
+  // Lista bazowa dla useSmartKpiFilters
+  const getBaseList = () =>
+    (threads.value || []).filter(th => {
+      const closed = isThreadClosed(th)
+      if (activeScope.value === 'active' && closed) return false
+      if (activeScope.value === 'closed' && !closed) return false
+
+      if (deptFilter.value !== 'ALL') {
+        const vs = String(th.verification_status || '').toUpperCase()
+        if (deptFilter.value === 'INFOLINIA') {
+          if (vs !== 'HOTLINE_TRIAGE' && vs !== 'HOTLINE_INFO_REQ' && String(th.target_department).toUpperCase() !== 'INFOLINIA') {
+            return false
+          }
+        } else if (String(th.target_department || '').toUpperCase() !== deptFilter.value) {
+          return false
+        }
+      }
+      return true
+    })
 
   const activeThread = computed(() => {
     if (!activeThreadId.value) return null
@@ -180,6 +332,7 @@ export const useHotlineStore = defineStore('hotline', () => {
 
   const fetchForumData = async (silent = false) => {
     loadSeenMap()
+    if (kpiTabs.value.length === 0) loadTabsConfiguration()
     if (threads.value.length === 0) {
       const hadCache = await hydrateFromCache()
       if (!hadCache && !silent) isLoading.value = true
@@ -210,7 +363,6 @@ export const useHotlineStore = defineStore('hotline', () => {
     return auth.isSimulatingRole ? auth.userRole : ''
   }
 
-  // Dodaje podpisany wpis w 0 ms (Technik / Infolinia / Koordynator / Inny dział)
   const addPostOptimistic = async ({ threadId, message, attachment = null }) => {
     const idx = threads.value.findIndex(t => t.id === threadId || t.zgl_number === threadId)
     if (idx === -1) throw new Error('Nie znaleziono wątku.')
@@ -274,7 +426,6 @@ export const useHotlineStore = defineStore('hotline', () => {
     }
   }
 
-  // Przekazanie wątku jednym kliknięciem z dropdownu na wybrany dział
   const dispatchThreadToDepartment = async ({ threadId, targetDepartment, note = '', overrides = {} }) => {
     const auth = useAuthStore()
     const ticketsStore = useTicketsStore()
@@ -351,7 +502,6 @@ export const useHotlineStore = defineStore('hotline', () => {
     }
   }
 
-  // Podpięcie zgłoszenia pod inne istniejące zgłoszenie ZGL lub zlecenie QP-XXX-001
   const mergeThreadIntoAnother = async ({ sourceThreadId, targetCodeOrId, note = '' }) => {
     const ticketsStore = useTicketsStore()
     const idx = threads.value.findIndex(t => t.id === sourceThreadId)
@@ -419,7 +569,6 @@ export const useHotlineStore = defineStore('hotline', () => {
     }
   }
 
-  // Zamknięcie wątku obsłużonego przez dział docelowy
   const resolveDepartmentThread = async ({ threadId, note = '' }) => {
     const idx = threads.value.findIndex(t => t.id === threadId)
     if (idx === -1) return
@@ -477,7 +626,6 @@ export const useHotlineStore = defineStore('hotline', () => {
     }
   }
 
-  // Bezpośredni skok do wątku po kliknięciu numeru zgłoszenia #ZGL w Serwisie
   const openThreadFromExternal = ({ codeOrId, fromView = 'tickets', returnModule = '', returnLabel = 'Zleceń Serwisu' }) => {
     const clean = String(codeOrId || '').replace(/^#/, '').trim()
     if (!clean) return
@@ -488,15 +636,22 @@ export const useHotlineStore = defineStore('hotline', () => {
 
   return {
     threads,
+    tickets: threads,
     mergeCandidates,
     isLoading,
     activeThreadId,
     activeThread,
-    activeFilterTab,
-    searchQuery,
+    activeScope,
+    activeTabs,
+    kpiTabs,
+    searchQueriesMain,
     deptFilter,
     returnContext,
     deptBadgeCount,
+    getDefaultTabs,
+    loadTabsConfiguration,
+    saveTabsConfiguration,
+    getBaseList,
     resolveMySignature,
     isThreadClosed,
     isThreadUnreadForMyDept,

@@ -30,13 +30,20 @@
         <div class="absolute -bottom-[20%] -right-[10%] w-[60%] h-[60%] rounded-full bg-gradient-to-tl from-blue-500/10 to-transparent blur-3xl opacity-50"></div>
       </div>
 
+      <!-- Padający śnieg i zimowa zaspa na ekranie logowania -->
+      <ChristmasAccents variant="login-backdrop" :isDark="isDark" />
+
       <div
         class="w-full max-w-md p-8 md:p-10 rounded-[2rem] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.18)] border relative z-10 animate-fadeIn"
         :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'"
       >
+        <!-- Girlanda lampek + interaktywna Choinka i machający Bałwanek -->
+        <ChristmasAccents variant="login-card-decor" :isDark="isDark" />
+
         <div class="flex justify-center mb-8">
-          <div class="flex items-center gap-3">
-            <div class="w-12 h-12 shrink-0 rounded-full flex items-center justify-center bg-[var(--acc-soft)]">
+          <div class="flex items-center gap-3 group">
+            <div class="relative w-12 h-12 shrink-0 rounded-full flex items-center justify-center bg-[var(--acc-soft)]">
+              <ChristmasAccents variant="hat" size="md" />
               <svg viewBox="0 0 200 200" class="w-8 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <path d="M100 10C149.706 10 190 50.2944 190 100C190 149.706 149.706 190 100 190C50.2944 190 10 149.706 10 100C10 50.2944 50.2944 10 100 10Z" :stroke="activeAccentHex" stroke-width="12" />
                 <g><circle cx="100" cy="100" r="70" :fill="activeAccentHex" /><path d="M85 70H135V85H85V70ZM65 92.5H115V107.5H65V92.5ZM85 115H135V130H85V115Z" fill="white" /></g>
@@ -658,6 +665,7 @@ import DevSpotlightModal from './modals/DevSpotlightModal.vue'
 
 import Sidebar from './components/sidebar/Sidebar.vue'
 import SystemCredits from './common/SystemCredits.vue'
+import ChristmasAccents from './common/ChristmasAccents.vue'
 import CompactView from './components/sidebar/CompactView.vue'
 import StorageView from './panels/storage/StorageView.vue'
 import TechniciansView from './panels/technicians/TechniciansView.vue'

@@ -776,21 +776,54 @@ export const useAuthStore = defineStore('auth', () => {
     persistRolesCache()
   }
 
-  const saveRole = async (rolePayload) => {
-    if (!isRealDev.value) throw new Error('Brak uprawnień DEV.')
-    const res = await runAuthGas('saveRoleDefinition', rolePayload)
-    if (res?.__offlineMock) {
-      const mockKey = String(rolePayload.role_key || rolePayload.label || '').toUpperCase().trim()
-      const savedRole = { ...rolePayload, role_key: mockKey, is_system: rolesMap.value[mockKey]?.is_system || 'NIE' }
-      upsertRoleInMemory(savedRole)
-      syncEffectiveUser()
-      return savedRole
+  // Ścisła kolejka FIFO dla zmian IAM — nic nie ginie nawet przy szybkiej serii kliknięć i wyjściu z zakładki
+  let iamFifoChain = Promise.resolve()
+  const enqueueIamFifo = (taskFn) => {
+    const next = iamFifoChain.then(() => taskFn())
+    iamFifoChain = next.catch(() => {})
+    return next
+  }
+
+  const saveRole = (rolePayload) => {
+    if (!isRealDev.value) return Promise.reject(new Error('Brak uprawnień DEV.'))
+    const snapshot = JSON.parse(JSON.stringify(rolePayload || {}))
+    const cleanKey = String(snapshot.role_key || snapshot.label || '')
+      .replace(/[łŁ]/g, 'L')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9_ ]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+
+    const enabledPanels = Object.keys(snapshot.permissions || {}).filter(
+      mKey => Boolean(snapshot.permissions?.[mKey]?.view)
+    )
+    const optimisticRole = {
+      ...(rolesMap.value[cleanKey] || {}),
+      ...snapshot,
+      role_key: cleanKey,
+      default_panels: snapshot.portal_type === 'CLIENT_PORTAL'
+        ? ''
+        : (enabledPanels.length > 0 ? enabledPanels.join(',') : '@NONE')
     }
-    if (res?.role) {
-      upsertRoleInMemory(res.role)
+
+    // 1. Natychmiastowa aktualizacja w pamięci i localStorage (0 ms)
+    if (cleanKey && cleanKey !== 'DEV') {
+      upsertRoleInMemory(optimisticRole)
       syncEffectiveUser()
     }
-    return res?.role
+
+    // 2. Cichy zapis w kolejce FIFO w tle
+    return enqueueIamFifo(async () => {
+      const res = await runAuthGas('saveRoleDefinition', snapshot)
+      if (!res?.__offlineMock && res?.role) {
+        upsertRoleInMemory(res.role)
+        syncEffectiveUser()
+        return res.role
+      }
+      return optimisticRole
+    })
   }
 
   const deleteRole = async (roleKey, fallbackRole = 'EMPLOYEE') => {

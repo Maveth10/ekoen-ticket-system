@@ -9,23 +9,26 @@
     ]"
     :style="accentVars"
   >
-    <!-- LOGO -->
+    <!-- LOGO Z CZAPKĄ MIKOŁAJA -->
     <div
       @click="handleLogoClick"
       class="h-20 flex items-center pl-4 border-b min-w-max shrink-0 cursor-pointer transition-colors"
       :class="isDark ? 'border-slate-800 hover:bg-slate-800/60' : 'border-slate-100 hover:bg-slate-50'"
       :title="uiMode === 'modern' ? 'Wróć do Pulpitu Bento' : (isSubmenuCapable ? 'Kliknij, aby przełączyć między Menu Modułu a Menu Głównym' : '')"
     >
-      <div class="w-10 h-10 shrink-0 hover:animate-[spin_2s_linear_infinite] rounded-full">
-        <svg viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M100 10C149.706 10 190 50.2944 190 100C190 149.706 149.706 190 100 190C50.2944 190 10 149.706 10 100C10 50.2944 50.2944 10 100 10Z" :stroke="activeAccentHex" stroke-width="12" />
-          <line x1="100" y1="10" x2="100" y2="35" :stroke="isDark ? '#0f172a' : '#ffffff'" stroke-width="8" />
-          <line x1="100" y1="165" x2="100" y2="190" :stroke="isDark ? '#0f172a' : '#ffffff'" stroke-width="8" />
-          <g>
-            <circle cx="100" cy="100" r="70" :fill="activeAccentHex" />
-            <path d="M85 70H135V85H85V70ZM65 92.5H115V107.5H65V92.5ZM85 115H135V130H85V115Z" fill="white" />
-          </g>
-        </svg>
+      <div class="relative w-10 h-10 shrink-0">
+        <ChristmasAccents variant="hat" size="sm" />
+        <div class="w-full h-full hover:animate-[spin_2s_linear_infinite] rounded-full">
+          <svg viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M100 10C149.706 10 190 50.2944 190 100C190 149.706 149.706 190 100 190C50.2944 190 10 149.706 10 100C10 50.2944 50.2944 10 100 10Z" :stroke="activeAccentHex" stroke-width="12" />
+            <line x1="100" y1="10" x2="100" y2="35" :stroke="isDark ? '#0f172a' : '#ffffff'" stroke-width="8" />
+            <line x1="100" y1="165" x2="100" y2="190" :stroke="isDark ? '#0f172a' : '#ffffff'" stroke-width="8" />
+            <g>
+              <circle cx="100" cy="100" r="70" :fill="activeAccentHex" />
+              <path d="M85 70H135V85H85V70ZM65 92.5H115V107.5H65V92.5ZM85 115H135V130H85V115Z" fill="white" />
+            </g>
+          </svg>
+        </div>
       </div>
       <div class="ml-3 flex flex-col opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-100">
         <span class="font-black tracking-tighter text-2xl leading-none" :class="isDark ? 'text-white' : 'text-slate-800'">
@@ -318,6 +321,7 @@ import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useTheme } from '../../composables/useTheme'
 import { formatAccountName } from '../../composables/userFormat'
 import SystemCredits from '../../common/SystemCredits.vue'
+import ChristmasAccents from '../../common/ChristmasAccents.vue'
 
 const auth = useAuthStore()
 const hotlineStore = useHotlineStore()

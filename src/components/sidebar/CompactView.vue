@@ -29,6 +29,7 @@
         <circle cx="100" cy="100" r="70" fill="currentColor" fill-opacity="0.55" />
         <path d="M85 70H135V85H85V70ZM65 92.5H115V107.5H65V92.5ZM85 115H135V130H85V115Z" :fill="isDark ? '#0b1120' : '#e2e8f0'" class="transition-colors duration-300" />
       </svg>
+      <ChristmasAccents variant="bento-ambient" :isDark="isDark" />
     </div>
 
     <!-- PŁYWAJĄCY PASEK EDYCJI (Desktop + Mobile) -->
@@ -57,11 +58,12 @@
       class="lg:hidden shrink-0 px-4 pt-4 pb-2 flex items-center justify-between gap-3 relative z-20"
       style="padding-top: max(1rem, env(safe-area-inset-top, 0px));"
     >
-      <div class="flex items-center gap-3 min-w-0">
+      <div class="flex items-center gap-3 min-w-0 group">
         <div
-          class="w-10 h-10 rounded-2xl flex items-center justify-center border shrink-0 shadow-xs"
+          class="relative w-10 h-10 rounded-2xl flex items-center justify-center border shrink-0 shadow-xs"
           :class="isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white/90 border-slate-200'"
         >
+          <ChristmasAccents variant="hat" size="sm" />
           <svg viewBox="0 0 200 200" class="w-6 h-6" fill="none" xmlns="http://www.w3.org/2000/svg">
             <circle cx="100" cy="100" r="90" :stroke="activeAccentHex" stroke-width="14" />
             <circle cx="100" cy="100" r="68" :fill="activeAccentHex" />
@@ -170,12 +172,17 @@
             <component v-else :is="iconMap[tile.id]" class="w-full h-full" :stroke-width="1.4" />
           </div>
 
-          <!-- GÓRNA BELKA KAFLA (IKONA Z PLAKIETKĄ POWIADOMIEŃ + PRZYCISK ROZMIARU W EDYCJI / LICZNIK) -->
+          <!-- Świąteczna choinka na Mapie i machający bałwanek na Harmonogramie -->
+          <ChristmasAccents v-if="tile.id === 'map'" variant="mini-tree" />
+          <ChristmasAccents v-else-if="tile.id === 'schedule'" variant="mini-snowman" />
+
+          <!-- GÓRNA BELKA KAFLA (IKONA Z CZAPKĄ MIKOŁAJA + PLAKIETKĄ POWIADOMIEŃ + PRZYCISK ROZMIARU W EDYCJI / LICZNIK) -->
           <div class="flex justify-between items-start relative z-10 pointer-events-none">
             <div
               class="w-11 h-11 rounded-2xl flex items-center justify-center transition-transform duration-300 group-hover:scale-105 border relative"
               :style="getTileVisuals(tile).iconBoxStyle"
             >
+              <ChristmasAccents v-if="tIdx === 0" variant="hat" size="sm" />
               <component :is="iconMap[tile.id]" class="w-5 h-5" :stroke-width="2" />
               <span
                 v-if="getTileAlertCount(tile.id) > 0"
@@ -339,6 +346,7 @@ import { useOffersStore } from '../../stores/useOffersStore'
 import { useGroupTicketsStore, isGroupActionClosed } from '../../stores/useGroupTicketsStore'
 import { useTheme } from '../../composables/useTheme'
 import { formatAccountName } from '../../composables/userFormat'
+import ChristmasAccents from '../../common/ChristmasAccents.vue'
 
 const iconMap = {
   hotline: MessageSquare,

@@ -242,6 +242,7 @@
                 type="color"
                 v-model="roleDraft.color_hex"
                 :disabled="isEditingLockedDev"
+                @change="scheduleAutoSaveRole()"
                 class="w-9 h-9 rounded-xl border-0 p-0.5 cursor-pointer bg-transparent shrink-0"
                 title="Wybierz kolor plakietki roli"
               />
@@ -400,12 +401,6 @@
               >
                 ✓ Włącz wszystkie panele
               </button>
-              <span v-if="isSavingRole" class="text-[10px] font-black uppercase text-amber-500 animate-pulse ml-1">
-                Zapisywanie...
-              </span>
-              <span v-else-if="lastSavedBadge" class="text-[10px] font-black uppercase text-[var(--acc)] ml-1">
-                ✓ Zapisano w bazie
-              </span>
             </div>
 
             <div class="flex items-center gap-1.5 flex-wrap">
@@ -497,10 +492,9 @@
             </div>
           </div>
 
-          <!-- Zapis roli -->
-          <div v-if="!isEditingLockedDev" class="pt-3 border-t flex items-center justify-end gap-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
+          <!-- Przyciski utworzenia wyłącznie dla nowej roli (istniejące zapisują się w tle przez FIFO) -->
+          <div v-if="isCreatingNewRole" class="pt-3 border-t flex items-center justify-end gap-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
             <button
-              v-if="isCreatingNewRole"
               type="button"
               @click="selectRoleForEdit(authStore.rolesList[1] || authStore.rolesList[0])"
               class="h-10 px-4 rounded-xl border text-xs font-extrabold cursor-pointer"
@@ -511,10 +505,10 @@
             <button
               type="button"
               :disabled="isSavingRole || !roleDraft.label.trim()"
-              @click="handleSaveRole"
+              @click="handleSaveRole(false)"
               class="h-10 px-6 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-50 transition-all"
             >
-              {{ isSavingRole ? 'Zapisywanie...' : (isCreatingNewRole ? 'Utwórz nową rolę' : 'Zapisz uprawnienia roli') }}
+              Utwórz nową rolę
             </button>
           </div>
         </div>
@@ -1167,34 +1161,24 @@ const isEditingLockedDev = computed(() =>
   !isCreatingNewRole.value && roleDraft.value.role_key === 'DEV'
 )
 
-const lastSavedBadge = ref(false)
 const isDraftDirty = ref(false)
-let autoSaveTimer = null
-let savedBadgeTimer = null
+const clearPendingAutoSave = () => {}
 
-const clearPendingAutoSave = () => {
-  if (autoSaveTimer) {
-    clearTimeout(autoSaveTimer)
-    autoSaveTimer = null
-  }
-}
-
+// Natychmiastowe wrzucenie zmiany do pamięci (0 ms) i cichej kolejki FIFO w tle
 const scheduleAutoSaveRole = () => {
-  if (isEditingLockedDev.value) return
-  isDraftDirty.value = true
-  if (isCreatingNewRole.value) return
-  clearPendingAutoSave()
-  autoSaveTimer = setTimeout(() => {
-    handleSaveRole(true)
-  }, 420)
+  if (isEditingLockedDev.value || isCreatingNewRole.value || !roleDraft.value.label.trim()) return
+  authStore.saveRole({
+    ...roleDraft.value,
+    permissions: ensureCompletePermissions(roleDraft.value.permissions)
+  }).catch((err) => {
+    emit('notify', err?.message || 'Błąd synchronizacji roli w tle.')
+  })
 }
 
 const selectRoleForEdit = (r) => {
   if (!r) return
-  clearPendingAutoSave()
   isCreatingNewRole.value = false
   isDraftDirty.value = false
-  lastSavedBadge.value = false
   roleDraft.value = {
     role_key: r.role_key,
     label: r.label || r.role_key,
@@ -1209,11 +1193,7 @@ const selectRoleForEdit = (r) => {
   }
 }
 
-const handleSelectRoleCard = async (r) => {
-  if (isDraftDirty.value && !isCreatingNewRole.value && !isEditingLockedDev.value) {
-    clearPendingAutoSave()
-    await handleSaveRole(true)
-  }
+const handleSelectRoleCard = (r) => {
   selectRoleForEdit(r)
 }
 
@@ -1333,23 +1313,18 @@ const toggleAllActionsInModule = (mod) => {
 
 const handleSaveRole = async (silentAuto = false) => {
   if (!roleDraft.value.label.trim() || isEditingLockedDev.value) return
-  clearPendingAutoSave()
-  isSavingRole.value = true
+  const creatingNow = isCreatingNewRole.value
+  if (creatingNow) isSavingRole.value = true
   try {
     const saved = await authStore.saveRole({
       ...roleDraft.value,
       permissions: ensureCompletePermissions(roleDraft.value.permissions)
     })
     isDraftDirty.value = false
-    if (isCreatingNewRole.value) {
+    if (creatingNow) {
       isCreatingNewRole.value = false
       if (saved) selectRoleForEdit(saved)
-    }
-    lastSavedBadge.value = true
-    if (savedBadgeTimer) clearTimeout(savedBadgeTimer)
-    savedBadgeTimer = setTimeout(() => { lastSavedBadge.value = false }, 2600)
-    if (!silentAuto) {
-      emit('notify', `Zapisano rolę „${roleDraft.value.label}” w dziale ${getDeptName(roleDraft.value.department_key)}!`)
+      if (!silentAuto) emit('notify', `Utworzono rolę „${roleDraft.value.label}”!`)
     }
   } catch (err) {
     emit('notify', err?.message || 'Błąd zapisu roli.')
@@ -1375,11 +1350,7 @@ const promptDeleteRole = () => {
   }
 }
 
-const triggerDiscordPreview = async (payload) => {
-  if (isDraftDirty.value && !isCreatingNewRole.value && !isEditingLockedDev.value) {
-    clearPendingAutoSave()
-    await handleSaveRole(true)
-  }
+const triggerDiscordPreview = (payload) => {
   authStore.startRolePreview(payload, 'settings')
   emit('notify', `Włączono podgląd widoku: ${payload.targetEmail || payload.role}`)
 }

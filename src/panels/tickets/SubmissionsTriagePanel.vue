@@ -19,328 +19,424 @@
       </p>
     </div>
 
-    <!-- SIATKA KART ZGŁOSZEŃ (PEŁNA SZEROKOŚĆ PRZY POJEDYNCZYM ZGŁOSZENIU, 2 KOLUMNY NA SZEROKICH MONITORACH PRZY WIELU) -->
-    <div
-      v-else
-      class="grid gap-3.5 items-start w-full"
-      :class="submissions.length === 1 ? 'grid-cols-1' : 'grid-cols-1 2xl:grid-cols-2'"
-    >
-      <div
-        v-for="sub in submissions"
-        :key="sub.id"
-        class="border rounded-2xl overflow-hidden shadow-xs transition-all flex flex-col justify-between"
-        :class="[
-          isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90',
-          getLeftBorderClass(sub)
-        ]"
-      >
-        <div class="p-4 sm:p-5 space-y-3.5">
-          <!-- Wiersz 1: Numer ZGL + Status + Ścieżka Działów + Data -->
-          <div class="flex items-start justify-between gap-2.5 flex-wrap">
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <button
-                type="button"
-                @click="openInHotlineForum(sub)"
-                class="px-2.5 py-1 rounded-lg border font-mono font-black text-xs cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)] transition-colors inline-flex items-center gap-1.5"
-                :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-100 border-slate-200 text-slate-800'"
-                title="Kliknij, aby otworzyć pełny wątek zgłoszenia w panelu Infolinii i dopisać komentarz"
-              >
-                <span>💬 #{{ sub.ticket_number || sub.ekoen_code }}</span>
-                <span class="text-[10px] text-[var(--acc)]">↗</span>
-              </button>
-
-              <span
-                class="px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider"
-                :class="getStatusMeta(sub).badgeClass"
-              >
-                {{ getStatusMeta(sub).label }}
-              </span>
-
-              <span
-                class="px-2 py-0.5 rounded-md border text-[9.5px] font-extrabold uppercase tracking-wider"
-                :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'"
-              >
-                {{ getSourceLabel(sub) }}
-              </span>
-
-              <!-- Plakietka Działu Docelowego -->
-              <span
-                class="px-2 py-0.5 rounded-md border text-[9.5px] font-black uppercase tracking-wider"
-                :style="getTargetDeptStyle(sub)"
-              >
-                → {{ getTargetDeptLabel(sub) }}
-              </span>
-            </div>
-
-            <span class="text-[11px] font-mono font-bold text-slate-400 shrink-0">
-              {{ formatStamp(sub.created_at) }}
-            </span>
-          </div>
-
-          <!-- Wiersz 2: Kategoria + Tytuł zgłoszenia -->
-          <div class="flex items-start gap-2">
-            <span class="px-2 py-0.5 rounded-md bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)] text-[9.5px] font-black uppercase shrink-0 mt-0.5">
-              {{ sub.priority || sub.category || 'AWARIA' }}
-            </span>
-            <h3 class="text-sm sm:text-base font-black leading-snug" :class="isDark ? 'text-white' : 'text-slate-900'">
-              {{ sub.subject || sub.title || 'Zgłoszenie serwisowe' }}
-            </h3>
-          </div>
-
-          <!-- Wiersz 3: Dane od Klienta / Call Center (Stacja + Zgłaszający + Dostęp) -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-            <!-- Boks A: Stacja i Zakres -->
-            <div
-              class="p-3 rounded-xl border space-y-1.5"
-              :class="isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'"
-            >
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-[9.5px] font-black uppercase tracking-wider text-slate-400">Stacja / Lokalizacja</span>
-                <span v-if="matchStationInDb(sub)" class="text-[9px] font-black uppercase text-[var(--acc)]">
-                  ✓ W bazie QP
-                </span>
-                <span v-else class="text-[9px] font-black uppercase text-amber-500">
-                  ⚠ Sprawdź QP
-                </span>
-              </div>
-
-              <div class="flex items-center gap-2 flex-wrap">
+    <template v-else>
+      <!-- =============================================================== -->
+      <!-- 1. WIDOK MOBILNY I TABLETOWY (< 1024px — ZWARTE KARTY TERENOWE) -->
+      <!-- =============================================================== -->
+      <div class="lg:hidden grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
+        <div
+          v-for="(sub, idx) in submissions"
+          :key="'msub_' + sub.id"
+          class="border rounded-2xl p-4 shadow-2xs flex flex-col justify-between gap-3 transition-colors"
+          :class="[
+            isDark
+              ? (idx % 2 === 0 ? 'bg-slate-900 border-slate-800' : 'bg-slate-800/90 border-slate-700')
+              : (idx % 2 === 0 ? 'bg-white border-slate-200/90' : 'bg-slate-100/90 border-slate-300/80'),
+            getLeftBorderClass(sub)
+          ]"
+        >
+          <div class="space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-1.5 flex-wrap">
                 <button
                   v-if="sub.station_id || sub.qp_id"
                   type="button"
                   @click="$emit('open-analytics', sub.station_id || sub.qp_id)"
-                  class="font-mono font-black text-sm text-[var(--acc)] hover:underline cursor-pointer"
+                  class="text-base font-black font-mono text-[#58b347] hover:underline cursor-pointer"
                 >
                   {{ sub.station_id || sub.qp_id }}
                 </button>
-                <span v-else class="text-xs font-bold italic text-amber-500">Brak podanego numeru QP</span>
-
-                <span v-if="getMeta(sub).evse && getMeta(sub).evse !== 'ALL'" class="px-1.5 py-0.5 rounded border text-[9.5px] font-extrabold" :class="isDark ? 'border-slate-700 text-slate-300' : 'border-slate-200 bg-white text-slate-700'">
-                  {{ getMeta(sub).evse }}
-                </span>
-              </div>
-
-              <div class="text-[11px] font-semibold text-slate-400 leading-snug">
-                {{ [sub.city, sub.street || sub.address].filter(Boolean).join(', ') || matchStationInDb(sub)?.location || 'Brak podanego adresu' }}
-              </div>
-
-              <div v-if="sub.manufacturer || getMeta(sub).station_model || matchStationInDb(sub)?.model" class="text-[10.5px] font-bold" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
-                Model: {{ sub.manufacturer || getMeta(sub).station_model || matchStationInDb(sub)?.model }}
-              </div>
-
-              <div v-if="getMeta(sub).preferred_date" class="text-[10.5px] font-mono font-black text-sky-500">
-                Preferowany termin: {{ getMeta(sub).preferred_date }}
-              </div>
-            </div>
-
-            <!-- Boks B: Klient, Kontakt i Zasady Wejścia -->
-            <div
-              class="p-3 rounded-xl border space-y-1.5"
-              :class="isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'"
-            >
-              <div class="text-[9.5px] font-black uppercase tracking-wider text-slate-400">Zgłaszający i Kontakt</div>
-              <div class="font-extrabold truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
-                {{ getMeta(sub).company_name || sub.client || sub.contact_name || matchStationInDb(sub)?.clientName || 'Nieokreślony klient' }}
-              </div>
-
-              <div v-if="getMeta(sub).contact_person || sub.contact_person" class="text-[11px] font-bold" :class="isDark ? 'text-slate-300' : 'text-slate-700'">
-                Osoba: {{ getMeta(sub).contact_person || sub.contact_person }}
-              </div>
-
-              <div class="flex items-center gap-2 flex-wrap text-[11px] font-mono">
-                <a
-                  v-if="sub.contact_phone"
-                  :href="`tel:${String(sub.contact_phone).replace(/[^\d+]/g, '')}`"
-                  class="font-black text-[var(--acc)] hover:underline"
-                >
-                  📞 {{ sub.contact_phone }}
-                </a>
                 <span
-                  v-if="sub.contact_email"
-                  @click="$emit('copy', sub.contact_email)"
-                  class="text-slate-400 truncate max-w-[190px] cursor-pointer hover:text-[var(--acc)]"
+                  @click="$emit('copy', sub.ticket_number || sub.ekoen_code)"
+                  class="px-2 py-0.5 rounded-md border text-[10.5px] font-mono font-black cursor-pointer"
+                  :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 text-slate-700'"
                 >
-                  ✉ {{ sub.contact_email }}
+                  #{{ sub.ticket_number || sub.ekoen_code }}
+                </span>
+                <span class="text-[10px] font-extrabold uppercase text-blue-600">
+                  {{ sub.priority || sub.category || 'AWARIA' }}
                 </span>
               </div>
 
-              <div
-                v-if="getMeta(sub).access_type || getMeta(sub).access_notes"
-                class="pt-1 border-t text-[10.5px] font-semibold leading-snug"
-                :class="isDark ? 'border-slate-800 text-amber-300/90' : 'border-slate-200/80 text-amber-800'"
-              >
-                🔑 {{ [getMeta(sub).access_type, getMeta(sub).access_notes].filter(Boolean).join(' — ') }}
-              </div>
-            </div>
-          </div>
-
-          <!-- Wiersz 4: Pełny opis zgłoszenia -->
-          <div
-            class="p-3 rounded-xl border text-xs whitespace-pre-wrap break-words leading-relaxed max-h-40 overflow-y-auto sub-scrollbar"
-            :class="isDark ? 'bg-slate-950/75 border-slate-800 text-slate-200' : 'bg-slate-50/70 border-slate-200/80 text-slate-700'"
-          >
-            {{ sub.description || 'Brak opisu szczegółowego.' }}
-          </div>
-
-          <!-- Wiersz 5: Uwagi Koordynatora / Działu + Historia obiegu -->
-          <div
-            v-if="sub.verification_note || (getMeta(sub).history && getMeta(sub).history.length > 1)"
-            class="p-3 rounded-xl border text-xs space-y-1.5"
-            :class="String(sub.verification_status).toUpperCase() === 'REJECTED'
-              ? (isDark ? 'bg-rose-500/10 border-rose-500/35 text-rose-200' : 'bg-rose-50 border-rose-200 text-rose-900')
-              : (isInfoRequestStatus(sub)
-                ? (isDark ? 'bg-amber-500/10 border-amber-500/35 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-900')
-                : (isDark ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200' : 'bg-[#f0f7f1] border-[#58b347]/30 text-[#1c4516]'))"
-          >
-            <div v-if="sub.verification_note" class="font-bold">
-              <span class="uppercase text-[9.5px] font-black tracking-wider block opacity-80 mb-0.5">
-                {{ String(sub.verification_status).toUpperCase() === 'REJECTED'
-                  ? 'Powód odrzucenia:'
-                  : (isInfoRequestStatus(sub) ? 'Prośba o uzupełnienie danych:' : 'Notatka przy przekazaniu:')
-                }}
-              </span>
-              {{ sub.verification_note }}
-            </div>
-
-            <div v-if="getMeta(sub).history && getMeta(sub).history.length > 1" class="pt-1.5 border-t border-current/15 space-y-1 text-[10.5px] opacity-90">
-              <div v-for="(h, hIdx) in getMeta(sub).history.slice(-3)" :key="hIdx" class="flex items-baseline gap-1.5">
-                <span class="font-mono text-[9.5px] opacity-75 shrink-0">{{ h.at }}</span>
-                <span class="font-semibold">{{ h.text }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- =============================================================== -->
-        <!-- DOLNY PASEK DECYZJI Z DROPDOWNEM WYBORU DZIAŁU                  -->
-        <!-- =============================================================== -->
-        <div
-          class="px-4 sm:px-5 py-3 border-t flex items-center justify-between gap-2 flex-wrap relative"
-          :class="isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'"
-        >
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <button
-              type="button"
-              @click="$emit('open-attachments', sub)"
-              class="h-9 px-3 rounded-xl border text-[10.5px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors"
-              :class="isDark ? 'bg-slate-900 border-slate-700 text-amber-300 hover:border-amber-400' : 'bg-white border-slate-200 text-amber-700 hover:bg-amber-50'"
-            >
-              <span>📁 Załączniki</span>
-            </button>
-
-            <button
-              v-if="String(sub.verification_status).toUpperCase() !== 'REJECTED'"
-              type="button"
-              @click="openSupplementModal(sub)"
-              class="h-9 px-3 rounded-xl border text-[10.5px] font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
-              :class="isInfoRequestStatus(sub)
-                ? 'bg-amber-500 text-white border-amber-500 hover:bg-amber-600 shadow-xs'
-                : (isDark ? 'bg-slate-900 border-slate-700 text-slate-300 hover:border-[var(--acc)]' : 'bg-white border-slate-200 text-slate-700 hover:border-[var(--acc)]')"
-            >
-              ✎ {{ isInfoRequestStatus(sub) ? 'Uzupełnij teraz!' : 'Uzupełnij dane' }}
-            </button>
-
-            <button
-              type="button"
-              @click="openInHotlineForum(sub)"
-              class="h-9 px-3 rounded-xl border text-[10.5px] font-extrabold uppercase tracking-wider cursor-pointer transition-colors hover:border-[var(--acc)] hover:text-[var(--acc)]"
-              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
-            >
-              💬 Wątek i Timeline ↗
-            </button>
-          </div>
-
-          <div class="flex items-center gap-1.5 ml-auto flex-wrap">
-            <!-- Odrzucenie zgłoszenia -->
-            <button
-              v-if="(canHotlineTriage || canVerifyInTargetDept(sub)) && String(sub.verification_status).toUpperCase() !== 'REJECTED'"
-              type="button"
-              @click="openDecisionModal(sub, 'REJECT')"
-              class="h-9 px-3 rounded-xl border border-rose-500/35 bg-rose-500/10 hover:bg-rose-600 text-rose-500 hover:text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors"
-            >
-              ✕ Odrzuć
-            </button>
-
-            <!-- Prośba o uzupełnienie -->
-            <button
-              v-if="!isHotlineStage(sub) && canVerifyInTargetDept(sub) && String(sub.verification_status).toUpperCase() !== 'REJECTED'"
-              type="button"
-              @click="openDecisionModal(sub, 'REQUEST_INFO')"
-              class="h-9 px-3 rounded-xl border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500 text-amber-600 dark:text-amber-300 hover:text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors"
-            >
-              ? Do uzupełnienia
-            </button>
-
-            <!-- JEDEN PRZYCISK DROPDOWN "PRZEKAŻ NA DZIAŁ ▾" -->
-            <div
-              v-if="canHotlineTriage && String(sub.verification_status).toUpperCase() !== 'REJECTED'"
-              class="relative"
-              @click.stop
-            >
               <button
                 type="button"
-                :disabled="isMutating"
-                @click="toggleSubDispatchDrop(sub.id)"
-                class="h-9 px-3.5 rounded-xl text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-all flex items-center gap-1.5"
-                :class="isHotlineStage(sub)
-                  ? 'bg-[var(--acc)] hover:brightness-95 text-white shadow-sm'
-                  : (isDark ? 'border border-slate-700 bg-slate-900 text-slate-200 hover:border-[var(--acc)]' : 'border border-slate-200 bg-white text-slate-700 hover:border-[var(--acc)]')"
+                @click="openInHotlineForum(sub)"
+                class="h-7 px-2.5 rounded-lg border border-[#58b347]/40 bg-[#f0f7f1] text-[#2c6623] text-[9.5px] font-black uppercase cursor-pointer shrink-0"
               >
-                <span>➔ Przekaż na dział</span>
-                <span class="text-[9.5px] transition-transform" :class="openDispatchSubId === sub.id ? 'rotate-180' : ''">▾</span>
+                💬 Wątek ↗
               </button>
+            </div>
 
-              <div
-                v-if="openDispatchSubId === sub.id"
-                class="absolute right-0 bottom-full mb-2 w-72 rounded-2xl border shadow-2xl z-[260] p-2.5 space-y-2 animate-fadeIn"
-                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
-              >
-                <div class="px-1 pb-1 border-b text-[9.5px] font-black uppercase tracking-widest text-slate-400" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
-                  Wybierz dział docelowy
-                </div>
+            <div class="text-xs font-extrabold" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+              {{ getMeta(sub).company_name || sub.client || sub.contact_name || 'Nieokreślony klient' }}
+            </div>
 
-                <input
-                  v-model="quickSubDispatchNote"
-                  type="text"
-                  placeholder="Notatka dla działu (opcjonalnie)..."
-                  class="w-full h-8 px-2.5 rounded-xl border text-[11px] font-medium focus:outline-none focus:border-[var(--acc)]"
-                  :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
-                />
+            <div class="p-2.5 rounded-xl border text-xs" :class="isDark ? 'bg-slate-950/60 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200/70 text-slate-600'">
+              <div class="font-black mb-0.5" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ sub.subject || sub.title || 'Zgłoszenie' }}</div>
+              <div class="text-[11px] whitespace-pre-line line-clamp-3">{{ sub.description || '-' }}</div>
+            </div>
+          </div>
 
-                <div class="space-y-1 max-h-56 overflow-y-auto sub-scrollbar">
-                  <button
-                    v-for="dept in dropdownDepartmentOptions"
-                    :key="dept.dept_key"
-                    type="button"
-                    @click="quickDispatchFromCard(sub, dept.dept_key)"
-                    class="w-full px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer flex items-center justify-between gap-2"
-                    :class="isDark ? 'border-slate-800 bg-[#0b1120]/60 hover:border-slate-600' : 'border-slate-100 bg-slate-50 hover:bg-slate-100'"
-                  >
-                    <div class="flex items-center gap-2 min-w-0">
-                      <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: dept.color_hex || '#58b347' }"></span>
-                      <span class="text-xs font-black truncate">{{ dept.name }}</span>
-                    </div>
-                    <span class="text-[10px] font-black text-[var(--acc)]">➔</span>
-                  </button>
-                </div>
+          <div class="space-y-2 pt-2 border-t" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+            <div class="flex items-center justify-between gap-2">
+              <span class="px-2.5 py-1 rounded-full border text-[9.5px] font-extrabold uppercase" :class="getStatusMeta(sub).pillClass">
+                {{ getStatusMeta(sub).label }}
+              </span>
+              <div class="flex items-center gap-1">
+                <button type="button" @click="$emit('open-attachments', sub)" class="h-8 px-2.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-800 text-[10px] font-black uppercase cursor-pointer">📁</button>
+                <button v-if="String(sub.verification_status).toUpperCase() !== 'REJECTED'" type="button" @click="openSupplementModal(sub)" class="h-8 px-2.5 rounded-xl border text-[10px] font-black uppercase cursor-pointer" :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'">✎ Dane</button>
               </div>
             </div>
 
-            <!-- Akceptacja w Zlecenie Serwisowe (#QP-XXX-001) -->
-            <button
-              v-if="!isHotlineStage(sub) && canVerifyInTargetDept(sub)"
-              type="button"
-              @click="openApproveModal(sub)"
-              class="h-9 px-4 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[10.5px] font-black uppercase tracking-wider shadow-sm cursor-pointer transition-all flex items-center gap-1.5"
-            >
-              <span>✓ Akceptuj → Zlecenie</span>
-            </button>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button
+                v-if="!isHotlineStage(sub) && canVerifyInTargetDept(sub)"
+                type="button"
+                @click="openApproveModal(sub)"
+                class="flex-1 h-9 px-3 rounded-xl bg-[#58b347] text-white text-[10px] font-black uppercase tracking-wider cursor-pointer"
+              >
+                ✓ Akceptuj → Zlecenie
+              </button>
+              <button
+                v-if="canHotlineTriage && String(sub.verification_status).toUpperCase() !== 'REJECTED'"
+                type="button"
+                @click="openDispatchModal(sub)"
+                class="flex-1 h-9 px-3 rounded-xl bg-[#58b347] text-white text-[10px] font-black uppercase tracking-wider cursor-pointer"
+              >
+                ➔ Przekaż na dział
+              </button>
+              <button
+                v-if="(canHotlineTriage || canVerifyInTargetDept(sub)) && String(sub.verification_status).toUpperCase() !== 'REJECTED'"
+                type="button"
+                @click="openDecisionModal(sub, 'REJECT')"
+                class="h-9 px-3 rounded-xl border border-red-200 bg-red-50 text-red-600 text-[10px] font-black uppercase cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
           </div>
         </div>
       </div>
-    </div>
+
+      <!-- =============================================================== -->
+      <!-- 2. WIDOK DESKTOPOWY TABELI (>= 1024px — SPÓJNY Z TICKETSLIST)   -->
+      <!-- =============================================================== -->
+      <div
+        class="hidden lg:block border rounded-2xl shadow-sm relative z-10 w-full pb-12 min-h-[300px] transition-colors"
+        :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+      >
+        <table class="w-full text-left border-collapse table-fixed select-none relative z-10">
+          <thead
+            class="border-b text-[10px] font-black uppercase tracking-widest sticky top-0 z-[100] shadow-sm transition-colors"
+            :class="isDark ? 'bg-[#070b14] border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'"
+          >
+            <tr>
+              <th class="py-3.5 px-3 w-[162px] border-r rounded-tl-2xl" :class="isDark ? 'border-slate-800' : 'border-slate-200/70'">Zgłoszenie i Źródło</th>
+              <th class="py-3.5 px-3 w-[182px] border-r" :class="isDark ? 'border-slate-800' : 'border-slate-200/70'">QP / Produkt / Adres</th>
+              <th class="py-3.5 px-3 w-[195px] border-r" :class="isDark ? 'border-slate-800' : 'border-slate-200/70'">Klient / Kontakt</th>
+              <th class="py-3.5 px-3 border-r" style="min-width: 220px;" :class="isDark ? 'border-slate-800' : 'border-slate-200/70'">Opis Zgłoszenia</th>
+              <th class="py-3.5 px-3 w-[172px] border-r" :class="isDark ? 'border-slate-800' : 'border-slate-200/70'">Obieg / Status</th>
+              <th class="py-3.5 px-3 w-[196px] rounded-tr-2xl">Decyzja / Weryfikacja</th>
+            </tr>
+          </thead>
+
+          <tbody class="text-xs divide-y" :class="isDark ? 'divide-slate-800 bg-slate-900' : 'divide-slate-200 bg-white'">
+            <tr
+              v-for="(sub, idx) in submissions"
+              :key="sub.id"
+              class="transition-colors border-b hover:bg-[#eaf5e9]/80"
+              :class="[
+                isDark ? 'border-slate-800' : 'border-slate-200/90',
+                isDark
+                  ? (idx % 2 === 0 ? 'bg-slate-900' : 'bg-slate-800/85')
+                  : (idx % 2 === 0 ? 'bg-white' : 'bg-slate-200/65')
+              ]"
+            >
+              <!-- 1. ZGŁOSZENIE I ŹRÓDŁO -->
+              <td class="py-3 px-3 border-r align-top" :class="isDark ? 'border-slate-800/90' : 'border-slate-200/70'">
+                <div class="h-[136px] flex flex-col pt-0.5">
+                  <div
+                    @click="$emit('copy', sub.ticket_number || sub.ekoen_code)"
+                    class="font-black tracking-wider text-[13px] cursor-pointer hover:text-[#58b347] transition-colors mb-1"
+                    :class="isDark ? 'text-slate-100' : 'text-slate-800'"
+                    title="Kliknij, aby skopiować numer zgłoszenia"
+                  >
+                    {{ sub.ticket_number || sub.ekoen_code }}
+                  </div>
+
+                  <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider truncate mb-0.5">
+                    {{ getShortSourceName(sub) }}
+                  </div>
+
+                  <div class="text-[10px] font-bold text-blue-600 uppercase tracking-wider mb-0.5">
+                    {{ sub.priority || sub.category || 'AWARIA' }}
+                  </div>
+
+                  <div class="text-[10px] font-mono font-semibold text-slate-400">
+                    {{ formatStamp(sub.created_at) }}
+                  </div>
+
+                  <button
+                    type="button"
+                    @click.stop="openInHotlineForum(sub)"
+                    class="mt-auto mb-0.5 inline-flex items-center gap-1.5 bg-slate-50 hover:bg-[#f0f7f1] text-slate-600 hover:text-[#2c6623] px-2.5 py-1 rounded-lg border border-slate-200 hover:border-[#58b347]/50 transition-all active:scale-95 w-fit cursor-pointer group"
+                    title="Otwórz pełny wątek i oś czasu w Infolinii"
+                  >
+                    <span class="text-[9px] font-black tracking-[0.1em] uppercase leading-none">WĄTEK</span>
+                    <svg class="w-2.5 h-2.5 opacity-60 group-hover:opacity-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M7 17L17 7M17 7H7M17 7v10"/></svg>
+                  </button>
+                </div>
+              </td>
+
+              <!-- 2. QP / PRODUKT / ADRES -->
+              <td class="py-3 px-3 border-r align-top" :class="isDark ? 'border-slate-800/90' : 'border-slate-200/70'">
+                <div class="h-[136px] flex flex-col pt-0.5">
+                  <div class="flex items-center justify-between gap-1 mb-1">
+                    <span
+                      v-if="sub.station_id || sub.qp_id"
+                      @click.stop="$emit('open-analytics', sub.station_id || sub.qp_id)"
+                      class="font-black text-[13px] cursor-pointer hover:text-[#58b347] transition-colors truncate"
+                      :class="isDark ? 'text-slate-100' : 'text-slate-800'"
+                    >
+                      {{ sub.station_id || sub.qp_id }}
+                    </span>
+                    <span v-else class="text-[11px] font-bold italic text-amber-600">Brak QP</span>
+
+                    <span
+                      class="px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase border shrink-0"
+                      :class="matchStationInDb(sub)
+                        ? 'bg-[#f0f7f1] text-[#2c6623] border-[#58b347]/35'
+                        : 'bg-amber-50 text-amber-800 border-amber-200'"
+                    >
+                      {{ matchStationInDb(sub) ? '✓ Baza' : 'Sprawdź' }}
+                    </span>
+                  </div>
+
+                  <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider truncate mb-1">
+                    {{ sub.manufacturer || getMeta(sub).station_model || matchStationInDb(sub)?.model || 'Brak modelu' }}
+                  </div>
+
+                  <div class="text-[10px] text-slate-400 leading-tight line-clamp-2">
+                    {{ [sub.city, sub.street || sub.address].filter(Boolean).join(', ') || matchStationInDb(sub)?.location || 'Brak adresu' }}
+                  </div>
+
+                  <a
+                    v-if="buildEosUrl(sub.station_id || sub.qp_id)"
+                    :href="buildEosUrl(sub.station_id || sub.qp_id)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    @click.stop
+                    class="mt-auto mb-0.5 inline-flex items-center gap-1.5 bg-slate-50 hover:bg-[#f0f7f1] text-slate-600 hover:text-[#2c6623] px-2.5 py-1 rounded-lg border border-slate-200 hover:border-[#58b347]/50 transition-all w-fit group"
+                  >
+                    <span class="text-[10px] font-black tracking-wider leading-none">
+                      E<span class="font-mono font-bold text-slate-400">{</span><span class="font-mono font-bold text-[#58b347]">}</span>S
+                    </span>
+                    <svg class="w-2.5 h-2.5 opacity-50 group-hover:opacity-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M7 17L17 7M17 7H7M17 7v10"/></svg>
+                  </a>
+                </div>
+              </td>
+
+              <!-- 3. KLIENT / KONTAKT -->
+              <td class="py-3 px-3 border-r align-top" :class="isDark ? 'border-slate-800/90' : 'border-slate-200/70'">
+                <div class="h-[136px] overflow-y-auto sub-scrollbar pr-1 flex flex-col pt-0.5 select-text">
+                  <div
+                    @click.stop="$emit('copy', getMeta(sub).company_name || sub.client || sub.contact_name)"
+                    class="text-[10px] font-bold uppercase tracking-wider mb-1.5 cursor-pointer hover:text-[#58b347] leading-snug"
+                    :class="isDark ? 'text-slate-200' : 'text-slate-700'"
+                  >
+                    {{ getMeta(sub).company_name || sub.client || sub.contact_name || matchStationInDb(sub)?.clientName || 'Brak klienta' }}
+                  </div>
+
+                  <div class="text-[10px] text-slate-500 font-medium leading-relaxed space-y-0.5">
+                    <span v-if="getMeta(sub).contact_person || sub.contact_person" class="block truncate">
+                      <strong class="font-bold">Osoba:</strong> {{ getMeta(sub).contact_person || sub.contact_person }}
+                    </span>
+                    <span v-if="sub.contact_phone" @click.stop="$emit('copy', sub.contact_phone)" class="block cursor-pointer hover:text-blue-600">
+                      <strong class="font-bold">Tel:</strong> {{ sub.contact_phone }}
+                    </span>
+                    <span v-if="sub.contact_email" @click.stop="$emit('copy', sub.contact_email)" class="block truncate cursor-pointer hover:text-blue-600">
+                      <strong class="font-bold">Email:</strong> {{ sub.contact_email }}
+                    </span>
+                    <span v-if="getMeta(sub).access_type || getMeta(sub).access_notes" class="block text-amber-700 dark:text-amber-400 pt-0.5">
+                      <strong class="font-bold">Wejście:</strong> {{ [getMeta(sub).access_type, getMeta(sub).access_notes].filter(Boolean).join(' — ') }}
+                    </span>
+                  </div>
+                </div>
+              </td>
+
+              <!-- 4. OPIS ZGŁOSZENIA -->
+              <td class="py-3 px-3 border-r align-top" :class="isDark ? 'border-slate-800/90' : 'border-slate-200/70'">
+                <div class="h-[136px] overflow-y-auto sub-scrollbar pr-1 flex flex-col pt-0.5 select-text">
+                  <span class="block font-black text-[11px] uppercase tracking-wider mb-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                    {{ sub.subject || sub.title || 'Zgłoszenie serwisowe' }}
+                  </span>
+                  <div class="text-[11px] font-medium whitespace-pre-wrap break-words leading-relaxed" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                    {{ sub.description || 'Brak opisu szczegółowego.' }}
+                  </div>
+
+                  <div
+                    v-if="sub.verification_note"
+                    class="mt-2 p-2 rounded-xl border text-[10px] font-semibold leading-snug"
+                    :class="String(sub.verification_status).toUpperCase() === 'REJECTED'
+                      ? 'bg-red-50 border-red-200 text-red-800'
+                      : 'bg-amber-50 border-amber-200 text-amber-900'"
+                  >
+                    <strong class="uppercase text-[8.5px] font-black block mb-0.5">Uwaga weryfikacji:</strong>
+                    {{ sub.verification_note }}
+                  </div>
+                </div>
+              </td>
+
+              <!-- 5. OBIEG / STATUS -->
+              <td class="py-3 px-3 border-r align-top" :class="isDark ? 'border-slate-800/90' : 'border-slate-200/70'">
+                <div class="h-[136px] flex flex-col gap-1.5 pt-0.5">
+                  <!-- Równa pigułka działu docelowego -->
+                  <span
+                    class="w-full px-2.5 py-1.5 rounded-full border text-[9.5px] font-extrabold uppercase tracking-wider text-center truncate block"
+                    :style="getTargetDeptStyle(sub)"
+                  >
+                    {{ getTargetDeptLabel(sub) }}
+                  </span>
+
+                  <!-- Równa pigułka statusu z czarnym napisem -->
+                  <span
+                    class="w-full px-2.5 py-1.5 rounded-xl border text-[9px] font-extrabold uppercase tracking-wider text-center truncate block"
+                    :class="getStatusMeta(sub).pillClass"
+                  >
+                    {{ getStatusMeta(sub).shortLabel }}
+                  </span>
+
+                  <!-- Uzupełnij dane + Teczka (jak w kolumnach TicketsList) -->
+                  <div class="mt-auto flex items-center gap-1 w-full">
+                    <button
+                      v-if="String(sub.verification_status).toUpperCase() !== 'REJECTED'"
+                      type="button"
+                      @click.stop="openSupplementModal(sub)"
+                      class="flex-1 min-w-0 rounded-xl px-2 py-1.5 text-[9px] font-extrabold uppercase tracking-wider border transition-colors cursor-pointer truncate"
+                      :class="isInfoRequestStatus(sub)
+                        ? 'bg-amber-100 text-slate-900 border-amber-300 hover:bg-amber-200'
+                        : (isDark ? 'bg-slate-900 border-dashed border-slate-700 text-slate-400 hover:border-[#58b347] hover:text-[#58b347]' : 'bg-white border-dashed border-slate-300 text-slate-500 hover:border-[#58b347] hover:text-[#58b347]')"
+                    >
+                      + Uzupełnij
+                    </button>
+
+                    <button
+                      type="button"
+                      @click.stop="$emit('open-attachments', sub)"
+                      class="w-7 h-[27px] rounded-xl border flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                      :class="sub.attachments_url
+                        ? 'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100'
+                        : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-700'"
+                      title="Otwórz załączniki zgłoszenia"
+                    >
+                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </td>
+
+              <!-- 6. DECYZJA / WERYFIKACJA (STOS PIGUŁEK 1:1 JAK W RAPORT/OFERTA/UWAGI) -->
+              <td class="py-3 px-3 align-top">
+                <div class="h-[136px] flex flex-col justify-between py-0.5 gap-1 relative">
+
+                  <!-- 1. Dropdown Przekaż na dział -->
+                  <div
+                    v-if="canHotlineTriage && String(sub.verification_status).toUpperCase() !== 'REJECTED'"
+                    class="relative w-full"
+                    @click.stop
+                  >
+                    <button
+                      type="button"
+                      :disabled="isMutating"
+                      @click="toggleSubDispatchDrop(sub.id)"
+                      class="w-full rounded-xl px-2.5 py-1.5 text-[9px] font-extrabold uppercase tracking-wider border flex items-center justify-between gap-1 transition-colors cursor-pointer"
+                      :class="isHotlineStage(sub)
+                        ? 'bg-[#58b347] hover:bg-[#499b3a] text-white border-[#499b3a] shadow-2xs'
+                        : (isDark ? 'bg-slate-800 border-slate-700 text-slate-200 hover:border-[#58b347]' : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-[#58b347]')"
+                    >
+                      <span class="truncate">➔ Przekaż na dział</span>
+                      <span>▾</span>
+                    </button>
+
+                    <div
+                      v-if="openDispatchSubId === sub.id"
+                      class="absolute right-0 top-full mt-1.5 w-72 rounded-2xl border shadow-2xl z-[260] p-2.5 space-y-2 animate-fadeIn text-left"
+                      :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                    >
+                      <input
+                        v-model="quickSubDispatchNote"
+                        type="text"
+                        placeholder="Notatka dla działu (opcjonalnie)..."
+                        class="w-full h-8 px-2.5 rounded-xl border text-[11px] font-medium focus:outline-none focus:border-[var(--acc)]"
+                        :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                      />
+                      <div class="space-y-1 max-h-52 overflow-y-auto sub-scrollbar">
+                        <button
+                          v-for="dept in dropdownDepartmentOptions"
+                          :key="dept.dept_key"
+                          type="button"
+                          @click="quickDispatchFromCard(sub, dept.dept_key)"
+                          class="w-full px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer flex items-center justify-between gap-2"
+                          :class="isDark ? 'border-slate-800 bg-[#0b1120]/60 hover:border-slate-600' : 'border-slate-100 bg-slate-50 hover:bg-slate-100'"
+                        >
+                          <div class="flex items-center gap-2 min-w-0">
+                            <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: dept.color_hex || '#58b347' }"></span>
+                            <span class="text-xs font-black truncate">{{ dept.name }}</span>
+                          </div>
+                          <span class="text-[10px] font-black text-[#58b347]">➔</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- 2. Akceptacja w Zlecenie Serwisowe -->
+                  <button
+                    v-if="!isHotlineStage(sub) && canVerifyInTargetDept(sub)"
+                    type="button"
+                    @click.stop="openApproveModal(sub)"
+                    class="w-full rounded-xl px-2.5 py-1.5 text-[9px] font-extrabold uppercase tracking-wider border border-[#499b3a] bg-[#58b347] hover:bg-[#499b3a] text-white flex items-center justify-between gap-1 shadow-2xs transition-colors cursor-pointer"
+                  >
+                    <span class="truncate">✓ Akceptuj → Zlecenie</span>
+                    <span>+</span>
+                  </button>
+
+                  <!-- 3. Prośba o uzupełnienie -->
+                  <button
+                    v-if="!isHotlineStage(sub) && canVerifyInTargetDept(sub) && String(sub.verification_status).toUpperCase() !== 'REJECTED'"
+                    type="button"
+                    @click.stop="openDecisionModal(sub, 'REQUEST_INFO')"
+                    class="w-full rounded-xl px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wider border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 flex items-center justify-between gap-1 transition-colors cursor-pointer"
+                  >
+                    <span class="truncate">? Do uzupełnienia</span>
+                    <span>!</span>
+                  </button>
+
+                  <!-- 4. Odrzucenie zgłoszenia -->
+                  <button
+                    v-if="(canHotlineTriage || canVerifyInTargetDept(sub)) && String(sub.verification_status).toUpperCase() !== 'REJECTED'"
+                    type="button"
+                    @click.stop="openDecisionModal(sub, 'REJECT')"
+                    class="w-full rounded-xl px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wider border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 flex items-center justify-between gap-1 transition-colors cursor-pointer mt-auto"
+                  >
+                    <span class="truncate">✕ Odrzuć zgłoszenie</span>
+                  </button>
+
+                  <div
+                    v-if="String(sub.verification_status).toUpperCase() === 'REJECTED'"
+                    class="w-full rounded-xl px-2.5 py-1 text-[9px] font-bold uppercase tracking-widest border border-slate-200 text-slate-400 text-center mt-auto"
+                  >
+                    Zamknięte (Odrzucone)
+                  </div>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
+
     <!-- =================================================================== -->
-    <!-- MODAL A: KOORDYNATOR INFOLINII — ROZDZIELENIE ZGŁOSZENIA NA DZIAŁ    -->
+      <!-- 1. WIDOK MOBILNY I TABLETOWY (< 1024px — ZWARTE KARTY TERENOWE) -->
     <!-- =================================================================== -->
     <Teleport to="body">
       <div
@@ -847,20 +943,20 @@ const getTargetDeptLabel = (sub) => {
   return getDeptDisplayName(getSubmissionTargetDept(sub))
 }
 
+const buildEosUrl = (rawQp) => {
+  const shortQp = String(rawQp || '').trim().split('-').slice(0, 2).join('-')
+  if (!shortQp || !/^QP-\d+/i.test(shortQp)) return ''
+  return `https://sm-eos.ocpps.ekoenergetyka.com.pl/management/chargepoint?chargePointId=${encodeURIComponent(shortQp)}`
+}
+
 const getTargetDeptStyle = (sub) => {
-  if (isHotlineStage(sub)) {
-    return {
-      backgroundColor: hexWithAlpha('#d97706', 0.14),
-      borderColor: hexWithAlpha('#d97706', 0.4),
-      color: isDark.value ? '#fbbf24' : '#b45309'
-    }
-  }
-  const dKey = getSubmissionTargetDept(sub)
-  const hex = authStore.departmentsMap?.[dKey]?.color_hex || '#58b347'
+  const hex = isHotlineStage(sub)
+    ? '#f59e0b'
+    : (authStore.departmentsMap?.[getSubmissionTargetDept(sub)]?.color_hex || '#58b347')
   return {
-    backgroundColor: hexWithAlpha(hex, 0.14),
-    borderColor: hexWithAlpha(hex, 0.4),
-    color: hex
+    backgroundColor: hexWithAlpha(hex, isDark.value ? 0.26 : 0.24),
+    borderColor: hexWithAlpha(hex, 0.55),
+    color: isDark.value ? '#f8fafc' : '#0f172a'
   }
 }
 
@@ -877,54 +973,59 @@ const matchStationInDb = (sub) => {
   return findStationByQp(qp)
 }
 
-const getSourceLabel = (sub) => {
+const getShortSourceName = (sub) => {
   const m = getMeta(sub)
-  if (m.source === 'PORTAL_KLIENTA' || sub?.portal_user) {
-    return `Portal Klienta${sub?.portal_user ? ' • ' + sub.portal_user : ''}`
-  }
+  if (m.source === 'PORTAL_KLIENTA' || sub?.portal_user) return 'PORTAL KLIENTA'
   if (String(sub?.source_department || '').toUpperCase() === 'INFOLINIA' || m.source === 'CALL_CENTER' || m.source === 'INFOLINIA') {
-    return `Call Center${sub?.submitted_by ? ' • ' + sub.submitted_by : ''}`
+    return 'CALL CENTER'
   }
-  return `Zgłoszenie wew.${sub?.submitted_by ? ' • ' + sub.submitted_by : ''}`
+  return 'WEWNĘTRZNE'
 }
 
 const getStatusMeta = (sub) => {
   const vs = String(sub?.verification_status || 'PENDING').toUpperCase()
   const supCount = Number(getMeta(sub).supplement_count) || 0
+  const dark = isDark.value
 
   if (vs === 'REJECTED') {
     return {
       label: 'Odrzucone',
-      badgeClass: isDark.value ? 'bg-rose-500/20 border-rose-500/45 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-700'
+      shortLabel: 'Odrzucone',
+      pillClass: dark ? 'bg-rose-500/25 border-rose-400/50 text-white' : 'bg-rose-100 border-rose-300 text-slate-900'
     }
   }
   if (vs === 'HOTLINE_INFO_REQ') {
     return {
       label: 'Zwrot do Call Center',
-      badgeClass: isDark.value ? 'bg-amber-500/20 border-amber-500/45 text-amber-300' : 'bg-amber-50 border-amber-300 text-amber-800'
+      shortLabel: 'Zwrot do CC',
+      pillClass: dark ? 'bg-amber-500/25 border-amber-400/50 text-white' : 'bg-amber-100 border-amber-300 text-slate-900'
     }
   }
   if (vs === 'HOTLINE_TRIAGE') {
     return {
-      label: supCount > 0 ? `Uzupełniono (${supCount}) • Koordynator` : 'Do rozdzielenia (Koordynator)',
-      badgeClass: isDark.value ? 'bg-amber-500/15 border-amber-500/40 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-800'
+      label: supCount > 0 ? `Uzupełniono (${supCount})` : 'Do rozdzielenia',
+      shortLabel: supCount > 0 ? `Uzupełniono (${supCount})` : 'Do rozdzielenia',
+      pillClass: dark ? 'bg-amber-500/20 border-amber-400/45 text-white' : 'bg-amber-100/90 border-amber-300 text-slate-900'
     }
   }
   if (vs === 'INFO_REQUESTED') {
     return {
       label: 'Czeka na uzupełnienie',
-      badgeClass: isDark.value ? 'bg-amber-500/20 border-amber-500/45 text-amber-300' : 'bg-amber-50 border-amber-300 text-amber-800'
+      shortLabel: 'Do uzupełnienia',
+      pillClass: dark ? 'bg-amber-500/25 border-amber-400/50 text-white' : 'bg-amber-100 border-amber-300 text-slate-900'
     }
   }
   if (supCount > 0) {
     return {
-      label: `Uzupełniono (${supCount}) • Do weryfikacji`,
-      badgeClass: isDark.value ? 'bg-sky-500/20 border-sky-500/45 text-sky-300' : 'bg-sky-50 border-sky-300 text-sky-800'
+      label: `Uzupełniono (${supCount})`,
+      shortLabel: `Uzupełniono (${supCount})`,
+      pillClass: dark ? 'bg-sky-500/25 border-sky-400/50 text-white' : 'bg-sky-100 border-sky-300 text-slate-900'
     }
   }
   return {
-    label: 'Do weryfikacji w dziale',
-    badgeClass: 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
+    label: 'Do weryfikacji',
+    shortLabel: 'Do weryfikacji',
+    pillClass: dark ? 'bg-emerald-500/25 border-emerald-400/50 text-white' : 'bg-[#dff1dc] border-[#58b347]/55 text-slate-900'
   }
 }
 
