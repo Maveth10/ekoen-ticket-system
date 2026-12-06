@@ -928,15 +928,31 @@
                     </div>
                   </div>
 
-                  <div v-if="isSubmissionCreateMode" class="pt-1">
-                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Dostępność stacji / Wskazówki wejścia na obiekt</label>
-                    <input
-                      type="text"
-                      v-model="form.access_notes"
-                      placeholder="np. Stacja ogólnodostępna 24/7 lub teren zamknięty (awizacja, brama, godziny)..."
-                      class="tfm-input w-full border rounded-xl px-3.5 py-2 text-xs font-bold focus:outline-none transition-colors"
-                      :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-700'"
-                    />
+                  <div v-if="isSubmissionCreateMode" class="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1">
+                    <div :class="canChooseSubmissionTargetDept ? 'sm:col-span-7' : 'sm:col-span-12'">
+                      <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Dostępność stacji / Wskazówki wejścia na obiekt</label>
+                      <input
+                        type="text"
+                        v-model="form.access_notes"
+                        placeholder="np. Stacja ogólnodostępna 24/7 lub teren zamknięty (awizacja, brama, godziny)..."
+                        class="tfm-input w-full border rounded-xl px-3.5 py-2 text-xs font-bold focus:outline-none transition-colors"
+                        :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-700'"
+                      />
+                    </div>
+
+                    <div v-if="canChooseSubmissionTargetDept" class="sm:col-span-5">
+                      <label class="block text-[10px] font-black uppercase tracking-widest text-[var(--tfm-accent)] mb-1">Przekaż bezpośrednio na dział</label>
+                      <select
+                        v-model="form.target_department"
+                        class="tfm-input w-full border rounded-xl px-3 py-2 text-xs font-extrabold focus:outline-none cursor-pointer"
+                        :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                      >
+                        <option value="INFOLINIA">Poczekalnia Koordynatora Infolinii</option>
+                        <option v-for="d in authStore.ticketTargetDepartments" :key="d.dept_key" :value="d.dept_key">
+                          Dział: {{ d.name }}
+                        </option>
+                      </select>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1200,7 +1216,9 @@
                     : `Zapisz zmiany (#${internalTarget.code})`)
                   : (creationMode === 'MASS'
                     ? (isSubmittingMass ? 'Tworzenie akcji...' : `Utwórz Akcję GT (${massSelectedStationsMap.size})`)
-                    : (isSubmissionCreateMode ? 'Wyślij do weryfikacji (ZGL)' : 'Utwórz Zlecenie'))
+                    : (isCallCenterConsultant
+                      ? 'Przekaż do Koordynatora (ZGL)'
+                      : (isSubmissionCreateMode ? `Wyślij zgłoszenie → ${form.target_department || 'SERWIS'}` : 'Utwórz Zlecenie')))
                 }}
               </span>
               <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
@@ -1329,6 +1347,7 @@ const defaultForm = () => {
     contact_phone: '',
     contact_email: '',
     access_notes: '',
+    target_department: 'SERWIS',
     title: '',
     description: '',
     action_type: 'PRZEGLĄD',
@@ -1343,7 +1362,16 @@ const defaultForm = () => {
 const creationMode = ref('SINGLE') // 'SINGLE' | 'MASS'
 const submitAsSubmission = ref(false)
 const canDirectCreateOrder = computed(() =>
-  authStore.isDev || authStore.isAdmin || authStore.can('tickets', 'directCreate')
+  authStore.isDev || authStore.can('tickets', 'directCreate')
+)
+const canHotlineTriageInModal = computed(() =>
+  authStore.isDev || authStore.can('tickets', 'hotlineTriage')
+)
+const isCallCenterConsultant = computed(() =>
+  authStore.userDepartment === 'INFOLINIA' && !canHotlineTriageInModal.value && !canDirectCreateOrder.value
+)
+const canChooseSubmissionTargetDept = computed(() =>
+  canHotlineTriageInModal.value || canDirectCreateOrder.value
 )
 const isSubmissionCreateMode = computed(() =>
   creationMode.value === 'SINGLE' && !internalTarget.value && !props.editTicket && (!canDirectCreateOrder.value || submitAsSubmission.value)
@@ -1992,6 +2020,9 @@ watch(() => props.show, (isOpen) => {
   gtStore.fetchGroupTickets?.(true)
 
   form.value = defaultForm()
+  form.value.target_department = isCallCenterConsultant.value
+    ? 'INFOLINIA'
+    : (authStore.ticketTargetDepartments[0]?.dept_key || 'SERWIS')
   creationMode.value = 'SINGLE'
   submitAsSubmission.value = !canDirectCreateOrder.value || Boolean(props.defaultSubmissionMode)
   mobileSingleTab.value = 'FORM'
@@ -2263,12 +2294,20 @@ const submit = async () => {
     return
   }
 
-  // 3C. UTWORZENIE NOWEGO ZGŁOSZENIA DO WERYFIKACJI (ZGL) LUB BEZPOŚREDNIEGO ZLECENIA EKOEN
+  // 3C. UTWORZENIE NOWEGO ZGŁOSZENIA (CALL CENTER -> KOORDYNATOR -> DZIAŁ) LUB ZLECENIA EKOEN
   const nowStamp = new Date().toISOString().slice(0, 16).replace('T', ' ')
   const subActor = authStore.user?.email || 'Infolinia'
+  const srcDept = authStore.userDepartment || 'SERWIS'
+  const tgtDept = isCallCenterConsultant.value
+    ? 'INFOLINIA'
+    : String(form.value.target_department || 'SERWIS').toUpperCase()
+  const goesToKoordynator = isSubmissionCreateMode.value && (isCallCenterConsultant.value || tgtDept === 'INFOLINIA')
+  const resolvedVerStat = goesToKoordynator ? 'HOTLINE_TRIAGE' : 'PENDING'
+
   const subMetaObj = isSubmissionCreateMode.value
     ? {
-        source: 'INFOLINIA',
+        source: isCallCenterConsultant.value ? 'CALL_CENTER' : 'INFOLINIA',
+        target_department: tgtDept,
         evse: form.value.evse || 'ALL',
         station_model: form.value.manufacturer,
         access_notes: form.value.access_notes.trim(),
@@ -2277,7 +2316,14 @@ const submit = async () => {
         contact_phone: form.value.isInternal ? '' : form.value.contact_phone.trim(),
         contact_email: form.value.isInternal ? '' : form.value.contact_email.trim(),
         supplement_count: 0,
-        history: [{ at: nowStamp, type: 'SUBMITTED', actor: subActor, text: 'Zarejestrowano zgłoszenie wewnętrzne / infolinii' }]
+        history: [{
+          at: nowStamp,
+          type: 'SUBMITTED',
+          actor: subActor,
+          text: goesToKoordynator
+            ? 'Call Center zarejestrowało zgłoszenie dla Koordynatora Infolinii'
+            : `Zarejestrowano zgłoszenie skierowane na dział: ${tgtDept}`
+        }]
       }
     : null
 
@@ -2292,12 +2338,14 @@ const submit = async () => {
     client: finalClient,
     contact_name: form.value.isInternal ? finalClient : (form.value.contact_name.trim() || finalClient),
     contact_person: form.value.isInternal ? '' : form.value.contact_name.trim(),
-    status: isSubmissionCreateMode.value ? 'DO_WERYFIKACJI' : 'NOWE',
+    status: isSubmissionCreateMode.value ? (goesToKoordynator ? 'WERYFIKACJA_INFOLINIA' : 'DO_WERYFIKACJI') : 'NOWE',
     ticket_status: isSubmissionCreateMode.value
-      ? 'Do weryfikacji'
+      ? (goesToKoordynator ? 'Weryfikacja Koordynatora' : 'Do weryfikacji')
       : (form.value.technician ? 'Oczekuje na realizację' : 'Nowe'),
     ...(isSubmissionCreateMode.value ? {
-      verification_status: 'PENDING',
+      source_department: srcDept,
+      target_department: tgtDept,
+      verification_status: resolvedVerStat,
       submitted_by: subActor,
       submission_meta: subMetaObj,
       submission_meta_json: JSON.stringify(subMetaObj)

@@ -1,14 +1,14 @@
 <template>
   <div class="p-4 sm:p-8 animate-fadeIn space-y-5">
-    <!-- NAGŁÓWEK MODUŁU IAM (DEV) -->
+    <!-- NAGŁÓWEK MODUŁU IAM (PEŁNA WŁADZA DEV: DZIAŁY + ROLE + KONTA) -->
     <div class="flex items-start justify-between gap-3 flex-wrap">
       <div>
         <h2 class="text-base sm:text-lg font-black flex items-center gap-2.5" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
           <svg class="w-5 h-5 text-[var(--acc)] shrink-0" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          <span>Użytkownicy, Role i Matryca Uprawnień (IAM)</span>
+          <span>Działy, Role i Matryca Uprawnień (IAM)</span>
         </h2>
         <p class="text-xs text-slate-400 font-semibold mt-1">
-          Twórz własne role, konfiguruj szczegółowe uprawnienia w każdym z 10 paneli i testuj widok aplikacji jednym kliknięciem.
+          Twórz działy firmy, przypisuj im własne role i niezależnych Adminów Działów oraz testuj widoczność paneli jednym kliknięciem.
         </p>
       </div>
 
@@ -23,7 +23,7 @@
             class="flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap"
             :class="activeSubTab === 'roles' ? 'bg-[var(--acc)] text-white shadow-2xs' : 'text-slate-400 hover:text-slate-200'"
           >
-            Role i Matryca ({{ authStore.rolesList.length }})
+            Działy ({{ authStore.departmentsList.length }}) i Role ({{ authStore.rolesList.length }})
           </button>
           <button
             type="button"
@@ -41,7 +41,7 @@
           @click="authStore.fetchIamData(false)"
           class="h-9 px-3 rounded-xl border text-xs font-extrabold hover:border-[var(--acc)] hover:text-[var(--acc)] transition-colors cursor-pointer shrink-0"
           :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
-          title="Odśwież listę ról i użytkowników z bazy"
+          title="Odśwież działy, role i użytkowników z bazy"
         >
           ↻
         </button>
@@ -49,291 +49,446 @@
     </div>
 
     <!-- =================================================================== -->
-    <!-- ZAKŁADKA A: KREATOR RÓL I MATRYCA UPRAWNIEŃ W 10 PANELACH           -->
+    <!-- ZAKŁADKA A: DZIAŁY ORGANIZACJI, KREATOR RÓL I MATRYCA 10 PANELI     -->
     <!-- =================================================================== -->
-    <div v-if="activeSubTab === 'roles'" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <div v-if="activeSubTab === 'roles'" class="space-y-4">
 
-      <!-- LEWA KOLUMNA: LISTA RÓL + TWORZENIE NOWEJ ROLI -->
-      <div class="lg:col-span-4 space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-[10.5px] font-black uppercase tracking-widest text-slate-400">
-            Zdefiniowane role ({{ authStore.rolesList.length }})
-          </span>
-          <button
-            type="button"
-            @click="startCreateNewRole()"
-            class="px-3 py-1.5 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer shadow-xs"
-          >
-            + Nowa rola
-          </button>
-        </div>
+      <!-- PASEK DZIAŁÓW NA GÓRZE (+ NOWY DZIAŁ / EDYCJA WYBRANEGO DZIAŁU) -->
+      <div
+        class="p-3.5 rounded-2xl border space-y-2.5"
+        :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50/90 border-slate-200'"
+      >
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2">
+            <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">
+              Działy w aplikacji:
+            </span>
+            <span v-if="selectedDeptObj" class="text-[11px] font-semibold text-slate-400 hidden sm:inline truncate max-w-md">
+              • {{ selectedDeptObj.description }}
+            </span>
+          </div>
 
-        <!-- Poziomy pasek na telefonie / pionowa lista na PC -->
-        <div class="flex lg:flex-col gap-2 overflow-x-auto lg:overflow-visible no-scrollbar pb-1 lg:pb-0">
-          <div
-            v-for="r in authStore.rolesList"
-            :key="r.role_key"
-            @click="selectRoleForEdit(r)"
-            class="min-w-[205px] lg:min-w-0 p-3 rounded-2xl border cursor-pointer transition-all flex items-center justify-between gap-2.5 shrink-0"
-            :class="roleDraft.role_key === r.role_key && !isCreatingNewRole
-              ? 'border-[var(--acc)] bg-[var(--acc-soft)] shadow-2xs'
-              : (isDark ? 'bg-[#0b1120]/70 border-slate-800 hover:border-slate-700' : 'bg-slate-50/90 border-slate-200 hover:bg-white')"
-          >
-            <div class="min-w-0">
-              <div class="flex items-center gap-2">
-                <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: r.color_hex || '#58b347' }"></span>
-                <span class="text-xs font-black truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
-                  {{ r.label }}
-                </span>
-              </div>
-              <div class="flex items-center gap-1.5 mt-1 text-[10px] font-mono text-slate-400">
-                <span class="font-bold">{{ r.role_key }}</span>
-                <span>•</span>
-                <span>L{{ r.level ?? 6 }}</span>
-                <span>•</span>
-                <span>{{ countUsersWithRole(r.role_key) }} kont</span>
-              </div>
-            </div>
-
+          <div class="flex items-center gap-1.5">
             <button
-              v-if="r.role_key !== 'DEV'"
+              v-if="selectedDeptObj"
               type="button"
-              @click.stop="triggerDiscordPreview({ role: r.role_key })"
-              class="px-2.5 py-1 rounded-lg border border-[var(--acc-border)] bg-[var(--acc-soft)] text-[var(--acc)] hover:bg-[var(--acc)] hover:text-white text-[9.5px] font-black uppercase tracking-wider shrink-0 transition-colors cursor-pointer"
-              :title="`Podejrzyj aplikację jako rola ${r.label}`"
+              @click="openDepartmentModal(selectedDeptObj)"
+              class="h-8 px-3 rounded-xl border text-[10px] font-black uppercase tracking-wider hover:border-[var(--acc)] hover:text-[var(--acc)] transition-colors cursor-pointer"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
             >
-              Podgląd
+              ✎ Edytuj dział ({{ selectedDeptObj.name }})
+            </button>
+            <button
+              type="button"
+              @click="openDepartmentModal(null)"
+              class="h-8 px-3 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[10px] font-black uppercase tracking-wider shadow-2xs cursor-pointer"
+            >
+              + Nowy dział
             </button>
           </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <button
+            type="button"
+            @click="selectedDeptFilter = 'ALL'"
+            class="h-8 px-3 rounded-xl border text-[10.5px] font-black uppercase tracking-wider whitespace-nowrap shrink-0 cursor-pointer transition-all"
+            :class="selectedDeptFilter === 'ALL'
+              ? 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-2xs'
+              : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300')"
+          >
+            Wszystkie działy ({{ authStore.rolesList.length }})
+          </button>
+
+          <button
+            v-for="dept in authStore.departmentsList"
+            :key="dept.dept_key"
+            type="button"
+            @click="selectDepartmentFilter(dept.dept_key)"
+            class="h-8 px-3 rounded-xl border text-[10.5px] font-black uppercase tracking-wider whitespace-nowrap shrink-0 cursor-pointer transition-all flex items-center gap-1.5"
+            :class="selectedDeptFilter === dept.dept_key
+              ? 'bg-[var(--acc)] text-white border-[var(--acc)] shadow-2xs'
+              : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700' : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300')"
+          >
+            <span
+              class="w-2 h-2 rounded-full shrink-0"
+              :style="{ backgroundColor: selectedDeptFilter === dept.dept_key ? '#ffffff' : (dept.color_hex || '#58b347') }"
+            ></span>
+            <span>{{ dept.name }}</span>
+            <span class="text-[9.5px] font-mono opacity-80">({{ countRolesInDept(dept.dept_key) }})</span>
+          </button>
         </div>
       </div>
 
-      <!-- PRAWA KOLUMNA: EDYTOR WYBRANEJ ROLI I MATRYCA 10 PANELI -->
-      <div
-        class="lg:col-span-8 rounded-2xl border p-4 sm:p-5 space-y-5"
-        :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50/70 border-slate-200'"
-      >
-        <!-- Pasek tytułowy edytora roli + przycisk Podglądu Discord -->
-        <div class="flex items-center justify-between gap-3 flex-wrap pb-3.5 border-b" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <input
-              type="color"
-              v-model="roleDraft.color_hex"
-              :disabled="isEditingLockedDev"
-              class="w-9 h-9 rounded-xl border-0 p-0.5 cursor-pointer bg-transparent shrink-0"
-              title="Wybierz kolor plakietki roli"
-            />
-            <div class="min-w-0">
-              <div class="flex items-center gap-2 flex-wrap">
-                <h3 class="text-sm sm:text-base font-black truncate" :class="isDark ? 'text-white' : 'text-slate-900'">
-                  {{ isCreatingNewRole ? 'Tworzenie nowej roli' : roleDraft.label }}
-                </h3>
-                <span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-black" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'">
-                  {{ roleDraft.role_key || 'NOWA_ROLA' }}
-                </span>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- LEWA KOLUMNA: ROLE POGRUPOWANE WG DZIAŁÓW + SZYBKIE TWORZENIE -->
+        <div class="lg:col-span-4 space-y-3">
+          <div class="flex items-center justify-between gap-1.5 flex-wrap">
+            <span class="text-[10.5px] font-black uppercase tracking-widest text-slate-400">
+              Role ({{ visibleDeptRoleGroups.reduce((s, g) => s + g.roles.length, 0) }})
+            </span>
+
+            <div class="flex items-center gap-1.5">
+              <button
+                type="button"
+                @click="startCreateDeptAdmin()"
+                class="px-2.5 py-1.5 rounded-xl border border-[var(--acc-border)] bg-[var(--acc-soft)] text-[var(--acc)] hover:bg-[var(--acc)] hover:text-white text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+                title="Utwórz nowego niezależnego Admina dla wybranego działu"
+              >
+                + Admin działu
+              </button>
+              <button
+                type="button"
+                @click="startCreateNewRole()"
+                class="px-3 py-1.5 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[10px] font-black uppercase tracking-wider cursor-pointer shadow-xs"
+              >
+                + Nowa rola
+              </button>
+            </div>
+          </div>
+
+          <!-- Lista grup działowych -->
+          <div class="space-y-3">
+            <div
+              v-for="grp in visibleDeptRoleGroups"
+              :key="grp.dept.dept_key"
+              class="space-y-1.5"
+            >
+              <div class="px-1 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="w-2 h-2 rounded-full shrink-0" :style="{ backgroundColor: grp.dept.color_hex || '#58b347' }"></span>
+                  <span class="text-[10px] font-black uppercase tracking-widest truncate" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                    {{ grp.dept.name }}
+                  </span>
+                  <span
+                    v-if="grp.dept.is_ticket_target === 'TAK' && grp.dept.dept_key !== 'INFOLINIA'"
+                    class="px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)] shrink-0"
+                    title="Koordynator Infolinii może przekazywać zgłoszenia na ten dział"
+                  >
+                    Odbiera ZGL
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  @click="openDepartmentModal(grp.dept)"
+                  class="text-[9.5px] font-extrabold text-slate-400 hover:text-[var(--acc)] cursor-pointer shrink-0"
+                >
+                  ✎ Dział
+                </button>
               </div>
-              <p class="text-[11px] font-semibold text-slate-400 mt-0.5">
-                {{ isEditingLockedDev ? 'Rola nadrzędna Poziomu 0 — posiada pełny dostęp administracyjny i deweloperski.' : 'Zaznacz poniżej dokładnie te moduły i akcje, które mają być dostępne dla tej roli.' }}
-              </p>
+
+              <div v-if="grp.roles.length === 0" class="p-3 rounded-xl border border-dashed text-[11px] font-semibold text-slate-400" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
+                Brak ról w tym dziale — kliknij „+ Nowa rola”.
+              </div>
+
+              <div class="flex lg:flex-col gap-2 overflow-x-auto lg:overflow-visible no-scrollbar pb-1 lg:pb-0">
+                <div
+                  v-for="r in grp.roles"
+                  :key="r.role_key"
+                  @click="selectRoleForEdit(r)"
+                  class="min-w-[215px] lg:min-w-0 p-3 rounded-2xl border cursor-pointer transition-all flex items-center justify-between gap-2.5 shrink-0"
+                  :class="roleDraft.role_key === r.role_key && !isCreatingNewRole
+                    ? 'border-[var(--acc)] bg-[var(--acc-soft)] shadow-2xs'
+                    : (isDark ? 'bg-[#0b1120]/70 border-slate-800 hover:border-slate-700' : 'bg-white border-slate-200 hover:border-slate-300')"
+                >
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: r.color_hex || grp.dept.color_hex || '#58b347' }"></span>
+                      <span class="text-xs font-black truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                        {{ r.label }}
+                      </span>
+                      <span
+                        v-if="Number(r.level) === 1"
+                        class="px-1.5 py-0.2 rounded bg-[var(--acc)] text-white text-[8px] font-black uppercase shrink-0"
+                      >
+                        ADMIN
+                      </span>
+                    </div>
+                    <div class="flex items-center gap-1.5 mt-1 text-[10px] font-mono text-slate-400">
+                      <span class="font-bold truncate max-w-[115px]">{{ r.role_key }}</span>
+                      <span>•</span>
+                      <span>L{{ r.level ?? 6 }}</span>
+                      <span>•</span>
+                      <span>{{ countUsersWithRole(r.role_key) }} kont</span>
+                    </div>
+                  </div>
+
+                  <button
+                    v-if="r.role_key !== 'DEV'"
+                    type="button"
+                    @click.stop="triggerDiscordPreview({ role: r.role_key })"
+                    class="px-2.5 py-1 rounded-lg border border-[var(--acc-border)] bg-[var(--acc-soft)] text-[var(--acc)] hover:bg-[var(--acc)] hover:text-white text-[9.5px] font-black uppercase tracking-wider shrink-0 transition-colors cursor-pointer"
+                    :title="`Podejrzyj aplikację jako rola ${r.label} (${grp.dept.name})`"
+                  >
+                    Podgląd
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
-
-          <div class="flex items-center gap-2 flex-wrap ml-auto">
-            <button
-              v-if="!isCreatingNewRole && !isEditingLockedDev"
-              type="button"
-              @click="triggerDiscordPreview({ role: roleDraft.role_key })"
-              class="h-9 px-3.5 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[11px] font-black uppercase tracking-wider shadow-sm cursor-pointer transition-all flex items-center gap-1.5"
-            >
-              <span>👁 Podgląd jako: {{ roleDraft.label }}</span>
-            </button>
-
-            <button
-              v-if="!isCreatingNewRole"
-              type="button"
-              @click="cloneCurrentRole"
-              class="h-9 px-3 rounded-xl border text-[11px] font-extrabold hover:border-[var(--acc)] hover:text-[var(--acc)] cursor-pointer transition-colors"
-              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
-            >
-              Klonuj rolę
-            </button>
-
-            <button
-              v-if="!isCreatingNewRole && roleDraft.is_system !== 'TAK' && !isEditingLockedDev"
-              type="button"
-              @click="promptDeleteRole"
-              class="h-9 px-3 rounded-xl border border-rose-500/35 bg-rose-500/10 hover:bg-rose-600 text-rose-500 hover:text-white text-[11px] font-black uppercase cursor-pointer transition-colors"
-            >
-              Usuń rolę
-            </button>
-          </div>
         </div>
 
-        <!-- Pola podstawowe roli -->
-        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
-          <div class="sm:col-span-4">
-            <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Nazwa wyświetlana roli *</label>
-            <input
-              v-model="roleDraft.label"
-              :disabled="isEditingLockedDev"
-              @input="onRoleLabelInput"
-              type="text"
-              placeholder="np. Księgowość / Starszy Serwisant"
-              class="w-full h-10 px-3.5 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)]"
-              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
-            />
-          </div>
-
-          <div class="sm:col-span-3">
-            <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Kod systemowy</label>
-            <input
-              v-model="roleDraft.role_key"
-              :disabled="!isCreatingNewRole"
-              type="text"
-              placeholder="np. KSIEGOWOSC"
-              class="w-full h-10 px-3 rounded-xl border font-mono text-xs font-black uppercase focus:outline-none focus:border-[var(--acc)] disabled:opacity-60"
-              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
-            />
-          </div>
-
-          <div class="sm:col-span-2">
-            <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Poziom (1–12)</label>
-            <input
-              v-model.number="roleDraft.level"
-              :disabled="isEditingLockedDev"
-              type="number"
-              min="1"
-              max="15"
-              class="w-full h-10 px-3 rounded-xl border font-mono text-xs font-black text-center focus:outline-none focus:border-[var(--acc)]"
-              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
-            />
-          </div>
-
-          <div class="sm:col-span-3">
-            <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Typ portalu</label>
-            <select
-              v-model="roleDraft.portal_type"
-              :disabled="isEditingLockedDev"
-              class="w-full h-10 px-2.5 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)] cursor-pointer"
-              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
-            >
-              <option value="INTERNAL">Wewnętrzny</option>
-              <option value="CLIENT_PORTAL">Portal Klienta</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- Szybkie szablony uprawnień -->
-        <div v-if="!isEditingLockedDev && roleDraft.portal_type !== 'CLIENT_PORTAL'" class="flex items-center justify-between gap-2 flex-wrap">
-          <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Szybki szablon matrycy:</span>
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <button
-              v-for="pr in [
-                { id: 'FULL', label: 'Pełny (Admin)' },
-                { id: 'DISPATCHER', label: 'Dyspozytor' },
-                { id: 'HOTLINE', label: 'Infolinia' },
-                { id: 'TECHNICIAN', label: 'Technik' },
-                { id: 'AUDITOR', label: 'Tylko odczyt' },
-                { id: 'CLIENT', label: 'Wyczyść wszystko' }
-              ]"
-              :key="pr.id"
-              type="button"
-              @click="applyPresetToDraft(pr.id)"
-              class="px-2.5 py-1 rounded-lg border text-[10px] font-extrabold cursor-pointer transition-colors hover:border-[var(--acc)] hover:text-[var(--acc)]"
-              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
-            >
-              {{ pr.label }}
-            </button>
-          </div>
-        </div>
-
-        <!-- Info dla ról Portalu Klienta -->
+        <!-- PRAWA KOLUMNA: EDYTOR WYBRANEJ ROLI I MATRYCA 10 PANELI -->
         <div
-          v-if="roleDraft.portal_type === 'CLIENT_PORTAL'"
-          class="p-4 rounded-2xl border border-[var(--acc-border)] bg-[var(--acc-soft)] text-xs font-bold leading-relaxed"
-          :class="isDark ? 'text-slate-200' : 'text-slate-800'"
+          class="lg:col-span-8 rounded-2xl border p-4 sm:p-5 space-y-5"
+          :class="isDark ? 'bg-[#0b1120]/70 border-slate-800' : 'bg-slate-50/70 border-slate-200'"
         >
-          Konto z typem <strong>Portal Klienta B2B</strong> po zalogowaniu trafia wyłącznie do odizolowanego Portalu Klienta (widzi tylko swoje stacje QP, oś czasu postępu prac i formularz nowego zgłoszenia do weryfikacji — bez dostępu do wewnętrznych tabel EKOEN).
-        </div>
-
-        <!-- MATRYCA MOŻLIWOŚCI W KAŻDYM Z 10 PANELI -->
-        <div v-else class="space-y-2.5">
-          <div
-            v-for="mod in SYSTEM_MODULES_SCHEMA"
-            :key="mod.key"
-            class="rounded-2xl border p-3.5 transition-colors"
-            :class="roleDraft.permissions?.[mod.key]?.view
-              ? (isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-2xs')
-              : (isDark ? 'bg-slate-900/40 border-slate-800/80 opacity-65' : 'bg-slate-100/70 border-slate-200/70 opacity-70')"
-          >
-            <div class="flex items-center justify-between gap-2 mb-2.5">
-              <label class="flex items-center gap-2.5 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  :disabled="isEditingLockedDev"
-                  :checked="Boolean(roleDraft.permissions?.[mod.key]?.view)"
-                  @change="toggleModuleView(mod.key, $event.target.checked)"
-                  class="w-4 h-4 rounded accent-[var(--acc)]"
-                />
-                <span class="text-xs font-black uppercase tracking-wider" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
-                  {{ mod.label }}
-                </span>
-              </label>
-
-              <button
-                v-if="!isEditingLockedDev"
-                type="button"
-                @click="toggleAllActionsInModule(mod)"
-                class="text-[10px] font-extrabold text-[var(--acc)] hover:underline cursor-pointer"
-              >
-                {{ areAllModuleActionsOn(mod) ? 'Odznacz moduł' : 'Wszystkie w module' }}
-              </button>
+          <!-- Pasek tytułowy edytora roli -->
+          <div class="flex items-center justify-between gap-3 flex-wrap pb-3.5 border-b" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <input
+                type="color"
+                v-model="roleDraft.color_hex"
+                :disabled="isEditingLockedDev"
+                class="w-9 h-9 rounded-xl border-0 p-0.5 cursor-pointer bg-transparent shrink-0"
+                title="Wybierz kolor plakietki roli"
+              />
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h3 class="text-sm sm:text-base font-black truncate" :class="isDark ? 'text-white' : 'text-slate-900'">
+                    {{ isCreatingNewRole ? (roleDraft.label || 'Nowa rola w dziale') : roleDraft.label }}
+                  </h3>
+                  <span class="px-2 py-0.5 rounded-md border font-mono text-[10px] font-black" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'">
+                    {{ roleDraft.role_key || 'NOWA_ROLA' }}
+                  </span>
+                  <span
+                    class="px-2 py-0.5 rounded-md text-[9.5px] font-black uppercase border border-[var(--acc-border)] bg-[var(--acc-soft)] text-[var(--acc)]"
+                  >
+                    Dział: {{ getDeptName(roleDraft.department_key) }}
+                  </span>
+                </div>
+                <p class="text-[11px] font-semibold text-slate-400 mt-0.5">
+                  {{ isEditingLockedDev
+                    ? 'Rola nadrzędna Poziomu 0 (DEV) — posiada pełną władzę nad wszystkimi działami, rolami i modułami.'
+                    : 'Każda rola (również Admin Działu L1) widzi wyłącznie te panele i opcje, które zaznaczysz w matrycy poniżej.'
+                  }}
+                </p>
+              </div>
             </div>
 
-            <div class="flex flex-wrap gap-1.5">
+            <div class="flex items-center gap-2 flex-wrap ml-auto">
               <button
-                v-for="act in mod.actions"
-                :key="act.key"
+                v-if="!isCreatingNewRole && !isEditingLockedDev"
                 type="button"
-                :disabled="isEditingLockedDev"
-                @click="toggleModuleAction(mod.key, act.key)"
-                class="px-2.5 py-1.5 rounded-xl border text-[10.5px] font-bold transition-all cursor-pointer disabled:cursor-default flex items-center gap-1.5"
-                :class="roleDraft.permissions?.[mod.key]?.[act.key]
-                  ? 'border-[var(--acc)] bg-[var(--acc-soft)] text-[var(--acc)] font-black'
-                  : (isDark ? 'border-slate-800 bg-[#0b1120] text-slate-400 hover:border-slate-700' : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-white')"
+                @click="triggerDiscordPreview({ role: roleDraft.role_key })"
+                class="h-9 px-3.5 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[11px] font-black uppercase tracking-wider shadow-sm cursor-pointer transition-all flex items-center gap-1.5"
               >
-                <span class="w-1.5 h-1.5 rounded-full" :class="roleDraft.permissions?.[mod.key]?.[act.key] ? 'bg-[var(--acc)]' : 'bg-slate-400/50'"></span>
-                <span>{{ act.label }}</span>
+                <span>👁 Podgląd jako: {{ roleDraft.label }}</span>
+              </button>
+
+              <button
+                v-if="!isCreatingNewRole"
+                type="button"
+                @click="cloneCurrentRole"
+                class="h-9 px-3 rounded-xl border text-[11px] font-extrabold hover:border-[var(--acc)] hover:text-[var(--acc)] cursor-pointer transition-colors"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
+              >
+                Klonuj
+              </button>
+
+              <!-- DEV może usunąć dowolną rolę poza swoim własnym DEV -->
+              <button
+                v-if="!isCreatingNewRole && !isEditingLockedDev"
+                type="button"
+                @click="promptDeleteRole"
+                class="h-9 px-3 rounded-xl border border-rose-500/35 bg-rose-500/10 hover:bg-rose-600 text-rose-500 hover:text-white text-[11px] font-black uppercase cursor-pointer transition-colors"
+              >
+                Usuń rolę
               </button>
             </div>
           </div>
-        </div>
 
-        <!-- Zapis roli -->
-        <div v-if="!isEditingLockedDev" class="pt-3 border-t flex items-center justify-end gap-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
-          <button
-            v-if="isCreatingNewRole"
-            type="button"
-            @click="selectRoleForEdit(authStore.rolesList[1] || authStore.rolesList[0])"
-            class="h-10 px-4 rounded-xl border text-xs font-extrabold cursor-pointer"
-            :class="isDark ? 'border-slate-700 text-slate-300' : 'border-slate-200 bg-white text-slate-600'"
+          <!-- Pola podstawowe roli (z wyborem Działu!) -->
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div class="sm:col-span-4">
+              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Dział macierzysty *</label>
+              <select
+                v-model="roleDraft.department_key"
+                :disabled="isEditingLockedDev"
+                @change="onRoleDeptChange"
+                class="w-full h-10 px-3 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+              >
+                <option v-for="d in authStore.departmentsList" :key="d.dept_key" :value="d.dept_key">
+                  {{ d.name }} ({{ d.dept_key }})
+                </option>
+              </select>
+            </div>
+
+            <div class="sm:col-span-4">
+              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Nazwa wyświetlana roli *</label>
+              <input
+                v-model="roleDraft.label"
+                :disabled="isEditingLockedDev"
+                @input="onRoleLabelInput"
+                type="text"
+                placeholder="np. Admin Infolinii / Koordynator"
+                class="w-full h-10 px-3.5 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)]"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+              />
+            </div>
+
+            <div class="sm:col-span-4">
+              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Kod systemowy</label>
+              <input
+                v-model="roleDraft.role_key"
+                :disabled="!isCreatingNewRole"
+                type="text"
+                placeholder="np. INFOLINIA_ADMIN"
+                class="w-full h-10 px-3 rounded-xl border font-mono text-xs font-black uppercase focus:outline-none focus:border-[var(--acc)] disabled:opacity-60"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
+              />
+            </div>
+
+            <div class="sm:col-span-6">
+              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Poziom w dziale (1 = Admin Działu)</label>
+              <select
+                v-model.number="roleDraft.level"
+                :disabled="isEditingLockedDev"
+                class="w-full h-10 px-3 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+              >
+                <option v-if="isEditingLockedDev" :value="0">L0 — Developer (Pełny system)</option>
+                <option :value="1">L1 — Admin Działu</option>
+                <option :value="2">L2 — Manager / Kierownik Działu</option>
+                <option :value="3">L3 — Koordynator / Dyspozytor</option>
+                <option :value="4">L4 — Specjalista / Audytor</option>
+                <option :value="5">L5 — Konsultant / Technik</option>
+                <option :value="6">L6 — Pracownik / Podwykonawca</option>
+                <option :value="10">L10 — Klient B2B VIP</option>
+                <option :value="12">L12 — Klient B2B Standard</option>
+              </select>
+            </div>
+
+            <div class="sm:col-span-6">
+              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Typ interfejsu po zalogowaniu</label>
+              <select
+                v-model="roleDraft.portal_type"
+                :disabled="isEditingLockedDev"
+                class="w-full h-10 px-3 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+              >
+                <option value="INTERNAL">Aplikacja wewnętrzna (Panele z matrycy)</option>
+                <option value="CLIENT_PORTAL">Zewnętrzny Portal Klienta B2B</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Szybkie szablony uprawnień -->
+          <div v-if="!isEditingLockedDev && roleDraft.portal_type !== 'CLIENT_PORTAL'" class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Szybki szablon matrycy:</span>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button
+                v-for="pr in [
+                  { id: 'FULL', label: 'Zaznacz wszystko' },
+                  { id: 'KOORDYNATOR', label: 'Koordynator Infolinii' },
+                  { id: 'CALL_CENTER', label: 'Call Center' },
+                  { id: 'DISPATCHER', label: 'Dyspozytor Serwisu' },
+                  { id: 'TECHNICIAN', label: 'Technik' },
+                  { id: 'AUDITOR', label: 'Tylko odczyt' },
+                  { id: 'CLIENT', label: 'Wyczyść wszystko' }
+                ]"
+                :key="pr.id"
+                type="button"
+                @click="applyPresetToDraft(pr.id)"
+                class="px-2.5 py-1 rounded-lg border text-[10px] font-extrabold cursor-pointer transition-colors hover:border-[var(--acc)] hover:text-[var(--acc)]"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'"
+              >
+                {{ pr.label }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Info dla ról Portalu Klienta -->
+          <div
+            v-if="roleDraft.portal_type === 'CLIENT_PORTAL'"
+            class="p-4 rounded-2xl border border-[var(--acc-border)] bg-[var(--acc-soft)] text-xs font-bold leading-relaxed"
+            :class="isDark ? 'text-slate-200' : 'text-slate-800'"
           >
-            Anuluj
-          </button>
-          <button
-            type="button"
-            :disabled="isSavingRole || !roleDraft.label.trim()"
-            @click="handleSaveRole"
-            class="h-10 px-6 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-50 transition-all"
-          >
-            {{ isSavingRole ? 'Zapisywanie...' : (isCreatingNewRole ? 'Utwórz nową rolę' : 'Zapisz uprawnienia roli') }}
-          </button>
+            Konto z typem <strong>Portal Klienta B2B</strong> po zalogowaniu widzi wyłącznie Portal Klienta — a założone przez klienta zgłoszenie trafia bezpośrednio do działu <strong>Serwis</strong>.
+          </div>
+
+          <!-- MATRYCA MOŻLIWOŚCI W KAŻDYM Z 10 PANELI -->
+          <div v-else class="space-y-2.5">
+            <div
+              v-for="mod in SYSTEM_MODULES_SCHEMA"
+              :key="mod.key"
+              class="rounded-2xl border p-3.5 transition-colors"
+              :class="roleDraft.permissions?.[mod.key]?.view
+                ? (isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-2xs')
+                : (isDark ? 'bg-slate-900/40 border-slate-800/80 opacity-65' : 'bg-slate-100/70 border-slate-200/70 opacity-70')"
+            >
+              <div class="flex items-center justify-between gap-2 mb-2.5">
+                <label class="flex items-center gap-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    :disabled="isEditingLockedDev"
+                    :checked="Boolean(roleDraft.permissions?.[mod.key]?.view)"
+                    @change="toggleModuleView(mod.key, $event.target.checked)"
+                    class="w-4 h-4 rounded accent-[var(--acc)]"
+                  />
+                  <span class="text-xs font-black uppercase tracking-wider" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                    {{ mod.label }}
+                  </span>
+                </label>
+
+                <button
+                  v-if="!isEditingLockedDev"
+                  type="button"
+                  @click="toggleAllActionsInModule(mod)"
+                  class="text-[10px] font-extrabold text-[var(--acc)] hover:underline cursor-pointer"
+                >
+                  {{ areAllModuleActionsOn(mod) ? 'Odznacz moduł' : 'Wszystkie w module' }}
+                </button>
+              </div>
+
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  v-for="act in mod.actions"
+                  :key="act.key"
+                  type="button"
+                  :disabled="isEditingLockedDev"
+                  @click="toggleModuleAction(mod.key, act.key)"
+                  class="px-2.5 py-1.5 rounded-xl border text-[10.5px] font-bold transition-all cursor-pointer disabled:cursor-default flex items-center gap-1.5"
+                  :class="roleDraft.permissions?.[mod.key]?.[act.key]
+                    ? 'border-[var(--acc)] bg-[var(--acc-soft)] text-[var(--acc)] font-black'
+                    : (isDark ? 'border-slate-800 bg-[#0b1120] text-slate-400 hover:border-slate-700' : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-white')"
+                >
+                  <span class="w-1.5 h-1.5 rounded-full" :class="roleDraft.permissions?.[mod.key]?.[act.key] ? 'bg-[var(--acc)]' : 'bg-slate-400/50'"></span>
+                  <span>{{ act.label }}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Zapis roli -->
+          <div v-if="!isEditingLockedDev" class="pt-3 border-t flex items-center justify-end gap-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-200'">
+            <button
+              v-if="isCreatingNewRole"
+              type="button"
+              @click="selectRoleForEdit(authStore.rolesList[1] || authStore.rolesList[0])"
+              class="h-10 px-4 rounded-xl border text-xs font-extrabold cursor-pointer"
+              :class="isDark ? 'border-slate-700 text-slate-300' : 'border-slate-200 bg-white text-slate-600'"
+            >
+              Anuluj
+            </button>
+            <button
+              type="button"
+              :disabled="isSavingRole || !roleDraft.label.trim()"
+              @click="handleSaveRole"
+              class="h-10 px-6 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-50 transition-all"
+            >
+              {{ isSavingRole ? 'Zapisywanie...' : (isCreatingNewRole ? 'Utwórz nową rolę' : 'Zapisz uprawnienia roli') }}
+            </button>
+          </div>
         </div>
       </div>
     </div>
 
     <!-- =================================================================== -->
-    <!-- ZAKŁADKA B: KONTA UŻYTKOWNIKÓW (ZMIANA RÓL, RESET HASEŁ, PODGLĄD)    -->
+    <!-- ZAKŁADKA B: KONTA UŻYTKOWNIKÓW (FILTR DZIAŁU, ROLA, PODGLĄD)        -->
     <!-- =================================================================== -->
     <div v-else class="space-y-4">
       <div
@@ -344,11 +499,22 @@
           <input
             v-model="userSearchQuery"
             type="search"
-            placeholder="Szukaj po adresie e-mail, loginie lub roli..."
+            placeholder="Szukaj po adresie e-mail, loginie, dziale lub roli..."
             class="w-full h-9 px-3.5 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)]"
             :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
           />
         </div>
+
+        <select
+          v-model="userDeptFilter"
+          class="h-9 px-3 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+          :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-700'"
+        >
+          <option value="ALL">Wszystkie działy</option>
+          <option v-for="d in authStore.departmentsList" :key="'udf_' + d.dept_key" :value="d.dept_key">
+            Dział: {{ d.name }}
+          </option>
+        </select>
 
         <select
           v-model="userRoleFilter"
@@ -380,8 +546,13 @@
         >
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
-              <div class="text-xs font-black truncate" :class="isDark ? 'text-white' : 'text-slate-900'">
-                {{ formatAccountName(u.email) }}
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-xs font-black truncate" :class="isDark ? 'text-white' : 'text-slate-900'">
+                  {{ formatAccountName(u.email) }}
+                </span>
+                <span class="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)]">
+                  {{ getUserDeptName(u.role) }}
+                </span>
               </div>
               <div class="text-[10.5px] font-mono text-slate-400 truncate">{{ u.email }}</div>
             </div>
@@ -403,7 +574,9 @@
               class="h-9 px-2.5 rounded-xl border text-xs font-black focus:outline-none focus:border-[var(--acc)] disabled:opacity-60"
               :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
             >
-              <option v-for="r in authStore.rolesList" :key="r.role_key" :value="r.role_key">{{ r.label }}</option>
+              <optgroup v-for="grp in allDeptRoleGroups" :key="grp.dept.dept_key" :label="grp.dept.name">
+                <option v-for="r in grp.roles" :key="r.role_key" :value="r.role_key">{{ r.label }}</option>
+              </optgroup>
             </select>
 
             <button
@@ -435,8 +608,9 @@
           <thead class="border-b text-[10px] font-black uppercase tracking-widest" :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'">
             <tr>
               <th class="py-3 px-4">Użytkownik / E-mail</th>
-              <th class="py-3 px-3 w-56">Przypisana Rola</th>
-              <th class="py-3 px-3 w-40">Zakres paneli</th>
+              <th class="py-3 px-3 w-40">Dział</th>
+              <th class="py-3 px-3 w-60">Przypisana Rola</th>
+              <th class="py-3 px-3 w-36">Zakres paneli</th>
               <th class="py-3 px-3 w-28">Status</th>
               <th class="py-3 px-3 w-36">Hasło / Logowanie</th>
               <th class="py-3 px-4 w-56 text-right">Akcje DEV</th>
@@ -457,6 +631,12 @@
               </td>
 
               <td class="py-3 px-3">
+                <span class="px-2.5 py-1 rounded-lg border border-[var(--acc-border)] bg-[var(--acc-soft)] text-[var(--acc)] text-[10px] font-black uppercase tracking-wider inline-block truncate max-w-[145px]">
+                  {{ getUserDeptName(u.role) }}
+                </span>
+              </td>
+
+              <td class="py-3 px-3">
                 <select
                   :value="u.role"
                   :disabled="isOwnDevAccount(u.email)"
@@ -464,15 +644,17 @@
                   class="w-full h-8 px-2.5 rounded-xl border text-[11px] font-black focus:outline-none focus:border-[var(--acc)] cursor-pointer disabled:opacity-60"
                   :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
                 >
-                  <option v-for="r in authStore.rolesList" :key="r.role_key" :value="r.role_key">
-                    {{ r.label }} ({{ r.role_key }})
-                  </option>
+                  <optgroup v-for="grp in allDeptRoleGroups" :key="grp.dept.dept_key" :label="grp.dept.name">
+                    <option v-for="r in grp.roles" :key="r.role_key" :value="r.role_key">
+                      {{ r.label }} ({{ r.role_key }})
+                    </option>
+                  </optgroup>
                 </select>
               </td>
 
               <td class="py-3 px-3">
                 <span
-                  class="px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold inline-block max-w-[145px] truncate"
+                  class="px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold inline-block max-w-[135px] truncate"
                   :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'"
                   :title="u.allowed_panels || '@ROLE'"
                 >
@@ -510,7 +692,7 @@
                     type="button"
                     @click="triggerDiscordPreview({ role: u.role, panels: u.allowed_panels, targetEmail: u.email })"
                     class="px-2.5 py-1.5 rounded-lg border border-[var(--acc-border)] bg-[var(--acc-soft)] text-[var(--acc)] hover:bg-[var(--acc)] hover:text-white text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors"
-                    title="Podejrzyj aplikację z dokładnymi uprawnieniami i tożsamością tego użytkownika"
+                    title="Podejrzyj aplikację z dokładnymi uprawnieniami i działem tego użytkownika"
                   >
                     👁 Podgląd
                   </button>
@@ -550,8 +732,110 @@
       </div>
     </div>
 
-    <!-- MODAL TWORZENIA / EDYCJI KONTA UŻYTKOWNIKA -->
+    <!-- =================================================================== -->
+    <!-- MODAL TWORZENIA / EDYCJI DZIAŁU ORGANIZACJI                         -->
+    <!-- =================================================================== -->
     <Teleport to="body">
+      <div
+        v-if="showDeptModal"
+        @click.self="showDeptModal = false"
+        class="fixed inset-0 z-[36500] bg-slate-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 font-sans animate-fadeIn"
+      >
+        <form
+          @submit.prevent="handleSaveDepartment"
+          class="rounded-t-3xl sm:rounded-3xl shadow-2xl border w-full max-w-md max-h-[90dvh] overflow-y-auto p-5 sm:p-6 space-y-4"
+          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+          style="padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));"
+        >
+          <div class="flex items-center justify-between border-b pb-3" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+            <h3 class="text-sm font-black uppercase tracking-wider">
+              {{ deptForm.isEditing ? `Edycja działu (${deptForm.dept_key})` : 'Nowy dział w organizacji' }}
+            </h3>
+            <button type="button" @click="showDeptModal = false" class="w-8 h-8 rounded-xl border text-slate-400 font-black cursor-pointer" :class="isDark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'">✕</button>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <input
+              type="color"
+              v-model="deptForm.color_hex"
+              class="w-10 h-10 rounded-xl border-0 p-0.5 cursor-pointer bg-transparent shrink-0"
+              title="Kolor wyróżniający dział"
+            />
+            <div class="flex-1">
+              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Nazwa działu *</label>
+              <input
+                v-model="deptForm.name"
+                @input="onDeptNameInput"
+                type="text"
+                required
+                placeholder="np. Dział Handlowy / Księgowość / Inwestycje"
+                class="w-full h-10 px-3.5 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)]"
+                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Kod systemowy działu</label>
+            <input
+              v-model="deptForm.dept_key"
+              :disabled="deptForm.isEditing"
+              type="text"
+              required
+              placeholder="np. HANDLOWY"
+              class="w-full h-10 px-3.5 rounded-xl border font-mono text-xs font-black uppercase focus:outline-none focus:border-[var(--acc)] disabled:opacity-60"
+              :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
+            />
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Opis zakresu odpowiedzialności</label>
+            <input
+              v-model="deptForm.description"
+              type="text"
+              placeholder="Krótki opis zadań działu..."
+              class="w-full h-10 px-3.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[var(--acc)]"
+              :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
+            />
+          </div>
+
+          <label
+            v-if="deptForm.dept_key !== 'SYSTEM' && deptForm.dept_key !== 'PORTAL_B2B'"
+            class="p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer"
+            :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-200'"
+          >
+            <div>
+              <div class="text-xs font-extrabold">Odbiera zgłoszenia od Koordynatora Infolinii</div>
+              <div class="text-[10.5px] text-slate-400">Pozwala przekierować zgłoszenie ZGL bezpośrednio na ten dział.</div>
+            </div>
+            <input
+              type="checkbox"
+              :checked="deptForm.is_ticket_target !== 'NIE'"
+              @change="deptForm.is_ticket_target = $event.target.checked ? 'TAK' : 'NIE'"
+              class="w-4 h-4 rounded accent-[var(--acc)] shrink-0"
+            />
+          </label>
+
+          <div class="pt-3 border-t flex items-center justify-between gap-2" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+            <button
+              v-if="deptForm.isEditing && deptForm.dept_key !== 'SYSTEM' && deptForm.dept_key !== 'SERWIS'"
+              type="button"
+              @click="promptDeleteDepartment"
+              class="h-10 px-3.5 rounded-xl border border-rose-500/35 bg-rose-500/10 hover:bg-rose-600 text-rose-500 hover:text-white text-xs font-black uppercase cursor-pointer transition-colors"
+            >
+              Usuń dział
+            </button>
+            <div class="flex items-center gap-2 ml-auto">
+              <button type="button" @click="showDeptModal = false" class="h-10 px-4 rounded-xl border text-xs font-extrabold cursor-pointer" :class="isDark ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'">Anuluj</button>
+              <button type="submit" :disabled="isSavingDept" class="h-10 px-6 rounded-xl bg-[var(--acc)] text-white text-xs font-black uppercase tracking-wider cursor-pointer disabled:opacity-50">
+                {{ isSavingDept ? 'Zapisywanie...' : 'Zapisz dział' }}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <!-- MODAL TWORZENIA / EDYCJI KONTA UŻYTKOWNIKA -->
       <div
         v-if="showUserEditModal"
         @click.self="showUserEditModal = false"
@@ -583,16 +867,20 @@
             />
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Rola systemowa</label>
+              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Dział i Rola systemowa</label>
               <select
                 v-model="userModalForm.role"
                 :disabled="isOwnDevAccount(userModalForm.email) && Boolean(userModalForm.id)"
                 class="w-full h-10 px-3 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)]"
                 :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
               >
-                <option v-for="r in authStore.rolesList" :key="r.role_key" :value="r.role_key">{{ r.label }}</option>
+                <optgroup v-for="grp in allDeptRoleGroups" :key="grp.dept.dept_key" :label="grp.dept.name">
+                  <option v-for="r in grp.roles" :key="r.role_key" :value="r.role_key">
+                    {{ r.label }}
+                  </option>
+                </optgroup>
               </select>
             </div>
 
@@ -624,7 +912,6 @@
             />
           </div>
 
-          <!-- Tryb widocznych paneli dla tego użytkownika -->
           <div class="space-y-2">
             <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400">Widoczne panele nawigacji</label>
             <select
@@ -633,7 +920,7 @@
               :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
             >
               <option value="ROLE">Zgodnie z matrycą przypisanej roli (Zalecane)</option>
-              <option value="ALL">Pełny dostęp do wszystkich paneli (@ALL)</option>
+              <option value="ALL">Indywidualne nadpisanie: Pełny dostęp (@ALL)</option>
               <option value="CUSTOM">Indywidualna lista paneli dla tej osoby...</option>
             </select>
 
@@ -686,11 +973,24 @@ const authStore = useAuthStore()
 const { isDark, activeAccentHex } = useModalIntelligence()
 
 const activeSubTab = ref('roles')
+const selectedDeptFilter = ref('ALL')
 const isCreatingNewRole = ref(false)
 const isSavingRole = ref(false)
+const isSavingDept = ref(false)
 const isSavingUser = ref(false)
 
+const showDeptModal = ref(false)
+const deptForm = ref({
+  isEditing: false,
+  dept_key: '',
+  name: '',
+  color_hex: '#58b347',
+  description: '',
+  is_ticket_target: 'TAK'
+})
+
 const userSearchQuery = ref('')
+const userDeptFilter = ref('ALL')
 const userRoleFilter = ref('ALL')
 const showUserEditModal = ref(false)
 
@@ -700,6 +1000,111 @@ const executeIamConfirm = () => {
   iamConfirm.value.show = false
 }
 
+const getDeptName = (deptKey) =>
+  authStore.departmentsMap[String(deptKey || '').toUpperCase()]?.name || deptKey || 'SERWIS'
+
+const getUserDeptKey = (roleKey) =>
+  authStore.rolesMap[String(roleKey || '').toUpperCase()]?.department_key || 'SERWIS'
+
+const getUserDeptName = (roleKey) =>
+  getDeptName(getUserDeptKey(roleKey))
+
+const selectedDeptObj = computed(() =>
+  selectedDeptFilter.value !== 'ALL' ? authStore.departmentsMap[selectedDeptFilter.value] || null : null
+)
+
+const countRolesInDept = (deptKey) =>
+  authStore.rolesList.filter(r => String(r.department_key || 'SERWIS').toUpperCase() === deptKey).length
+
+const allDeptRoleGroups = computed(() =>
+  authStore.departmentsList.map(dept => ({
+    dept,
+    roles: authStore.rolesList.filter(r => String(r.department_key || 'SERWIS').toUpperCase() === dept.dept_key)
+  }))
+)
+
+const visibleDeptRoleGroups = computed(() => {
+  if (selectedDeptFilter.value === 'ALL') return allDeptRoleGroups.value
+  return allDeptRoleGroups.value.filter(g => g.dept.dept_key === selectedDeptFilter.value)
+})
+
+const selectDepartmentFilter = (deptKey) => {
+  selectedDeptFilter.value = deptKey
+  const firstInDept = authStore.rolesList.find(r => String(r.department_key || 'SERWIS').toUpperCase() === deptKey)
+  if (firstInDept) selectRoleForEdit(firstInDept)
+}
+
+// --- ZARZĄDZANIE DZIAŁAMI ---
+const openDepartmentModal = (dept = null) => {
+  if (!dept) {
+    deptForm.value = {
+      isEditing: false,
+      dept_key: '',
+      name: '',
+      color_hex: activeAccentHex.value || '#58b347',
+      description: '',
+      is_ticket_target: 'TAK'
+    }
+  } else {
+    deptForm.value = {
+      isEditing: true,
+      dept_key: dept.dept_key,
+      name: dept.name,
+      color_hex: dept.color_hex || '#58b347',
+      description: dept.description || '',
+      is_ticket_target: dept.is_ticket_target === 'NIE' ? 'NIE' : 'TAK'
+    }
+  }
+  showDeptModal.value = true
+}
+
+const onDeptNameInput = () => {
+  if (deptForm.value.isEditing) return
+  deptForm.value.dept_key = String(deptForm.value.name || '')
+    .replace(/[łŁ]/g, 'L')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 20)
+}
+
+const handleSaveDepartment = async () => {
+  if (!deptForm.value.name.trim()) return
+  isSavingDept.value = true
+  try {
+    const saved = await authStore.saveDepartment(deptForm.value)
+    showDeptModal.value = false
+    if (saved?.dept_key) selectedDeptFilter.value = saved.dept_key
+    emit('notify', `Zapisano dział „${deptForm.value.name}”!`)
+  } catch (err) {
+    emit('notify', err?.message || 'Błąd zapisu działu.')
+  } finally {
+    isSavingDept.value = false
+  }
+}
+
+const promptDeleteDepartment = () => {
+  const key = deptForm.value.dept_key
+  const name = deptForm.value.name
+  showDeptModal.value = false
+  iamConfirm.value = {
+    show: true,
+    message: `Usunąć dział „${name}” (${key})? Przypisane do niego role zostaną przeniesione do działu SERWIS.`,
+    onConfirm: async () => {
+      try {
+        await authStore.deleteDepartment(key, 'SERWIS')
+        selectedDeptFilter.value = 'ALL'
+        emit('notify', `Usunięto dział ${name}.`)
+      } catch (err) {
+        emit('notify', err?.message || 'Błąd usuwania działu.')
+      }
+    }
+  }
+}
+
+// --- ZARZĄDZANIE ROLAMI W DZIAŁACH ---
 const ensureCompletePermissions = (rawPerms = {}) => {
   const base = createPermissionsPreset('CLIENT')
   SYSTEM_MODULES_SCHEMA.forEach(mod => {
@@ -714,13 +1119,14 @@ const ensureCompletePermissions = (rawPerms = {}) => {
 }
 
 const roleDraft = ref({
-  role_key: 'TECHNICIAN',
-  label: 'Inżynier Serwisu (Technik)',
+  role_key: 'KOORDYNATOR',
+  label: 'Koordynator Infolinii',
+  department_key: 'INFOLINIA',
   portal_type: 'INTERNAL',
-  level: 5,
-  color_hex: '#10b981',
-  is_system: 'TAK',
-  permissions: createPermissionsPreset('TECHNICIAN')
+  level: 3,
+  color_hex: '#d97706',
+  is_system: 'NIE',
+  permissions: createPermissionsPreset('KOORDYNATOR')
 })
 
 const isEditingLockedDev = computed(() =>
@@ -733,6 +1139,7 @@ const selectRoleForEdit = (r) => {
   roleDraft.value = {
     role_key: r.role_key,
     label: r.label || r.role_key,
+    department_key: r.department_key || 'SERWIS',
     portal_type: r.portal_type === 'CLIENT_PORTAL' ? 'CLIENT_PORTAL' : 'INTERNAL',
     level: r.level ?? 5,
     color_hex: r.color_hex || '#58b347',
@@ -743,23 +1150,56 @@ const selectRoleForEdit = (r) => {
   }
 }
 
-const startCreateNewRole = (basePerms = null, baseLabel = '') => {
+const resolveDefaultTargetDeptForNewRole = () => {
+  if (selectedDeptFilter.value !== 'ALL' && selectedDeptFilter.value !== 'SYSTEM') {
+    return selectedDeptFilter.value
+  }
+  return 'INFOLINIA'
+}
+
+const startCreateNewRole = (basePerms = null, baseLabel = '', forceLevel = 4) => {
+  const targetDept = resolveDefaultTargetDeptForNewRole()
+  const deptColor = authStore.departmentsMap[targetDept]?.color_hex || activeAccentHex.value || '#58b347'
   isCreatingNewRole.value = true
   roleDraft.value = {
     role_key: '',
     label: baseLabel,
-    portal_type: 'INTERNAL',
-    level: 4,
-    color_hex: activeAccentHex.value || '#58b347',
+    department_key: targetDept,
+    portal_type: targetDept === 'PORTAL_B2B' ? 'CLIENT_PORTAL' : 'INTERNAL',
+    level: forceLevel,
+    color_hex: deptColor,
     is_system: 'NIE',
     permissions: basePerms ? ensureCompletePermissions(basePerms) : createPermissionsPreset('EMPLOYEE')
   }
+  if (baseLabel) onRoleLabelInput()
+}
+
+const startCreateDeptAdmin = () => {
+  const targetDept = resolveDefaultTargetDeptForNewRole()
+  const deptName = getDeptName(targetDept)
+  const preset = targetDept === 'INFOLINIA' ? createPermissionsPreset('KOORDYNATOR') : createPermissionsPreset('DISPATCHER')
+  startCreateNewRole(preset, `Admin — ${deptName}`, 1)
 }
 
 const cloneCurrentRole = () => {
   const copyPerms = JSON.parse(JSON.stringify(roleDraft.value.permissions || {}))
-  startCreateNewRole(copyPerms, `${roleDraft.value.label} (Kopia)`)
+  isCreatingNewRole.value = true
+  roleDraft.value = {
+    ...roleDraft.value,
+    role_key: '',
+    label: `${roleDraft.value.label} (Kopia)`,
+    is_system: 'NIE',
+    permissions: ensureCompletePermissions(copyPerms)
+  }
   onRoleLabelInput()
+}
+
+const onRoleDeptChange = () => {
+  if (roleDraft.value.department_key === 'PORTAL_B2B') {
+    roleDraft.value.portal_type = 'CLIENT_PORTAL'
+  } else if (roleDraft.value.portal_type === 'CLIENT_PORTAL') {
+    roleDraft.value.portal_type = 'INTERNAL'
+  }
 }
 
 const onRoleLabelInput = () => {
@@ -771,7 +1211,7 @@ const onRoleLabelInput = () => {
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
-    .slice(0, 24)
+    .slice(0, 26)
 }
 
 const applyPresetToDraft = (presetId) => {
@@ -818,7 +1258,7 @@ const handleSaveRole = async () => {
     const saved = await authStore.saveRole(roleDraft.value)
     isCreatingNewRole.value = false
     if (saved) selectRoleForEdit(saved)
-    emit('notify', `Zapisano rolę „${roleDraft.value.label}” i zaktualizowano matrycę!`)
+    emit('notify', `Zapisano rolę „${roleDraft.value.label}” w dziale ${getDeptName(roleDraft.value.department_key)}!`)
   } catch (err) {
     emit('notify', err?.message || 'Błąd zapisu roli.')
   } finally {
@@ -830,12 +1270,12 @@ const promptDeleteRole = () => {
   const targetKey = roleDraft.value.role_key
   iamConfirm.value = {
     show: true,
-    message: `Usunąć własną rolę „${roleDraft.value.label}” (${targetKey})? Konta z tą rolą zostaną przełączone na EMPLOYEE.`,
+    message: `Usunąć rolę „${roleDraft.value.label}” (${targetKey})? Konta przypisane do tej roli zostaną przełączone na EMPLOYEE.`,
     onConfirm: async () => {
       try {
         await authStore.deleteRole(targetKey, 'EMPLOYEE')
         selectRoleForEdit(authStore.rolesList[1] || authStore.rolesList[0])
-        emit('notify', `Usunięto rolę ${targetKey}.`)
+        emit('notify', `Usunięto rolę ${targetKey} (zapisano kopię w Koszu).`)
       } catch (err) {
         emit('notify', err?.message || 'Nie udało się usunąć roli.')
       }
@@ -843,10 +1283,10 @@ const promptDeleteRole = () => {
   }
 }
 
-// --- PODGLĄD APLIKACJI JAKO ROLA / UŻYTKOWNIK (DISCORD STYLE) ---
+// --- PODGLĄD APLIKACJI JAKO ROLA / UŻYTKOWNIK ---
 const triggerDiscordPreview = (payload) => {
   authStore.startRolePreview(payload, 'settings')
-  emit('notify', `Włączono podgląd aplikacji jako: ${payload.targetEmail || payload.role}`)
+  emit('notify', `Włączono podgląd widoku: ${payload.targetEmail || payload.role}`)
 }
 
 // --- ZARZĄDZANIE KONTAMI UŻYTKOWNIKÓW ---
@@ -859,17 +1299,20 @@ const countUsersWithRole = (roleKey) =>
 const filteredUsers = computed(() => {
   const q = userSearchQuery.value.trim().toLowerCase()
   return (authStore.iamUsers || []).filter(u => {
+    const uDept = getUserDeptKey(u.role)
+    if (userDeptFilter.value !== 'ALL' && uDept !== userDeptFilter.value) return false
     if (userRoleFilter.value !== 'ALL' && String(u.role).toUpperCase() !== userRoleFilter.value) return false
     if (!q) return true
     const nice = formatAccountName(u.email).toLowerCase()
-    return u.email.toLowerCase().includes(q) || nice.includes(q) || String(u.role).toLowerCase().includes(q)
+    const deptName = getDeptName(uDept).toLowerCase()
+    return u.email.toLowerCase().includes(q) || nice.includes(q) || String(u.role).toLowerCase().includes(q) || deptName.includes(q)
   })
 })
 
 const formatPanelsBadge = (rawPanels) => {
   const clean = String(rawPanels || '').trim()
   if (!clean || clean === '*' || clean.toUpperCase() === '@ROLE') return 'Wg matrycy roli'
-  if (clean.toUpperCase() === '@ALL') return 'Pełny (@ALL)'
+  if (clean.toUpperCase() === '@ALL') return 'Nadpisanie: @ALL'
   return clean
 }
 
@@ -879,7 +1322,7 @@ const quickChangeUserRole = async (userRow, nextRole) => {
       ...userRow,
       role: nextRole
     })
-    emit('notify', `Zmieniono rolę dla ${userRow.email} → ${nextRole}`)
+    emit('notify', `Zmieniono rolę dla ${userRow.email} → ${nextRole} (${getUserDeptName(nextRole)})`)
   } catch (err) {
     emit('notify', err?.message || 'Błąd zmiany roli użytkownika.')
   }
@@ -901,7 +1344,7 @@ const toggleUserStatus = async (userRow) => {
 const userModalForm = ref({
   id: '',
   email: '',
-  role: 'TECHNICIAN',
+  role: 'CALL_CENTER',
   status: 'ACTIVE',
   new_password: '',
   panelsMode: 'ROLE',
@@ -913,16 +1356,16 @@ const openUserModal = (u = null) => {
     userModalForm.value = {
       id: '',
       email: '',
-      role: 'TECHNICIAN',
+      role: 'CALL_CENTER',
       status: 'ACTIVE',
       new_password: '',
       panelsMode: 'ROLE',
-      customPanelsArr: ['map', 'stations', 'tickets', 'schedule', 'storage']
+      customPanelsArr: ['tickets', 'stations', 'clients', 'map']
     }
   } else {
     const rawP = String(u.allowed_panels || '').trim()
     let pMode = 'ROLE'
-    let customArr = ['map', 'tickets', 'schedule']
+    let customArr = ['tickets', 'stations', 'clients', 'map']
     if (rawP.toUpperCase() === '@ALL') {
       pMode = 'ALL'
     } else if (rawP && rawP !== '*' && rawP.toUpperCase() !== '@ROLE') {
@@ -1011,7 +1454,7 @@ onMounted(async () => {
   window.addEventListener('ekoen:open-iam-role', handleFocusRoleEvent)
   await authStore.fetchIamData(authStore.iamUsers.length > 0)
 
-  let initialKey = 'TECHNICIAN'
+  let initialKey = 'KOORDYNATOR'
   try {
     const fromPreview = sessionStorage.getItem('ekoen_iam_focus_role')
     if (fromPreview) {

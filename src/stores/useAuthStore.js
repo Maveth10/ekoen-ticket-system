@@ -2,14 +2,16 @@ import { idbClearAllCache } from '../composables/storageShield'
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 
-// Domyślne poziomy dostępu (im niższy numer, tym wyższe uprawnienia; 0 = DEV)
+// Domyślne poziomy dostępu (0 = DEV; 1 = Admin Działu; 2 = Manager; 3 = Dyspozytor/Koordynator...)
 export const ROLE_LEVELS = {
   DEV: 0,
   ADMIN: 1,
   MANAGER: 2,
   DISPATCHER: 3,
-  HOTLINE: 4,
+  KOORDYNATOR: 3,
   AUDITOR: 4,
+  HOTLINE: 5,
+  CALL_CENTER: 5,
   TECHNICIAN: 5,
   SUBCONTRACTOR: 6,
   EMPLOYEE: 6,
@@ -18,7 +20,14 @@ export const ROLE_LEVELS = {
   CLIENT: 12
 }
 
-// Kompletna matryca 10 modułów i ich uprawnień szczegółowych (używana w Kreatorze Ról DEV oraz w panelach)
+export const DEFAULT_SYSTEM_DEPARTMENTS = [
+  { dept_key: 'SYSTEM', name: 'System / Administracja DEV', color_hex: '#58b347', description: 'Nadrzędny nadzór techniczny i architektura aplikacji.', is_ticket_target: 'NIE', is_system: 'TAK' },
+  { dept_key: 'INFOLINIA', name: 'Infolinia i Obsługa Zgłoszeń', color_hex: '#d97706', description: 'Call Center (przyjmowanie zgłoszeń) oraz Koordynator (rozdzielanie na działy).', is_ticket_target: 'TAK', is_system: 'TAK' },
+  { dept_key: 'SERWIS', name: 'Dział Serwisu i Techniki', color_hex: '#10b981', description: 'Weryfikacja zgłoszeń serwisowych, zlecenia EKOEN / Axon, grafik, magazyn i biling.', is_ticket_target: 'TAK', is_system: 'TAK' },
+  { dept_key: 'PORTAL_B2B', name: 'Portal Klienta B2B', color_hex: '#0284c7', description: 'Zewnętrzne konta klientów i operatorów stacji ładowania.', is_ticket_target: 'NIE', is_system: 'TAK' }
+]
+
+// Matryca 10 modułów i ich uprawnień szczegółowych
 export const SYSTEM_MODULES_SCHEMA = [
   {
     key: 'map',
@@ -64,12 +73,13 @@ export const SYSTEM_MODULES_SCHEMA = [
   },
   {
     key: 'tickets',
-    label: 'Centrum Zgłoszeń (Axon + EKOEN)',
+    label: 'Centrum Zgłoszeń i Zleceń',
     actions: [
       { key: 'view', label: 'Widok panelu' },
-      { key: 'create', label: 'Zakładanie zgłoszeń' },
-      { key: 'directCreate', label: 'Zlecenia bez weryfikacji' },
-      { key: 'verify', label: 'Weryfikacja zgłoszeń (Triage)' },
+      { key: 'create', label: 'Zakładanie zgłoszeń (ZGL)' },
+      { key: 'hotlineTriage', label: 'Koordynator Infolinii (Rozdział na działy)' },
+      { key: 'verify', label: 'Weryfikacja działowa (Akceptacja → Zlecenie)' },
+      { key: 'directCreate', label: 'Tworzenie zleceń bez weryfikacji' },
       { key: 'edit', label: 'Diagnoza i zmiana statusu' },
       { key: 'groupActions', label: 'Akcje Grupowe (GT)' },
       { key: 'delete', label: 'Usuwanie zleceń' }
@@ -148,13 +158,21 @@ export const createPermissionsPreset = (presetType = 'EMPLOYEE') => {
       mod.actions.forEach(act => { perms[mod.key][act.key] = true })
     })
     perms.tickets.groupActions = false
+    perms.tickets.hotlineTriage = false
     perms.technicians.delete = false
     return perms
   }
-  if (presetType === 'HOTLINE') {
+  if (presetType === 'CALL_CENTER' || presetType === 'HOTLINE') {
     perms.map.view = true
     perms.stations.view = true
-    perms.tickets.view = true; perms.tickets.create = true; perms.tickets.directCreate = false; perms.tickets.edit = true
+    perms.tickets.view = true; perms.tickets.create = true; perms.tickets.directCreate = false; perms.tickets.hotlineTriage = false; perms.tickets.verify = false
+    perms.clients.view = true; perms.clients.create = true
+    return perms
+  }
+  if (presetType === 'KOORDYNATOR') {
+    perms.map.view = true
+    perms.stations.view = true; perms.stations.edit = true
+    perms.tickets.view = true; perms.tickets.create = true; perms.tickets.directCreate = false; perms.tickets.hotlineTriage = true; perms.tickets.verify = false; perms.tickets.edit = true
     perms.clients.view = true; perms.clients.create = true; perms.clients.edit = true
     perms.schedule.view = true
     perms.offers.view = true; perms.offers.requestFromTicket = true
@@ -194,21 +212,33 @@ export const createPermissionsPreset = (presetType = 'EMPLOYEE') => {
 }
 
 export const DEFAULT_SYSTEM_ROLES = [
-  { role_key: 'DEV', label: 'Developer (L0)', portal_type: 'INTERNAL', level: 0, color_hex: '#58b347', default_panels: '*', permissions: createPermissionsPreset('FULL'), is_system: 'TAK' },
-  { role_key: 'ADMIN', label: 'Administrator (L1)', portal_type: 'INTERNAL', level: 1, color_hex: '#0284c7', default_panels: '*', permissions: createPermissionsPreset('FULL'), is_system: 'TAK' },
-  { role_key: 'MANAGER', label: 'Manager Serwisu', portal_type: 'INTERNAL', level: 2, color_hex: '#7c3aed', default_panels: '*', permissions: createPermissionsPreset('FULL'), is_system: 'TAK' },
-  { role_key: 'DISPATCHER', label: 'Dyspozytor / Koordynator', portal_type: 'INTERNAL', level: 3, color_hex: '#2563eb', default_panels: '*', permissions: createPermissionsPreset('DISPATCHER'), is_system: 'TAK' },
-  { role_key: 'HOTLINE', label: 'Infolinia / Helpdesk', portal_type: 'INTERNAL', level: 4, color_hex: '#d97706', default_panels: 'map,stations,tickets,clients,schedule,offers', permissions: createPermissionsPreset('HOTLINE'), is_system: 'TAK' },
-  { role_key: 'AUDITOR', label: 'Audytor (Podgląd)', portal_type: 'INTERNAL', level: 4, color_hex: '#64748b', default_panels: '*', permissions: createPermissionsPreset('AUDITOR'), is_system: 'TAK' },
-  { role_key: 'TECHNICIAN', label: 'Inżynier Serwisu (Technik)', portal_type: 'INTERNAL', level: 5, color_hex: '#10b981', default_panels: 'map,stations,technicians,storage,tickets,schedule,billings', permissions: createPermissionsPreset('TECHNICIAN'), is_system: 'TAK' },
-  { role_key: 'SUBCONTRACTOR', label: 'Podwykonawca', portal_type: 'INTERNAL', level: 6, color_hex: '#0d9488', default_panels: 'map,stations,storage,tickets,schedule', permissions: createPermissionsPreset('SUBCONTRACTOR'), is_system: 'TAK' },
-  { role_key: 'EMPLOYEE', label: 'Pracownik Wewnętrzny', portal_type: 'INTERNAL', level: 6, color_hex: '#475569', default_panels: 'map,stations,technicians,storage,tickets,clients,schedule', permissions: createPermissionsPreset('EMPLOYEE'), is_system: 'TAK' },
-  { role_key: 'CLIENT VIP', label: 'Klient B2B VIP', portal_type: 'CLIENT_PORTAL', level: 10, color_hex: '#eab308', default_panels: '', permissions: createPermissionsPreset('CLIENT'), is_system: 'TAK' },
-  { role_key: 'CLIENT REGULAR', label: 'Klient B2B Stały', portal_type: 'CLIENT_PORTAL', level: 11, color_hex: '#38bdf8', default_panels: '', permissions: createPermissionsPreset('CLIENT'), is_system: 'TAK' },
-  { role_key: 'CLIENT', label: 'Klient B2B', portal_type: 'CLIENT_PORTAL', level: 12, color_hex: '#94a3b8', default_panels: '', permissions: createPermissionsPreset('CLIENT'), is_system: 'TAK' }
+  { role_key: 'DEV', label: 'Developer (L0)', department_key: 'SYSTEM', portal_type: 'INTERNAL', level: 0, color_hex: '#58b347', default_panels: '*', permissions: createPermissionsPreset('FULL'), is_system: 'TAK' },
+  { role_key: 'CALL_CENTER', label: 'Call Center', department_key: 'INFOLINIA', portal_type: 'INTERNAL', level: 5, color_hex: '#f59e0b', default_panels: 'tickets,stations,clients,map', permissions: createPermissionsPreset('CALL_CENTER'), is_system: 'NIE' },
+  { role_key: 'KOORDYNATOR', label: 'Koordynator Infolinii', department_key: 'INFOLINIA', portal_type: 'INTERNAL', level: 3, color_hex: '#d97706', default_panels: 'tickets,stations,clients,map,schedule,offers', permissions: createPermissionsPreset('KOORDYNATOR'), is_system: 'NIE' },
+  { role_key: 'ADMIN', label: 'Admin Serwisu', department_key: 'SERWIS', portal_type: 'INTERNAL', level: 1, color_hex: '#0284c7', default_panels: '*', permissions: createPermissionsPreset('FULL'), is_system: 'TAK' },
+  { role_key: 'MANAGER', label: 'Manager Serwisu', department_key: 'SERWIS', portal_type: 'INTERNAL', level: 2, color_hex: '#7c3aed', default_panels: '*', permissions: createPermissionsPreset('FULL'), is_system: 'NIE' },
+  { role_key: 'DISPATCHER', label: 'Dyspozytor Serwisu', department_key: 'SERWIS', portal_type: 'INTERNAL', level: 3, color_hex: '#2563eb', default_panels: '*', permissions: createPermissionsPreset('DISPATCHER'), is_system: 'NIE' },
+  { role_key: 'AUDITOR', label: 'Audytor (Podgląd)', department_key: 'SERWIS', portal_type: 'INTERNAL', level: 4, color_hex: '#64748b', default_panels: '*', permissions: createPermissionsPreset('AUDITOR'), is_system: 'NIE' },
+  { role_key: 'TECHNICIAN', label: 'Inżynier Serwisu (Technik)', department_key: 'SERWIS', portal_type: 'INTERNAL', level: 5, color_hex: '#10b981', default_panels: 'map,stations,technicians,storage,tickets,schedule,billings', permissions: createPermissionsPreset('TECHNICIAN'), is_system: 'NIE' },
+  { role_key: 'SUBCONTRACTOR', label: 'Podwykonawca', department_key: 'SERWIS', portal_type: 'INTERNAL', level: 6, color_hex: '#0d9488', default_panels: 'map,stations,storage,tickets,schedule', permissions: createPermissionsPreset('SUBCONTRACTOR'), is_system: 'NIE' },
+  { role_key: 'EMPLOYEE', label: 'Pracownik Wewnętrzny', department_key: 'SERWIS', portal_type: 'INTERNAL', level: 6, color_hex: '#475569', default_panels: 'map,stations,technicians,storage,tickets,clients,schedule', permissions: createPermissionsPreset('EMPLOYEE'), is_system: 'NIE' },
+  { role_key: 'HOTLINE', label: 'Infolinia (Legacy)', department_key: 'INFOLINIA', portal_type: 'INTERNAL', level: 5, color_hex: '#d97706', default_panels: 'tickets,stations,clients,map', permissions: createPermissionsPreset('CALL_CENTER'), is_system: 'NIE' },
+  { role_key: 'CLIENT VIP', label: 'Klient B2B VIP', department_key: 'PORTAL_B2B', portal_type: 'CLIENT_PORTAL', level: 10, color_hex: '#eab308', default_panels: '', permissions: createPermissionsPreset('CLIENT'), is_system: 'NIE' },
+  { role_key: 'CLIENT REGULAR', label: 'Klient B2B Stały', department_key: 'PORTAL_B2B', portal_type: 'CLIENT_PORTAL', level: 11, color_hex: '#38bdf8', default_panels: '', permissions: createPermissionsPreset('CLIENT'), is_system: 'NIE' },
+  { role_key: 'CLIENT', label: 'Klient B2B', department_key: 'PORTAL_B2B', portal_type: 'CLIENT_PORTAL', level: 12, color_hex: '#94a3b8', default_panels: '', permissions: createPermissionsPreset('CLIENT'), is_system: 'TAK' }
 ]
 
-const ROLES_CACHE_KEY = 'EKOEN_ROLES_DEFS_V1'
+const ROLES_CACHE_KEY = 'EKOEN_ROLES_DEFS_V2'
+const DEPTS_CACHE_KEY = 'EKOEN_DEPTS_DEFS_V1'
+const PREVIEW_SESSION_KEY = 'ekoen_dev_role_preview'
+
+const inferDepartmentForRole = (roleKey, portalType = 'INTERNAL') => {
+  const rk = String(roleKey || '').toUpperCase().trim()
+  if (rk === 'DEV') return 'SYSTEM'
+  if (portalType === 'CLIENT_PORTAL' || rk.startsWith('CLIENT')) return 'PORTAL_B2B'
+  if (rk === 'CALL_CENTER' || rk === 'KOORDYNATOR' || rk === 'HOTLINE' || rk.startsWith('INFOLINIA')) return 'INFOLINIA'
+  return 'SERWIS'
+}
 
 const decodeSignedTokenPayload = (tokenStr) => {
   try {
@@ -226,6 +256,20 @@ const decodeSignedTokenPayload = (tokenStr) => {
   }
 }
 
+const buildInitialDepartmentsMap = () => {
+  const map = {}
+  DEFAULT_SYSTEM_DEPARTMENTS.forEach(d => { map[d.dept_key] = { ...d } })
+  try {
+    const cached = JSON.parse(localStorage.getItem(DEPTS_CACHE_KEY) || 'null')
+    if (cached && typeof cached === 'object') {
+      Object.entries(cached).forEach(([k, v]) => {
+        if (v && typeof v === 'object') map[k.toUpperCase()] = v
+      })
+    }
+  } catch (_) {}
+  return map
+}
+
 const buildInitialRolesMap = () => {
   const map = {}
   DEFAULT_SYSTEM_ROLES.forEach(r => { map[r.role_key] = JSON.parse(JSON.stringify(r)) })
@@ -233,14 +277,19 @@ const buildInitialRolesMap = () => {
     const cached = JSON.parse(localStorage.getItem(ROLES_CACHE_KEY) || 'null')
     if (cached && typeof cached === 'object') {
       Object.entries(cached).forEach(([k, val]) => {
-        if (val && typeof val === 'object') map[k.toUpperCase()] = val
+        if (val && typeof val === 'object') {
+          const rk = k.toUpperCase()
+          map[rk] = {
+            ...val,
+            role_key: rk,
+            department_key: val.department_key || inferDepartmentForRole(rk, val.portal_type)
+          }
+        }
       })
     }
   } catch (_) {}
   return map
 }
-
-const PREVIEW_SESSION_KEY = 'ekoen_dev_role_preview'
 
 export const useAuthStore = defineStore('auth', () => {
   const realUser = ref(null)
@@ -249,9 +298,14 @@ export const useAuthStore = defineStore('auth', () => {
   const isLoading = ref(false)
   const error = ref('')
 
+  const departmentsMap = ref(buildInitialDepartmentsMap())
   const rolesMap = ref(buildInitialRolesMap())
   const iamUsers = ref([])
   const isIamLoading = ref(false)
+
+  const persistDeptsCache = () => {
+    try { localStorage.setItem(DEPTS_CACHE_KEY, JSON.stringify(departmentsMap.value)) } catch (_) {}
+  }
 
   const persistRolesCache = () => {
     try { localStorage.setItem(ROLES_CACHE_KEY, JSON.stringify(rolesMap.value)) } catch (_) {}
@@ -260,12 +314,14 @@ export const useAuthStore = defineStore('auth', () => {
   const upsertRoleInMemory = (roleDef) => {
     if (!roleDef?.role_key) return
     const key = String(roleDef.role_key).trim().toUpperCase()
+    const deptKey = roleDef.department_key || rolesMap.value[key]?.department_key || inferDepartmentForRole(key, roleDef.portal_type)
     rolesMap.value = {
       ...rolesMap.value,
       [key]: {
         ...(rolesMap.value[key] || {}),
         ...roleDef,
-        role_key: key
+        role_key: key,
+        department_key: key === 'DEV' ? 'SYSTEM' : String(deptKey).toUpperCase()
       }
     }
     persistRolesCache()
@@ -298,7 +354,6 @@ export const useAuthStore = defineStore('auth', () => {
     if (savedPrev?.role) previewState.value = savedPrev
   } catch (_) {}
 
-  // Przywracanie sesji wyłącznie z ważnym, podpisanym tokenem
   const savedSession = localStorage.getItem('ekoen_user_session')
   const savedToken = localStorage.getItem('ekoen_auth_token') || ''
   if (savedSession) {
@@ -333,6 +388,27 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  const departmentsList = computed(() => {
+    const orderWeight = { SYSTEM: 0, INFOLINIA: 1, SERWIS: 2, PORTAL_B2B: 99 }
+    return Object.values(departmentsMap.value).sort((a, b) => {
+      const wA = orderWeight[a.dept_key] ?? 10
+      const wB = orderWeight[b.dept_key] ?? 10
+      if (wA !== wB) return wA - wB
+      return String(a.name).localeCompare(String(b.name), 'pl')
+    })
+  })
+
+  // Lista działów, na które Koordynator Infolinii może przekierować zgłoszenie (z SERWIS na 1. miejscu)
+  const ticketTargetDepartments = computed(() =>
+    departmentsList.value
+      .filter(d => d.is_ticket_target !== 'NIE' && d.dept_key !== 'SYSTEM' && d.dept_key !== 'PORTAL_B2B' && d.dept_key !== 'INFOLINIA')
+      .sort((a, b) => {
+        if (a.dept_key === 'SERWIS') return -1
+        if (b.dept_key === 'SERWIS') return 1
+        return String(a.name).localeCompare(String(b.name), 'pl')
+      })
+  )
+
   const rolesList = computed(() =>
     Object.values(rolesMap.value).sort((a, b) => (Number(a.level ?? 6) - Number(b.level ?? 6)) || String(a.label).localeCompare(String(b.label), 'pl'))
   )
@@ -347,6 +423,7 @@ export const useAuthStore = defineStore('auth', () => {
     return {
       role_key: rKey,
       label: rKey,
+      department_key: inferDepartmentForRole(rKey, 'INTERNAL'),
       portal_type: 'INTERNAL',
       level: ROLE_LEVELS[rKey] ?? 6,
       color_hex: '#58b347',
@@ -354,6 +431,16 @@ export const useAuthStore = defineStore('auth', () => {
       permissions: createPermissionsPreset('EMPLOYEE')
     }
   })
+
+  const userDepartment = computed(() => {
+    if (!user.value) return ''
+    if (userRole.value === 'DEV') return 'SYSTEM'
+    return String(activeRoleDef.value?.department_key || inferDepartmentForRole(userRole.value, activeRoleDef.value?.portal_type)).toUpperCase()
+  })
+
+  const activeDepartmentDef = computed(() =>
+    departmentsMap.value[userDepartment.value] || null
+  )
 
   const roleLevel = computed(() => {
     if (userRole.value === 'DEV') return 0
@@ -366,9 +453,74 @@ export const useAuthStore = defineStore('auth', () => {
   const isRealDev = computed(() => String(realUser.value?.role || '').trim().toUpperCase() === 'DEV')
   const isSimulatingRole = computed(() => Boolean(isRealDev.value && previewState.value?.role))
 
-  // Podczas podglądu innej roli isDev zwraca false, żeby wiernie ukryć wszystkie narzędzia DEV w widokach!
   const isDev = computed(() => !isSimulatingRole.value && userRole.value === 'DEV')
-  const isAdmin = computed(() => userRole.value === 'DEV' || userRole.value === 'ADMIN' || roleLevel.value <= 1)
+  // isAdmin oznacza Admina swojego działu (level <= 1), ale widoczność paneli i akcji zawsze wynika z matrycy tej roli!
+  const isAdmin = computed(() => isDev.value || roleLevel.value <= 1)
+
+  const isClientPortalRole = computed(() => {
+    if (!userRole.value) return false
+    if (activeRoleDef.value?.portal_type === 'CLIENT_PORTAL') return true
+    return userRole.value.startsWith('CLIENT')
+  })
+
+  // Uniwersalny sprawdzacz uprawnień z matrycy roli: tylko DEV omija matrycę!
+  const can = (moduleKey, actionKey = 'view') => {
+    if (!user.value) return false
+    if (isDev.value) return true
+    const mKey = String(moduleKey || '').trim().toLowerCase()
+    const aKey = String(actionKey || 'view').trim()
+    const perms = activeRoleDef.value?.permissions
+    if (perms && perms[mKey] && typeof perms[mKey][aKey] === 'boolean') {
+      return perms[mKey][aKey]
+    }
+    return false
+  }
+
+  const allowedPanelsList = computed(() => {
+    const raw = String(user.value?.panels || '').trim()
+    if (!raw || raw === '*' || raw.toUpperCase() === '@ROLE') return ['@ROLE']
+    if (raw.toUpperCase() === '@ALL') return ['*']
+    return raw.split(',').map(p => p.trim().toLowerCase()).filter(Boolean)
+  })
+
+  // Widoczność każdego z 10 paneli — 10 różnych Adminów Działów widzi dokładnie te panele, które mają zaznaczone w swojej roli!
+  const hasPanelAccess = (panelKey) => {
+    if (!user.value) return false
+    if (isDev.value) return true
+    const pKey = String(panelKey || '').trim().toLowerCase()
+    const rawPanels = String(user.value?.panels || '').trim()
+
+    if (rawPanels.toUpperCase() === '@ALL') return true
+    if (rawPanels && rawPanels !== '*' && rawPanels.toUpperCase() !== '@ROLE') {
+      return allowedPanelsList.value.includes(pKey)
+    }
+    return can(pKey, 'view')
+  }
+
+  // Uprawnienia modułu Ofertowania (CPQ) — ściśle wg matrycy roli
+  const offerPermissions = computed(() => {
+    if (isDev.value) {
+      return {
+        canViewPanel: true,
+        canCreate: true,
+        canEdit: true,
+        canGeneratePdf: true,
+        canManageBilling: true,
+        canEditCatalog: true,
+        canRequestFromTicket: true
+      }
+    }
+    const panelAllowed = hasPanelAccess('offers')
+    return {
+      canViewPanel: panelAllowed && can('offers', 'view'),
+      canCreate: panelAllowed && can('offers', 'create'),
+      canEdit: panelAllowed && can('offers', 'edit'),
+      canGeneratePdf: panelAllowed && can('offers', 'generatePdf'),
+      canManageBilling: panelAllowed && can('offers', 'manageBilling'),
+      canEditCatalog: panelAllowed && can('offers', 'catalog'),
+      canRequestFromTicket: !isClientPortalRole.value && can('offers', 'requestFromTicket')
+    }
+  })
 
   const startRolePreview = (roleOrPayload, returnView = '') => {
     if (!isRealDev.value) return
@@ -399,73 +551,6 @@ export const useAuthStore = defineStore('auth', () => {
     syncEffectiveUser()
     return prevReturnView
   }
-
-  const isClientPortalRole = computed(() => {
-    if (!userRole.value) return false
-    if (activeRoleDef.value?.portal_type === 'CLIENT_PORTAL') return true
-    return userRole.value.startsWith('CLIENT')
-  })
-
-  // Uniwersalny sprawdzacz uprawnień z matrycy roli: authStore.can('tickets', 'verify')
-  const can = (moduleKey, actionKey = 'view') => {
-    if (!user.value) return false
-    if (isDev.value) return true
-    const mKey = String(moduleKey || '').trim().toLowerCase()
-    const aKey = String(actionKey || 'view').trim()
-    const perms = activeRoleDef.value?.permissions
-    if (perms && perms[mKey] && typeof perms[mKey][aKey] === 'boolean') {
-      return perms[mKey][aKey]
-    }
-    return isAdmin.value
-  }
-
-  const allowedPanelsList = computed(() => {
-    const raw = String(user.value?.panels || '').trim()
-    if (!raw || raw.toUpperCase() === '@ROLE') return ['@ROLE']
-    if (raw.toUpperCase() === '@ALL') return ['*']
-    if (raw === '*') return ['*']
-    return raw.split(',').map(p => p.trim().toLowerCase()).filter(Boolean)
-  })
-
-  const hasPanelAccess = (panelKey) => {
-    if (!user.value) return false
-    if (isDev.value || userRole.value === 'ADMIN') return true
-    const pKey = String(panelKey || '').trim().toLowerCase()
-    const rawPanels = String(user.value?.panels || '').trim()
-
-    if (rawPanels.toUpperCase() === '@ALL') return true
-    // Gdy użytkownik ma indywidualną listę paneli (np. "map,tickets,schedule"), respektuj ją 1:1
-    if (rawPanels && rawPanels !== '*' && rawPanels.toUpperCase() !== '@ROLE') {
-      return allowedPanelsList.value.includes(pKey)
-    }
-    // Dla '@ROLE', pustego wpisu lub ogólnego '*' decyduje matryca aktywnej roli!
-    return can(pKey, 'view')
-  }
-
-  // Uprawnienia modułu Ofertowania (CPQ) zintegrowane z matrycą ról
-  const offerPermissions = computed(() => {
-    if (isDev.value || userRole.value === 'ADMIN') {
-      return {
-        canViewPanel: true,
-        canCreate: true,
-        canEdit: true,
-        canGeneratePdf: true,
-        canManageBilling: true,
-        canEditCatalog: true,
-        canRequestFromTicket: true
-      }
-    }
-    const panelAllowed = hasPanelAccess('offers')
-    return {
-      canViewPanel: panelAllowed && can('offers', 'view'),
-      canCreate: panelAllowed && can('offers', 'create'),
-      canEdit: panelAllowed && can('offers', 'edit'),
-      canGeneratePdf: panelAllowed && can('offers', 'generatePdf'),
-      canManageBilling: panelAllowed && can('offers', 'manageBilling'),
-      canEditCatalog: panelAllowed && can('offers', 'catalog'),
-      canRequestFromTicket: !isClientPortalRole.value && can('offers', 'requestFromTicket')
-    }
-  })
 
   const runAuthGas = (fnName, ...args) =>
     new Promise((resolve, reject) => {
@@ -519,12 +604,17 @@ export const useAuthStore = defineStore('auth', () => {
     } catch (_) {}
   }
 
-  // Cicha aktualizacja roli i matrycy uprawnień zalogowanego użytkownika
   const refreshMyPermissions = async () => {
     if (!realUser.value) return
     try {
       const res = await runAuthGas('getMyRolePermissions')
       if (res && !res.__offlineMock && res.success) {
+        if (Array.isArray(res.departments) && res.departments.length > 0) {
+          const dMap = {}
+          res.departments.forEach(d => { if (d?.dept_key) dMap[String(d.dept_key).toUpperCase()] = d })
+          departmentsMap.value = dMap
+          persistDeptsCache()
+        }
         if (res.roleDef?.role_key) upsertRoleInMemory(res.roleDef)
         if (res.role) realUser.value.role = String(res.role).trim().toUpperCase()
         if (res.panels !== undefined) realUser.value.panels = String(res.panels)
@@ -542,7 +632,7 @@ export const useAuthStore = defineStore('auth', () => {
     } catch (_) {}
   }
 
-  // --- AKCJE ZARZĄDZANIA UŻYTKOWNIKAMI I ROLAMI (DOSTĘPNE DLA REALNEGO DEV) ---
+  // --- AKCJE ZARZĄDZANIA DZIAŁAMI, ROLAMI I KONTAMI (DOSTĘPNE DLA REALNEGO DEV) ---
   const fetchIamData = async (silent = false) => {
     if (!isRealDev.value) return
     if (!silent) isIamLoading.value = true
@@ -557,12 +647,20 @@ export const useAuthStore = defineStore('auth', () => {
         }
         return
       }
-      if (Array.isArray(res?.roles)) {
-        const nextMap = { ...rolesMap.value }
-        res.roles.forEach(r => {
-          if (r?.role_key) nextMap[String(r.role_key).toUpperCase()] = r
+      if (Array.isArray(res?.departments) && res.departments.length > 0) {
+        const nextDepts = {}
+        res.departments.forEach(d => {
+          if (d?.dept_key) nextDepts[String(d.dept_key).toUpperCase()] = d
         })
-        rolesMap.value = nextMap
+        departmentsMap.value = nextDepts
+        persistDeptsCache()
+      }
+      if (Array.isArray(res?.roles) && res.roles.length > 0) {
+        const nextRoles = {}
+        res.roles.forEach(r => {
+          if (r?.role_key) nextRoles[String(r.role_key).toUpperCase()] = r
+        })
+        rolesMap.value = nextRoles
         persistRolesCache()
       }
       if (Array.isArray(res?.users)) {
@@ -571,6 +669,49 @@ export const useAuthStore = defineStore('auth', () => {
     } finally {
       isIamLoading.value = false
     }
+  }
+
+  const saveDepartment = async (deptPayload) => {
+    if (!isRealDev.value) throw new Error('Brak uprawnień DEV.')
+    const res = await runAuthGas('saveDepartmentDefinition', deptPayload)
+    const saved = res?.__offlineMock
+      ? {
+          dept_key: String(deptPayload.dept_key || deptPayload.name || '').toUpperCase().replace(/[^A-Z0-9_]/g, '_'),
+          name: deptPayload.name,
+          color_hex: deptPayload.color_hex || '#58b347',
+          description: deptPayload.description || '',
+          is_ticket_target: deptPayload.is_ticket_target === 'NIE' ? 'NIE' : 'TAK',
+          is_system: departmentsMap.value[deptPayload.dept_key]?.is_system || 'NIE'
+        }
+      : res?.department
+
+    if (saved?.dept_key) {
+      departmentsMap.value = {
+        ...departmentsMap.value,
+        [saved.dept_key.toUpperCase()]: saved
+      }
+      persistDeptsCache()
+    }
+    return saved
+  }
+
+  const deleteDepartment = async (deptKey, fallbackDept = 'SERWIS') => {
+    if (!isRealDev.value) throw new Error('Brak uprawnień DEV.')
+    const cleanKey = String(deptKey || '').toUpperCase()
+    await runAuthGas('deleteDepartmentDefinition', cleanKey, fallbackDept)
+    const nextDepts = { ...departmentsMap.value }
+    delete nextDepts[cleanKey]
+    departmentsMap.value = nextDepts
+    persistDeptsCache()
+
+    const nextRoles = { ...rolesMap.value }
+    Object.keys(nextRoles).forEach(rk => {
+      if (nextRoles[rk]?.department_key === cleanKey) {
+        nextRoles[rk] = { ...nextRoles[rk], department_key: fallbackDept }
+      }
+    })
+    rolesMap.value = nextRoles
+    persistRolesCache()
   }
 
   const saveRole = async (rolePayload) => {
@@ -654,7 +795,7 @@ export const useAuthStore = defineStore('auth', () => {
             if (email === 'dev' && password === 'dev') {
               resolve({ success: true, username: 'dev@ekoen.pl', role: 'DEV', panels: '*', settings: '{}' })
             } else if (email === 'test' && password === 'test') {
-              resolve({ success: true, username: 'test', role: 'ADMIN', panels: '*', settings: '{}' })
+              resolve({ success: true, username: 'test', role: 'ADMIN', panels: '@ROLE', settings: '{}' })
             } else {
               resolve({ success: false, message: 'Błąd lokalny. Użyj: dev / dev lub test / test' })
             }
@@ -727,12 +868,17 @@ export const useAuthStore = defineStore('auth', () => {
     previewState,
     isLoading,
     error,
+    departmentsMap,
+    departmentsList,
+    ticketTargetDepartments,
     rolesMap,
     rolesList,
     iamUsers,
     isIamLoading,
     userRole,
     activeRoleDef,
+    userDepartment,
+    activeDepartmentDef,
     roleLevel,
     isRealDev,
     isSimulatingRole,
@@ -748,6 +894,8 @@ export const useAuthStore = defineStore('auth', () => {
     applyExternalLoginSession,
     refreshMyPermissions,
     fetchIamData,
+    saveDepartment,
+    deleteDepartment,
     saveRole,
     deleteRole,
     saveUserAccount,

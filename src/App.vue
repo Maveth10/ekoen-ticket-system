@@ -217,17 +217,28 @@
           <select
             :value="authStore.userRole"
             @change="onChangeSimulatedRole($event.target.value)"
-            class="h-7 pl-2.5 pr-7 rounded-lg bg-black/25 hover:bg-black/35 border border-white/25 text-white text-[11px] font-black uppercase tracking-wider outline-none cursor-pointer max-w-[260px] sm:max-w-none"
+            class="h-7 pl-2.5 pr-7 rounded-lg bg-black/25 hover:bg-black/35 border border-white/25 text-white text-[11px] font-black uppercase tracking-wider outline-none cursor-pointer max-w-[270px] sm:max-w-none"
           >
-            <option
-              v-for="rOpt in authStore.rolesList.filter(r => r.role_key !== 'DEV')"
-              :key="rOpt.role_key"
-              :value="rOpt.role_key"
-              class="bg-slate-900 text-white"
+            <optgroup
+              v-for="dept in authStore.departmentsList.filter(d => d.dept_key !== 'SYSTEM')"
+              :key="dept.dept_key"
+              :label="dept.name"
+              class="bg-slate-900 text-slate-300"
             >
-              {{ rOpt.label }} ({{ rOpt.role_key }})
-            </option>
+              <option
+                v-for="rOpt in authStore.rolesList.filter(r => r.role_key !== 'DEV' && (r.department_key || 'SERWIS') === dept.dept_key)"
+                :key="rOpt.role_key"
+                :value="rOpt.role_key"
+                class="bg-slate-900 text-white"
+              >
+                {{ rOpt.label }} ({{ rOpt.role_key }})
+              </option>
+            </optgroup>
           </select>
+
+          <span class="px-2 py-0.5 rounded-lg bg-black/20 border border-white/20 text-[10px] font-black uppercase tracking-wider shrink-0">
+            Dział: {{ authStore.activeDepartmentDef?.name || authStore.userDepartment }}
+          </span>
 
           <span
             v-if="authStore.previewState?.targetEmail"
@@ -778,10 +789,16 @@ const mobileDockItems = computed(() => {
 
   if (canAccess('tickets')) {
     const subPool = ticketsStore.moduleMemory?.zgloszenia || ticketsStore.moduleMemory?.ekoen || ticketsStore.tickets || []
-    const canVerify = authStore.isDev || authStore.isAdmin || authStore.can('tickets', 'verify')
-    const pendingSubCnt = canVerify
-      ? subPool.filter(t => String(t?.verification_status || '').toUpperCase() === 'PENDING').length
-      : subPool.filter(t => String(t?.verification_status || '').toUpperCase() === 'INFO_REQUESTED').length
+    const myDept = authStore.userDepartment || 'SERWIS'
+    const pendingSubCnt = authStore.isDev
+      ? subPool.filter(t => ['HOTLINE_TRIAGE', 'PENDING'].includes(String(t?.verification_status || '').toUpperCase())).length
+      : (authStore.can('tickets', 'hotlineTriage')
+        ? subPool.filter(t => String(t?.verification_status || '').toUpperCase() === 'HOTLINE_TRIAGE').length
+        : (myDept === 'INFOLINIA'
+          ? subPool.filter(t => ['HOTLINE_INFO_REQ', 'INFO_REQUESTED'].includes(String(t?.verification_status || '').toUpperCase())).length
+          : (authStore.can('tickets', 'verify')
+            ? subPool.filter(t => String(t?.verification_status || '').toUpperCase() === 'PENDING' && String(t?.target_department || 'SERWIS').toUpperCase() === myDept).length
+            : 0)))
 
     items.push({
       id: 'tickets',

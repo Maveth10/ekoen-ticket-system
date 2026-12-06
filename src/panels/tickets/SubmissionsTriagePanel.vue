@@ -7,13 +7,16 @@
       class="border rounded-2xl p-10 text-center space-y-1.5 shadow-2xs"
       :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-700'"
     >
-      <div class="text-sm font-black uppercase tracking-wider">Brak zgłoszeń w wybranym widoku weryfikacji</div>
+      <div class="text-sm font-black uppercase tracking-wider">Brak zgłoszeń w tym widoku</div>
       <p class="text-xs font-semibold text-slate-400">
-        Nowe zgłoszenia od klientów z Portalu B2B oraz z Infolinii pojawią się w tym miejscu przed przekształceniem w zlecenie serwisowe.
+        {{ canHotlineTriage
+          ? 'Nowe zgłoszenia od konsultantów Call Center pojawią się tutaj do rozdzielenia na odpowiedni dział.'
+          : 'Zgłoszenia od Klientów B2B oraz przekazane przez Koordynatora Infolinii pojawią się w tym miejscu.'
+        }}
       </p>
     </div>
 
-    <!-- SIATKA KART ZGŁOSZEŃ DO WERYFIKACJI -->
+    <!-- SIATKA KART ZGŁOSZEŃ -->
     <div v-else class="grid grid-cols-1 xl:grid-cols-2 gap-3.5 items-start">
       <div
         v-for="sub in submissions"
@@ -25,9 +28,9 @@
         ]"
       >
         <div class="p-4 sm:p-5 space-y-3.5">
-          <!-- Wiersz 1: Numer ZGL + Status Weryfikacji + Źródło + Data -->
+          <!-- Wiersz 1: Numer ZGL + Status + Ścieżka Działów + Data -->
           <div class="flex items-start justify-between gap-2.5 flex-wrap">
-            <div class="flex items-center gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5 flex-wrap">
               <span
                 @click="$emit('copy', sub.ticket_number || sub.ekoen_code)"
                 class="px-2.5 py-1 rounded-lg border font-mono font-black text-xs cursor-pointer hover:border-[var(--acc)] transition-colors"
@@ -51,8 +54,12 @@
                 {{ getSourceLabel(sub) }}
               </span>
 
-              <span class="px-2 py-0.5 rounded-md bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)] text-[9.5px] font-black uppercase">
-                {{ sub.priority || sub.category || 'AWARIA' }}
+              <!-- Plakietka Działu Docelowego -->
+              <span
+                class="px-2 py-0.5 rounded-md border text-[9.5px] font-black uppercase tracking-wider"
+                :style="getTargetDeptStyle(sub)"
+              >
+                → {{ getTargetDeptLabel(sub) }}
               </span>
             </div>
 
@@ -61,14 +68,17 @@
             </span>
           </div>
 
-          <!-- Wiersz 2: Tytuł zgłoszenia -->
-          <div>
+          <!-- Wiersz 2: Kategoria + Tytuł zgłoszenia -->
+          <div class="flex items-start gap-2">
+            <span class="px-2 py-0.5 rounded-md bg-[var(--acc-soft)] text-[var(--acc)] border border-[var(--acc-border)] text-[9.5px] font-black uppercase shrink-0 mt-0.5">
+              {{ sub.priority || sub.category || 'AWARIA' }}
+            </span>
             <h3 class="text-sm sm:text-base font-black leading-snug" :class="isDark ? 'text-white' : 'text-slate-900'">
               {{ sub.subject || sub.title || 'Zgłoszenie serwisowe' }}
             </h3>
           </div>
 
-          <!-- Wiersz 3: Ustrukturyzowane dane od Klienta / Infolinii (Stacja + Zgłaszający + Dostęp) -->
+          <!-- Wiersz 3: Dane od Klienta / Call Center (Stacja + Zgłaszający + Dostęp) -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
             <!-- Boks A: Stacja i Zakres -->
             <div
@@ -77,16 +87,10 @@
             >
               <div class="flex items-center justify-between gap-2">
                 <span class="text-[9.5px] font-black uppercase tracking-wider text-slate-400">Stacja / Lokalizacja</span>
-                <span
-                  v-if="matchStationInDb(sub)"
-                  class="text-[9px] font-black uppercase text-[var(--acc)]"
-                >
+                <span v-if="matchStationInDb(sub)" class="text-[9px] font-black uppercase text-[var(--acc)]">
                   ✓ W bazie QP
                 </span>
-                <span
-                  v-else
-                  class="text-[9px] font-black uppercase text-amber-500"
-                >
+                <span v-else class="text-[9px] font-black uppercase text-amber-500">
                   ⚠ Sprawdź QP
                 </span>
               </div>
@@ -97,7 +101,6 @@
                   type="button"
                   @click="$emit('open-analytics', sub.station_id || sub.qp_id)"
                   class="font-mono font-black text-sm text-[var(--acc)] hover:underline cursor-pointer"
-                  title="Sprawdź historię stacji w bazie"
                 >
                   {{ sub.station_id || sub.qp_id }}
                 </button>
@@ -170,19 +173,22 @@
             {{ sub.description || 'Brak opisu szczegółowego.' }}
           </div>
 
-          <!-- Wiersz 5: Komunikat weryfikacyjny (Powód odrzucenia lub Prośba o uzupełnienie + Historia) -->
+          <!-- Wiersz 5: Uwagi Koordynatora / Działu + Historia obiegu -->
           <div
             v-if="sub.verification_note || (getMeta(sub).history && getMeta(sub).history.length > 1)"
             class="p-3 rounded-xl border text-xs space-y-1.5"
             :class="String(sub.verification_status).toUpperCase() === 'REJECTED'
               ? (isDark ? 'bg-rose-500/10 border-rose-500/35 text-rose-200' : 'bg-rose-50 border-rose-200 text-rose-900')
-              : (String(sub.verification_status).toUpperCase() === 'INFO_REQUESTED'
+              : (isInfoRequestStatus(sub)
                 ? (isDark ? 'bg-amber-500/10 border-amber-500/35 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-900')
-                : (isDark ? 'bg-sky-500/10 border-sky-500/35 text-sky-200' : 'bg-sky-50 border-sky-200 text-sky-900'))"
+                : (isDark ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200' : 'bg-[#f0f7f1] border-[#58b347]/30 text-[#1c4516]'))"
           >
             <div v-if="sub.verification_note" class="font-bold">
               <span class="uppercase text-[9.5px] font-black tracking-wider block opacity-80 mb-0.5">
-                {{ String(sub.verification_status).toUpperCase() === 'REJECTED' ? 'Powód odrzucenia:' : 'Ostatnia uwaga weryfikatora:' }}
+                {{ String(sub.verification_status).toUpperCase() === 'REJECTED'
+                  ? 'Powód odrzucenia:'
+                  : (isInfoRequestStatus(sub) ? 'Prośba o uzupełnienie danych:' : 'Notatka przy przekazaniu:')
+                }}
               </span>
               {{ sub.verification_note }}
             </div>
@@ -196,7 +202,9 @@
           </div>
         </div>
 
-        <!-- DOLNY PASEK DECYZJI WERYFIKACYJNYCH -->
+        <!-- =============================================================== -->
+        <!-- DOLNY PASEK DECYZJI (KOORDYNATOR INFOLINII VS WERYFIKATOR DZIAŁU) -->
+        <!-- =============================================================== -->
         <div
           class="px-4 sm:px-5 py-3 border-t flex items-center justify-between gap-2 flex-wrap"
           :class="isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50/90 border-slate-200/80'"
@@ -207,7 +215,6 @@
               @click="$emit('open-attachments', sub)"
               class="h-9 px-3 rounded-xl border text-[10.5px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors"
               :class="isDark ? 'bg-slate-900 border-slate-700 text-amber-300 hover:border-amber-400' : 'bg-white border-slate-200 text-amber-700 hover:bg-amber-50'"
-              title="Podgląd zdjęć i plików załączonych do zgłoszenia"
             >
               <span>📁 Załączniki</span>
             </button>
@@ -217,18 +224,20 @@
               type="button"
               @click="openSupplementModal(sub)"
               class="h-9 px-3 rounded-xl border text-[10.5px] font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
-              :class="String(sub.verification_status).toUpperCase() === 'INFO_REQUESTED'
+              :class="isInfoRequestStatus(sub)
                 ? 'bg-amber-500 text-white border-amber-500 hover:bg-amber-600 shadow-xs'
                 : (isDark ? 'bg-slate-900 border-slate-700 text-slate-300 hover:border-[var(--acc)]' : 'bg-white border-slate-200 text-slate-700 hover:border-[var(--acc)]')"
             >
-              ✎ Uzupełnij dane
+              ✎ {{ isInfoRequestStatus(sub) ? 'Uzupełnij teraz!' : 'Uzupełnij dane' }}
             </button>
           </div>
 
-          <!-- Trzy główne akcje weryfikatora (Akceptuj / Poproś o uzupełnienie / Odrzuć) -->
-          <div v-if="canVerify" class="flex items-center gap-1.5 ml-auto flex-wrap">
+          <!-- WARIANT 1: ETAP KOORDYNATORA INFOLINII (ROZDZIELANIE NA DZIAŁY) -->
+          <div
+            v-if="isHotlineStage(sub) && canHotlineTriage"
+            class="flex items-center gap-1.5 ml-auto flex-wrap"
+          >
             <button
-              v-if="String(sub.verification_status).toUpperCase() !== 'REJECTED'"
               type="button"
               @click="openDecisionModal(sub, 'REJECT')"
               class="h-9 px-3 rounded-xl border border-rose-500/35 bg-rose-500/10 hover:bg-rose-600 text-rose-500 hover:text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors"
@@ -237,30 +246,178 @@
             </button>
 
             <button
-              v-if="String(sub.verification_status).toUpperCase() !== 'REJECTED'"
+              v-if="String(sub.verification_status).toUpperCase() !== 'HOTLINE_INFO_REQ'"
               type="button"
-              @click="openDecisionModal(sub, 'REQUEST_INFO')"
+              @click="openDecisionModal(sub, 'REQUEST_HOTLINE_INFO')"
               class="h-9 px-3 rounded-xl border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500 text-amber-600 dark:text-amber-300 hover:text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+              title="Zwróć zgłoszenie do konsultanta Call Center z prośbą o dopytanie klienta"
             >
-              ? Do uzupełnienia
+              ? Do Call Center
             </button>
 
             <button
               type="button"
-              @click="openApproveModal(sub)"
+              @click="openDispatchModal(sub)"
               class="h-9 px-4 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[10.5px] font-black uppercase tracking-wider shadow-sm cursor-pointer transition-all flex items-center gap-1.5"
             >
-              <span>✓ Akceptuj → Zlecenie</span>
+              <span>➔ Przekaż na dział...</span>
             </button>
+          </div>
+
+          <!-- WARIANT 2: ETAP WERYFIKACJI W DZIALE DOCELOWYM (NP. SERWIS -> ZLECENIE) -->
+          <div
+            v-else-if="!isHotlineStage(sub)"
+            class="flex items-center gap-1.5 ml-auto flex-wrap"
+          >
+            <!-- Koordynator może zmienić dział docelowy, dopóki zgłoszenie nie stało się zleceniem -->
+            <button
+              v-if="canHotlineTriage && String(sub.verification_status).toUpperCase() !== 'REJECTED'"
+              type="button"
+              @click="openDispatchModal(sub)"
+              class="h-9 px-3 rounded-xl border text-[10px] font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300 hover:border-[var(--acc)]' : 'bg-white border-slate-200 text-slate-600 hover:border-[var(--acc)]'"
+            >
+              ⇄ Zmień dział
+            </button>
+
+            <template v-if="canVerifyInTargetDept(sub)">
+              <button
+                v-if="String(sub.verification_status).toUpperCase() !== 'REJECTED'"
+                type="button"
+                @click="openDecisionModal(sub, 'REJECT')"
+                class="h-9 px-3 rounded-xl border border-rose-500/35 bg-rose-500/10 hover:bg-rose-600 text-rose-500 hover:text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+              >
+                ✕ Odrzuć
+              </button>
+
+              <button
+                v-if="String(sub.verification_status).toUpperCase() !== 'REJECTED'"
+                type="button"
+                @click="openDecisionModal(sub, 'REQUEST_INFO')"
+                class="h-9 px-3 rounded-xl border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500 text-amber-600 dark:text-amber-300 hover:text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+              >
+                ? Do uzupełnienia
+              </button>
+
+              <button
+                type="button"
+                @click="openApproveModal(sub)"
+                class="h-9 px-4 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[10.5px] font-black uppercase tracking-wider shadow-sm cursor-pointer transition-all flex items-center gap-1.5"
+              >
+                <span>✓ Akceptuj → Zlecenie</span>
+              </button>
+            </template>
           </div>
         </div>
       </div>
     </div>
 
     <!-- =================================================================== -->
-    <!-- MODAL 1: AKCEPTACJA ZGŁOSZENIA I UTWORZENIE ZLECENIA EKOEN          -->
+    <!-- MODAL A: KOORDYNATOR INFOLINII — ROZDZIELENIE ZGŁOSZENIA NA DZIAŁ    -->
     <!-- =================================================================== -->
     <Teleport to="body">
+      <div
+        v-if="dispatchModal.show"
+        :style="accentCssVars"
+        @click.self="dispatchModal.show = false"
+        class="fixed inset-0 z-[36500] bg-slate-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 font-sans animate-fadeIn"
+      >
+        <form
+          @submit.prevent="submitDispatchToDept"
+          class="rounded-t-3xl sm:rounded-3xl shadow-2xl border w-full max-w-xl max-h-[92dvh] overflow-y-auto sub-scrollbar p-5 sm:p-6 space-y-4"
+          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+          style="padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));"
+        >
+          <div class="flex items-start justify-between gap-3 border-b pb-3" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+            <div>
+              <h3 class="text-sm font-black uppercase tracking-wider">Przekaż zgłoszenie #{{ dispatchModal.sub?.ticket_number }} na dział</h3>
+              <p class="text-[11px] font-semibold text-slate-400 mt-0.5">
+                Wybierz dział docelowy — po wybraniu <strong>Serwisu</strong> zgłoszenie pojawi się w zakładce Zgłoszenia działu Serwis.
+              </p>
+            </div>
+            <button type="button" @click="dispatchModal.show = false" class="w-8 h-8 rounded-xl border text-slate-400 font-black cursor-pointer" :class="isDark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'">✕</button>
+          </div>
+
+          <!-- Kafelki dostępnych działów docelowych -->
+          <div class="space-y-1.5">
+            <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400">1. Wybierz dział docelowy *</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                v-for="dept in targetDepartmentOptions"
+                :key="dept.dept_key"
+                type="button"
+                @click="dispatchForm.targetDept = dept.dept_key"
+                class="p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-start gap-2.5"
+                :class="dispatchForm.targetDept === dept.dept_key
+                  ? 'border-[var(--acc)] bg-[var(--acc-soft)] shadow-2xs'
+                  : (isDark ? 'bg-[#0b1120] border-slate-800 hover:border-slate-700' : 'bg-slate-50 border-slate-200 hover:bg-white')"
+              >
+                <span class="w-3 h-3 rounded-full mt-0.5 shrink-0" :style="{ backgroundColor: dept.color_hex || '#58b347' }"></span>
+                <div class="min-w-0">
+                  <div class="text-xs font-black truncate" :class="dispatchForm.targetDept === dept.dept_key ? 'text-[var(--acc)]' : ''">
+                    {{ dept.name }}
+                  </div>
+                  <div class="text-[10px] text-slate-400 font-medium line-clamp-2 mt-0.5">
+                    {{ dept.description || dept.dept_key }}
+                  </div>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Szybka korekta QP / Adresu przed przekazaniem -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Stacja QP</label>
+              <input v-model="dispatchForm.qp_id" type="text" placeholder="np. QP-20536" class="w-full h-10 px-3 rounded-xl border font-mono text-xs font-black uppercase focus:outline-none focus:border-[var(--acc)]" :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Miasto</label>
+              <input v-model="dispatchForm.city" type="text" class="w-full h-10 px-3 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)]" :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Kategoria</label>
+              <select v-model="dispatchForm.category" class="w-full h-10 px-3 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)]" :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'">
+                <option value="AWARIA">AWARIA</option>
+                <option value="URUCHOMIENIE">URUCHOMIENIE</option>
+                <option value="PRZEGLAD">PRZEGLĄD</option>
+                <option value="OFERTA">OFERTA / WYCENA</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Tytuł zgłoszenia</label>
+            <input v-model="dispatchForm.title" type="text" required class="w-full h-10 px-3.5 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)]" :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'" />
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Uwaga Koordynatora dla działu docelowego (opcjonalnie)</label>
+            <textarea
+              v-model="dispatchForm.note"
+              rows="2"
+              placeholder="Dodatkowe ustalenia z rozmowy z klientem..."
+              class="w-full p-3 rounded-xl border text-xs font-medium focus:outline-none focus:border-[var(--acc)] resize-none"
+              :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+            ></textarea>
+          </div>
+
+          <div class="pt-3 border-t flex items-center justify-end gap-2" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+            <button type="button" @click="dispatchModal.show = false" class="h-10 px-4 rounded-xl border text-xs font-extrabold cursor-pointer" :class="isDark ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'">Anuluj</button>
+            <button
+              type="submit"
+              :disabled="isMutating || !dispatchForm.targetDept"
+              class="h-10 px-6 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-50"
+            >
+              {{ isMutating ? 'Przekazywanie...' : `➔ Przekaż do: ${getDeptDisplayName(dispatchForm.targetDept)}` }}
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- ================================================================= -->
+      <!-- MODAL B: AKCEPTACJA W DZIALE I UTWORZENIE ZLECENIA EKOEN          -->
+      <!-- ================================================================= -->
       <div
         v-if="approveModal.show"
         :style="accentCssVars"
@@ -289,7 +446,6 @@
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <!-- Stacja QP z podpowiedziami z bazy -->
             <div class="relative">
               <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Stacja QP (weryfikacja)</label>
               <input
@@ -337,11 +493,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Kategoria</label>
-              <select
-                v-model="approveForm.category"
-                class="w-full h-10 px-3 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)]"
-                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
-              >
+              <select v-model="approveForm.category" class="w-full h-10 px-3 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)]" :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'">
                 <option value="AWARIA">AWARIA</option>
                 <option value="URUCHOMIENIE">URUCHOMIENIE</option>
                 <option value="PRZEGLAD">PRZEGLĄD</option>
@@ -361,45 +513,23 @@
 
           <div>
             <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Tytuł zlecenia *</label>
-            <input
-              v-model="approveForm.title"
-              type="text"
-              required
-              class="w-full h-10 px-3.5 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)]"
-              :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
-            />
+            <input v-model="approveForm.title" type="text" required class="w-full h-10 px-3.5 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)]" :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'" />
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Notatka wewnętrzna dla technika</label>
-              <input
-                v-model="approveForm.notes"
-                type="text"
-                placeholder="Uwagi realizacyjne (tylko dla serwisu)..."
-                class="w-full h-10 px-3 rounded-xl border text-xs font-medium focus:outline-none focus:border-[var(--acc)]"
-                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
-              />
+              <input v-model="approveForm.notes" type="text" placeholder="Uwagi realizacyjne..." class="w-full h-10 px-3 rounded-xl border text-xs font-medium focus:outline-none focus:border-[var(--acc)]" :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'" />
             </div>
             <div>
               <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Komunikat dla klienta (opcjonalnie)</label>
-              <input
-                v-model="approveForm.clientNote"
-                type="text"
-                placeholder="Widoczny na osi czasu w Portalu..."
-                class="w-full h-10 px-3 rounded-xl border text-xs font-medium focus:outline-none focus:border-[var(--acc)]"
-                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
-              />
+              <input v-model="approveForm.clientNote" type="text" placeholder="Widoczny w Portalu..." class="w-full h-10 px-3 rounded-xl border text-xs font-medium focus:outline-none focus:border-[var(--acc)]" :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'" />
             </div>
           </div>
 
           <div class="pt-3 border-t flex items-center justify-end gap-2" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
             <button type="button" @click="approveModal.show = false" class="h-10 px-4 rounded-xl border text-xs font-extrabold cursor-pointer" :class="isDark ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'">Anuluj</button>
-            <button
-              type="submit"
-              :disabled="isMutating"
-              class="h-10 px-6 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-50"
-            >
+            <button type="submit" :disabled="isMutating" class="h-10 px-6 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-50">
               {{ isMutating ? 'Tworzenie...' : `✓ Utwórz zlecenie #${predictedWorkOrderCode}` }}
             </button>
           </div>
@@ -407,7 +537,7 @@
       </div>
 
       <!-- ================================================================= -->
-      <!-- MODAL 2: PROŚBA O UZUPEŁNIENIE LUB ODRZUCENIE ZGŁOSZENIA          -->
+      <!-- MODAL C: ZWROT DO CALL CENTER / DO UZUPEŁNIENIA / ODRZUCENIE      -->
       <!-- ================================================================= -->
       <div
         v-if="decisionModal.show"
@@ -424,10 +554,13 @@
           <div class="flex items-start justify-between gap-3 border-b pb-3" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
             <div>
               <h3 class="text-sm font-black uppercase tracking-wider" :class="decisionModal.mode === 'REJECT' ? 'text-rose-500' : 'text-amber-500'">
-                {{ decisionModal.mode === 'REJECT' ? 'Odrzucenie zgłoszenia' : 'Prośba o uzupełnienie informacji' }}
+                {{ decisionModal.mode === 'REJECT'
+                  ? 'Odrzucenie zgłoszenia'
+                  : (decisionModal.mode === 'REQUEST_HOTLINE_INFO' ? 'Zwrot do Call Center o uzupełnienie' : 'Prośba o uzupełnienie informacji')
+                }}
               </h3>
               <p class="text-[11px] font-semibold text-slate-400 mt-0.5">
-                Zgłoszenie <strong class="font-mono">#{{ decisionModal.sub?.ticket_number }}</strong> — wpisana wiadomość trafi do klienta / infolinii.
+                Zgłoszenie <strong class="font-mono">#{{ decisionModal.sub?.ticket_number }}</strong>
               </p>
             </div>
             <button type="button" @click="decisionModal.show = false" class="w-8 h-8 rounded-xl border text-slate-400 font-black cursor-pointer" :class="isDark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'">✕</button>
@@ -451,15 +584,13 @@
 
           <div>
             <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
-              {{ decisionModal.mode === 'REJECT' ? 'Powód odrzucenia (widoczny dla klienta / infolinii) *' : 'Co należy uzupełnić lub wyjaśnić? *' }}
+              {{ decisionModal.mode === 'REJECT' ? 'Powód odrzucenia *' : 'Co należy uzupełnić lub dopytać? *' }}
             </label>
             <textarea
               v-model="decisionModal.note"
               rows="4"
               required
-              :placeholder="decisionModal.mode === 'REJECT'
-                ? 'Opisz powód odrzucenia zgłoszenia...'
-                : 'Napisz dokładnie jakich danych brakuje lub co się nie zgadza...'"
+              placeholder="Wpisz treść wiadomości..."
               class="w-full p-3.5 rounded-xl border text-xs font-medium focus:outline-none resize-y"
               :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100 focus:border-[var(--acc)]' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800 focus:border-[var(--acc)]'"
             ></textarea>
@@ -473,14 +604,14 @@
               class="h-10 px-6 rounded-xl text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-50"
               :class="decisionModal.mode === 'REJECT' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-amber-500 hover:bg-amber-600'"
             >
-              {{ isMutating ? 'Zapisywanie...' : (decisionModal.mode === 'REJECT' ? '✕ Odrzuć zgłoszenie' : 'Wyślij prośbę o uzupełnienie') }}
+              {{ isMutating ? 'Zapisywanie...' : (decisionModal.mode === 'REJECT' ? '✕ Odrzuć zgłoszenie' : 'Wyślij do uzupełnienia') }}
             </button>
           </div>
         </form>
       </div>
 
       <!-- ================================================================= -->
-      <!-- MODAL 3: UZUPEŁNIENIE DANYCH PRZEZ INFOLINIĘ / BIURO              -->
+      <!-- MODAL D: UZUPEŁNIENIE DANYCH PRZEZ CALL CENTER / INFOLINIĘ        -->
       <!-- ================================================================= -->
       <div
         v-if="supplementModal.show"
@@ -496,8 +627,13 @@
         >
           <div class="flex items-start justify-between gap-3 border-b pb-3" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
             <div>
-              <h3 class="text-sm font-black uppercase tracking-wider">Uzupełnienie danych zgłoszenia #{{ supplementModal.sub?.ticket_number }}</h3>
-              <p class="text-[11px] font-semibold text-slate-400 mt-0.5">Po zapisaniu zgłoszenie wróci do kolejki weryfikacji ze znacznikiem „Uzupełniono”.</p>
+              <h3 class="text-sm font-black uppercase tracking-wider">Uzupełnienie danych #{{ supplementModal.sub?.ticket_number }}</h3>
+              <p class="text-[11px] font-semibold text-slate-400 mt-0.5">
+                {{ isHotlineStage(supplementModal.sub)
+                  ? 'Po zapisaniu zgłoszenie wróci bezpośrednio do Koordynatora Infolinii.'
+                  : 'Po zapisaniu zgłoszenie wróci do weryfikacji w dziale docelowym.'
+                }}
+              </p>
             </div>
             <button type="button" @click="supplementModal.show = false" class="w-8 h-8 rounded-xl border text-slate-400 font-black cursor-pointer" :class="isDark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'">✕</button>
           </div>
@@ -507,7 +643,7 @@
             class="p-3.5 rounded-2xl border border-amber-500/40 bg-amber-500/10 text-xs font-bold"
             :class="isDark ? 'text-amber-200' : 'text-amber-900'"
           >
-            <span class="block text-[9.5px] font-black uppercase tracking-wider opacity-80 mb-0.5">Pytanie od weryfikatora:</span>
+            <span class="block text-[9.5px] font-black uppercase tracking-wider opacity-80 mb-0.5">Do wyjaśnienia:</span>
             {{ supplementModal.sub.verification_note }}
           </div>
 
@@ -538,12 +674,12 @@
           </div>
 
           <div>
-            <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Wyjaśnienie / Dodatkowe informacje *</label>
+            <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Ustalenia / Uzupełnione informacje *</label>
             <textarea
               v-model="supplementForm.replyText"
               rows="3"
               required
-              placeholder="Wpisz brakujące dane lub odpowiedź dla dyspozytora..."
+              placeholder="Wpisz ustalone z klientem informacje..."
               class="w-full p-3.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[var(--acc)] resize-y"
               :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
             ></textarea>
@@ -551,12 +687,8 @@
 
           <div class="pt-3 border-t flex items-center justify-end gap-2" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
             <button type="button" @click="supplementModal.show = false" class="h-10 px-4 rounded-xl border text-xs font-extrabold cursor-pointer" :class="isDark ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'">Anuluj</button>
-            <button
-              type="submit"
-              :disabled="isMutating || !supplementForm.replyText.trim()"
-              class="h-10 px-6 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-50"
-            >
-              {{ isMutating ? 'Wysyłanie...' : '✓ Zapisz i przekaż do weryfikacji' }}
+            <button type="submit" :disabled="isMutating || !supplementForm.replyText.trim()" class="h-10 px-6 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-50">
+              {{ isMutating ? 'Wysyłanie...' : '✓ Zapisz i przekaż dalej' }}
             </button>
           </div>
         </form>
@@ -567,39 +699,93 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { useTicketsStore, parseSubmissionMeta } from '../../stores/useTicketsStore'
+import {
+  useTicketsStore,
+  parseSubmissionMeta,
+  isHotlineTriageStage,
+  getSubmissionTargetDept
+} from '../../stores/useTicketsStore'
+import { useAuthStore } from '../../stores/useAuthStore'
 import { useModalIntelligence } from '../../composables/useModalIntelligence'
 
 const REQUEST_INFO_TEMPLATES = [
-  'Prosimy o weryfikację numeru stacji QP z tabliczki znamionowej.',
-  'Niezrozumiały opis usterki — prosimy o doprecyzowanie objawów lub zdjęcie ekranu ładowarki.',
+  'Prosimy o dopytanie klienta o dokładny numer stacji QP z tabliczki znamionowej.',
+  'Niezrozumiały opis usterki — prosimy o doprecyzowanie objawów lub kod błędu z ekranu.',
   'Niezgodność adresu lokalizacji ze wskazanym numerem stacji QP.',
   'Prosimy o podanie numeru telefonu do osoby na obiekcie oraz zasad wjazdu.'
 ]
 
 const REJECT_TEMPLATES = [
-  'Usterka rozwiązana zdalnie (wykonano restart i diagnostykę OCPP — stacja sprawna).',
-  'Duplikat — dla tej stacji prowadzone jest już aktywne zlecenie serwisowe.',
-  'Wskazana stacja nie jest objęta obsługą serwisową / gwarancyjną EKOEN.',
-  'Zgłoszenie anulowane po uzgodnieniu ze zgłaszającym.'
+  'Sprawa rozwiązana zdalnie podczas rozmowy / restartu OCPP — wizyta niewymagana.',
+  'Duplikat — dla tej stacji prowadzone jest już aktywne zlecenie.',
+  'Wskazana stacja nie jest objęta obsługą EKOEN.',
+  'Zgłoszenie anulowane przez zgłaszającego.'
 ]
 
-defineProps({
+const props = defineProps({
   submissions: { type: Array, default: () => [] },
   isLoading: { type: Boolean, default: false },
   canVerify: { type: Boolean, default: false },
+  canHotlineTriage: { type: Boolean, default: false },
+  departments: { type: Array, default: () => [] },
+  userDepartment: { type: String, default: 'SERWIS' },
   techList: { type: Array, default: () => [] }
 })
 
 const emit = defineEmits(['open-attachments', 'open-analytics', 'copy', 'notify', 'jump-to-order'])
 
 const store = useTicketsStore()
-const { isDark, accentCssVars, ensureReferenceData, findStationByQp, suggestStations } = useModalIntelligence()
+const authStore = useAuthStore()
+const { isDark, accentCssVars, ensureReferenceData, findStationByQp, suggestStations, hexWithAlpha } = useModalIntelligence()
 
 const isMutating = ref(false)
 const showApproveQpDrop = ref(false)
 
 const getMeta = (sub) => parseSubmissionMeta(sub)
+const isHotlineStage = (sub) => isHotlineTriageStage(sub)
+const isInfoRequestStatus = (sub) => {
+  const vs = String(sub?.verification_status || '').toUpperCase()
+  return vs === 'INFO_REQUESTED' || vs === 'HOTLINE_INFO_REQ'
+}
+
+const targetDepartmentOptions = computed(() => {
+  if (props.departments && props.departments.length > 0) return props.departments
+  return [{ dept_key: 'SERWIS', name: 'Dział Serwisu i Techniki', color_hex: '#10b981', description: 'Weryfikacja techniczna i zlecenia EKOEN.' }]
+})
+
+const getDeptDisplayName = (deptKey) => {
+  const k = String(deptKey || '').toUpperCase()
+  return authStore.departmentsMap?.[k]?.name || k || 'SERWIS'
+}
+
+const getTargetDeptLabel = (sub) => {
+  if (isHotlineStage(sub)) return 'Koordynator Infolinii'
+  return getDeptDisplayName(getSubmissionTargetDept(sub))
+}
+
+const getTargetDeptStyle = (sub) => {
+  if (isHotlineStage(sub)) {
+    return {
+      backgroundColor: hexWithAlpha('#d97706', 0.14),
+      borderColor: hexWithAlpha('#d97706', 0.4),
+      color: isDark.value ? '#fbbf24' : '#b45309'
+    }
+  }
+  const dKey = getSubmissionTargetDept(sub)
+  const hex = authStore.departmentsMap?.[dKey]?.color_hex || '#58b347'
+  return {
+    backgroundColor: hexWithAlpha(hex, 0.14),
+    borderColor: hexWithAlpha(hex, 0.4),
+    color: hex
+  }
+}
+
+const canVerifyInTargetDept = (sub) => {
+  if (authStore.isDev) return true
+  if (!props.canVerify) return false
+  const tgt = getSubmissionTargetDept(sub)
+  return !props.userDepartment || props.userDepartment === tgt
+}
 
 const matchStationInDb = (sub) => {
   const qp = String(sub?.station_id || sub?.qp_id || '').trim()
@@ -612,7 +798,10 @@ const getSourceLabel = (sub) => {
   if (m.source === 'PORTAL_KLIENTA' || sub?.portal_user) {
     return `Portal Klienta${sub?.portal_user ? ' • ' + sub.portal_user : ''}`
   }
-  return `Infolinia${sub?.submitted_by ? ' • ' + sub.submitted_by : ''}`
+  if (String(sub?.source_department || '').toUpperCase() === 'INFOLINIA' || m.source === 'CALL_CENTER' || m.source === 'INFOLINIA') {
+    return `Call Center${sub?.submitted_by ? ' • ' + sub.submitted_by : ''}`
+  }
+  return `Zgłoszenie wew.${sub?.submitted_by ? ' • ' + sub.submitted_by : ''}`
 }
 
 const getStatusMeta = (sub) => {
@@ -623,6 +812,18 @@ const getStatusMeta = (sub) => {
     return {
       label: 'Odrzucone',
       badgeClass: isDark.value ? 'bg-rose-500/20 border-rose-500/45 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-700'
+    }
+  }
+  if (vs === 'HOTLINE_INFO_REQ') {
+    return {
+      label: 'Zwrot do Call Center',
+      badgeClass: isDark.value ? 'bg-amber-500/20 border-amber-500/45 text-amber-300' : 'bg-amber-50 border-amber-300 text-amber-800'
+    }
+  }
+  if (vs === 'HOTLINE_TRIAGE') {
+    return {
+      label: supCount > 0 ? `Uzupełniono (${supCount}) • Koordynator` : 'Do rozdzielenia (Koordynator)',
+      badgeClass: isDark.value ? 'bg-amber-500/15 border-amber-500/40 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-800'
     }
   }
   if (vs === 'INFO_REQUESTED') {
@@ -638,7 +839,7 @@ const getStatusMeta = (sub) => {
     }
   }
   return {
-    label: 'Nowe • Do weryfikacji',
+    label: 'Do weryfikacji w dziale',
     badgeClass: 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
   }
 }
@@ -646,7 +847,7 @@ const getStatusMeta = (sub) => {
 const getLeftBorderClass = (sub) => {
   const vs = String(sub?.verification_status || 'PENDING').toUpperCase()
   if (vs === 'REJECTED') return 'border-l-[5px] !border-l-rose-500 opacity-80'
-  if (vs === 'INFO_REQUESTED') return 'border-l-[5px] !border-l-amber-500'
+  if (vs === 'INFO_REQUESTED' || vs === 'HOTLINE_INFO_REQ' || vs === 'HOTLINE_TRIAGE') return 'border-l-[5px] !border-l-amber-500'
   if ((Number(getMeta(sub).supplement_count) || 0) > 0) return 'border-l-[5px] !border-l-sky-500'
   return 'border-l-[5px] !border-l-[var(--acc)]'
 }
@@ -658,7 +859,63 @@ const formatStamp = (raw) => {
   return d.toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-// --- 1. AKCEPTACJA I TWORZENIE ZLECENIA ---
+// --- A. MODAL PRZEKAZANIA NA DZIAŁ (KOORDYNATOR INFOLINII) ---
+const dispatchModal = ref({ show: false, sub: null })
+const dispatchForm = ref({
+  targetDept: 'SERWIS',
+  qp_id: '',
+  city: '',
+  category: 'AWARIA',
+  title: '',
+  note: ''
+})
+
+const openDispatchModal = (sub) => {
+  ensureReferenceData()
+  const curTarget = getSubmissionTargetDept(sub)
+  const defaultDept = (curTarget && curTarget !== 'INFOLINIA')
+    ? curTarget
+    : (targetDepartmentOptions.value[0]?.dept_key || 'SERWIS')
+
+  dispatchModal.value = { show: true, sub }
+  dispatchForm.value = {
+    targetDept: defaultDept,
+    qp_id: sub.station_id || sub.qp_id || '',
+    city: sub.city || '',
+    category: String(sub.priority || sub.category || 'AWARIA').toUpperCase(),
+    title: sub.subject || sub.title || '',
+    note: ''
+  }
+}
+
+const submitDispatchToDept = async () => {
+  const sub = dispatchModal.value.sub
+  if (!sub || !dispatchForm.value.targetDept || isMutating.value) return
+  isMutating.value = true
+  try {
+    await store.reviewSubmission({
+      ticketId: sub.id,
+      action: 'DISPATCH_DEPT',
+      targetDepartment: dispatchForm.value.targetDept,
+      note: dispatchForm.value.note.trim(),
+      overrides: {
+        qp_id: dispatchForm.value.qp_id.trim().toUpperCase(),
+        city: dispatchForm.value.city.trim(),
+        category: dispatchForm.value.category,
+        title: dispatchForm.value.title.trim()
+      }
+    })
+    const deptName = getDeptDisplayName(dispatchForm.value.targetDept)
+    dispatchModal.value.show = false
+    emit('notify', `Przekazano zgłoszenie #${sub.ticket_number} do działu: ${deptName}!`)
+  } catch (err) {
+    emit('notify', err?.message || 'Błąd przekazywania zgłoszenia na dział.')
+  } finally {
+    isMutating.value = false
+  }
+}
+
+// --- B. AKCEPTACJA W DZIALE -> UTWORZENIE ZLECENIA EKOEN ---
 const approveModal = ref({ show: false, sub: null })
 const approveForm = ref({
   qp_id: '',
@@ -749,7 +1006,7 @@ const submitApprove = async () => {
   }
 }
 
-// --- 2. PROŚBA O UZUPEŁNIENIE / ODRZUCENIE ---
+// --- C. ZWROT DO CALL CENTER / DO UZUPEŁNIENIA / ODRZUCENIE ---
 const decisionModal = ref({ show: false, mode: 'REQUEST_INFO', sub: null, note: '' })
 
 const activeDecisionTemplates = computed(() =>
@@ -757,12 +1014,7 @@ const activeDecisionTemplates = computed(() =>
 )
 
 const openDecisionModal = (sub, mode) => {
-  decisionModal.value = {
-    show: true,
-    mode,
-    sub,
-    note: ''
-  }
+  decisionModal.value = { show: true, mode, sub, note: '' }
 }
 
 const submitDecision = async () => {
@@ -777,8 +1029,10 @@ const submitDecision = async () => {
     })
     decisionModal.value.show = false
     emit('notify', mode === 'REJECT'
-      ? `Odrzucono zgłoszenie #${sub.ticket_number} z informacją zwrotną.`
-      : `Wysłano prośbę o uzupełnienie dla #${sub.ticket_number}!`)
+      ? `Odrzucono zgłoszenie #${sub.ticket_number}.`
+      : (mode === 'REQUEST_HOTLINE_INFO'
+        ? `Zwrócono zgłoszenie #${sub.ticket_number} do Call Center o uzupełnienie.`
+        : `Wysłano prośbę o uzupełnienie dla #${sub.ticket_number}!`))
   } catch (err) {
     emit('notify', err?.message || 'Błąd zapisu decyzji.')
   } finally {
@@ -786,7 +1040,7 @@ const submitDecision = async () => {
   }
 }
 
-// --- 3. UZUPEŁNIENIE DANYCH PRZEZ INFOLINIĘ / BIURO ---
+// --- D. UZUPEŁNIENIE DANYCH PRZEZ CALL CENTER / INFOLINIĘ ---
 const supplementModal = ref({ show: false, sub: null })
 const supplementForm = ref({
   qp: '',
@@ -824,7 +1078,7 @@ const submitSupplement = async () => {
       replyText: supplementForm.value.replyText.trim()
     })
     supplementModal.value.show = false
-    emit('notify', `Uzupełniono dane zgłoszenia #${sub.ticket_number} — przekazano do weryfikacji!`)
+    emit('notify', `Zapisano uzupełnione informacje w #${sub.ticket_number}!`)
   } catch (err) {
     emit('notify', err?.message || 'Błąd zapisu uzupełnienia.')
   } finally {

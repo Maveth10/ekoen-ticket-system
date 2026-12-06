@@ -314,6 +314,9 @@
           :submissions="paginatedTickets"
           :isLoading="store.isLoading"
           :canVerify="canVerifySubmissions"
+          :canHotlineTriage="canHotlineTriage"
+          :departments="authStore.ticketTargetDepartments"
+          :userDepartment="authStore.userDepartment"
           :techList="availableTechList"
           @open-attachments="openAttachmentsList"
           @open-analytics="qp => { selectedStationQp = qp; showAnalyticsModal = true }"
@@ -3220,6 +3223,8 @@ import {
   parseStationTicketCode,
   normalizeStationBaseQp,
   isTicketInVerification,
+  isHotlineTriageStage,
+  getSubmissionTargetDept,
   isSubmissionCode,
   parseSubmissionMeta
 } from '../../stores/useTicketsStore'
@@ -3286,27 +3291,57 @@ const ticketReportsMap = ref({})
 const { getAutoTicketStatusInfo } = useTicketAutoStatus(ticketReportsMap)
 
 const canCreateAnyTicket = computed(() =>
-  authStore.isDev || authStore.isAdmin || authStore.can('tickets', 'create')
+  authStore.isDev || authStore.can('tickets', 'create')
 )
 const canDirectCreateTickets = computed(() =>
-  authStore.isDev || authStore.isAdmin || authStore.can('tickets', 'directCreate')
+  authStore.isDev || authStore.can('tickets', 'directCreate')
+)
+const canHotlineTriage = computed(() =>
+  authStore.isDev || authStore.can('tickets', 'hotlineTriage')
 )
 const canVerifySubmissions = computed(() =>
-  authStore.isDev || authStore.isAdmin || authStore.can('tickets', 'verify')
+  authStore.isDev || authStore.can('tickets', 'verify')
 )
 const canSeeSubmissionsTab = computed(() =>
-  canVerifySubmissions.value || !canDirectCreateTickets.value || store.hasElevatedOfficeRole()
+  authStore.isDev ||
+  authStore.userDepartment === 'INFOLINIA' ||
+  canHotlineTriage.value ||
+  canVerifySubmissions.value ||
+  !canDirectCreateTickets.value
 )
+
+const isSubmissionVisibleForActiveDept = (t) => {
+  if (!isTicketInVerification(t)) return false
+  if (authStore.isDev) return true
+
+  const inHotline = isHotlineTriageStage(t)
+  const srcDept = String(t.source_department || '').toUpperCase()
+  const tgtDept = getSubmissionTargetDept(t)
+  const myDept = authStore.userDepartment || 'SERWIS'
+
+  if (myDept === 'INFOLINIA' || canHotlineTriage.value) {
+    if (inHotline || srcDept === 'INFOLINIA' || tgtDept === 'INFOLINIA') return true
+    return Boolean(canVerifySubmissions.value && tgtDept === myDept)
+  }
+
+  // Serwis i inne działy docelowe widzą zgłoszenie DOPIERO gdy minie etap Koordynatora Infolinii i ma ich target_department!
+  if (inHotline) return false
+  return tgtDept === myDept
+}
 
 const pendingSubmissionsCount = computed(() => {
   const pool = (store.activeModule === 'zgloszenia' || store.activeModule === 'ekoen')
     ? (store.tickets || [])
     : (store.moduleMemory.zgloszenia || store.moduleMemory.ekoen || [])
+
   return pool.filter(t => {
-    if (!isTicketInVerification(t)) return false
+    if (!isSubmissionVisibleForActiveDept(t)) return false
     const vs = String(t.verification_status || 'PENDING').toUpperCase()
+    if (authStore.isDev) return vs === 'HOTLINE_TRIAGE' || vs === 'PENDING'
+    if (canHotlineTriage.value) return vs === 'HOTLINE_TRIAGE'
+    if (authStore.userDepartment === 'INFOLINIA') return vs === 'HOTLINE_INFO_REQ' || vs === 'INFO_REQUESTED'
     if (canVerifySubmissions.value) return vs === 'PENDING' || (!t.verification_status && isSubmissionCode(t.ticket_number))
-    return vs === 'INFO_REQUESTED' || vs === 'PENDING'
+    return vs === 'INFO_REQUESTED'
   }).length
 })
 
@@ -3329,17 +3364,13 @@ const ticketModuleViews = computed(() => {
   return views
 })
 
-const ADMIN_ABOVE_ROLES = ['DEV', 'ADMIN', 'SUPERADMIN', 'ZARZAD', 'MANAGER']
-const canAdminEditTickets = computed(() => {
-  const role = String(authStore.user?.role || '').toUpperCase().trim()
-  return ADMIN_ABOVE_ROLES.includes(role) || authStore.can('tickets', 'groupActions')
-})
+const canAdminEditTickets = computed(() =>
+  authStore.isDev || authStore.can('tickets', 'groupActions') || (authStore.can('tickets', 'edit') && authStore.roleLevel <= 2)
+)
 
-const ELEVATED_ROLES = ['DEV', 'ADMIN', 'SUPERADMIN', 'ZARZAD', 'MANAGER', 'KOORDYNATOR', '*']
-const canManageAttention = computed(() => {
-  const role = String(authStore.user?.role || '').toUpperCase().trim()
-  return ELEVATED_ROLES.includes(role) || canVerifySubmissions.value
-})
+const canManageAttention = computed(() =>
+  authStore.isDev || canVerifySubmissions.value || canHotlineTriage.value || authStore.roleLevel <= 3
+)
 
 const availableTechList = computed(() =>
   scheduleStore.techList?.length > 0 ? scheduleStore.techList : (store.techList || [])
@@ -3416,9 +3447,9 @@ const isClosedTicket = (t) => {
   return getAutoTicketStatusInfo(t).effectiveStatus === 'Rozliczone'
 }
 
-// Ścisła separacja: niezweryfikowane ZGL są widoczne wyłącznie w zakładce "Zgłoszenia"
+// Ścisła separacja działowa: Serwis nie widzi surowych zgłoszeń Call Center przed decyzją Koordynatora!
 store.getBaseList = () => store.tickets.filter(t => {
-  if (store.activeModule === 'zgloszenia') return isTicketInVerification(t)
+  if (store.activeModule === 'zgloszenia') return isSubmissionVisibleForActiveDept(t)
   if (isTicketInVerification(t)) return false
   return store.activeModule === 'historia' ? isClosedTicket(t) : !isClosedTicket(t)
 })
@@ -3443,6 +3474,12 @@ const checkTicketSearchExtended = (t, queryStr) => {
   if (upper.startsWith('VER_STATUS:')) {
     const targetVer = upper.slice(11).trim()
     const rowVer = String(t?.verification_status || '').toUpperCase().trim()
+    if (targetVer === 'HOTLINE_TRIAGE') return rowVer === 'HOTLINE_TRIAGE'
+    if (targetVer === 'HOTLINE_INFO_REQ') return rowVer === 'HOTLINE_INFO_REQ'
+    if (targetVer === 'ALL_INFO_REQ') return rowVer === 'HOTLINE_INFO_REQ' || rowVer === 'INFO_REQUESTED'
+    if (targetVer === 'FORWARDED_FROM_HOTLINE') {
+      return rowVer === 'PENDING' && String(t?.source_department || '').toUpperCase() === 'INFOLINIA'
+    }
     if (targetVer === 'SUPPLEMENTED') {
       return (rowVer === 'PENDING' || !rowVer) && (Number(parseSubmissionMeta(t)?.supplement_count) > 0)
     }
@@ -3681,9 +3718,12 @@ const mobileTicketSearchText = computed({
 })
 
 const MOBILE_TICKET_TAB_LABELS = {
+  SUB_HOTLINE: 'Koordynator',
+  SUB_CC_INFO: 'Do uzupełnienia',
+  SUB_FORWARDED: 'Przekazane',
   SUB_PENDING: 'Do weryfikacji',
   SUB_SUPPLEMENTED: 'Uzupełnione!',
-  SUB_INFO_REQ: 'Czeka na dane',
+  SUB_INFO_REQ: 'Pytania',
   SUB_REJECTED: 'Odrzucone',
   ALL: 'Wszystkie',
   ATTENTION: 'Uwagi',
@@ -6447,9 +6487,13 @@ watch(() => settingsStore.cloudSyncVersion, () => {
   loadTicketsUiConfig()
 })
 
-// Żywe przeładowanie kafelków KPI (w tym w Axon Connect!) przy zmianie roli lub podglądu DEV
-watch(() => authStore.userRole, () => {
-  if (store.activeModule === 'zgloszenia' && !canSeeSubmissionsTab.value) {
+// Żywe przeładowanie zakładek i domyślnego widoku przy zmianie roli / działu (także podczas podglądu DEV)
+watch(() => [authStore.userRole, authStore.userDepartment], () => {
+  if (authStore.userDepartment === 'INFOLINIA' && !store.pendingTicketJump) {
+    store.activeModule = 'zgloszenia'
+    store.activeTabs = []
+    store.fetchTicketsData(true)
+  } else if (store.activeModule === 'zgloszenia' && !canSeeSubmissionsTab.value) {
     store.activeModule = 'axon'
   }
   store.loadTabsConfiguration()
@@ -6460,7 +6504,9 @@ let silentTicketsTimer = null
 
 onMounted(() => {
   loadTicketsUiConfig()
-  if (store.activeModule === 'zgloszenia' && !canSeeSubmissionsTab.value) {
+  if (authStore.userDepartment === 'INFOLINIA' && !store.pendingTicketJump) {
+    store.activeModule = 'zgloszenia'
+  } else if (store.activeModule === 'zgloszenia' && !canSeeSubmissionsTab.value) {
     store.activeModule = 'axon'
   }
   gtStore.loadTabsConfiguration(availableTechList.value)

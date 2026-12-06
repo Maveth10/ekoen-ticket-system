@@ -100,10 +100,32 @@ export const parseSubmissionMeta = (t) => {
   return {}
 }
 
+export const isHotlineTriageStage = (t) => {
+  const vs = String(t?.verification_status || '').trim().toUpperCase()
+  return vs === 'HOTLINE_TRIAGE' || vs === 'HOTLINE_INFO_REQ'
+}
+
+export const getSubmissionTargetDept = (t) => {
+  if (!t) return 'SERWIS'
+  const direct = String(t.target_department || '').trim().toUpperCase()
+  if (direct) return direct
+  const metaDept = String(parseSubmissionMeta(t)?.target_department || '').trim().toUpperCase()
+  if (metaDept) return metaDept
+  return isHotlineTriageStage(t) ? 'INFOLINIA' : 'SERWIS'
+}
+
 export const isTicketInVerification = (t) => {
   if (!t) return false
   const vs = String(t.verification_status || '').trim().toUpperCase()
-  if (vs === 'PENDING' || vs === 'INFO_REQUESTED' || vs === 'REJECTED') return true
+  if (
+    vs === 'HOTLINE_TRIAGE' ||
+    vs === 'HOTLINE_INFO_REQ' ||
+    vs === 'PENDING' ||
+    vs === 'INFO_REQUESTED' ||
+    vs === 'REJECTED'
+  ) {
+    return true
+  }
   if (vs !== 'APPROVED' && isSubmissionCode(t.ticket_number || t.ekoen_code)) return true
   return false
 }
@@ -148,8 +170,9 @@ export const useTicketsStore = defineStore('tickets', {
       try {
         const auth = useAuthStore()
         if (!auth.userRole) return false
-        if (auth.isDev || auth.isAdmin) return true
-        if (OFFICE_ROLES.includes(auth.userRole)) return true
+        if (auth.isDev) return true
+        if (auth.userDepartment === 'INFOLINIA') return true
+        if (auth.can('tickets', 'verify') || auth.can('tickets', 'hotlineTriage')) return true
         return Number(auth.roleLevel ?? 6) <= 4
       } catch (_) {
         return true
@@ -158,6 +181,43 @@ export const useTicketsStore = defineStore('tickets', {
 
     getDefaultTabs() {
       if (this.activeModule === 'zgloszenia') {
+        const auth = useAuthStore()
+
+        // 1. Widok globalny DEV (widzi jednocześnie Infolinię oraz wszystkie działy docelowe)
+        if (auth.isDev) {
+          return [
+            { id: 'SUB_HOTLINE', name: 'INFOLINIA • KOORDYNATOR', filter: 'SYSTEM', color: '#d97706', icon: ICON_CLOCK, customQueries: [{ id: 'q_sh', logic: 'AND', text: 'VER_STATUS:HOTLINE_TRIAGE' }] },
+            { id: 'SUB_PENDING', name: 'DZIAŁY • DO WERYFIKACJI', filter: 'SYSTEM', color: '#58b347', icon: ICON_TICKETS, customQueries: [{ id: 'q_sp', logic: 'AND', text: 'VER_STATUS:PENDING' }] },
+            { id: 'SUB_SUPPLEMENTED', name: 'UZUPEŁNIONE!', filter: 'SYSTEM', color: '#0284c7', icon: ICON_CLOCK, customQueries: [{ id: 'q_ss', logic: 'AND', text: 'VER_STATUS:SUPPLEMENTED' }] },
+            { id: 'SUB_INFO_REQ', name: 'DO UZUPEŁNIENIA', filter: 'SYSTEM', color: '#f59e0b', icon: ICON_ALERT, customQueries: [{ id: 'q_si', logic: 'AND', text: 'VER_STATUS:ALL_INFO_REQ' }] },
+            { id: 'SUB_REJECTED', name: 'ODRZUCONE', filter: 'SYSTEM', color: '#ef4444', icon: ICON_DUPLICATES, customQueries: [{ id: 'q_sr', logic: 'AND', text: 'VER_STATUS:REJECTED' }] },
+            { id: 'ALL', name: 'WSZYSTKIE ZGŁOSZENIA', filter: 'ALL', color: '#64748b', icon: ICON_TICKETS, customQueries: [] }
+          ]
+        }
+
+        // 2. Dział INFOLINIA: Koordynator (rozdzielnia na działy) vs Call Center
+        if (auth.userDepartment === 'INFOLINIA' || auth.can('tickets', 'hotlineTriage')) {
+          if (auth.can('tickets', 'hotlineTriage')) {
+            return [
+              { id: 'SUB_HOTLINE', name: 'DO ROZDZIELENIA (CC)', filter: 'SYSTEM', color: '#d97706', icon: ICON_TICKETS, customQueries: [{ id: 'q_sh', logic: 'AND', text: 'VER_STATUS:HOTLINE_TRIAGE' }] },
+              { id: 'SUB_CC_INFO', name: 'ZWROT DO CALL CENTER', filter: 'SYSTEM', color: '#f59e0b', icon: ICON_ALERT, customQueries: [{ id: 'q_sci', logic: 'AND', text: 'VER_STATUS:HOTLINE_INFO_REQ' }] },
+              { id: 'SUB_INFO_REQ', name: 'PYTANIA Z DZIAŁÓW', filter: 'SYSTEM', color: '#eab308', icon: ICON_ALERT, customQueries: [{ id: 'q_si', logic: 'AND', text: 'VER_STATUS:INFO_REQUESTED' }] },
+              { id: 'SUB_FORWARDED', name: 'PRZEKAZANE NA DZIAŁY', filter: 'SYSTEM', color: '#58b347', icon: ICON_CLOCK, customQueries: [{ id: 'q_sf', logic: 'AND', text: 'VER_STATUS:FORWARDED_FROM_HOTLINE' }] },
+              { id: 'SUB_REJECTED', name: 'ODRZUCONE', filter: 'SYSTEM', color: '#ef4444', icon: ICON_DUPLICATES, customQueries: [{ id: 'q_sr', logic: 'AND', text: 'VER_STATUS:REJECTED' }] },
+              { id: 'ALL', name: 'WSZYSTKIE Z INFOLINII', filter: 'ALL', color: '#64748b', icon: ICON_TICKETS, customQueries: [] }
+            ]
+          }
+
+          return [
+            { id: 'ALL', name: 'WSZYSTKIE ZGŁOSZENIA', filter: 'ALL', color: '#58b347', icon: ICON_TICKETS, customQueries: [] },
+            { id: 'SUB_CC_INFO', name: 'DO UZUPEŁNIENIA!', filter: 'SYSTEM', color: '#f59e0b', icon: ICON_ALERT, customQueries: [{ id: 'q_sci', logic: 'AND', text: 'VER_STATUS:ALL_INFO_REQ' }] },
+            { id: 'SUB_HOTLINE', name: 'U KOORDYNATORA', filter: 'SYSTEM', color: '#d97706', icon: ICON_CLOCK, customQueries: [{ id: 'q_sh', logic: 'AND', text: 'VER_STATUS:HOTLINE_TRIAGE' }] },
+            { id: 'SUB_FORWARDED', name: 'PRZEKAZANE NA DZIAŁY', filter: 'SYSTEM', color: '#0284c7', icon: ICON_TICKETS, customQueries: [{ id: 'q_sf', logic: 'AND', text: 'VER_STATUS:FORWARDED_FROM_HOTLINE' }] },
+            { id: 'SUB_REJECTED', name: 'ODRZUCONE', filter: 'SYSTEM', color: '#ef4444', icon: ICON_DUPLICATES, customQueries: [{ id: 'q_sr', logic: 'AND', text: 'VER_STATUS:REJECTED' }] }
+          ]
+        }
+
+        // 3. Dział docelowy (np. SERWIS oraz inne działy przyjmujące zgłoszenia)
         return [
           { id: 'SUB_PENDING', name: 'DO WERYFIKACJI', filter: 'SYSTEM', color: '#58b347', icon: ICON_TICKETS, customQueries: [{ id: 'q_sp', logic: 'AND', text: 'VER_STATUS:PENDING' }] },
           { id: 'SUB_SUPPLEMENTED', name: 'UZUPEŁNIONE!', filter: 'SYSTEM', color: '#0284c7', icon: ICON_CLOCK, customQueries: [{ id: 'q_ss', logic: 'AND', text: 'VER_STATUS:SUPPLEMENTED' }] },
@@ -194,11 +254,18 @@ export const useTicketsStore = defineStore('tickets', {
 
     loadTabsConfiguration() {
       if (this.activeModule === 'zgloszenia') {
+        const auth = useAuthStore()
         this.kpiTabs = this.getDefaultTabs()
         const validSubIds = new Set(this.kpiTabs.map(t => t.id))
         const filteredAct = (this.activeTabs || []).filter(id => validSubIds.has(id))
-        if (filteredAct.length === 0 || (filteredAct.length === 1 && filteredAct[0] === 'ALL')) {
-          this.activeTabs = ['SUB_PENDING']
+
+        let defaultSubTab = 'SUB_PENDING'
+        if (auth.isDev) defaultSubTab = 'ALL'
+        else if (auth.can('tickets', 'hotlineTriage')) defaultSubTab = 'SUB_HOTLINE'
+        else if (auth.userDepartment === 'INFOLINIA') defaultSubTab = 'ALL'
+
+        if (filteredAct.length === 0) {
+          this.activeTabs = validSubIds.has(defaultSubTab) ? [defaultSubTab] : ['ALL']
         } else {
           this.activeTabs = filteredAct
         }
@@ -1094,13 +1161,13 @@ export const useTicketsStore = defineStore('tickets', {
       this.searchQueriesMain = [{ id: 'tq_m_' + Date.now(), logic: 'AND', text: '' }]
     },
 
-    async reviewSubmission({ ticketId, action, note = '', overrides = {} }) {
+    async reviewSubmission({ ticketId, action, targetDepartment = '', note = '', overrides = {} }) {
       const auth = useAuthStore()
       const idx = this.findTicketIndexByKey(this.tickets, ticketId)
       const prevCopy = idx > -1 ? JSON.parse(JSON.stringify(this.tickets[idx])) : null
       const nowIso = new Date().toISOString()
       const nowStamp = nowIso.slice(0, 16).replace('T', ' ')
-      const actor = auth.user?.email || 'Dyspozytor EKOEN'
+      const actor = auth.user?.email || 'Koordynator EKOEN'
 
       let assignedOrderCode = ''
 
@@ -1109,7 +1176,45 @@ export const useTicketsStore = defineStore('tickets', {
         const meta = { ...parseSubmissionMeta(cur) }
         meta.history = Array.isArray(meta.history) ? [...meta.history] : []
 
-        if (action === 'APPROVE') {
+        if (action === 'DISPATCH_DEPT') {
+          const cleanDept = String(targetDepartment || 'SERWIS').toUpperCase()
+          meta.target_department = cleanDept
+          meta.dispatched_by = actor
+          meta.dispatched_at = nowStamp
+          meta.history.push({
+            at: nowStamp,
+            type: 'DISPATCHED',
+            actor,
+            text: `Koordynator przekazał zgłoszenie do działu: ${cleanDept}${note ? ' — ' + note : ''}`
+          })
+
+          Object.assign(cur, overrides, {
+            ...(overrides.qp_id !== undefined ? { qp_id: overrides.qp_id, station_id: overrides.qp_id } : {}),
+            ...(overrides.title !== undefined ? { title: overrides.title, subject: overrides.title } : {}),
+            target_department: cleanDept,
+            status: 'DO_WERYFIKACJI',
+            ticket_status: 'Do weryfikacji',
+            verification_status: 'PENDING',
+            verification_note: note,
+            verified_by: actor,
+            verified_at: nowIso,
+            submission_meta: meta,
+            submission_meta_json: JSON.stringify(meta)
+          })
+        } else if (action === 'REQUEST_HOTLINE_INFO') {
+          meta.history.push({ at: nowStamp, type: 'HOTLINE_INFO_REQ', actor, text: `Zwrot do Call Center: ${note}` })
+          Object.assign(cur, {
+            target_department: 'INFOLINIA',
+            status: 'DO_UZUPELNIENIA_CC',
+            ticket_status: 'Do uzupełnienia (CC)',
+            verification_status: 'HOTLINE_INFO_REQ',
+            verification_note: note,
+            verified_by: actor,
+            verified_at: nowIso,
+            submission_meta: meta,
+            submission_meta_json: JSON.stringify(meta)
+          })
+        } else if (action === 'APPROVE') {
           const finalQp = overrides.qp_id !== undefined ? overrides.qp_id : (cur.qp_id || cur.station_id || '')
           assignedOrderCode = this.computeNextStationTicketNumber(finalQp)
           if (!meta.original_zgl_number) meta.original_zgl_number = cur.ticket_number || cur.ekoen_code || ''
@@ -1176,7 +1281,7 @@ export const useTicketsStore = defineStore('tickets', {
       activeWriteCount++
       try {
         const res = await enqueueSyncTask('tickets', () =>
-          runGasCall('reviewTicketSubmission', { ticketId, action, note, overrides }),
+          runGasCall('reviewTicketSubmission', { ticketId, action, targetDepartment, note, overrides }),
         {
           onRollback: () => {
             if (prevCopy && idx > -1) {
@@ -1211,6 +1316,9 @@ export const useTicketsStore = defineStore('tickets', {
 
       if (idx > -1) {
         const cur = { ...this.tickets[idx] }
+        const prevVs = String(cur.verification_status || '').toUpperCase()
+        const backToKoordynator = prevVs === 'HOTLINE_INFO_REQ' || prevVs === 'HOTLINE_TRIAGE'
+
         const meta = { ...parseSubmissionMeta(cur) }
         meta.history = Array.isArray(meta.history) ? [...meta.history] : []
         meta.supplement_count = (Number(meta.supplement_count) || 0) + 1
@@ -1238,9 +1346,9 @@ export const useTicketsStore = defineStore('tickets', {
           contact_phone: payload.contact_phone !== undefined ? payload.contact_phone : cur.contact_phone,
           contact_email: payload.contact_email !== undefined ? payload.contact_email : cur.contact_email,
           description: nextDesc,
-          status: 'DO_WERYFIKACJI',
-          ticket_status: 'Uzupełniono — do weryfikacji',
-          verification_status: 'PENDING',
+          status: backToKoordynator ? 'WERYFIKACJA_INFOLINIA' : 'DO_WERYFIKACJI',
+          ticket_status: backToKoordynator ? 'Uzupełniono — Koordynator' : 'Uzupełniono — do weryfikacji',
+          verification_status: backToKoordynator ? 'HOTLINE_TRIAGE' : 'PENDING',
           submission_meta: meta,
           submission_meta_json: JSON.stringify(meta)
         })

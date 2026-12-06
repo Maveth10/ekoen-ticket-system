@@ -288,7 +288,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useOffersStore } from '../../stores/useOffersStore'
-import { useTicketsStore, isTicketInVerification, isSubmissionCode } from '../../stores/useTicketsStore'
+import { useTicketsStore, isTicketInVerification, isHotlineTriageStage, getSubmissionTargetDept, isSubmissionCode } from '../../stores/useTicketsStore'
 import { useTechniciansStore } from '../../stores/useTechniciansStore'
 import { useAnalyticsStore } from '../../stores/useAnalyticsStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
@@ -422,24 +422,46 @@ const techAttentionTicketsCount = computed(() => {
 })
 
 const canVerifyTicketsInSidebar = computed(() =>
-  auth.isDev || auth.isAdmin || auth.can('tickets', 'verify')
+  auth.isDev || auth.can('tickets', 'verify') || auth.can('tickets', 'hotlineTriage')
 )
 
 const pendingSubmissionsBadge = computed(() => {
   if (isTechnicianRole.value) return { count: 0, title: '', bgClass: 'bg-rose-500' }
   const pool = ticketsStore.moduleMemory?.zgloszenia || ticketsStore.moduleMemory?.ekoen || ticketsStore.tickets || []
+  const myDept = auth.userDepartment || 'SERWIS'
 
-  if (canVerifyTicketsInSidebar.value) {
+  if (auth.isDev) {
     const cnt = pool.filter(t => {
-      if (!isTicketInVerification(t)) return false
-      const vs = String(t.verification_status || '').toUpperCase()
-      return vs === 'PENDING' || (!vs && isSubmissionCode(t.ticket_number || t.ekoen_code))
+      const vs = String(t?.verification_status || '').toUpperCase()
+      return vs === 'HOTLINE_TRIAGE' || vs === 'PENDING'
     }).length
-    return { count: cnt, title: `Zgłoszenia czekające na weryfikację: ${cnt}`, bgClass: 'bg-rose-500' }
+    return { count: cnt, title: `Zgłoszenia do rozdzielenia / weryfikacji: ${cnt}`, bgClass: 'bg-rose-500' }
   }
 
-  const infoReqCnt = pool.filter(t => isTicketInVerification(t) && String(t.verification_status || '').toUpperCase() === 'INFO_REQUESTED').length
-  return { count: infoReqCnt, title: `Zgłoszenia do uzupełnienia: ${infoReqCnt}`, bgClass: 'bg-amber-500' }
+  if (auth.can('tickets', 'hotlineTriage')) {
+    const cnt = pool.filter(t => String(t?.verification_status || '').toUpperCase() === 'HOTLINE_TRIAGE').length
+    return { count: cnt, title: `Zgłoszenia z Call Center do rozdzielenia: ${cnt}`, bgClass: 'bg-amber-500' }
+  }
+
+  if (myDept === 'INFOLINIA') {
+    const cnt = pool.filter(t => {
+      const vs = String(t?.verification_status || '').toUpperCase()
+      return vs === 'HOTLINE_INFO_REQ' || vs === 'INFO_REQUESTED'
+    }).length
+    return { count: cnt, title: `Zgłoszenia do uzupełnienia przez Call Center: ${cnt}`, bgClass: 'bg-amber-500' }
+  }
+
+  if (auth.can('tickets', 'verify')) {
+    const cnt = pool.filter(t => {
+      if (!isTicketInVerification(t) || isHotlineTriageStage(t)) return false
+      if (getSubmissionTargetDept(t) !== myDept) return false
+      const vs = String(t?.verification_status || '').toUpperCase()
+      return vs === 'PENDING' || (!vs && isSubmissionCode(t.ticket_number || t.ekoen_code))
+    }).length
+    return { count: cnt, title: `Zgłoszenia przekazane na Twój dział (${myDept}): ${cnt}`, bgClass: 'bg-rose-500' }
+  }
+
+  return { count: 0, title: '', bgClass: 'bg-rose-500' }
 })
 
 const ticketsSidebarBadge = computed(() => {
@@ -455,9 +477,9 @@ const ticketsSidebarBadge = computed(() => {
 
 const openTicketsModule = () => {
   showContextSubmenu.value = false
-  if (pendingSubmissionsBadge.value.count > 0 && (canVerifyTicketsInSidebar.value || !auth.can('tickets', 'directCreate'))) {
+  if (auth.userDepartment === 'INFOLINIA' || (pendingSubmissionsBadge.value.count > 0 && canVerifyTicketsInSidebar.value)) {
     ticketsStore.activeModule = 'zgloszenia'
-    ticketsStore.activeTabs = ['SUB_PENDING']
+    ticketsStore.activeTabs = []
   }
   emit('switch-view', 'tickets')
 }
