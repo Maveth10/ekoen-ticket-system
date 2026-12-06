@@ -377,34 +377,34 @@
           >
             <div class="flex-1 min-h-0 w-full relative overflow-hidden">
               <div class="ekoen-panel-slot absolute inset-0 overflow-hidden flex flex-col">
-                <TicketsView v-if="currentActiveView === 'tickets'" @switch-view="changeView" />
-                <HotlineView
-                  v-else-if="currentActiveView === 'hotline' && authStore.hasPanelAccess('hotline')"
+                <TicketsView v-if="currentActiveView === 'tickets' && authStore.hasPanelAccess('tickets')" @switch-view="changeView" />
+                <HotlineView v-else-if="currentActiveView === 'hotline' && authStore.hasPanelAccess('hotline')" @switch-view="changeView" />
+                <ClientsView v-else-if="currentActiveView === 'clients' && authStore.hasPanelAccess('clients')" @switch-view="changeView" />
+                <ScheduleView
+                  v-else-if="currentActiveView === 'schedule' && authStore.hasPanelAccess('schedule')"
+                  @switch-view="changeView"
+                  @open-logistics="handleOpenLogisticsJump"
+                />
+                <AnalyticsView v-else-if="currentActiveView === 'analytics' && authStore.hasPanelAccess('analytics')" />
+                <BillingsView v-else-if="currentActiveView === 'billings' && authStore.hasPanelAccess('billings')" />
+                <StorageView v-else-if="currentActiveView === 'storage' && authStore.hasPanelAccess('storage')" />
+                <TechniciansView v-else-if="currentActiveView === 'technicians' && authStore.hasPanelAccess('technicians')" />
+                <StationsView v-else-if="currentActiveView === 'stations' && authStore.hasPanelAccess('stations')" />
+                <MapView
+                  v-else-if="currentActiveView === 'map' && authStore.hasPanelAccess('map')"
+                  :isSidebarExpanded="!isMobileViewport && uiMode === 'classic' && isSidebarHovered"
                   @switch-view="changeView"
                 />
-              <ClientsView v-else-if="currentActiveView === 'clients'" @switch-view="changeView" />
-              <ScheduleView
-                v-else-if="currentActiveView === 'schedule'"
-                @switch-view="changeView"
-                @open-logistics="handleOpenLogisticsJump"
-              />
-              <AnalyticsView v-else-if="currentActiveView === 'analytics'" />
-              <BillingsView v-else-if="currentActiveView === 'billings'" />
-              <StorageView v-else-if="currentActiveView === 'storage'" />
-              <TechniciansView v-else-if="currentActiveView === 'technicians'" />
-              <StationsView v-else-if="currentActiveView === 'stations'" />
-              <MapView
-                v-else-if="currentActiveView === 'map'"
-                :isSidebarExpanded="!isMobileViewport && uiMode === 'classic' && isSidebarHovered"
-                @switch-view="changeView"
-              />
-              <OffersView v-else-if="currentActiveView === 'offers' && authStore.offerPermissions.canViewPanel" />
-              <SettingsView v-else-if="currentActiveView === 'settings'" @toggle-ui="setUiMode" />
-              <div v-else-if="currentActiveView === 'dashboard'" class="h-full w-full"></div>
+                <OffersView v-else-if="currentActiveView === 'offers' && authStore.hasPanelAccess('offers') && authStore.offerPermissions.canViewPanel" />
+                <SettingsView v-else-if="currentActiveView === 'settings'" @toggle-ui="setUiMode" />
+                <div v-else-if="currentActiveView === 'dashboard'" class="h-full w-full"></div>
 
-              <div v-else class="flex flex-col items-center justify-center h-full text-slate-400">
-                  <svg class="w-16 h-16 mb-4 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-                  <h2 class="text-xl font-black uppercase tracking-widest opacity-60">Moduł w budowie</h2>
+                <div v-else class="flex flex-col items-center justify-center h-full text-slate-400 p-6 text-center">
+                  <svg class="w-14 h-14 mb-3 opacity-45" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  <h2 class="text-sm sm:text-base font-black uppercase tracking-widest opacity-80">Brak dostępu do wybranego panelu</h2>
+                  <p class="text-xs font-semibold text-slate-400 mt-1 max-w-sm">
+                    Widoczność tego modułu jest wyłączona dla roli <strong>{{ authStore.activeRoleDef?.label || authStore.userRole }}</strong>.
+                  </p>
                 </div>
               </div>
             </div>
@@ -1237,7 +1237,7 @@ const resolveRestoredOrHomeView = () => {
       if (saved === 'dashboard' && !isMobileViewport.value && uiMode.value === 'classic') {
         return resolveDesktopClassicHome()
       }
-      if (saved === 'offers' && authStore.user && !authStore.offerPermissions?.canViewPanel) {
+      if (saved !== 'dashboard' && saved !== 'settings' && authStore.user && !authStore.hasPanelAccess(saved)) {
         return resolveHomeView()
       }
       return saved
@@ -1386,7 +1386,7 @@ const scrollActiveMobileDockItemIntoView = () => {
 }
 
 const changeView = (viewName) => {
-  if (viewName === 'offers' && !authStore.offerPermissions.canViewPanel) return
+  if (viewName !== 'dashboard' && viewName !== 'settings' && !authStore.hasPanelAccess(viewName)) return
   if (!userGestureHistoryArmed && isAuthenticated.value) {
     userGestureHistoryArmed = true
     const home = resolveHomeView()

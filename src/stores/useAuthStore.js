@@ -480,6 +480,33 @@ export const useAuthStore = defineStore('auth', () => {
     return userRole.value.startsWith('CLIENT')
   })
 
+  // Lista docelowych ról / kolejek dla przekazywania zgłoszeń w Infolinii (bez osobnych działów)
+  const ticketTargetRoles = computed(() => {
+    const out = [
+      {
+        dept_key: 'SERWIS',
+        role_key: 'SERWIS',
+        name: 'Serwis (Weryfikacja i Zlecenia)',
+        color_hex: '#10b981',
+        description: 'Przekazuje zgłoszenie do zakładki Zgłoszenia w Zleceniach Serwisu'
+      }
+    ]
+    rolesList.value.forEach(r => {
+      if (!r || r.role_key === 'DEV' || r.portal_type === 'CLIENT_PORTAL') return
+      if (['CALL_CENTER', 'HOTLINE', 'KOORDYNATOR', 'DISPATCHER', 'TECHNICIAN', 'SUBCONTRACTOR', 'ADMIN', 'MANAGER'].includes(r.role_key)) {
+        return
+      }
+      out.push({
+        dept_key: r.role_key,
+        role_key: r.role_key,
+        name: r.label,
+        color_hex: r.color_hex || '#58b347',
+        description: `Przekazuje wątek bezpośrednio do roli: ${r.label}`
+      })
+    })
+    return out
+  })
+
   // Uniwersalny sprawdzacz uprawnień z matrycy roli: tylko DEV omija matrycę!
   const can = (moduleKey, actionKey = 'view') => {
     if (!user.value) return false
@@ -487,42 +514,43 @@ export const useAuthStore = defineStore('auth', () => {
     const mKey = String(moduleKey || '').trim().toLowerCase()
     const aKey = String(actionKey || 'view').trim()
     const perms = activeRoleDef.value?.permissions
-    if (perms && perms[mKey] && typeof perms[mKey][aKey] === 'boolean') {
-      return perms[mKey][aKey]
-    }
-    // Kompatybilność dla ról zapisanych przed dodaniem modułu Forum Infolinii
-    if (mKey === 'hotline' && !isClientPortalRole.value) {
-      if (aKey === 'view') return true
-      if (aKey === 'reply') return userRole.value !== 'AUDITOR'
-      if (aKey === 'create') return userDepartment.value === 'INFOLINIA' || Boolean(perms?.tickets?.create)
-      if (aKey === 'dispatch') return Boolean(perms?.tickets?.hotlineTriage)
-      if (aKey === 'merge') return Boolean(perms?.tickets?.hotlineTriage || perms?.tickets?.verify)
+
+    if (perms && typeof perms === 'object' && Object.keys(perms).length > 0) {
+      const modPerms = perms[mKey]
+      if (!modPerms || typeof modPerms !== 'object') return false
+      if (aKey !== 'view' && modPerms.view === false) {
+        if (mKey === 'offers' && aKey === 'requestFromTicket') return Boolean(modPerms.requestFromTicket)
+        return false
+      }
+      return Boolean(modPerms[aKey])
     }
     return false
   }
 
   const allowedPanelsList = computed(() => {
     const raw = String(user.value?.panels || '').trim()
-    if (!raw || raw === '*' || raw.toUpperCase() === '@ROLE') return ['@ROLE']
     if (raw.toUpperCase() === '@ALL') return ['*']
-    return raw.split(',').map(p => p.trim().toLowerCase()).filter(Boolean)
+    if (raw.toUpperCase().startsWith('@CUSTOM:')) {
+      return raw.slice(8).split(',').map(p => p.trim().toLowerCase()).filter(Boolean)
+    }
+    return ['@ROLE']
   })
 
-  // Widoczność każdego z 10 paneli — 10 różnych Adminów Działów widzi dokładnie te panele, które mają zaznaczone w swojej roli!
+  // Widoczność paneli — stare ciągi w sys_users nigdy nie nadpisują wyłączonego panelu w matrycy Roli!
   const hasPanelAccess = (panelKey) => {
     if (!user.value) return false
     if (isDev.value) return true
     const pKey = String(panelKey || '').trim().toLowerCase()
-    const rawPanels = String(user.value?.panels || '').trim()
+    const rawPanels = String(user.value?.panels || '').trim().toUpperCase()
 
-    if (rawPanels.toUpperCase() === '@ALL') return true
-    if (rawPanels && rawPanels !== '*' && rawPanels.toUpperCase() !== '@ROLE') {
+    if (rawPanels === '@ALL') return true
+    if (rawPanels === '@NONE') return false
+    if (rawPanels.startsWith('@CUSTOM:')) {
       return allowedPanelsList.value.includes(pKey)
     }
     return can(pKey, 'view')
   }
 
-  // Uprawnienia modułu Ofertowania (CPQ) — ściśle wg matrycy roli
   const offerPermissions = computed(() => {
     if (isDev.value) {
       return {
@@ -559,9 +587,14 @@ export const useAuthStore = defineStore('auth', () => {
       return
     }
 
+    const rawP = String(payload.panels || '').trim()
+    const effectivePanels = (rawP.toUpperCase() === '@ALL' || rawP.toUpperCase().startsWith('@CUSTOM:'))
+      ? rawP
+      : '@ROLE'
+
     previewState.value = {
       role: cleanRole,
-      panels: payload.panels !== undefined && payload.panels !== '' ? String(payload.panels) : '@ROLE',
+      panels: effectivePanels,
       targetEmail: String(payload.targetEmail || '').trim().toLowerCase(),
       returnView: returnView || previewState.value?.returnView || ''
     }
@@ -579,8 +612,12 @@ export const useAuthStore = defineStore('auth', () => {
 
   const runAuthGas = (fnName, ...args) =>
     new Promise((resolve, reject) => {
-      if (typeof google === 'undefined' || !google.script?.run || typeof google.script.run[fnName] !== 'function') {
+      if (typeof google === 'undefined') {
         resolve({ __offlineMock: true })
+        return
+      }
+      if (!google.script?.run || typeof google.script.run[fnName] !== 'function') {
+        reject(new Error(`Funkcja ${fnName} nie jest jeszcze aktywna w tej karcie GAS — wdróż skrypt i odśwież stronę (F5).`))
         return
       }
       google.script.run
@@ -895,7 +932,8 @@ export const useAuthStore = defineStore('auth', () => {
     error,
     departmentsMap,
     departmentsList,
-    ticketTargetDepartments,
+    ticketTargetDepartments: ticketTargetRoles,
+    ticketTargetRoles,
     rolesMap,
     rolesList,
     iamUsers,

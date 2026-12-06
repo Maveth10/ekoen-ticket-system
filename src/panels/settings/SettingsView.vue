@@ -43,11 +43,11 @@
       </div>
     </div>
 
-    <!-- GŁÓWNY KONTENER (KOLUMNA NA MOBILE/TABLET, WIERSZ NA DESKTOPIE) -->
-    <div class="flex flex-col lg:flex-row flex-1 overflow-hidden px-2.5 sm:px-6 lg:px-8 py-2.5 sm:py-6 gap-2.5 sm:gap-4 lg:gap-8 max-w-[1440px] w-full mx-auto min-h-0">
+    <!-- GŁÓWNY KONTENER (PIGUŁKI GÓRNE NA TELEFONIE I TABLECIE <1280px, KOLUMNA NA DUŻYM MONITORZE >=1280px) -->
+    <div class="flex flex-col xl:flex-row flex-1 overflow-hidden px-2.5 sm:px-5 xl:px-8 py-2.5 sm:py-5 gap-2.5 sm:gap-4 xl:gap-8 max-w-[1520px] w-full mx-auto min-h-0">
 
-      <!-- MENU ZAKŁADEK (KOMPAKTOWE PIGUŁKI NA MOBILE, LEWA KOLUMNA NA DESKTOPIE) -->
-      <div class="lg:w-64 shrink-0 flex lg:flex-col gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0">
+      <!-- MENU ZAKŁADEK (POZIOME PIGUŁKI NA MOBILE I TABLECIE, LEWA KOLUMNA NA >=1280px) -->
+      <div class="xl:w-64 shrink-0 flex xl:flex-col gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-0.5 xl:pb-0">
         <button
           v-for="tab in tabs"
           :key="tab.id"
@@ -71,7 +71,7 @@
           </span>
         </button>
 
-        <SystemCredits variant="card" class="hidden lg:block mt-auto pt-4" />
+        <SystemCredits class="hidden xl:block mt-auto pt-4" variant="card"/>
       </div>
 
       <!-- PRAWA STRONA (ZAWARTOŚĆ AKTYWNEJ ZAKŁADKI) -->
