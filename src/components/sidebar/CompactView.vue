@@ -92,9 +92,21 @@
       </div>
     </header>
 
-    <!-- DYSKRETNY PODPIS TWÓRCÓW (Tylko Desktop) -->
-    <div v-if="!isEditMode" class="fixed bottom-5 left-6 z-[105] hidden lg:block">
-      <SystemCredits variant="login" />
+    <!-- ZWINIĘTY PODPIS TWÓRCÓW NA DESKTOPIE (Rozwija się po najechaniu — nie nachodzi na kafle) -->
+    <div
+      v-if="!isEditMode"
+      class="fixed bottom-3.5 left-2 z-[105] hidden lg:flex items-center group/credits rounded-full border shadow-md backdrop-blur-md h-8 px-2 hover:px-3.5 transition-all duration-300 cursor-default select-none overflow-hidden max-w-[32px] hover:max-w-[310px]"
+      :class="isDark
+        ? 'bg-slate-900/90 border-slate-700/90 text-slate-400 hover:border-slate-600'
+        : 'bg-white/90 border-slate-200/90 text-slate-500 hover:border-slate-300'"
+      title="Designed & Developed by JD & PS"
+    >
+      <span class="w-4 h-4 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 leading-none" :style="{ color: activeAccentHex }">
+        ©
+      </span>
+      <span class="ml-2 text-[9.5px] font-black uppercase tracking-widest whitespace-nowrap opacity-0 group-hover/credits:opacity-100 transition-opacity duration-200">
+        Designed &amp; Developed by <strong :style="{ color: activeAccentHex }">JD</strong> &amp; <strong :style="{ color: activeAccentHex }">PS</strong>
+      </span>
     </div>
 
     <!-- DYSKRETNY PRZYCISK WYLOGOWANIA NA DESKTOPIE (tylko >= 1024px) -->
@@ -284,10 +296,11 @@
 import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import {
   Zap, Map as MapIcon, Calendar, Package, Building2,
-  CreditCard, Users, PlugZap, FileText, Settings, LogOut, BarChart3
+  CreditCard, Users, PlugZap, FileText, Settings, LogOut, BarChart3, MessageSquare
 } from 'lucide-vue-next'
 
 import { useAuthStore } from '../../stores/useAuthStore'
+import { useHotlineStore } from '../../stores/useHotlineStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useTicketsStore } from '../../stores/useTicketsStore'
 import { useScheduleStore } from '../../stores/useScheduleStore'
@@ -300,9 +313,9 @@ import { useOffersStore } from '../../stores/useOffersStore'
 import { useGroupTicketsStore, isGroupActionClosed } from '../../stores/useGroupTicketsStore'
 import { useTheme } from '../../composables/useTheme'
 import { formatAccountName } from '../../composables/userFormat'
-import SystemCredits from '../../common/SystemCredits.vue'
 
 const iconMap = {
+  hotline: MessageSquare,
   tickets: Zap,
   map: MapIcon,
   schedule: Calendar,
@@ -324,6 +337,7 @@ defineProps({
 const emit = defineEmits(['toggle-ui', 'switch-view', 'logout'])
 
 const authStore = useAuthStore()
+const hotlineStore = useHotlineStore()
 const settingsStore = useSettingsStore()
 const ticketsStore = useTicketsStore()
 const scheduleStore = useScheduleStore()
@@ -553,8 +567,12 @@ const defaultTiles = [
     tag: 'Geolokalizacja', name: 'Mapa Systemu', desc: 'Podgląd stacji, stref techników i planer tras'
   },
   {
-    id: 'schedule', w: 8, h: 2, variant: 'banner-deep',
-    tag: 'Planowanie', name: 'Harmonogram', desc: 'Kalendarz wizyt serwisowych i dyspozycja zespołu w terenie'
+    id: 'schedule', w: 4, h: 2, variant: 'banner-deep',
+    tag: 'Planowanie', name: 'Harmonogram', desc: 'Kalendarz wizyt i dyspozycja zespołu'
+  },
+  {
+    id: 'hotline', w: 4, h: 2, variant: 'mid-brand',
+    tag: 'Forum Działów', name: 'Infolinia • Wątki', desc: 'Wątki zgłoszeń, Call Center i przekazywanie na działy'
   },
   {
     id: 'analytics', w: 4, h: 2, variant: 'tinted-soft',
@@ -627,6 +645,8 @@ const liveBadgesMap = computed(() => {
   if (drafts > 0) out.offers = `Do wyceny: ${drafts}`
 
   if ((clientsStore.clients || []).length > 0) out.clients = `${clientsStore.clients.length} firm`
+  const openThreads = (hotlineStore.threads || []).filter(th => !hotlineStore.isThreadClosed(th)).length
+  if (openThreads > 0) out.hotline = `${openThreads} otwartych`
   if ((techniciansStore.technicians || []).length > 0) out.technicians = `${techniciansStore.technicians.length} os.`
   if (settingsStore.totalFeedbackUnread > 0) out.settings = `Nowe: ${settingsStore.totalFeedbackUnread}`
 
@@ -694,7 +714,12 @@ const currentTechIdentity = computed(() => {
 })
 
 const bentoAlertCountsMap = computed(() => {
-  const alerts = { tickets: 0, offers: 0, settings: settingsStore.totalFeedbackUnread || 0 }
+  const alerts = {
+    hotline: hotlineStore.deptBadgeCount || 0,
+    tickets: 0,
+    offers: 0,
+    settings: settingsStore.totalFeedbackUnread || 0
+  }
 
   // 1. Plakietka na Ofertach (prośby o ofertę / szkice do wyceny dla Admin i wyżej)
   if (isAdminOrHigher.value && authStore.offerPermissions?.canViewPanel) {
@@ -787,6 +812,17 @@ const loadLayout = () => {
           .filter(item => catalog[item.id])
           .map(item => ({ ...catalog[item.id], w: item.w, h: item.h }))
         const existingIds = new Set(merged.map(m => m.id))
+        if (!existingIds.has('hotline')) {
+          const schTile = merged.find(m => m.id === 'schedule')
+          if (schTile && schTile.w === 8) schTile.w = 4
+          const schIdx = merged.findIndex(m => m.id === 'schedule')
+          const hotDef = defaultTiles.find(t => t.id === 'hotline')
+          if (hotDef) {
+            if (schIdx > -1) merged.splice(schIdx + 1, 0, { ...hotDef })
+            else merged.push({ ...hotDef })
+            existingIds.add('hotline')
+          }
+        }
         defaultTiles.forEach(t => {
           if (!existingIds.has(t.id)) merged.push({ ...t })
         })
@@ -1021,6 +1057,9 @@ let bentoBadgesTimer = null
 
 const refreshBentoAlertSources = () => {
   if (typeof document !== 'undefined' && document.hidden) return
+  if (canAccessTile('hotline')) {
+    hotlineStore.fetchForumData?.(true)
+  }
   if (isAdminOrHigher.value && authStore.offerPermissions?.canViewPanel) {
     offersStore.fetchOffersData?.(true)
   }

@@ -181,6 +181,28 @@
 
       <div class="my-2 border-t mx-4 w-12 group-hover:w-full transition-all duration-300" :class="isDark ? 'border-slate-800' : 'border-slate-100'"></div>
 
+      <button v-if="canShowPanel('hotline')" @click="switchMainModule('hotline')" :class="getBtnClass(currentView === 'hotline')">
+        <div :class="getIndicatorClass(currentView === 'hotline')"></div>
+        <div class="w-8 flex justify-center shrink-0 relative">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            <path d="M8 9h8"/>
+            <path d="M8 13h5"/>
+          </svg>
+          <span
+            v-if="hotlineStore.deptBadgeCount > 0"
+            class="absolute -top-1.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-black font-mono flex items-center justify-center shadow-sm ring-2 animate-pulse"
+            :class="isDark ? 'ring-slate-900' : 'ring-white'"
+            :title="auth.can('hotline', 'dispatch')
+              ? `Nowe wątki z Call Center do rozdzielenia: ${hotlineStore.deptBadgeCount}`
+              : `Wątki przekazane na Twój dział (${auth.userDepartment}): ${hotlineStore.deptBadgeCount}`"
+          >
+            {{ hotlineStore.deptBadgeCount > 99 ? '99' : hotlineStore.deptBadgeCount }}
+          </span>
+        </div>
+        <span class="ml-3 text-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-75">Infolinia • Wątki</span>
+      </button>
+
       <button v-if="canShowPanel('tickets')" @click="openTicketsModule" :class="getBtnClass(currentView === 'tickets')">
         <div :class="getIndicatorClass(currentView === 'tickets')"></div>
         <div class="w-8 flex justify-center shrink-0 relative">
@@ -287,6 +309,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from '../../stores/useAuthStore'
+import { useHotlineStore } from '../../stores/useHotlineStore'
 import { useOffersStore } from '../../stores/useOffersStore'
 import { useTicketsStore, isTicketInVerification, isHotlineTriageStage, getSubmissionTargetDept, isSubmissionCode } from '../../stores/useTicketsStore'
 import { useTechniciansStore } from '../../stores/useTechniciansStore'
@@ -297,6 +320,7 @@ import { formatAccountName } from '../../composables/userFormat'
 import SystemCredits from '../../common/SystemCredits.vue'
 
 const auth = useAuthStore()
+const hotlineStore = useHotlineStore()
 const offersStore = useOffersStore()
 const ticketsStore = useTicketsStore()
 const techniciansStore = useTechniciansStore()
@@ -488,7 +512,10 @@ let sidebarBadgePollTimer = null
 
 const refreshSidebarBadgeSources = () => {
   if (typeof document !== 'undefined' && document.hidden) return
-  if (isAdminOrHigher.value) {
+  if (!auth.isClientPortalRole && (auth.hasPanelAccess ? auth.hasPanelAccess('hotline') : true)) {
+    hotlineStore.fetchForumData?.(true)
+  }
+  if (isAdminOrHigher.value && auth.offerPermissions?.canViewPanel) {
     offersStore.fetchOffersData?.(true)
   }
   if (canVerifyTicketsInSidebar.value || !isTechnicianRole.value) {

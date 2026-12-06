@@ -31,14 +31,16 @@
           <!-- Wiersz 1: Numer ZGL + Status + Ścieżka Działów + Data -->
           <div class="flex items-start justify-between gap-2.5 flex-wrap">
             <div class="flex items-center gap-1.5 flex-wrap">
-              <span
-                @click="$emit('copy', sub.ticket_number || sub.ekoen_code)"
-                class="px-2.5 py-1 rounded-lg border font-mono font-black text-xs cursor-pointer hover:border-[var(--acc)] transition-colors"
+              <button
+                type="button"
+                @click="openInHotlineForum(sub)"
+                class="px-2.5 py-1 rounded-lg border font-mono font-black text-xs cursor-pointer hover:border-[var(--acc)] hover:text-[var(--acc)] transition-colors inline-flex items-center gap-1.5"
                 :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-100 border-slate-200 text-slate-800'"
-                title="Kliknij, aby skopiować numer zgłoszenia"
+                title="Kliknij, aby otworzyć pełny wątek zgłoszenia w panelu Infolinii i dopisać komentarz"
               >
-                #{{ sub.ticket_number || sub.ekoen_code }}
-              </span>
+                <span>💬 #{{ sub.ticket_number || sub.ekoen_code }}</span>
+                <span class="text-[10px] text-[var(--acc)]">↗</span>
+              </button>
 
               <span
                 class="px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider"
@@ -706,6 +708,7 @@ import {
   getSubmissionTargetDept
 } from '../../stores/useTicketsStore'
 import { useAuthStore } from '../../stores/useAuthStore'
+import { useHotlineStore } from '../../stores/useHotlineStore'
 import { useModalIntelligence } from '../../composables/useModalIntelligence'
 
 const REQUEST_INFO_TEMPLATES = [
@@ -736,6 +739,16 @@ const emit = defineEmits(['open-attachments', 'open-analytics', 'copy', 'notify'
 
 const store = useTicketsStore()
 const authStore = useAuthStore()
+const hotlineStore = useHotlineStore()
+
+const openInHotlineForum = (sub) => {
+  hotlineStore.openThreadFromExternal({
+    codeOrId: sub.id || sub.ticket_number || sub.ekoen_code,
+    fromView: 'tickets',
+    returnModule: 'zgloszenia',
+    returnLabel: 'Weryfikacji Serwisu'
+  })
+}
 const { isDark, accentCssVars, ensureReferenceData, findStationByQp, suggestStations, hexWithAlpha } = useModalIntelligence()
 
 const isMutating = ref(false)

@@ -30,6 +30,17 @@ export const DEFAULT_SYSTEM_DEPARTMENTS = [
 // Matryca 10 modułów i ich uprawnień szczegółowych
 export const SYSTEM_MODULES_SCHEMA = [
   {
+    key: 'hotline',
+    label: 'Infolinia — Wątki Zgłoszeń (Forum)',
+    actions: [
+      { key: 'view', label: 'Wgląd w panel i wątki' },
+      { key: 'create', label: 'Zakładanie nowych wątków' },
+      { key: 'reply', label: 'Dodawanie podpisanych wpisów' },
+      { key: 'dispatch', label: 'Przekazywanie na działy (Koordynator)' },
+      { key: 'merge', label: 'Podpinanie pod inne zgłoszenie / zlecenie' }
+    ]
+  },
+  {
     key: 'map',
     label: 'Mapa systemu i Trasy',
     actions: [
@@ -157,22 +168,25 @@ export const createPermissionsPreset = (presetType = 'EMPLOYEE') => {
     SYSTEM_MODULES_SCHEMA.forEach(mod => {
       mod.actions.forEach(act => { perms[mod.key][act.key] = true })
     })
+    perms.hotline.dispatch = false
     perms.tickets.groupActions = false
     perms.tickets.hotlineTriage = false
     perms.technicians.delete = false
     return perms
   }
   if (presetType === 'CALL_CENTER' || presetType === 'HOTLINE') {
+    perms.hotline.view = true; perms.hotline.create = true; perms.hotline.reply = true
     perms.map.view = true
     perms.stations.view = true
-    perms.tickets.view = true; perms.tickets.create = true; perms.tickets.directCreate = false; perms.tickets.hotlineTriage = false; perms.tickets.verify = false
+    perms.tickets.view = true; perms.tickets.create = true
     perms.clients.view = true; perms.clients.create = true
     return perms
   }
   if (presetType === 'KOORDYNATOR') {
+    SYSTEM_MODULES_SCHEMA[0].actions.forEach(a => { perms.hotline[a.key] = true })
     perms.map.view = true
     perms.stations.view = true; perms.stations.edit = true
-    perms.tickets.view = true; perms.tickets.create = true; perms.tickets.directCreate = false; perms.tickets.hotlineTriage = true; perms.tickets.verify = false; perms.tickets.edit = true
+    perms.tickets.view = true; perms.tickets.create = true; perms.tickets.hotlineTriage = true; perms.tickets.edit = true
     perms.clients.view = true; perms.clients.create = true; perms.clients.edit = true
     perms.schedule.view = true
     perms.offers.view = true; perms.offers.requestFromTicket = true
@@ -184,6 +198,7 @@ export const createPermissionsPreset = (presetType = 'EMPLOYEE') => {
     return perms
   }
   if (presetType === 'TECHNICIAN') {
+    perms.hotline.view = true; perms.hotline.reply = true
     perms.map.view = true; perms.map.logistics = true
     perms.stations.view = true
     perms.technicians.view = true
@@ -195,6 +210,7 @@ export const createPermissionsPreset = (presetType = 'EMPLOYEE') => {
     return perms
   }
   if (presetType === 'SUBCONTRACTOR') {
+    perms.hotline.view = true; perms.hotline.reply = true
     perms.map.view = true
     perms.stations.view = true
     perms.storage.view = true; perms.storage.edit = true
@@ -203,9 +219,10 @@ export const createPermissionsPreset = (presetType = 'EMPLOYEE') => {
     return perms
   }
 
-  ;['map', 'stations', 'technicians', 'storage', 'tickets', 'clients', 'schedule'].forEach(k => {
+  ;['hotline', 'map', 'stations', 'technicians', 'storage', 'tickets', 'clients', 'schedule'].forEach(k => {
     perms[k].view = true
   })
+  perms.hotline.reply = true
   perms.tickets.create = true; perms.tickets.edit = true
   perms.offers.requestFromTicket = true
   return perms
@@ -472,6 +489,14 @@ export const useAuthStore = defineStore('auth', () => {
     const perms = activeRoleDef.value?.permissions
     if (perms && perms[mKey] && typeof perms[mKey][aKey] === 'boolean') {
       return perms[mKey][aKey]
+    }
+    // Kompatybilność dla ról zapisanych przed dodaniem modułu Forum Infolinii
+    if (mKey === 'hotline' && !isClientPortalRole.value) {
+      if (aKey === 'view') return true
+      if (aKey === 'reply') return userRole.value !== 'AUDITOR'
+      if (aKey === 'create') return userDepartment.value === 'INFOLINIA' || Boolean(perms?.tickets?.create)
+      if (aKey === 'dispatch') return Boolean(perms?.tickets?.hotlineTriage)
+      if (aKey === 'merge') return Boolean(perms?.tickets?.hotlineTriage || perms?.tickets?.verify)
     }
     return false
   }

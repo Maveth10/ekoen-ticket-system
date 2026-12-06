@@ -378,6 +378,10 @@
             <div class="flex-1 min-h-0 w-full relative overflow-hidden">
               <div class="ekoen-panel-slot absolute inset-0 overflow-hidden flex flex-col">
                 <TicketsView v-if="currentActiveView === 'tickets'" @switch-view="changeView" />
+                <HotlineView
+                  v-else-if="currentActiveView === 'hotline' && authStore.hasPanelAccess('hotline')"
+                  @switch-view="changeView"
+                />
               <ClientsView v-else-if="currentActiveView === 'clients'" @switch-view="changeView" />
               <ScheduleView
                 v-else-if="currentActiveView === 'schedule'"
@@ -625,6 +629,7 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useAuthStore } from './stores/useAuthStore'
+import { useHotlineStore } from './stores/useHotlineStore'
 import { useOffersStore } from './stores/useOffersStore'
 import { useTicketsStore } from './stores/useTicketsStore'
 import { useScheduleStore } from './stores/useScheduleStore'
@@ -643,6 +648,7 @@ import ClientsView from './panels/clients/ClientsView.vue'
 import ScheduleView from './panels/schedule/ScheduleView.vue'
 import AnalyticsView from './panels/analytics/AnalyticsView.vue'
 import TicketsView from './panels/tickets/TicketsView.vue'
+import HotlineView from './panels/hotline/HotlineView.vue'
 import BillingsView from './panels/billings/BillingsView.vue'
 import StationsView from './panels/stations/StationsView.vue'
 import MapView from './panels/map/MapView.vue'
@@ -654,6 +660,7 @@ const uiMode = ref(localStorage.getItem('ekoen_ui_mode') || 'classic')
 const isMobileMenuOpen = ref(false)
 
 const authStore = useAuthStore()
+const hotlineStore = useHotlineStore()
 const offersStore = useOffersStore()
 const ticketsStore = useTicketsStore()
 const scheduleStore = useScheduleStore()
@@ -787,6 +794,15 @@ const mobileDockItems = computed(() => {
     }
   ]
 
+  if (canAccess('hotline') && (authStore.userDepartment === 'INFOLINIA' || hotlineStore.deptBadgeCount > 0)) {
+    items.push({
+      id: 'hotline',
+      label: 'Infolinia',
+      badge: hotlineStore.deptBadgeCount || 0,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg>'
+    })
+  }
+
   if (canAccess('tickets')) {
     const subPool = ticketsStore.moduleMemory?.zgloszenia || ticketsStore.moduleMemory?.ekoen || ticketsStore.tickets || []
     const myDept = authStore.userDepartment || 'SERWIS'
@@ -835,11 +851,16 @@ const mobileDockItems = computed(() => {
 })
 
 const resolveDesktopClassicHome = () => {
+  if (authStore.userDepartment === 'INFOLINIA' && authStore.hasPanelAccess('hotline')) {
+    return 'hotline'
+  }
   const def = settingsStore.defaultPage
-  if (!def || def === 'dashboard') return 'map'
-  if (def === 'warehouse') return 'storage'
-  if (def === 'crm') return 'clients'
-  return def
+  let candidate = (!def || def === 'dashboard') ? 'map' : (def === 'warehouse' ? 'storage' : (def === 'crm' ? 'clients' : def))
+  if (authStore.user && !authStore.hasPanelAccess(candidate)) {
+    const order = ['hotline', 'map', 'tickets', 'schedule', 'stations', 'storage', 'clients', 'technicians', 'billings', 'analytics']
+    candidate = order.find(k => authStore.hasPanelAccess(k)) || 'settings'
+  }
+  return candidate
 }
 
 const setUiMode = (mode) => {
@@ -1054,7 +1075,9 @@ const ensureAccessibleViewForSimulatedRole = () => {
     return
   }
   if (!authStore.hasPanelAccess(cur)) {
-    const fallbackOrder = ['map', 'tickets', 'schedule', 'stations', 'storage', 'clients', 'technicians', 'billings', 'analytics']
+    const fallbackOrder = authStore.userDepartment === 'INFOLINIA'
+      ? ['hotline', 'tickets', 'stations', 'clients', 'map', 'schedule']
+      : ['map', 'tickets', 'hotline', 'schedule', 'stations', 'storage', 'clients', 'technicians', 'billings', 'analytics']
     const firstAllowed = fallbackOrder.find(k => authStore.hasPanelAccess(k)) || 'settings'
     currentActiveView.value = (isMobileViewport.value || uiMode.value === 'modern') ? 'dashboard' : firstAllowed
   }
@@ -1096,7 +1119,7 @@ enforceDefaultGreenForNonDev()
 
 const ACTIVE_VIEW_STORAGE_KEY = 'ekoen_active_view'
 const VALID_INTERNAL_VIEWS = new Set([
-  'dashboard', 'tickets', 'clients', 'schedule', 'analytics',
+  'dashboard', 'hotline', 'tickets', 'clients', 'schedule', 'analytics',
   'billings', 'storage', 'technicians', 'stations', 'map', 'offers', 'settings'
 ])
 
@@ -1745,6 +1768,7 @@ function grantAccess(userData, isSessionRestore = false) {
   authStore.refreshMyPermissions()
   if (!authStore.isClientPortalRole) {
     settingsStore.initFeedbackSync()
+    hotlineStore.fetchForumData(true)
   }
 
   isAuthenticated.value = true

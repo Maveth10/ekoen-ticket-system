@@ -505,12 +505,27 @@
                     </button>
 
                     <span
-                      @click="handleCodeClick(t, idx)"
-                      class="px-2 py-0.5 rounded-md border text-[10.5px] font-mono font-black cursor-pointer"
-                      :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 text-slate-700'"
+                      v-if="t.linked_ekoen_id && store.activeModule !== 'ekoen'"
+                      @click.stop="$emit('copy', t.linked_ekoen_id)"
+                      class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-black tracking-wider uppercase border cursor-pointer transition-colors"
+                      :class="isDark
+                        ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40 hover:bg-cyan-500/25'
+                        : 'bg-cyan-50 text-cyan-900 border-cyan-300 hover:bg-cyan-100'"
+                      :title="`Powiązane zgłoszenie Ekoen: ${t.linked_ekoen_id} (kliknij, aby skopiować)`"
                     >
-                      #{{ getTicketIdDisplay(t, idx) }}{{ (canAdminEdit && resolveRowModule(t) === 'ekoen') ? ' ✎' : '' }}
+                      {{ t.linked_ekoen_id }}
                     </span>
+
+                    <button
+                      v-if="getOriginZglCode(t)"
+                      type="button"
+                      @click.stop="jumpToHotlineThread(t, idx)"
+                      class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-[#58b347]/45 bg-[#f0f7f1] hover:bg-[#58b347] text-[#2c6623] hover:text-white text-[9px] font-mono font-black tracking-wider uppercase cursor-pointer transition-colors"
+                      :title="`Otwórz wątek Infolinii: ${getOriginZglCode(t)}`"
+                    >
+                      <span>💬 {{ getOriginZglCode(t) }}</span>
+                      <span>↗</span>
+                    </button>
 
                     <span class="text-[10px] font-extrabold uppercase text-sky-500">
                       {{ t.category || t.priority || 'SERWIS' }}
@@ -2219,7 +2234,8 @@
 
 <script setup>
 import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useTicketsStore } from '../../stores/useTicketsStore'
+import { useTicketsStore, parseSubmissionMeta, isSubmissionCode } from '../../stores/useTicketsStore'
+import { useHotlineStore } from '../../stores/useHotlineStore'
 import { useGroupTicketsStore, isMaluchDone } from '../../stores/useGroupTicketsStore'
 import { useScheduleStore } from '../../stores/useScheduleStore'
 import { useBillingsStore } from '../../stores/useBillingsStore'
@@ -2282,6 +2298,26 @@ const handleDescriptionClick = (t) => {
 }
 
 const store = useTicketsStore()
+const hotlineStore = useHotlineStore()
+
+const getOriginZglCode = (t) => {
+  if (!t || t.__isGtItem) return ''
+  const orig = parseSubmissionMeta(t)?.original_zgl_number
+  if (orig) return orig
+  const num = String(t.ticket_number || t.ekoen_code || '').trim()
+  return isSubmissionCode(num) ? num : ''
+}
+
+const jumpToHotlineThread = (t, idx = 0) => {
+  const zgl = getOriginZglCode(t)
+  if (!zgl) return
+  hotlineStore.openThreadFromExternal({
+    codeOrId: t.id || zgl,
+    fromView: 'tickets',
+    returnModule: store.activeModule,
+    returnLabel: `#${getTicketIdDisplay(t, idx)}`
+  })
+}
 const gtStore = useGroupTicketsStore()
 const scheduleStore = useScheduleStore()
 const billingsStore = useBillingsStore()

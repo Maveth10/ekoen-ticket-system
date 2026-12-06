@@ -896,6 +896,15 @@
                           >
                             {{ getTicketCodeLabel(t, idx) }}{{ (!t.__isGtItem && canAdminEditTickets) ? ' ✎' : '' }}
                           </span>
+                          <button
+                            v-if="getOriginZglForView(t)"
+                            type="button"
+                            @click.stop="openHotlineThreadFromTickets(t, idx)"
+                            class="px-1.5 py-0.5 rounded border border-[#58b347]/45 bg-[#f0f7f1] hover:bg-[#58b347] text-[#2c6623] hover:text-white text-[9px] font-mono font-black cursor-pointer shrink-0"
+                            title="Otwórz wątek zgłoszenia w panelu Infolinii"
+                          >
+                            💬 {{ getOriginZglForView(t) }} ↗
+                          </button>
                         </div>
                         <button
                           v-if="canManageAttention || getAttentionState(t)"
@@ -2278,6 +2287,14 @@
                       #{{ getTicketCodeLabel(currentDetailTicket, 0) }}
                     </span>
                     <button
+                      v-if="getOriginZglForView(currentDetailTicket)"
+                      type="button"
+                      @click="openHotlineThreadFromTickets(currentDetailTicket, 0)"
+                      class="px-2.5 py-1 rounded-lg border border-[var(--acc-border)] bg-[var(--acc-soft)] hover:bg-[var(--acc)] text-[var(--acc)] hover:text-white font-mono font-black text-xs cursor-pointer transition-colors"
+                    >
+                      💬 Wątek #{{ getOriginZglForView(currentDetailTicket) }} ↗
+                    </button>
+                    <button
                       type="button"
                       @click="openStationAnalyticsIfValid(currentDetailTicket)"
                       class="px-2.5 py-1 rounded-lg bg-[#f0f7f1] border border-[#58b347]/35 font-mono font-black text-xs text-[#2c6623] hover:bg-[#eaf5e9] cursor-pointer"
@@ -3237,6 +3254,7 @@ import { useStorageStore } from '../../stores/useStorageStore'
 import { useScheduleStore } from '../../stores/useScheduleStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useAuthStore } from '../../stores/useAuthStore'
+import { useHotlineStore } from '../../stores/useHotlineStore'
 import { useSearchFilters } from '../../composables/useSearchFilters'
 import { useSmartKpiFilters } from '../../composables/useSmartKpiFilters'
 import { useTicketAutoStatus } from '../../composables/useTicketAutoStatus'
@@ -3275,6 +3293,26 @@ const storageStore = useStorageStore()
 const scheduleStore = useScheduleStore()
 const settingsStore = useSettingsStore()
 const authStore = useAuthStore()
+const hotlineStore = useHotlineStore()
+
+const getOriginZglForView = (t) => {
+  if (!t || t.__isGtItem) return ''
+  const orig = parseSubmissionMeta(t)?.original_zgl_number
+  if (orig) return orig
+  const num = String(t.ticket_number || t.ekoen_code || '').trim()
+  return isSubmissionCode(num) ? num : ''
+}
+
+const openHotlineThreadFromTickets = (t, idx = 0) => {
+  const zgl = getOriginZglForView(t)
+  if (!zgl) return
+  hotlineStore.openThreadFromExternal({
+    codeOrId: t.id || zgl,
+    fromView: 'tickets',
+    returnModule: store.activeModule,
+    returnLabel: `#${getTicketCodeLabel(t, idx)}`
+  })
+}
 
 const {
   isDark,
