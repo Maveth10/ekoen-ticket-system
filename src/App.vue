@@ -204,20 +204,20 @@
     <!-- ========================================== -->
     <template v-if="isAuthenticated">
 
-      <!-- DISCORD-STYLE PASEK PODGLĄDU APLIKACJI JAKO INNA ROLA / UŻYTKOWNIK (TYLKO REALNY DEV) -->
+      <!-- PASEK PODGLĄDU APLIKACJI JAKO INNA ROLA / UŻYTKOWNIK (AKCENT GŁÓWNY EKOEN) -->
       <div
         v-if="authStore.isSimulatingRole"
-        class="shrink-0 w-full bg-indigo-600 text-white px-3 sm:px-5 py-1.5 z-[250] shadow-md border-b border-indigo-400/40 flex items-center justify-between gap-2 flex-wrap text-xs select-none"
+        class="shrink-0 w-full bg-[var(--acc)] text-white px-3 sm:px-5 py-1.5 z-[250] shadow-md border-b border-black/10 flex items-center justify-between gap-2 flex-wrap text-xs select-none"
       >
         <div class="flex items-center gap-2 min-w-0 flex-wrap">
-          <span class="px-2 py-0.5 rounded-md bg-white/20 font-black text-[9.5px] uppercase tracking-widest shrink-0">
+          <span class="px-2 py-0.5 rounded-md bg-black/20 font-black text-[9.5px] uppercase tracking-widest shrink-0">
             Podgląd widoku
           </span>
 
           <select
             :value="authStore.userRole"
             @change="onChangeSimulatedRole($event.target.value)"
-            class="h-7 px-2.5 rounded-lg bg-indigo-950/70 border border-indigo-300/40 text-white text-[11px] font-black uppercase tracking-wider outline-none cursor-pointer"
+            class="h-7 pl-2.5 pr-7 rounded-lg bg-black/25 hover:bg-black/35 border border-white/25 text-white text-[11px] font-black uppercase tracking-wider outline-none cursor-pointer max-w-[260px] sm:max-w-none"
           >
             <option
               v-for="rOpt in authStore.rolesList.filter(r => r.role_key !== 'DEV')"
@@ -225,19 +225,19 @@
               :value="rOpt.role_key"
               class="bg-slate-900 text-white"
             >
-              Rola: {{ rOpt.label }} ({{ rOpt.role_key }})
+              {{ rOpt.label }} ({{ rOpt.role_key }})
             </option>
           </select>
 
           <span
             v-if="authStore.previewState?.targetEmail"
-            class="px-2 py-0.5 rounded-lg bg-indigo-950/55 border border-indigo-300/30 font-mono text-[10.5px] font-bold truncate max-w-[200px]"
+            class="px-2 py-0.5 rounded-lg bg-black/20 border border-white/20 font-mono text-[10.5px] font-bold truncate max-w-[200px]"
           >
             Konto: {{ authStore.previewState.targetEmail }}
           </span>
 
-          <span class="hidden md:inline text-[11px] font-semibold text-indigo-100 truncate">
-            • {{ authStore.isClientPortalRole ? 'Widok Portalu Klienta B2B' : `Widzisz dokładnie te panele i przyciski, do których ma dostęp ta rola` }}
+          <span class="hidden lg:inline text-[11px] font-semibold text-white/90 truncate">
+            • {{ authStore.isClientPortalRole ? 'Widok Portalu Klienta B2B' : 'Widzisz dokładnie te panele i przyciski, do których ma dostęp ta rola' }}
           </span>
         </div>
 
@@ -245,14 +245,14 @@
           <button
             type="button"
             @click="exitRolePreviewToIam"
-            class="h-7 px-2.5 rounded-lg bg-indigo-950/55 hover:bg-indigo-950 border border-indigo-300/35 text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors hidden sm:inline-flex items-center"
+            class="h-7 px-2.5 rounded-lg bg-black/20 hover:bg-black/35 border border-white/25 text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors hidden sm:inline-flex items-center"
           >
             Edytuj tę rolę
           </button>
           <button
             type="button"
             @click="exitRolePreview"
-            class="h-7 px-3 rounded-lg bg-white text-indigo-900 hover:bg-indigo-50 text-[10.5px] font-black uppercase tracking-wider shadow-xs cursor-pointer transition-all"
+            class="h-7 px-3 rounded-lg bg-white text-[var(--acc)] hover:brightness-95 text-[10.5px] font-black uppercase tracking-wider shadow-xs cursor-pointer transition-all"
           >
             ✕ Wróć do DEV
           </button>
@@ -777,10 +777,16 @@ const mobileDockItems = computed(() => {
   ]
 
   if (canAccess('tickets')) {
+    const subPool = ticketsStore.moduleMemory?.zgloszenia || ticketsStore.moduleMemory?.ekoen || ticketsStore.tickets || []
+    const canVerify = authStore.isDev || authStore.isAdmin || authStore.can('tickets', 'verify')
+    const pendingSubCnt = canVerify
+      ? subPool.filter(t => String(t?.verification_status || '').toUpperCase() === 'PENDING').length
+      : subPool.filter(t => String(t?.verification_status || '').toUpperCase() === 'INFO_REQUESTED').length
+
     items.push({
       id: 'tickets',
       label: 'Zgłoszenia',
-      badge: 0,
+      badge: pendingSubCnt,
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 10 22 10"/><line x1="9" x2="15" y1="15" y2="15"/></svg>'
     })
   }

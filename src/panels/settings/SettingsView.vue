@@ -175,13 +175,6 @@
                   <span>Automatycznie blokuj widok Modern (Bento) na telefonach i tabletach (&lt; 1024px)</span>
                 </label>
 
-                <button
-                  type="button"
-                  @click="activeTab = 'mobile'"
-                  class="text-[11px] font-black uppercase tracking-wider text-[var(--acc)] hover:underline cursor-pointer"
-                >
-                  Otwórz Kokpit Terenowy LIVE →
-                </button>
               </div>
             </div>
 
@@ -707,17 +700,6 @@
         <!-- ================================================================ -->
         <IamManagerPanel
           v-else-if="activeTab === 'iam' && authStore.isRealDev"
-          @notify="showToast"
-        />
-
-        <!-- ================================================================ -->
-        <!-- ZAKŁADKA 2: PRAWDZIWY KOKPIT TERENOWY & POLITYKA MOBILE          -->
-        <!-- ================================================================ -->
-        <FieldCockpitPanel
-          v-else-if="activeTab === 'mobile'"
-          :extPrefs="extPrefs"
-          @save-prefs="saveExtPrefs"
-          @switch-policy="onMobilePolicyRadioChange"
           @notify="showToast"
         />
 
@@ -2236,7 +2218,6 @@ import { idbClearAllCache, idbEstimateSizeKb } from '../../composables/storageSh
 import SystemCredits from '../../common/SystemCredits.vue'
 import ConfirmModal from '../../common/ConfirmModal.vue'
 import IamManagerPanel from './IamManagerPanel.vue'
-import FieldCockpitPanel from './FieldCockpitPanel.vue'
 
 const PANEL_VIEWS_STORAGE_KEY = 'ekoen_panel_views'
 const EXTENDED_SETTINGS_KEY = 'EKOEN_EXTENDED_SETTINGS'
@@ -3511,12 +3492,6 @@ const tabs = computed(() => {
       id: 'appearance',
       name: 'Wygląd i Układ',
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M12 18v4"/><path d="M4.93 4.93l2.83 2.83"/><path d="M16.24 16.24l2.83 2.83"/><path d="M2 12h4"/><path d="M18 12h4"/><path d="M4.93 19.07l2.83-2.83"/><path d="M16.24 7.76l2.83-2.83"/></svg>'
-    },
-    {
-      id: 'mobile',
-      name: 'Kokpit Terenowy',
-      badge: 'LIVE',
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>'
     },
     {
       id: 'navigation',

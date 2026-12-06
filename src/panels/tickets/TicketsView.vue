@@ -12,7 +12,7 @@
     <!-- ========================================================================= -->
     <!-- WIDOK STANDARDOWY (v1) + ZAWSZE NA TELEFONIE / TABLECIE (< 1024px)        -->
     <!-- ========================================================================= -->
-    <template v-if="isMobileScreen || settingsStore.ticketsViewMode === 'v1' || !settingsStore.ticketsViewMode">
+    <template v-if="isMobileScreen || store.activeModule === 'zgloszenia' || settingsStore.ticketsViewMode === 'v1' || !settingsStore.ticketsViewMode">
       <div class="flex-1 overflow-y-auto overflow-x-hidden ticket-custom-scrollbar" @scroll="handleScroll">
 
         <!-- 1A. MOBILNY NAGŁÓWEK CENTRUM ZGŁOSZEŃ (< 1024px — PRZYKLEJONY) -->
@@ -20,59 +20,61 @@
           class="lg:hidden sticky top-0 z-40 backdrop-blur-xl border-b px-3.5 pt-3 pb-2.5 space-y-2.5 transition-colors"
           :class="isDark ? 'bg-[#0b1120]/95 border-slate-800/90' : 'bg-[#f4f6f8]/95 border-slate-200/90'"
         >
-          <!-- Wiersz 1: Tytuł + Licznik + Przełącznik Axon / Ekoen / Historia + Nowe -->
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
-              <h1 class="text-base font-black tracking-tight truncate" :class="isDark ? 'text-white' : 'text-slate-900'">
-                Zgłoszenia
+          <!-- Wiersz 1: Tytuł + Licznik + Przełącznik Zgłoszenia / Axon / Ekoen / Historia + Nowe -->
+          <div class="flex items-center justify-between gap-1.5">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <h1 class="text-sm sm:text-base font-black tracking-tight truncate" :class="isDark ? 'text-white' : 'text-slate-900'">
+                {{ store.activeModule === 'zgloszenia' ? 'Weryfikacja' : 'Zlecenia' }}
               </h1>
               <span
-                class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-black border shrink-0"
+                class="px-1.5 py-0.5 rounded-lg text-[9.5px] font-mono font-black border shrink-0"
                 :class="isDark ? 'bg-slate-900 border-slate-800 text-[var(--acc)]' : 'bg-white border-slate-200 text-[var(--acc)]'"
               >
                 {{ filteredTickets.length + visibleGroupTickets.length }}/{{ baseTicketsCount + moduleGtPool.length }}
               </span>
             </div>
 
-            <div class="flex items-center gap-1.5 shrink-0">
+            <div class="flex items-center gap-1 shrink-0">
               <div
-                class="flex p-0.5 rounded-xl border"
+                class="flex p-0.5 rounded-xl border overflow-x-auto tickets-no-scrollbar max-w-[235px] sm:max-w-none"
                 :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-200/70 border-slate-200'"
               >
                 <button
-                  v-for="mv in [
-                    { value: 'axon', label: 'Axon' },
-                    { value: 'ekoen', label: 'Ekoen' },
-                    { value: 'historia', label: 'Historia' }
-                  ]"
+                  v-for="mv in ticketModuleViews"
                   :key="mv.value"
                   type="button"
                   @click="switchModule(mv.value)"
-                  class="px-2.5 py-1 rounded-lg text-[9.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                  class="px-2 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap flex items-center gap-1"
                   :class="store.activeModule === mv.value
                     ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
                     : 'text-slate-400'"
                 >
-                  {{ mv.label }}
+                  <span>{{ mv.shortLabel || mv.label }}</span>
+                  <span
+                    v-if="mv.badge > 0"
+                    class="px-1 rounded-full bg-rose-500 text-white text-[8px] font-mono leading-tight"
+                  >
+                    {{ mv.badge }}
+                  </span>
                 </button>
               </div>
 
               <button
-                v-if="canDeleteRecords && selectedIds.length > 0"
+                v-if="canDeleteRecords && selectedIds.length > 0 && store.activeModule !== 'zgloszenia'"
                 type="button"
                 @click="massDelete"
-                class="h-8 px-2.5 rounded-xl border text-[10px] font-black uppercase flex items-center gap-1 cursor-pointer"
+                class="h-8 px-2 rounded-xl border text-[10px] font-black uppercase flex items-center gap-1 cursor-pointer"
                 :class="isDark ? 'bg-rose-500/20 border-rose-500/40 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-600'"
               >
                 <span>Usuń ({{ selectedIds.length }})</span>
               </button>
 
               <button
-                v-if="store.activeModule === 'ekoen'"
+                v-if="(store.activeModule === 'ekoen' || store.activeModule === 'zgloszenia') && canCreateAnyTicket"
                 type="button"
                 @click.stop="openAddTicketModal"
                 class="h-8 w-8 sm:w-auto sm:px-3 rounded-xl bg-[var(--acc)] text-white text-[11px] font-black uppercase flex items-center justify-center gap-1 shadow-sm active:scale-95 transition-transform cursor-pointer"
-                title="Nowe zgłoszenie serwisowe"
+                :title="store.activeModule === 'zgloszenia' || !canDirectCreateTickets ? 'Nowe zgłoszenie do weryfikacji' : 'Nowe zlecenie serwisowe'"
               >
                 <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                 <span class="hidden sm:inline">Nowe</span>
@@ -225,7 +227,7 @@
                 WIDOCZNYCH: <span class="text-[#58b347] font-black text-sm ml-1">{{ filteredTickets.length + visibleGroupTickets.length }} / {{ baseTicketsCount + moduleGtPool.length }}</span>
               </div>
 
-              <div class="relative">
+              <div v-if="store.activeModule !== 'zgloszenia'" class="relative">
                 <button @click.stop="isColDropdownOpen = !isColDropdownOpen" class="bg-white border border-slate-200 text-slate-600 font-extrabold px-4 py-2.5 rounded-xl text-[13px] hover:bg-slate-50 shadow-sm transition-all flex items-center gap-2 h-[42px]">
                   <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg> Kolumny
                 </button>
@@ -252,8 +254,13 @@
                 Usuń ({{ selectedIds.length }})
               </button>
 
-              <button v-if="store.activeModule === 'ekoen'" @click.stop="openAddTicketModal" class="bg-[#58b347] text-white font-extrabold px-5 py-2.5 rounded-xl text-[13px] hover:bg-[#499b3a] shadow-md shadow-[#58b347]/20 transition-all flex items-center gap-2 h-[42px]">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Nowe zgłoszenie
+              <button
+                v-if="(store.activeModule === 'ekoen' || store.activeModule === 'zgloszenia') && canCreateAnyTicket"
+                @click.stop="openAddTicketModal"
+                class="bg-[var(--acc)] text-white font-extrabold px-5 py-2.5 rounded-xl text-[13px] hover:brightness-95 shadow-md transition-all flex items-center gap-2 h-[42px] cursor-pointer"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                <span>{{ store.activeModule === 'zgloszenia' || !canDirectCreateTickets ? 'Nowe zgłoszenie' : 'Nowe zlecenie' }}</span>
               </button>
             </template>
           </UniversalSearch>
@@ -302,7 +309,21 @@
           </div>
         </div>
 
+        <SubmissionsTriagePanel
+          v-if="store.activeModule === 'zgloszenia'"
+          :submissions="paginatedTickets"
+          :isLoading="store.isLoading"
+          :canVerify="canVerifySubmissions"
+          :techList="availableTechList"
+          @open-attachments="openAttachmentsList"
+          @open-analytics="qp => { selectedStationQp = qp; showAnalyticsModal = true }"
+          @copy="copyValue"
+          @notify="msg => { toast = { show: true, msg }; setTimeout(() => { toast.show = false }, 2800) }"
+          @jump-to-order="handleJumpToApprovedOrder"
+        />
+
         <TicketsList
+          v-else
           ref="ticketsListRef"
           :tickets="paginatedTickets"
           :groupTickets="(store.activeModule === 'ekoen' || store.activeModule === 'historia') ? visibleGroupTickets : []"
@@ -3112,7 +3133,8 @@
       :show="showAddTicketModal"
       :prefilledQp="prefilledQp"
       :editTicket="editingSingleTicket"
-      :canCreateMassAction="canAdminEditTickets"
+      :canCreateMassAction="canAdminEditTickets && store.activeModule !== 'zgloszenia'"
+      :defaultSubmissionMode="store.activeModule === 'zgloszenia'"
       @close="closeTicketsFormModal"
       @save="saveNewTicket"
       @save-mass="onMassTicketCreated"
@@ -3193,7 +3215,14 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
-import { useTicketsStore, parseStationTicketCode, normalizeStationBaseQp } from '../../stores/useTicketsStore'
+import {
+  useTicketsStore,
+  parseStationTicketCode,
+  normalizeStationBaseQp,
+  isTicketInVerification,
+  isSubmissionCode,
+  parseSubmissionMeta
+} from '../../stores/useTicketsStore'
 import { useGroupTicketsStore, isGroupActionClosed, isMaluchDone } from '../../stores/useGroupTicketsStore'
 import { useStationsStore } from '../../stores/useStationsStore'
 import { useBillingsStore } from '../../stores/useBillingsStore'
@@ -3213,6 +3242,7 @@ import UniversalKpi from '../../common/UniversalKpi.vue'
 import UniversalSearch from '../../common/UniversalSearch.vue'
 import TicketOfferAction from '../../common/TicketOfferAction.vue'
 import TicketsList from './TicketsList.vue'
+import SubmissionsTriagePanel from './SubmissionsTriagePanel.vue'
 import GroupTicketsPanel from './GroupTicketsPanel.vue'
 
 import UniversalTabModal from '../../common/UniversalTabModal.vue'
@@ -3233,19 +3263,14 @@ const emit = defineEmits(['switch-view'])
 const store = useTicketsStore()
 const gtStore = useGroupTicketsStore()
 const billingsStore = useBillingsStore()
-
 const stationsStore = useStationsStore()
-const ticketModuleViews = [
-  { label: 'AxonConnect', value: 'axon' },
-  { label: 'Ekoen', value: 'ekoen' },
-  { label: 'Historia', value: 'historia' }
-]
 const offersStore = useOffersStore()
 const reportsStore = useReportsStore()
 const storageStore = useStorageStore()
 const scheduleStore = useScheduleStore()
 const settingsStore = useSettingsStore()
 const authStore = useAuthStore()
+
 const {
   isDark,
   canDeleteRecords,
@@ -3260,21 +3285,118 @@ const { checkTicketSearch } = useSearchFilters()
 const ticketReportsMap = ref({})
 const { getAutoTicketStatusInfo } = useTicketAutoStatus(ticketReportsMap)
 
+const canCreateAnyTicket = computed(() =>
+  authStore.isDev || authStore.isAdmin || authStore.can('tickets', 'create')
+)
+const canDirectCreateTickets = computed(() =>
+  authStore.isDev || authStore.isAdmin || authStore.can('tickets', 'directCreate')
+)
+const canVerifySubmissions = computed(() =>
+  authStore.isDev || authStore.isAdmin || authStore.can('tickets', 'verify')
+)
+const canSeeSubmissionsTab = computed(() =>
+  canVerifySubmissions.value || !canDirectCreateTickets.value || store.hasElevatedOfficeRole()
+)
+
+const pendingSubmissionsCount = computed(() => {
+  const pool = (store.activeModule === 'zgloszenia' || store.activeModule === 'ekoen')
+    ? (store.tickets || [])
+    : (store.moduleMemory.zgloszenia || store.moduleMemory.ekoen || [])
+  return pool.filter(t => {
+    if (!isTicketInVerification(t)) return false
+    const vs = String(t.verification_status || 'PENDING').toUpperCase()
+    if (canVerifySubmissions.value) return vs === 'PENDING' || (!t.verification_status && isSubmissionCode(t.ticket_number))
+    return vs === 'INFO_REQUESTED' || vs === 'PENDING'
+  }).length
+})
+
+const ticketModuleViews = computed(() => {
+  const views = []
+  if (canSeeSubmissionsTab.value) {
+    const cnt = pendingSubmissionsCount.value
+    views.push({
+      label: cnt > 0 ? `Zgłoszenia (${cnt})` : 'Zgłoszenia',
+      shortLabel: 'Zgłosz.',
+      badge: cnt,
+      value: 'zgloszenia'
+    })
+  }
+  views.push(
+    { label: 'AxonConnect', shortLabel: 'Axon', badge: 0, value: 'axon' },
+    { label: 'Zlecenia Ekoen', shortLabel: 'Ekoen', badge: 0, value: 'ekoen' },
+    { label: 'Historia', shortLabel: 'Historia', badge: 0, value: 'historia' }
+  )
+  return views
+})
+
 const ADMIN_ABOVE_ROLES = ['DEV', 'ADMIN', 'SUPERADMIN', 'ZARZAD', 'MANAGER']
 const canAdminEditTickets = computed(() => {
   const role = String(authStore.user?.role || '').toUpperCase().trim()
-  return ADMIN_ABOVE_ROLES.includes(role)
+  return ADMIN_ABOVE_ROLES.includes(role) || authStore.can('tickets', 'groupActions')
 })
 
 const ELEVATED_ROLES = ['DEV', 'ADMIN', 'SUPERADMIN', 'ZARZAD', 'MANAGER', 'KOORDYNATOR', '*']
 const canManageAttention = computed(() => {
   const role = String(authStore.user?.role || '').toUpperCase().trim()
-  return ELEVATED_ROLES.includes(role)
+  return ELEVATED_ROLES.includes(role) || canVerifySubmissions.value
 })
 
 const availableTechList = computed(() =>
   scheduleStore.techList?.length > 0 ? scheduleStore.techList : (store.techList || [])
 )
+
+const normalizeTechCompare = (val) =>
+  String(val || '')
+    .replace(/[łŁ]/g, 'l')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+// Spójne dopasowanie zalogowanego Technika zarówno dla zleceń Ekoen, jak i Axon Connect
+const matchesLoggedTechnician = (t) => {
+  const rawField = String(t?.technician_id || t?.technician || t?.tech || '').trim()
+  if (!rawField) return false
+
+  const candidateIds = new Set()
+  const candidateNames = new Set()
+  if (myTechId.value) candidateIds.add(String(myTechId.value).trim().toLowerCase())
+  if (myTechName.value) candidateNames.add(normalizeTechCompare(myTechName.value))
+
+  const userMail = String(authStore.user?.email || authStore.user?.username || '').trim().toLowerCase()
+  if (userMail) {
+    const localNorm = normalizeTechCompare(userMail.split('@')[0].replace(/[._-]+/g, ' '))
+    const niceNorm = normalizeTechCompare(formatAccountName(userMail))
+    if (localNorm) candidateNames.add(localNorm)
+    if (niceNorm) candidateNames.add(niceNorm)
+
+    ;(availableTechList.value || []).forEach(tk => {
+      const tkObj = typeof tk === 'object' ? tk : { name: tk }
+      const tkMail = String(tkObj?.email || '').trim().toLowerCase()
+      const tkNorm = normalizeTechCompare(tkObj?.name)
+      if ((tkMail && tkMail === userMail) || (tkNorm && candidateNames.has(tkNorm))) {
+        if (tkObj?.id) candidateIds.add(String(tkObj.id).trim().toLowerCase())
+        if (tkNorm) candidateNames.add(tkNorm)
+      }
+    })
+  }
+
+  if (candidateIds.size === 0 && candidateNames.size === 0) return false
+
+  return rawField.split(/[,;/]+/).some(part => {
+    const clean = part.trim()
+    if (!clean) return false
+    if (candidateIds.has(clean.toLowerCase())) return true
+    const normPart = normalizeTechCompare(clean)
+    if (!normPart) return false
+    if (candidateNames.has(normPart)) return true
+    const tokens = normPart.split(' ').filter(Boolean)
+    if (tokens.length === 2 && candidateNames.has(`${tokens[1]} ${tokens[0]}`)) return true
+    return false
+  })
+}
 
 const isClosedTicket = (t) => {
   if (t?.is_reopened === 'TAK' || t?.is_reopened === true) {
@@ -3294,9 +3416,15 @@ const isClosedTicket = (t) => {
   return getAutoTicketStatusInfo(t).effectiveStatus === 'Rozliczone'
 }
 
-store.getBaseList = () => store.tickets.filter(t => store.activeModule === 'historia' ? isClosedTicket(t) : !isClosedTicket(t))
+// Ścisła separacja: niezweryfikowane ZGL są widoczne wyłącznie w zakładce "Zgłoszenia"
+store.getBaseList = () => store.tickets.filter(t => {
+  if (store.activeModule === 'zgloszenia') return isTicketInVerification(t)
+  if (isTicketInVerification(t)) return false
+  return store.activeModule === 'historia' ? isClosedTicket(t) : !isClosedTicket(t)
+})
+
 store.duplicateIds = computed(() => {
-  const activeTix = store.tickets.filter(t => !isClosedTicket(t))
+  const activeTix = store.tickets.filter(t => !isTicketInVerification(t) && !isClosedTicket(t))
   const qpCounts = {}
   activeTix.forEach(t => {
     const statId = t.qp_id || t.station_id || ''
@@ -3308,6 +3436,21 @@ store.duplicateIds = computed(() => {
 const checkTicketSearchExtended = (t, queryStr) => {
   const raw = String(queryStr || '').trim()
   const upper = raw.toUpperCase()
+
+  if (upper === 'TECH_EXACT:@ME') {
+    return matchesLoggedTechnician(t)
+  }
+  if (upper.startsWith('VER_STATUS:')) {
+    const targetVer = upper.slice(11).trim()
+    const rowVer = String(t?.verification_status || '').toUpperCase().trim()
+    if (targetVer === 'SUPPLEMENTED') {
+      return (rowVer === 'PENDING' || !rowVer) && (Number(parseSubmissionMeta(t)?.supplement_count) > 0)
+    }
+    if (targetVer === 'PENDING') {
+      return rowVer === 'PENDING' || (!rowVer && isSubmissionCode(t?.ticket_number || t?.ekoen_code))
+    }
+    return rowVer === targetVer
+  }
 
   if (raw.startsWith('#') && raw.length > 1) {
     const exactCode = raw.slice(1).trim().toLowerCase()
@@ -3341,6 +3484,10 @@ const checkTicketSearchExtended = (t, queryStr) => {
     const qLow = raw.toLowerCase()
     if (
       (t.attention_note && String(t.attention_note).toLowerCase().includes(qLow)) ||
+      (t.verification_note && String(t.verification_note).toLowerCase().includes(qLow)) ||
+      (t.submitted_by && String(t.submitted_by).toLowerCase().includes(qLow)) ||
+      (t.portal_user && String(t.portal_user).toLowerCase().includes(qLow)) ||
+      (t.submission_meta_json && String(t.submission_meta_json).toLowerCase().includes(qLow)) ||
       (t.ekoen_code && String(t.ekoen_code).toLowerCase().includes(qLow)) ||
       (t.linked_ekoen_id && String(t.linked_ekoen_id).toLowerCase().includes(qLow)) ||
       (t.axon_ticket_id && String(t.axon_ticket_id).toLowerCase().includes(qLow)) ||
@@ -3534,6 +3681,10 @@ const mobileTicketSearchText = computed({
 })
 
 const MOBILE_TICKET_TAB_LABELS = {
+  SUB_PENDING: 'Do weryfikacji',
+  SUB_SUPPLEMENTED: 'Uzupełnione!',
+  SUB_INFO_REQ: 'Czeka na dane',
+  SUB_REJECTED: 'Odrzucone',
   ALL: 'Wszystkie',
   ATTENTION: 'Uwagi',
   DUPLICATES: 'Zdublowane',
@@ -5549,9 +5700,16 @@ const saveSettlement = (payload) => {
 }
 
 const switchModule = (mod) => {
+  if (mod === 'zgloszenia' && !canSeeSubmissionsTab.value) return
   store.activeJumpBanner = null
   store.activeModule = mod
-  store.activeTabs = ['ALL']
+  if (mod === 'zgloszenia') {
+    store.activeTabs = ['SUB_PENDING']
+  } else if (!store.hasElevatedOfficeRole() && mod !== 'historia') {
+    store.activeTabs = ['MY_TICKETS']
+  } else {
+    store.activeTabs = ['ALL']
+  }
   currentDetailId.value = null
   currentPage.value = 1
   persistTicketsUiConfig()
@@ -5561,6 +5719,15 @@ const switchModule = (mod) => {
     store.fetchTicketsData()
     fetchReportsIndex()
   }
+}
+
+const handleJumpToApprovedOrder = (newOrderCode) => {
+  if (!newOrderCode) return
+  store.requestTicketJump({
+    ticketCode: newOrderCode,
+    targetModule: 'ekoen',
+    fromView: 'zgloszenia'
+  })
 }
 
 const sortBy = (colId) => {
@@ -5811,10 +5978,17 @@ const saveNewTicket = (ticketPayload) => {
       : `eko_${Date.now()}_${Math.floor(Math.random() * 1000)}`
   }
 
-  // Nowy numer nadajemy WYŁĄCZNIE przy tworzeniu nowego zgłoszenia Ekoen (nigdy przy Edycji ani Ożywianiu!)
+  const isNewSubmission = isTicketInVerification(payload)
+
   if (sourceType !== 'AXON' && actionMode === 'CREATE') {
     const curNum = String(payload.ticket_number || payload.ekoen_code || '').trim()
-    if (!parseStationTicketCode(curNum)) {
+    if (isNewSubmission) {
+      if (!isSubmissionCode(curNum)) {
+        const zglCode = store.computeNextSubmissionNumber()
+        payload.ticket_number = zglCode
+        payload.ekoen_code = zglCode
+      }
+    } else if (!parseStationTicketCode(curNum)) {
       const generatedCode = buildNextStationCode(payload.qp_id || payload.station_id)
       payload.ticket_number = generatedCode
       payload.ekoen_code = generatedCode
@@ -5825,19 +5999,24 @@ const saveNewTicket = (ticketPayload) => {
   store.saveTicketToBase(payload)
   closeTicketsFormModal()
 
-  // Jeśli ożywiono zgłoszenie, przełącz na właściwą aktywną zakładkę (Axon / Ekoen), by było od razu widoczne
-  const targetActiveMod = sourceType === 'AXON' ? 'axon' : 'ekoen'
-  if (actionMode === 'REOPEN' && store.activeModule !== targetActiveMod) {
-    switchModule(targetActiveMod)
+  if (isNewSubmission && canSeeSubmissionsTab.value && store.activeModule !== 'zgloszenia') {
+    switchModule('zgloszenia')
+  } else {
+    const targetActiveMod = sourceType === 'AXON' ? 'axon' : 'ekoen'
+    if (actionMode === 'REOPEN' && store.activeModule !== targetActiveMod) {
+      switchModule(targetActiveMod)
+    }
   }
 
   toast.value = {
     show: true,
-    msg: actionMode === 'REOPEN'
-      ? `Ponownie otwarto zgłoszenie #${finalCode}!`
-      : (actionMode === 'EDIT'
-        ? `Zapisano zmiany w zgłoszeniu #${finalCode}!`
-        : `Utworzono zgłoszenie #${finalCode}!`)
+    msg: isNewSubmission
+      ? `Przekazano zgłoszenie #${finalCode} do weryfikacji!`
+      : (actionMode === 'REOPEN'
+        ? `Ponownie otwarto zlecenie #${finalCode}!`
+        : (actionMode === 'EDIT'
+          ? `Zapisano zmiany w zleceniu #${finalCode}!`
+          : `Utworzono zlecenie #${finalCode}!`))
   }
   setTimeout(() => { toast.value.show = false }, 3200)
 }
@@ -6268,10 +6447,22 @@ watch(() => settingsStore.cloudSyncVersion, () => {
   loadTicketsUiConfig()
 })
 
+// Żywe przeładowanie kafelków KPI (w tym w Axon Connect!) przy zmianie roli lub podglądu DEV
+watch(() => authStore.userRole, () => {
+  if (store.activeModule === 'zgloszenia' && !canSeeSubmissionsTab.value) {
+    store.activeModule = 'axon'
+  }
+  store.loadTabsConfiguration()
+  store.setupTechTabs()
+})
+
 let silentTicketsTimer = null
 
 onMounted(() => {
   loadTicketsUiConfig()
+  if (store.activeModule === 'zgloszenia' && !canSeeSubmissionsTab.value) {
+    store.activeModule = 'axon'
+  }
   gtStore.loadTabsConfiguration(availableTechList.value)
   if (store.activeModule === 'gt') {
     gtStore.fetchGroupTickets(false)
@@ -6281,6 +6472,9 @@ onMounted(() => {
   } else {
     store.fetchTicketsData()
     fetchReportsIndex()
+    if (canSeeSubmissionsTab.value && store.activeModule === 'axon') {
+      store.ensureAllTicketPoolsLoaded?.()
+    }
   }
   gtStore.fetchGroupTickets(true)
 if (!scheduleStore.events?.length) scheduleStore.fetchScheduleData()

@@ -99,10 +99,7 @@
               v-if="r.role_key !== 'DEV'"
               type="button"
               @click.stop="triggerDiscordPreview({ role: r.role_key })"
-              class="px-2 py-1 rounded-lg border text-[9.5px] font-black uppercase tracking-wider shrink-0 transition-colors cursor-pointer"
-              :class="isDark
-                ? 'bg-indigo-500/15 border-indigo-500/40 text-indigo-300 hover:bg-indigo-600 hover:text-white'
-                : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-600 hover:text-white'"
+              class="px-2.5 py-1 rounded-lg border border-[var(--acc-border)] bg-[var(--acc-soft)] text-[var(--acc)] hover:bg-[var(--acc)] hover:text-white text-[9.5px] font-black uppercase tracking-wider shrink-0 transition-colors cursor-pointer"
               :title="`Podejrzyj aplikację jako rola ${r.label}`"
             >
               Podgląd
@@ -146,7 +143,7 @@
               v-if="!isCreatingNewRole && !isEditingLockedDev"
               type="button"
               @click="triggerDiscordPreview({ role: roleDraft.role_key })"
-              class="h-9 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black uppercase tracking-wider shadow-sm cursor-pointer transition-all flex items-center gap-1.5"
+              class="h-9 px-3.5 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[11px] font-black uppercase tracking-wider shadow-sm cursor-pointer transition-all flex items-center gap-1.5"
             >
               <span>👁 Podgląd jako: {{ roleDraft.label }}</span>
             </button>
@@ -174,7 +171,7 @@
 
         <!-- Pola podstawowe roli -->
         <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
-          <div class="sm:col-span-5">
+          <div class="sm:col-span-4">
             <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Nazwa wyświetlana roli *</label>
             <input
               v-model="roleDraft.label"
@@ -212,7 +209,7 @@
             />
           </div>
 
-          <div class="sm:col-span-2">
+          <div class="sm:col-span-3">
             <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Typ portalu</label>
             <select
               v-model="roleDraft.portal_type"
@@ -253,8 +250,8 @@
         <!-- Info dla ról Portalu Klienta -->
         <div
           v-if="roleDraft.portal_type === 'CLIENT_PORTAL'"
-          class="p-4 rounded-2xl border border-sky-500/35 bg-sky-500/10 text-xs font-bold leading-relaxed"
-          :class="isDark ? 'text-sky-200' : 'text-sky-900'"
+          class="p-4 rounded-2xl border border-[var(--acc-border)] bg-[var(--acc-soft)] text-xs font-bold leading-relaxed"
+          :class="isDark ? 'text-slate-200' : 'text-slate-800'"
         >
           Konto z typem <strong>Portal Klienta B2B</strong> po zalogowaniu trafia wyłącznie do odizolowanego Portalu Klienta (widzi tylko swoje stacje QP, oś czasu postępu prac i formularz nowego zgłoszenia do weryfikacji — bez dostępu do wewnętrznych tabel EKOEN).
         </div>
@@ -413,7 +410,7 @@
               v-if="!isOwnDevAccount(u.email)"
               type="button"
               @click="triggerDiscordPreview({ role: u.role, panels: u.allowed_panels, targetEmail: u.email })"
-              class="h-9 px-3 rounded-xl bg-indigo-600 text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer"
+              class="h-9 px-3 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[10.5px] font-black uppercase tracking-wider cursor-pointer"
             >
               👁 Podgląd konta
             </button>
@@ -512,10 +509,7 @@
                     v-if="!isOwnDevAccount(u.email)"
                     type="button"
                     @click="triggerDiscordPreview({ role: u.role, panels: u.allowed_panels, targetEmail: u.email })"
-                    class="px-2.5 py-1.5 rounded-lg border text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors"
-                    :class="isDark
-                      ? 'bg-indigo-500/15 border-indigo-500/40 text-indigo-300 hover:bg-indigo-600 hover:text-white'
-                      : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-600 hover:text-white'"
+                    class="px-2.5 py-1.5 rounded-lg border border-[var(--acc-border)] bg-[var(--acc-soft)] text-[var(--acc)] hover:bg-[var(--acc)] hover:text-white text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors"
                     title="Podejrzyj aplikację z dokładnymi uprawnieniami i tożsamością tego użytkownika"
                   >
                     👁 Podgląd
@@ -689,7 +683,7 @@ import ConfirmModal from '../../common/ConfirmModal.vue'
 const emit = defineEmits(['notify'])
 
 const authStore = useAuthStore()
-const { isDark } = useModalIntelligence()
+const { isDark, activeAccentHex } = useModalIntelligence()
 
 const activeSubTab = ref('roles')
 const isCreatingNewRole = ref(false)
@@ -756,7 +750,7 @@ const startCreateNewRole = (basePerms = null, baseLabel = '') => {
     label: baseLabel,
     portal_type: 'INTERNAL',
     level: 4,
-    color_hex: '#0284c7',
+    color_hex: activeAccentHex.value || '#58b347',
     is_system: 'NIE',
     permissions: basePerms ? ensureCompletePermissions(basePerms) : createPermissionsPreset('EMPLOYEE')
   }

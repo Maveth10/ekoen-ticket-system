@@ -181,17 +181,17 @@
 
       <div class="my-2 border-t mx-4 w-12 group-hover:w-full transition-all duration-300" :class="isDark ? 'border-slate-800' : 'border-slate-100'"></div>
 
-      <button v-if="canShowPanel('tickets')" @click="switchMainModule('tickets')" :class="getBtnClass(currentView === 'tickets')">
+      <button v-if="canShowPanel('tickets')" @click="openTicketsModule" :class="getBtnClass(currentView === 'tickets')">
         <div :class="getIndicatorClass(currentView === 'tickets')"></div>
         <div class="w-8 flex justify-center shrink-0 relative">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8l8 8v10a2 2 0 0 1-2 2z"/><polyline points="14 2 14 10 22 10"/><line x1="9" x2="15" y1="15" y2="15"/><line x1="9" x2="11" y1="11" y2="11"/></svg>
           <span
-            v-if="techAttentionTicketsCount > 0"
-            class="absolute -top-1.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-black font-mono flex items-center justify-center shadow-sm ring-2 animate-pulse"
-            :class="isDark ? 'ring-slate-900' : 'ring-white'"
-            :title="`Zlecenia z dopisanymi uwagami: ${techAttentionTicketsCount}`"
+            v-if="ticketsSidebarBadge.count > 0"
+            class="absolute -top-1.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-white text-[9px] font-black font-mono flex items-center justify-center shadow-sm ring-2 animate-pulse"
+            :class="[ticketsSidebarBadge.bgClass, isDark ? 'ring-slate-900' : 'ring-white']"
+            :title="ticketsSidebarBadge.title"
           >
-            {{ techAttentionTicketsCount > 99 ? '99' : techAttentionTicketsCount }}
+            {{ ticketsSidebarBadge.count > 99 ? '99' : ticketsSidebarBadge.count }}
           </span>
         </div>
         <span class="ml-3 text-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-75">Aktualne zgłoszenia</span>
@@ -288,7 +288,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useOffersStore } from '../../stores/useOffersStore'
-import { useTicketsStore } from '../../stores/useTicketsStore'
+import { useTicketsStore, isTicketInVerification, isSubmissionCode } from '../../stores/useTicketsStore'
 import { useTechniciansStore } from '../../stores/useTechniciansStore'
 import { useAnalyticsStore } from '../../stores/useAnalyticsStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
@@ -421,12 +421,56 @@ const techAttentionTicketsCount = computed(() => {
   return count
 })
 
+const canVerifyTicketsInSidebar = computed(() =>
+  auth.isDev || auth.isAdmin || auth.can('tickets', 'verify')
+)
+
+const pendingSubmissionsBadge = computed(() => {
+  if (isTechnicianRole.value) return { count: 0, title: '', bgClass: 'bg-rose-500' }
+  const pool = ticketsStore.moduleMemory?.zgloszenia || ticketsStore.moduleMemory?.ekoen || ticketsStore.tickets || []
+
+  if (canVerifyTicketsInSidebar.value) {
+    const cnt = pool.filter(t => {
+      if (!isTicketInVerification(t)) return false
+      const vs = String(t.verification_status || '').toUpperCase()
+      return vs === 'PENDING' || (!vs && isSubmissionCode(t.ticket_number || t.ekoen_code))
+    }).length
+    return { count: cnt, title: `Zgłoszenia czekające na weryfikację: ${cnt}`, bgClass: 'bg-rose-500' }
+  }
+
+  const infoReqCnt = pool.filter(t => isTicketInVerification(t) && String(t.verification_status || '').toUpperCase() === 'INFO_REQUESTED').length
+  return { count: infoReqCnt, title: `Zgłoszenia do uzupełnienia: ${infoReqCnt}`, bgClass: 'bg-amber-500' }
+})
+
+const ticketsSidebarBadge = computed(() => {
+  if (isTechnicianRole.value && techAttentionTicketsCount.value > 0) {
+    return {
+      count: techAttentionTicketsCount.value,
+      title: `Zlecenia z dopisanymi uwagami: ${techAttentionTicketsCount.value}`,
+      bgClass: 'bg-rose-500'
+    }
+  }
+  return pendingSubmissionsBadge.value
+})
+
+const openTicketsModule = () => {
+  showContextSubmenu.value = false
+  if (pendingSubmissionsBadge.value.count > 0 && (canVerifyTicketsInSidebar.value || !auth.can('tickets', 'directCreate'))) {
+    ticketsStore.activeModule = 'zgloszenia'
+    ticketsStore.activeTabs = ['SUB_PENDING']
+  }
+  emit('switch-view', 'tickets')
+}
+
 let sidebarBadgePollTimer = null
 
 const refreshSidebarBadgeSources = () => {
   if (typeof document !== 'undefined' && document.hidden) return
   if (isAdminOrHigher.value) {
     offersStore.fetchOffersData?.(true)
+  }
+  if (canVerifyTicketsInSidebar.value || !isTechnicianRole.value) {
+    ticketsStore.ensureAllTicketPoolsLoaded?.()
   }
   if (isTechnicianRole.value) {
     ticketsStore.fetchTicketsData?.(true)

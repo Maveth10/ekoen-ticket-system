@@ -76,6 +76,20 @@
               ← Nowe zgłoszenie
             </button>
 
+            <!-- Przełącznik dla ról decyzyjnych: Zgłoszenie do weryfikacji (ZGL) vs Bezpośrednie Zlecenie -->
+            <button
+              v-if="!internalTarget && !editTicket && creationMode === 'SINGLE' && canDirectCreateOrder"
+              type="button"
+              @click="submitAsSubmission = !submitAsSubmission"
+              class="px-3 py-1.5 rounded-xl border text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+              :class="submitAsSubmission
+                ? 'border-amber-400 bg-amber-500/15 text-amber-500'
+                : (isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600')"
+              title="Wybierz czy utworzyć zgłoszenie w poczekalni weryfikacji (ZGL), czy od razu aktywne zlecenie (QP-XXX-001)"
+            >
+              {{ submitAsSubmission ? 'Tryb: Do weryfikacji (ZGL)' : 'Tryb: Od razu Zlecenie' }}
+            </button>
+
             <!-- Przełącznik Pojedyncze zlecenie / Masowa akcja (GT) -->
             <div
               v-if="!internalTarget && !editTicket && canCreateMassAction"
@@ -913,6 +927,17 @@
                       />
                     </div>
                   </div>
+
+                  <div v-if="isSubmissionCreateMode" class="pt-1">
+                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Dostępność stacji / Wskazówki wejścia na obiekt</label>
+                    <input
+                      type="text"
+                      v-model="form.access_notes"
+                      placeholder="np. Stacja ogólnodostępna 24/7 lub teren zamknięty (awizacja, brama, godziny)..."
+                      class="tfm-input w-full border rounded-xl px-3.5 py-2 text-xs font-bold focus:outline-none transition-colors"
+                      :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-700'"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -1175,7 +1200,7 @@
                     : `Zapisz zmiany (#${internalTarget.code})`)
                   : (creationMode === 'MASS'
                     ? (isSubmittingMass ? 'Tworzenie akcji...' : `Utwórz Akcję GT (${massSelectedStationsMap.size})`)
-                    : 'Utwórz Zgłoszenie')
+                    : (isSubmissionCreateMode ? 'Wyślij do weryfikacji (ZGL)' : 'Utwórz Zlecenie'))
                 }}
               </span>
               <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
@@ -1243,7 +1268,8 @@ const props = defineProps({
   show: Boolean,
   prefilledQp: { type: String, default: '' },
   editTicket: { type: Object, default: null },
-  canCreateMassAction: { type: Boolean, default: false }
+  canCreateMassAction: { type: Boolean, default: false },
+  defaultSubmissionMode: { type: Boolean, default: false }
 })
 
 const emit = defineEmits(['close', 'save', 'save-mass'])
@@ -1302,6 +1328,7 @@ const defaultForm = () => {
     contact_name: '',
     contact_phone: '',
     contact_email: '',
+    access_notes: '',
     title: '',
     description: '',
     action_type: 'PRZEGLĄD',
@@ -1314,6 +1341,13 @@ const defaultForm = () => {
 }
 
 const creationMode = ref('SINGLE') // 'SINGLE' | 'MASS'
+const submitAsSubmission = ref(false)
+const canDirectCreateOrder = computed(() =>
+  authStore.isDev || authStore.isAdmin || authStore.can('tickets', 'directCreate')
+)
+const isSubmissionCreateMode = computed(() =>
+  creationMode.value === 'SINGLE' && !internalTarget.value && !props.editTicket && (!canDirectCreateOrder.value || submitAsSubmission.value)
+)
 const isSubmittingMass = ref(false)
 const massPickerTab = ref('BASE')
 const massPasteRawText = ref('')
@@ -1959,6 +1993,7 @@ watch(() => props.show, (isOpen) => {
 
   form.value = defaultForm()
   creationMode.value = 'SINGLE'
+  submitAsSubmission.value = !canDirectCreateOrder.value || Boolean(props.defaultSubmissionMode)
   mobileSingleTab.value = 'FORM'
   internalTarget.value = null
   showActiveConflictPrompt.value = false
@@ -2061,10 +2096,12 @@ const submit = async () => {
   const cleanQp = normalizeShortQp(form.value.qpId) || form.value.qpId.trim().toUpperCase()
   const cleanTitle = form.value.title.trim()
 
-  if (!cleanQp) {
+  if (!cleanQp && !(isSubmissionCreateMode.value && (form.value.city.trim() || form.value.client.trim()))) {
     mobileSingleTab.value = 'FORM'
     validationError.value = 'qp'
-    validationMessage.value = 'Wybierz lub wpisz numer stacji (QP).'
+    validationMessage.value = isSubmissionCreateMode.value
+      ? 'Podaj numer stacji QP lub wpisz przynajmniej Miasto / Klienta do weryfikacji.'
+      : 'Wybierz lub wpisz numer stacji (QP).'
     nextTick(() => qpInputRef.value?.focus())
     return
   }
@@ -2226,7 +2263,24 @@ const submit = async () => {
     return
   }
 
-  // 3C. UTWORZENIE ZUPEŁNIE NOWEGO ZGŁOSZENIA SERWISOWEGO EKOEN
+  // 3C. UTWORZENIE NOWEGO ZGŁOSZENIA DO WERYFIKACJI (ZGL) LUB BEZPOŚREDNIEGO ZLECENIA EKOEN
+  const nowStamp = new Date().toISOString().slice(0, 16).replace('T', ' ')
+  const subActor = authStore.user?.email || 'Infolinia'
+  const subMetaObj = isSubmissionCreateMode.value
+    ? {
+        source: 'INFOLINIA',
+        evse: form.value.evse || 'ALL',
+        station_model: form.value.manufacturer,
+        access_notes: form.value.access_notes.trim(),
+        company_name: finalClient,
+        contact_person: form.value.isInternal ? '' : form.value.contact_name.trim(),
+        contact_phone: form.value.isInternal ? '' : form.value.contact_phone.trim(),
+        contact_email: form.value.isInternal ? '' : form.value.contact_email.trim(),
+        supplement_count: 0,
+        history: [{ at: nowStamp, type: 'SUBMITTED', actor: subActor, text: 'Zarejestrowano zgłoszenie wewnętrzne / infolinii' }]
+      }
+    : null
+
   const payload = {
     ...form.value,
     qpId: cleanQp,
@@ -2234,19 +2288,27 @@ const submit = async () => {
     station_id: cleanQp,
     title: finalTitle,
     subject: finalTitle,
-    technician_id: form.value.technician,
+    technician_id: isSubmissionCreateMode.value ? '' : form.value.technician,
     client: finalClient,
     contact_name: form.value.isInternal ? finalClient : (form.value.contact_name.trim() || finalClient),
     contact_person: form.value.isInternal ? '' : form.value.contact_name.trim(),
-    status: 'NOWE',
-    ticket_status: form.value.technician ? 'Oczekuje na realizację' : 'Nowe',
+    status: isSubmissionCreateMode.value ? 'DO_WERYFIKACJI' : 'NOWE',
+    ticket_status: isSubmissionCreateMode.value
+      ? 'Do weryfikacji'
+      : (form.value.technician ? 'Oczekuje na realizację' : 'Nowe'),
+    ...(isSubmissionCreateMode.value ? {
+      verification_status: 'PENDING',
+      submitted_by: subActor,
+      submission_meta: subMetaObj,
+      submission_meta_json: JSON.stringify(subMetaObj)
+    } : {}),
     created_at: new Date().toISOString(),
     attachments: attachments.value,
     __actionMode: 'CREATE',
     __sourceType: 'EKOEN'
   }
 
-  if (Array.isArray(storageStore.openTickets)) {
+  if (!isSubmissionCreateMode.value && Array.isArray(storageStore.openTickets)) {
     const tempCode = ticketsStore.computeNextStationTicketNumber(cleanQp)
     storageStore.openTickets.unshift({
       id: tempCode,

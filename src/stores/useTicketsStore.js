@@ -87,15 +87,43 @@ export const parseStationTicketCode = (codeStr) => {
   }
 }
 
+export const isSubmissionCode = (val) =>
+  /^ZGL-\d{4}-\d{3,}$/i.test(String(val || '').replace(/^#/, '').trim())
+
+export const parseSubmissionMeta = (t) => {
+  if (!t) return {}
+  if (t.submission_meta && typeof t.submission_meta === 'object') return t.submission_meta
+  const raw = String(t.submission_meta_json || '').trim()
+  if (raw && raw.startsWith('{')) {
+    try { return JSON.parse(raw) || {} } catch (_) { return {} }
+  }
+  return {}
+}
+
+export const isTicketInVerification = (t) => {
+  if (!t) return false
+  const vs = String(t.verification_status || '').trim().toUpperCase()
+  if (vs === 'PENDING' || vs === 'INFO_REQUESTED' || vs === 'REJECTED') return true
+  if (vs !== 'APPROVED' && isSubmissionCode(t.ticket_number || t.ekoen_code)) return true
+  return false
+}
+
 const formatStationTicketCode = (rawQp, seq) =>
   `${normalizeStationBaseQp(rawQp)}-${String(Math.max(1, seq || 1)).padStart(3, '0')}`
 
 const isEkoCodeString = (val) => {
   const s = String(val || '').trim()
-  return Boolean(parseStationTicketCode(s)) || /^(EKO-\d{4}-\d+|EKO-|EE_\d+|EKOEN|BEZ-QP-|GT-)/i.test(s)
+  return isSubmissionCode(s) || Boolean(parseStationTicketCode(s)) || /^(EKO-\d{4}-\d+|EKO-|EE_\d+|EKOEN|BEZ-QP-|GT-)/i.test(s)
 }
 
 const upgradeLegacyEeTokens = (rawText) => String(rawText || '')
+
+const OFFICE_SYSTEM_TAB_IDS = new Set([
+  'GROUP_TECHS', 'ATTENTION', 'DUPLICATES', 'NEW', 'WAIT_EXEC', 'WAIT_PARTS', 'DONE'
+])
+const TECH_SYSTEM_TAB_IDS = new Set([
+  'MY_ATTENTION', 'MY_TICKETS', 'MY_NEW', 'MY_WAIT_EXEC', 'MY_WAIT_PARTS', 'MY_DONE'
+])
 
 export const useTicketsStore = defineStore('tickets', {
   state: () => ({
@@ -110,7 +138,7 @@ export const useTicketsStore = defineStore('tickets', {
     kpiTabs: [],
     searchQueriesMain: [{ id: 'tq_m_' + Date.now(), logic: 'AND', text: '' }],
     ekoenAxonLinks: {},
-    moduleMemory: { axon: null, ekoen: null, historia: null },
+    moduleMemory: { zgloszenia: null, axon: null, ekoen: null, historia: null },
     pendingTicketJump: null,
     activeJumpBanner: null
   }),
@@ -119,14 +147,26 @@ export const useTicketsStore = defineStore('tickets', {
     hasElevatedOfficeRole() {
       try {
         const auth = useAuthStore()
-        if (!auth.userRole) return true
-        return OFFICE_ROLES.includes(auth.userRole)
+        if (!auth.userRole) return false
+        if (auth.isDev || auth.isAdmin) return true
+        if (OFFICE_ROLES.includes(auth.userRole)) return true
+        return Number(auth.roleLevel ?? 6) <= 4
       } catch (_) {
         return true
       }
     },
 
     getDefaultTabs() {
+      if (this.activeModule === 'zgloszenia') {
+        return [
+          { id: 'SUB_PENDING', name: 'DO WERYFIKACJI', filter: 'SYSTEM', color: '#58b347', icon: ICON_TICKETS, customQueries: [{ id: 'q_sp', logic: 'AND', text: 'VER_STATUS:PENDING' }] },
+          { id: 'SUB_SUPPLEMENTED', name: 'UZUPEŁNIONE!', filter: 'SYSTEM', color: '#0284c7', icon: ICON_CLOCK, customQueries: [{ id: 'q_ss', logic: 'AND', text: 'VER_STATUS:SUPPLEMENTED' }] },
+          { id: 'SUB_INFO_REQ', name: 'CZEKA NA DANE', filter: 'SYSTEM', color: '#f59e0b', icon: ICON_ALERT, customQueries: [{ id: 'q_si', logic: 'AND', text: 'VER_STATUS:INFO_REQUESTED' }] },
+          { id: 'SUB_REJECTED', name: 'ODRZUCONE', filter: 'SYSTEM', color: '#ef4444', icon: ICON_DUPLICATES, customQueries: [{ id: 'q_sr', logic: 'AND', text: 'VER_STATUS:REJECTED' }] },
+          { id: 'ALL', name: 'WSZYSTKIE ZGŁOSZENIA', filter: 'ALL', color: '#64748b', icon: ICON_TICKETS, customQueries: [] }
+        ]
+      }
+
       if (this.hasElevatedOfficeRole()) {
         return [
           { id: 'ALL', name: 'WSZYSTKIE', filter: 'ALL', color: '#58b347', icon: ICON_TICKETS, customQueries: [] },
@@ -140,6 +180,7 @@ export const useTicketsStore = defineStore('tickets', {
         ]
       }
 
+      // Jednolite kafelki osobiste dla Technika zarówno w Axon Connect, jak i w Ekoen!
       return [
         { id: 'ALL', name: 'WSZYSTKIE', filter: 'ALL', color: '#58b347', icon: ICON_TICKETS, customQueries: [] },
         { id: 'MY_ATTENTION', name: 'MOJE - UWAGI', filter: 'SYSTEM', color: '#ef4444', icon: ICON_ALERT, customQueries: [{ id: 'q_ma1', logic: 'AND', text: 'TECH_EXACT:@ME' }, { id: 'q_ma2', logic: 'AND', text: 'ATTENTION:OPEN' }] },
@@ -152,17 +193,42 @@ export const useTicketsStore = defineStore('tickets', {
     },
 
     loadTabsConfiguration() {
+      if (this.activeModule === 'zgloszenia') {
+        this.kpiTabs = this.getDefaultTabs()
+        const validSubIds = new Set(this.kpiTabs.map(t => t.id))
+        const filteredAct = (this.activeTabs || []).filter(id => validSubIds.has(id))
+        if (filteredAct.length === 0 || (filteredAct.length === 1 && filteredAct[0] === 'ALL')) {
+          this.activeTabs = ['SUB_PENDING']
+        } else {
+          this.activeTabs = filteredAct
+        }
+        return
+      }
+
+      const isOffice = this.hasElevatedOfficeRole()
+      const storageProp = isOffice ? `tabs_${this.activeModule}` : `tabs_tech_${this.activeModule}`
+
       try {
         const localStore = JSON.parse(localStorage.getItem('EKOEN_TICKETS_UI')) || {}
-        let savedTabs = localStore[`tabs_${this.activeModule}`] || []
+        let savedTabs = Array.isArray(localStore[storageProp]) ? [...localStore[storageProp]] : []
 
+        // Usuwamy kafelki systemowe z przeciwnej grupy ról (żeby Technik w Axon Connect nigdy nie miał ogólnych kafelków biura)
+        savedTabs = savedTabs.filter(tab => {
+          if (!tab?.id) return false
+          if (!isOffice && (OFFICE_SYSTEM_TAB_IDS.has(tab.id) || String(tab.id).startsWith('TECH_'))) return false
+          if (isOffice && TECH_SYSTEM_TAB_IDS.has(tab.id)) return false
+          if (String(tab.id).startsWith('SUB_')) return false
+          return true
+        })
+
+        const defaults = this.getDefaultTabs()
         if (savedTabs.length > 0) {
-          const defaults = this.getDefaultTabs()
           savedTabs = savedTabs.map(tab => {
             const defaultEquivalent = defaults.find(d => d.id === tab.id)
             if (defaultEquivalent && (defaultEquivalent.filter === 'SYSTEM' || defaultEquivalent.filter === 'ALL')) {
               tab.filter = defaultEquivalent.filter
               tab.customQueries = defaultEquivalent.customQueries
+              tab.name = defaultEquivalent.name
             }
             return tab
           })
@@ -171,21 +237,34 @@ export const useTicketsStore = defineStore('tickets', {
           })
           this.kpiTabs = savedTabs
         } else {
-          this.kpiTabs = this.getDefaultTabs()
+          this.kpiTabs = defaults
         }
+
+        const validIds = new Set(this.kpiTabs.map(t => t.id))
+        const cleanActive = (this.activeTabs || []).filter(id => validIds.has(id))
+        this.activeTabs = cleanActive.length > 0
+          ? cleanActive
+          : (!isOffice && validIds.has('MY_TICKETS') ? ['MY_TICKETS'] : ['ALL'])
       } catch (_) {
         this.kpiTabs = this.getDefaultTabs()
       }
     },
 
     saveTabsConfiguration() {
+      if (this.activeModule === 'zgloszenia') return
       try {
+        const auth = useAuthStore()
+        const isOffice = this.hasElevatedOfficeRole()
+        const storageProp = isOffice ? `tabs_${this.activeModule}` : `tabs_tech_${this.activeModule}`
         const localStore = JSON.parse(localStorage.getItem('EKOEN_TICKETS_UI')) || {}
-        localStore[`tabs_${this.activeModule}`] = this.kpiTabs
+        localStore[storageProp] = this.kpiTabs
         localStorage.setItem('EKOEN_TICKETS_UI', JSON.stringify(localStore))
 
-        const settingsStore = useSettingsStore()
-        settingsStore.syncModuleState('ticketsUi', localStore, 'EKOEN_TICKETS_UI')
+        // Nie nadpisuj chmury DEV-a podczas testowego podglądu innej roli
+        if (!auth.isSimulatingRole) {
+          const settingsStore = useSettingsStore()
+          settingsStore.syncModuleState('ticketsUi', localStore, 'EKOEN_TICKETS_UI')
+        }
       } catch (_) {}
     },
 
@@ -282,6 +361,24 @@ export const useTicketsStore = defineStore('tickets', {
       return formatStationTicketCode(targetBase, maxSeq + 1)
     },
 
+    computeNextSubmissionNumber(year = new Date().getFullYear()) {
+      const prefix = `ZGL-${year}-`
+      let maxSeq = 0
+      const pools = [
+        ...(Array.isArray(this.moduleMemory.zgloszenia) ? this.moduleMemory.zgloszenia : []),
+        ...(Array.isArray(this.moduleMemory.ekoen) ? this.moduleMemory.ekoen : []),
+        ...(Array.isArray(this.tickets) ? this.tickets : [])
+      ]
+      pools.forEach(t => {
+        const code = String(t?.ticket_number || t?.ekoen_code || '').toUpperCase().trim()
+        if (code.startsWith(prefix)) {
+          const n = parseInt(code.slice(prefix.length), 10)
+          if (!isNaN(n) && n > maxSeq) maxSeq = n
+        }
+      })
+      return `${prefix}${String(maxSeq + 1).padStart(4, '0')}`
+    },
+
     computeNextEkoenNumber(rawQpOrYear = '', extraPool = []) {
       const qpStr = typeof rawQpOrYear === 'string' ? rawQpOrYear : ''
       return this.computeNextStationTicketNumber(qpStr, extraPool)
@@ -292,10 +389,20 @@ export const useTicketsStore = defineStore('tickets', {
 
       const maxSeqByStation = {}
       const usedCodes = new Set()
+      let maxZglSeq = 0
+      const curYr = new Date().getFullYear()
 
-      ;[...(this.moduleMemory.ekoen || []), ...list].forEach(t => {
+      ;[...(this.moduleMemory.ekoen || []), ...(this.moduleMemory.zgloszenia || []), ...list].forEach(t => {
         if (!t) return
         const code = String(t.ticket_number || t.ekoen_code || '').trim()
+        if (isSubmissionCode(code)) {
+          usedCodes.add(code.toUpperCase())
+          const mZgl = code.toUpperCase().match(/^ZGL-(\d{4})-(\d+)$/)
+          if (mZgl && parseInt(mZgl[1], 10) === curYr) {
+            maxZglSeq = Math.max(maxZglSeq, parseInt(mZgl[2], 10) || 0)
+          }
+          return
+        }
         const parsed = parseStationTicketCode(code)
         if (parsed) {
           maxSeqByStation[parsed.baseQp] = Math.max(maxSeqByStation[parsed.baseQp] || 0, parsed.seq)
@@ -306,8 +413,11 @@ export const useTicketsStore = defineStore('tickets', {
       return list.map((orig, idx) => {
         const t = { ...orig }
         const yr = extractTicketYear(t.created_at)
+        const isSubRow = isTicketInVerification(t)
         const isEkoRow =
+          isSubRow ||
           mod === 'ekoen' ||
+          mod === 'zgloszenia' ||
           Boolean(t.ekoen_code) ||
           isEkoCodeString(t.ticket_number) ||
           (!hasValidIdentifier(t.ticket_code) && Boolean(t.station_id || t.subject))
@@ -318,7 +428,19 @@ export const useTicketsStore = defineStore('tickets', {
             : (hasValidIdentifier(t.ticket_code) ? String(t.ticket_code).trim() : `AC-${yr}-${String(idx + 1).padStart(3, '0')}`)
         }
 
-        if (isEkoRow) {
+        if (isSubRow) {
+          const rawNum = String(t.ticket_number || t.ekoen_code || '').trim()
+          if (isSubmissionCode(rawNum)) {
+            t.ticket_number = rawNum.toUpperCase()
+            t.ekoen_code = rawNum.toUpperCase()
+          } else {
+            maxZglSeq++
+            const assignedZgl = `ZGL-${yr}-${String(maxZglSeq).padStart(4, '0')}`
+            t.ticket_number = assignedZgl
+            t.ekoen_code = assignedZgl
+          }
+          t.submission_meta = parseSubmissionMeta(t)
+        } else if (isEkoRow) {
           const rawNum = String(t.ticket_number || t.ekoen_code || '').trim()
           const parsedCur = parseStationTicketCode(rawNum)
           if (!parsedCur) {
@@ -337,6 +459,7 @@ export const useTicketsStore = defineStore('tickets', {
             t.ticket_number = rawNum.toUpperCase()
             t.ekoen_code = rawNum.toUpperCase()
           }
+          if (t.submission_meta_json) t.submission_meta = parseSubmissionMeta(t)
         } else if (!hasValidIdentifier(t.ticket_code)) {
           t.ticket_code = !isUuidFormat(t.id) ? String(t.id).trim() : `AC-${yr}-${String(idx + 1).padStart(3, '0')}`
         }
@@ -430,7 +553,7 @@ export const useTicketsStore = defineStore('tickets', {
           if (res?.techs) this.techList = res.techs
           if (res?.parts) this.partsCatalog = res.parts
           parsedTickets = Array.isArray(res) ? res : (res?.tickets || [])
-        } else if (requestedModule === 'ekoen') {
+        } else if (requestedModule === 'ekoen' || requestedModule === 'zgloszenia') {
           const res = await runGasCall('getTicketsData')
           if (res?.stations) this.stations = res.stations
           if (res?.techs) this.techList = res.techs
@@ -460,6 +583,8 @@ export const useTicketsStore = defineStore('tickets', {
         const enriched = this.applySessionLinks(this.applyCachedOffers(this.applyCachedAttentions(processed)))
 
         this.persistModuleCache(requestedModule, enriched)
+        if (requestedModule === 'ekoen') this.persistModuleCache('zgloszenia', enriched)
+        else if (requestedModule === 'zgloszenia') this.persistModuleCache('ekoen', enriched)
         if (this.activeModule === requestedModule) {
           this.tickets = enriched
         }
@@ -602,15 +727,18 @@ export const useTicketsStore = defineStore('tickets', {
           ? String(cleanInput.id).trim()
           : generateTicketUuid()
 
-        let nextEkoNum = ''
-        if (isEkoenTicket) {
-          const incomingNum = String(cleanInput.ticket_number || cleanInput.ekoen_code || '').trim()
-          if (incomingNum && (isEditOrReopen || parseStationTicketCode(incomingNum) || isEkoCodeString(incomingNum))) {
-            nextEkoNum = incomingNum
-          } else {
-            nextEkoNum = this.computeNextStationTicketNumber(cleanInput.qp_id || cleanInput.station_id)
+          const isPendingSub = isTicketInVerification(cleanInput)
+          let nextEkoNum = ''
+          if (isEkoenTicket) {
+            const incomingNum = String(cleanInput.ticket_number || cleanInput.ekoen_code || '').trim()
+            if (isPendingSub) {
+              nextEkoNum = isSubmissionCode(incomingNum) ? incomingNum.toUpperCase() : this.computeNextSubmissionNumber()
+            } else if (incomingNum && (isEditOrReopen || parseStationTicketCode(incomingNum) || isEkoCodeString(incomingNum))) {
+              nextEkoNum = incomingNum
+            } else {
+              nextEkoNum = this.computeNextStationTicketNumber(cleanInput.qp_id || cleanInput.station_id)
+            }
           }
-        }
 
         optimisticRecord = {
           ...cleanInput,
@@ -623,12 +751,11 @@ export const useTicketsStore = defineStore('tickets', {
           created_at: nowIso
         }
 
-        if (this.activeModule === targetModuleKey || this.activeModule === 'historia') {
+        if (this.activeModule === targetModuleKey || this.activeModule === 'zgloszenia' || this.activeModule === 'historia') {
           this.tickets.unshift(optimisticRecord)
         }
       }
 
-      // Synchronizacja pamięci wszystkich zakładek (szczególnie ważne przy OŻYWIENIU z Historii!)
       const upsertInPool = (modName) => {
         if (!Array.isArray(this.moduleMemory[modName])) return
         const pIdx = this.findTicketIndexByKey(this.moduleMemory[modName], lookupKey || optimisticRecord.id)
@@ -639,8 +766,11 @@ export const useTicketsStore = defineStore('tickets', {
       }
 
       this.persistModuleCache(this.activeModule, this.tickets)
-      if (this.activeModule !== targetModuleKey) {
-        upsertInPool(targetModuleKey)
+      if (isEkoenTicket) {
+        if (this.activeModule !== 'ekoen') upsertInPool('ekoen')
+        if (this.activeModule !== 'zgloszenia') upsertInPool('zgloszenia')
+      } else if (this.activeModule !== 'axon') {
+        upsertInPool('axon')
       }
       if (Array.isArray(this.moduleMemory.historia) && this.activeModule !== 'historia') {
         const hIdx = this.findTicketIndexByKey(this.moduleMemory.historia, lookupKey || optimisticRecord.id)
@@ -651,8 +781,8 @@ export const useTicketsStore = defineStore('tickets', {
         }
       }
 
-      // Synchronizacja ze stacją na Mapie oraz listą zleceń w Harmonogramie (0 ms)
-      try {
+      // Synchronizacja ze stacją na Mapie oraz Harmonogramem wyłącznie dla zaakceptowanych zleceń!
+      if (!isTicketInVerification(optimisticRecord)) try {
         const scheduleStore = useScheduleStore()
         if (Array.isArray(scheduleStore.tickets)) {
           const sIdx = this.findTicketIndexByKey(scheduleStore.tickets, lookupKey || optimisticRecord.id)
@@ -962,6 +1092,180 @@ export const useTicketsStore = defineStore('tickets', {
     clearJumpBanner() {
       this.activeJumpBanner = null
       this.searchQueriesMain = [{ id: 'tq_m_' + Date.now(), logic: 'AND', text: '' }]
+    },
+
+    async reviewSubmission({ ticketId, action, note = '', overrides = {} }) {
+      const auth = useAuthStore()
+      const idx = this.findTicketIndexByKey(this.tickets, ticketId)
+      const prevCopy = idx > -1 ? JSON.parse(JSON.stringify(this.tickets[idx])) : null
+      const nowIso = new Date().toISOString()
+      const nowStamp = nowIso.slice(0, 16).replace('T', ' ')
+      const actor = auth.user?.email || 'Dyspozytor EKOEN'
+
+      let assignedOrderCode = ''
+
+      if (idx > -1) {
+        const cur = { ...this.tickets[idx] }
+        const meta = { ...parseSubmissionMeta(cur) }
+        meta.history = Array.isArray(meta.history) ? [...meta.history] : []
+
+        if (action === 'APPROVE') {
+          const finalQp = overrides.qp_id !== undefined ? overrides.qp_id : (cur.qp_id || cur.station_id || '')
+          assignedOrderCode = this.computeNextStationTicketNumber(finalQp)
+          if (!meta.original_zgl_number) meta.original_zgl_number = cur.ticket_number || cur.ekoen_code || ''
+          meta.history.push({
+            at: nowStamp,
+            type: 'APPROVED',
+            actor,
+            text: `Zaakceptowano zgłoszenie → Zlecenie #${assignedOrderCode}${note ? ' — ' + note : ''}`
+          })
+
+          const nextTech = overrides.technician_id !== undefined ? overrides.technician_id : (cur.technician_id || '')
+          Object.assign(cur, overrides, {
+            qp_id: finalQp,
+            station_id: finalQp,
+            technician_id: nextTech,
+            ticket_number: assignedOrderCode,
+            ekoen_code: assignedOrderCode,
+            status: 'NOWE',
+            ticket_status: nextTech ? 'Oczekuje na realizację' : 'Nowe',
+            closed_at: '',
+            verification_status: 'APPROVED',
+            verification_note: note,
+            verified_by: actor,
+            verified_at: nowIso,
+            submission_meta: meta,
+            submission_meta_json: JSON.stringify(meta)
+          })
+        } else if (action === 'REQUEST_INFO') {
+          meta.history.push({ at: nowStamp, type: 'INFO_REQUESTED', actor, text: note })
+          Object.assign(cur, {
+            status: 'DO_UZUPELNIENIA',
+            ticket_status: 'Do uzupełnienia',
+            verification_status: 'INFO_REQUESTED',
+            verification_note: note,
+            verified_by: actor,
+            verified_at: nowIso,
+            submission_meta: meta,
+            submission_meta_json: JSON.stringify(meta)
+          })
+        } else if (action === 'REJECT') {
+          meta.history.push({ at: nowStamp, type: 'REJECTED', actor, text: note })
+          Object.assign(cur, {
+            status: 'ODRZUCONE',
+            ticket_status: 'Odrzucone',
+            closed_at: nowIso,
+            verification_status: 'REJECTED',
+            verification_note: note,
+            verified_by: actor,
+            verified_at: nowIso,
+            submission_meta: meta,
+            submission_meta_json: JSON.stringify(meta)
+          })
+        }
+
+        this.tickets.splice(idx, 1, cur)
+        this.persistModuleCache('zgloszenia', this.tickets)
+        this.persistModuleCache('ekoen', this.tickets)
+      }
+
+      if (!isGasAvailable()) {
+        return { success: true, ticketNumber: assignedOrderCode }
+      }
+
+      activeWriteCount++
+      try {
+        const res = await enqueueSyncTask('tickets', () =>
+          runGasCall('reviewTicketSubmission', { ticketId, action, note, overrides }),
+        {
+          onRollback: () => {
+            if (prevCopy && idx > -1) {
+              this.tickets.splice(idx, 1, prevCopy)
+              this.persistModuleCache('zgloszenia', this.tickets)
+              this.persistModuleCache('ekoen', this.tickets)
+            }
+          }
+        })
+
+        if (res?.success && res.ticketNumber && action === 'APPROVE') {
+          const hitIdx = this.findTicketIndexByKey(this.tickets, res.id || ticketId)
+          if (hitIdx > -1) {
+            this.tickets[hitIdx].ticket_number = res.ticketNumber
+            this.tickets[hitIdx].ekoen_code = res.ticketNumber
+            this.persistModuleCache('zgloszenia', this.tickets)
+            this.persistModuleCache('ekoen', this.tickets)
+          }
+        }
+        return res
+      } finally {
+        activeWriteCount = Math.max(0, activeWriteCount - 1)
+      }
+    },
+
+    async supplementSubmission(payload) {
+      const auth = useAuthStore()
+      const idx = this.findTicketIndexByKey(this.tickets, payload?.ticketId || payload?.id)
+      const prevCopy = idx > -1 ? JSON.parse(JSON.stringify(this.tickets[idx])) : null
+      const nowStamp = new Date().toISOString().slice(0, 16).replace('T', ' ')
+      const actor = auth.user?.email || 'Infolinia'
+
+      if (idx > -1) {
+        const cur = { ...this.tickets[idx] }
+        const meta = { ...parseSubmissionMeta(cur) }
+        meta.history = Array.isArray(meta.history) ? [...meta.history] : []
+        meta.supplement_count = (Number(meta.supplement_count) || 0) + 1
+        meta.history.push({
+          at: nowStamp,
+          type: 'SUPPLEMENTED',
+          actor,
+          text: payload.replyText || 'Uzupełniono dane zgłoszenia'
+        })
+
+        let nextDesc = payload.description !== undefined ? payload.description : (cur.description || '')
+        if (payload.replyText) {
+          nextDesc = [nextDesc, `[UZUPEŁNIENIE ${nowStamp} • ${actor}]:\n${payload.replyText}`].filter(Boolean).join('\n\n')
+        }
+
+        Object.assign(cur, {
+          qp_id: payload.qp !== undefined ? payload.qp : cur.qp_id,
+          station_id: payload.qp !== undefined ? payload.qp : cur.station_id,
+          city: payload.city !== undefined ? payload.city : cur.city,
+          street: payload.street !== undefined ? payload.street : cur.street,
+          manufacturer: payload.manufacturer !== undefined ? payload.manufacturer : cur.manufacturer,
+          title: payload.title !== undefined ? payload.title : cur.title,
+          subject: payload.title !== undefined ? payload.title : cur.subject,
+          contact_name: payload.contact_name !== undefined ? payload.contact_name : cur.contact_name,
+          contact_phone: payload.contact_phone !== undefined ? payload.contact_phone : cur.contact_phone,
+          contact_email: payload.contact_email !== undefined ? payload.contact_email : cur.contact_email,
+          description: nextDesc,
+          status: 'DO_WERYFIKACJI',
+          ticket_status: 'Uzupełniono — do weryfikacji',
+          verification_status: 'PENDING',
+          submission_meta: meta,
+          submission_meta_json: JSON.stringify(meta)
+        })
+
+        this.tickets.splice(idx, 1, cur)
+        this.persistModuleCache('zgloszenia', this.tickets)
+        this.persistModuleCache('ekoen', this.tickets)
+      }
+
+      if (!isGasAvailable()) return { success: true }
+
+      activeWriteCount++
+      try {
+        return await enqueueSyncTask('tickets', () => runGasCall('supplementTicketSubmission', payload), {
+          onRollback: () => {
+            if (prevCopy && idx > -1) {
+              this.tickets.splice(idx, 1, prevCopy)
+              this.persistModuleCache('zgloszenia', this.tickets)
+              this.persistModuleCache('ekoen', this.tickets)
+            }
+          }
+        })
+      } finally {
+        activeWriteCount = Math.max(0, activeWriteCount - 1)
+      }
     }
   }
 })
