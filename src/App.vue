@@ -203,7 +203,7 @@
         </template>
       </div>
 
-      <SystemCredits variant="login" class="mt-6 relative z-10" />
+      <SystemCredits variant="login" class="mt-4 sm:mt-6 mb-5 sm:mb-0 relative z-10" />
     </div>
 
     <!-- ========================================== -->

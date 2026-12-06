@@ -1,163 +1,110 @@
 <template>
-  <!-- ================================================================ -->
-  <!-- WARIANT 1: EKRAN LOGOWANIA (Jedna linia pod kartą logowania)     -->
-  <!-- ================================================================ -->
+  <!-- ===================================================================== -->
+  <!-- WARIANT 1: EKRAN LOGOWANIA (2 CZYSTE LINIE NA MOBILE, HOVER NA PC)    -->
+  <!-- ===================================================================== -->
   <div
     v-if="variant === 'login'"
-    class="credits-trigger inline-flex items-center justify-center gap-1.5 py-1 select-none cursor-default"
+    class="select-none flex justify-center px-2"
   >
-    <span
-      class="text-[9.5px] font-extrabold uppercase tracking-[0.16em] transition-colors duration-300"
-      :class="isDark ? 'text-slate-500' : 'text-slate-400/80'"
+    <!-- Widok mobilny (< 640px): wyśrodkowana kapsułka, pełne imiona i nazwiska -->
+    <div
+      class="sm:hidden flex flex-col items-center gap-1 px-4 py-2 rounded-2xl border backdrop-blur-md shadow-2xs text-center"
+      :class="isDark
+        ? 'bg-slate-900/80 border-slate-800/90 text-slate-400'
+        : 'bg-white/85 border-slate-200/80 text-slate-500'"
     >
-      © DESIGNED &amp; DEVELOPED BY
-    </span>
+      <span class="text-[8.5px] font-extrabold uppercase tracking-[0.2em] leading-none">
+        © Designed &amp; Developed by
+      </span>
+      <span class="text-[10px] font-black uppercase tracking-[0.06em] whitespace-nowrap leading-tight">
+        <span :style="{ color: activeAccentHex }">Joanna Dankowska</span>
+        <span class="mx-1 text-slate-400 font-bold">&amp;</span>
+        <span :style="{ color: activeAccentHex }">Paweł Sagajdakow</span>
+      </span>
+    </div>
 
-    <span class="credits-names text-[9.5px] font-black uppercase tracking-[0.12em]">
-      <span class="init-char">J</span><span class="unfold-box u-1"><span class="unfold-txt">OANNA&nbsp;</span></span><span class="init-char">D</span><span class="unfold-box u-2"><span class="unfold-txt">ANKOWSKA</span></span>
-      <span class="mx-[5px] opacity-60">&amp;</span>
-      <span class="init-char">P</span><span class="unfold-box u-3"><span class="unfold-txt">AWEŁ&nbsp;</span></span><span class="init-char">S</span><span class="unfold-box u-4"><span class="unfold-txt">AGAJDAKOW</span></span>
-    </span>
+    <!-- Widok desktopowy (>= 640px): 1 linia z płynnym rozwinięciem JD & PS -->
+    <div
+      class="hidden sm:inline-flex items-center gap-2 px-4 py-1.5 rounded-full border backdrop-blur-md shadow-2xs group/cred cursor-default transition-all duration-300"
+      :class="isDark
+        ? 'bg-slate-900/80 border-slate-800 hover:border-slate-700 text-slate-400'
+        : 'bg-white/85 border-slate-200/80 hover:border-slate-300 text-slate-500'"
+    >
+      <span class="text-[9.5px] font-extrabold uppercase tracking-[0.18em] whitespace-nowrap">
+        © Designed &amp; Developed by
+      </span>
+
+      <span class="inline-flex items-baseline text-[10.5px] font-black uppercase tracking-[0.08em] whitespace-nowrap">
+        <span :style="{ color: activeAccentHex }">J</span><span
+          class="inline-block overflow-hidden align-bottom max-w-0 opacity-0 group-hover/cred:max-w-[95px] group-hover/cred:opacity-100 transition-all duration-300 ease-out"
+          :style="{ color: activeAccentHex }"
+        >oanna&nbsp;</span><span :style="{ color: activeAccentHex }">D</span><span
+          class="inline-block overflow-hidden align-bottom max-w-0 opacity-0 group-hover/cred:max-w-[125px] group-hover/cred:opacity-100 transition-all duration-300 ease-out"
+          :style="{ color: activeAccentHex }"
+        >ankowska</span>
+
+        <span class="mx-1.5 text-slate-400 font-bold">&amp;</span>
+
+        <span :style="{ color: activeAccentHex }">P</span><span
+          class="inline-block overflow-hidden align-bottom max-w-0 opacity-0 group-hover/cred:max-w-[85px] group-hover/cred:opacity-100 transition-all duration-300 ease-out"
+          :style="{ color: activeAccentHex }"
+        >aweł&nbsp;</span><span :style="{ color: activeAccentHex }">S</span><span
+          class="inline-block overflow-hidden align-bottom max-w-0 opacity-0 group-hover/cred:max-w-[135px] group-hover/cred:opacity-100 transition-all duration-300 ease-out"
+          :style="{ color: activeAccentHex }"
+        >agajdakow</span>
+      </span>
+    </div>
   </div>
 
-  <!-- ================================================================ -->
-  <!-- WARIANT 2: SIDEBAR (Dyskretne JD·PS -> pełna animacja po najazd.)-->
-  <!-- ================================================================ -->
+  <!-- ===================================================================== -->
+  <!-- WARIANT 2: PASEK BOCZNY (SIDEBAR — ZWINIĘTY 72px -> ROZWINIĘTY 256px) -->
+  <!-- ===================================================================== -->
   <div
     v-else-if="variant === 'sidebar'"
-    class="relative w-full pt-2 pb-0.5 select-none cursor-default overflow-hidden"
+    class="pt-2 mt-1 border-t mx-2 select-none overflow-hidden"
+    :class="isDark ? 'border-slate-800/80' : 'border-slate-100'"
   >
-    <!-- Widok przy zwiniętym pasku (72px) -->
-    <div
-      class="w-[72px] text-center text-[8.5px] font-black uppercase tracking-widest group-hover:opacity-0 transition-opacity duration-150 pointer-events-none"
-      :class="isDark ? 'text-slate-600' : 'text-slate-300'"
-    >
-      JD<span class="mx-[1px] text-[#58b347]/70">·</span>PS
-    </div>
-
-    <!-- Widok po rozwinięciu paska bocznego -->
-    <div class="credits-trigger hidden group-hover:flex flex-col pl-5 pr-2 py-0.5 animate-fadeIn">
-      <span
-        class="text-[7.5px] font-extrabold uppercase tracking-[0.15em] leading-none mb-1"
-        :class="isDark ? 'text-slate-500' : 'text-slate-400/75'"
+    <div class="flex items-center pl-3 py-1.5 min-w-max">
+      <div
+        class="w-8 h-6 rounded-lg flex items-center justify-center text-[11px] font-black shrink-0"
+        :style="{ color: activeAccentHex }"
       >
-        © DESIGNED &amp; DEVELOPED BY
-      </span>
-
-      <span class="credits-names text-[8.5px] font-black uppercase tracking-[0.035em] leading-tight">
-        <span class="init-char">J</span><span class="unfold-box u-1"><span class="unfold-txt">OANNA&nbsp;</span></span><span class="init-char">D</span><span class="unfold-box u-2"><span class="unfold-txt">ANKOWSKA</span></span>
-        <span class="mx-[3.5px] opacity-60">&amp;</span>
-        <span class="init-char">P</span><span class="unfold-box u-3"><span class="unfold-txt">AWEŁ&nbsp;</span></span><span class="init-char">S</span><span class="unfold-box u-4"><span class="unfold-txt">AGAJDAKOW</span></span>
-      </span>
+        ©
+      </div>
+      <div class="ml-3 flex flex-col opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-75 leading-tight">
+        <span class="text-[8px] font-extrabold uppercase tracking-[0.16em] text-slate-400">
+          Designed &amp; Developed by
+        </span>
+        <span class="text-[10px] font-black tracking-wide mt-0.5" :style="{ color: activeAccentHex }">
+          J. Dankowska &amp; P. Sagajdakow
+        </span>
+      </div>
     </div>
   </div>
 
-  <!-- ================================================================ -->
-  <!-- WARIANT 3: USTAWIENIA (Cichy podpis na dole lewej kolumny)       -->
-  <!-- ================================================================ -->
+  <!-- ===================================================================== -->
+  <!-- WARIANT 3: KARTA W USTAWIENIACH (SETTINGS — KOLUMNA BOCZNA)           -->
+  <!-- ===================================================================== -->
   <div
     v-else
-    class="credits-trigger flex flex-col px-3 py-2 select-none cursor-default"
+    class="p-3.5 rounded-2xl border select-none text-center space-y-1"
+    :class="isDark ? 'bg-[#0b1120]/70 border-slate-800 text-slate-400' : 'bg-slate-50/90 border-slate-200/80 text-slate-500'"
   >
-    <span
-      class="text-[8px] font-extrabold uppercase tracking-[0.15em] leading-none mb-1.5"
-      :class="isDark ? 'text-slate-500' : 'text-slate-400/75'"
-    >
-      © DESIGNED &amp; DEVELOPED BY
-    </span>
-
-    <span class="credits-names text-[8.5px] font-black uppercase tracking-[0.035em] leading-tight">
-      <span class="init-char">J</span><span class="unfold-box u-1"><span class="unfold-txt">OANNA&nbsp;</span></span><span class="init-char">D</span><span class="unfold-box u-2"><span class="unfold-txt">ANKOWSKA</span></span>
-      <span class="mx-[4px] opacity-60">&amp;</span>
-      <span class="init-char">P</span><span class="unfold-box u-3"><span class="unfold-txt">AWEŁ&nbsp;</span></span><span class="init-char">S</span><span class="unfold-box u-4"><span class="unfold-txt">AGAJDAKOW</span></span>
-    </span>
+    <div class="text-[8.5px] font-extrabold uppercase tracking-[0.18em]">
+      © Designed &amp; Developed by
+    </div>
+    <div class="text-[10.5px] font-black tracking-wide leading-snug" :style="{ color: activeAccentHex }">
+      Joanna Dankowska &amp; Paweł Sagajdakow
+    </div>
   </div>
 </template>
 
-<script>
-let consoleSignaturePrinted = false
-</script>
-
 <script setup>
-import { onMounted } from 'vue'
-import { useTheme } from '../composables/useTheme'
+import { useModalIntelligence } from '../composables/useModalIntelligence'
 
 defineProps({
-  variant: {
-    type: String,
-    default: 'card' // 'login' | 'sidebar' | 'card'
-  }
+  variant: { type: String, default: 'login' }
 })
 
-const { isDark } = useTheme()
-
-onMounted(() => {
-  if (!consoleSignaturePrinted && typeof console !== 'undefined') {
-    consoleSignaturePrinted = true
-    console.log(
-      '%c EKOEN FSM %c Designed & Developed by Joanna Dankowska & Paweł Sagajdakow ',
-      'background:#58b347;color:#ffffff;font-weight:900;padding:4px 8px;border-radius:6px 0 0 6px;',
-      'background:#0f172a;color:#7ce368;font-weight:700;padding:4px 10px;border-radius:0 6px 6px 0;'
-    )
-  }
-})
+const { isDark, activeAccentHex } = useModalIntelligence()
 </script>
-
-<style scoped>
-.credits-names {
-  display: inline-flex;
-  align-items: baseline;
-  white-space: nowrap;
-  color: var(--ekoen-primary, #58b347);
-  opacity: 0.78;
-  transition: opacity 0.3s ease;
-}
-
-.credits-trigger:hover .credits-names {
-  opacity: 1;
-}
-
-.init-char {
-  display: inline-block;
-}
-
-/* Kontener 0fr -> 1fr płynnie rozsuwa sąsiednie inicjały na dokładną szerokość liter */
-.unfold-box {
-  display: inline-grid;
-  grid-template-columns: 0fr;
-  transition: grid-template-columns 0.46s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.unfold-txt {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  opacity: 0;
-  transform: translateX(-5px);
-  transition:
-    opacity 0.28s ease,
-    transform 0.46s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.credits-trigger:hover .unfold-box {
-  grid-template-columns: 1fr;
-}
-
-.credits-trigger:hover .unfold-txt {
-  opacity: 1;
-  transform: translateX(0);
-}
-
-/* Lekkie kaskadowe opóźnienie wysuwania dla kolejnych członów */
-.u-2, .u-2 .unfold-txt { transition-delay: 25ms; }
-.u-3, .u-3 .unfold-txt { transition-delay: 50ms; }
-.u-4, .u-4 .unfold-txt { transition-delay: 75ms; }
-
-.animate-fadeIn {
-  animation: fadeIn 0.2s ease-out;
-}
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-</style>
