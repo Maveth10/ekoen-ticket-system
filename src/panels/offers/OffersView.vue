@@ -600,9 +600,9 @@
       style="padding-bottom: env(safe-area-inset-bottom, 0px);"
     >
       <div class="flex items-center">
-        <!-- Przypięty po lewej przycisk Menu Głównego (Bento) na telefonach (< 768px) -->
+        <!-- Przypięty po lewej przycisk Menu Głównego (Bento) na telefonach (pionowo i poziomo) -->
         <div
-          class="md:hidden pl-2 pr-1.5 py-1.5 border-r shrink-0"
+          class="lg:hidden pl-2 pr-1.5 py-1.5 border-r shrink-0"
           :class="isDark ? 'border-slate-800' : 'border-slate-200'"
         >
           <button

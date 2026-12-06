@@ -10,11 +10,23 @@ import { useStationsStore } from './useStationsStore'
 import { useMapStore } from './useMapStore'
 import { useStorageStore } from './useStorageStore'
 import { enqueueSyncTask, isChannelBusy, normalizeShortQp } from '../composables/useModalIntelligence'
+import { idbGetCache, idbSetCache } from '../composables/storageShield'
 import { formatAccountName } from '../composables/userFormat'
 
 const LOCAL_MODELS_KEY = 'ekoen_custom_analytics_models_v2'
-const HUB_CACHE_KEY = 'CACHE_ANALYTICS_HUB_V1'
+const HUB_CACHE_KEY = 'CACHE_ANALYTICS_HUB_V2'
 export const ANALYTICS_UI_KEY = 'EKOEN_ANALYTICS_UI'
+
+const isInternalEkoenCode = (code) =>
+  /^(EE_|EKO[-_]|OES[/_]|SERWIS[/_]|BEZ-QP[-_]|GT[-_]|(?:QP|ST)-\d+-\d{3})/i.test(String(code || '').replace(/^#/, '').trim())
+
+const inferChargerPowerKw = (modelStr, explicitVal = 0) => {
+  const num = Number(explicitVal) || 0
+  if (num > 0) return num
+  const s = String(modelStr || '').toUpperCase()
+  const mNum = s.match(/\b(1500|720|600|400|360|350|300|240|200|180|150|120|90|60|50|40|22|11)\b/)
+  return mNum ? Number(mNum[1]) : 0
+}
 
 export const COLOR_THEMES = {
   EKOEN: { label: 'Ekoen Zielony', colors: ['#58b347', '#0284c7', '#0d9488', '#8b5cf6', '#f59e0b', '#2563eb', '#059669', '#e11d48', '#4f46e5', '#64748b'] },
@@ -790,11 +802,22 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     REPORTS: []
   })
 
+  const readInitialNbpRate = () => {
+    try {
+      const aUi = JSON.parse(localStorage.getItem(ANALYTICS_UI_KEY) || '{}')
+      if (Number(aUi?.nbp_rate) > 0) return Number(aUi.nbp_rate)
+      const bUi = JSON.parse(localStorage.getItem('EKOEN_BILLINGS_UI') || '{}')
+      if (Number(bUi?.nbpRate) > 0) return Number(bUi.nbpRate)
+    } catch (_) {}
+    return 4.30
+  }
+
   const customModels = ref([])
-  const nbpRate = ref(4.30)
+  const nbpRate = ref(readInitialNbpRate())
   const generatedAt = ref('')
   const lastSyncTime = ref('')
   const isLoading = ref(false)
+  const isSyncingBackground = ref(false)
   const isExportingSheet = ref(false)
   const isSavingModel = ref(false)
 
@@ -851,16 +874,28 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     } catch (_) {}
   }
 
-  const hydrateHubFromCache = () => {
+  const hydrateHubFromCache = async () => {
     try {
-      const raw = localStorage.getItem(HUB_CACHE_KEY)
-      if (!raw) return false
-      const parsed = JSON.parse(raw)
+      let parsed = await idbGetCache(HUB_CACHE_KEY)
+      if (!parsed) {
+        const legacyRaw = localStorage.getItem('CACHE_ANALYTICS_HUB_V1')
+        if (legacyRaw) {
+          parsed = JSON.parse(legacyRaw)
+          try { localStorage.removeItem('CACHE_ANALYTICS_HUB_V1') } catch (_) {}
+        }
+      }
+      if (!parsed) return false
+
       if (parsed.datasets) {
+        Object.entries(parsed.datasets).forEach(([dsKey, arr]) => {
+          if (Array.isArray(arr)) {
+            datasetSignatures[dsKey] = JSON.stringify(arr)
+          }
+        })
         rawDatasets.value = { ...rawDatasets.value, ...parsed.datasets }
       }
       if (parsed.generatedAt) generatedAt.value = parsed.generatedAt
-      if (parsed.nbpRate) nbpRate.value = Number(parsed.nbpRate) || 4.30
+      if (parsed.nbpRate && Number(parsed.nbpRate) > 0) nbpRate.value = Number(parsed.nbpRate)
       return Object.values(rawDatasets.value).some(arr => Array.isArray(arr) && arr.length > 0)
     } catch (_) {
       return false
@@ -868,13 +903,12 @@ export const useAnalyticsStore = defineStore('analytics', () => {
   }
 
   const persistHubCache = () => {
-    try {
-      localStorage.setItem(HUB_CACHE_KEY, JSON.stringify({
-        datasets: rawDatasets.value,
-        generatedAt: generatedAt.value,
-        nbpRate: nbpRate.value
-      }))
-    } catch (_) {}
+    try { localStorage.removeItem('CACHE_ANALYTICS_HUB_V1') } catch (_) {}
+    idbSetCache(HUB_CACHE_KEY, {
+      datasets: rawDatasets.value,
+      generatedAt: generatedAt.value,
+      nbpRate: nbpRate.value
+    })
   }
 
   const loadAnalyticsUiConfig = () => {
@@ -934,16 +968,23 @@ export const useAnalyticsStore = defineStore('analytics', () => {
   }
 
   const fetchAnalyticsData = async (silent = false) => {
-    if (!silent) {
-      if (customModels.value.length === 0) loadLocalModels()
-      const alreadyLoaded = hasInMemoryData()
-      const hadCache = alreadyLoaded ? true : hydrateHubFromCache()
-      isLoading.value = !hadCache
+    if (customModels.value.length === 0) loadLocalModels()
+
+    if (!hasInMemoryData()) {
+      if (!silent) isLoading.value = true
+      const hadCache = await hydrateHubFromCache()
+      if (hadCache) {
+        isLoading.value = false
+        isSyncingBackground.value = true
+      }
+    } else {
+      isSyncingBackground.value = true
     }
 
     fetchNbpRate(!silent && !lastNbpFetchTs)
 
     if (silent && (activeModelWrites > 0 || isChannelBusy('analytics_models'))) {
+      isSyncingBackground.value = false
       return
     }
     if (inflightFetch) return inflightFetch
@@ -990,7 +1031,8 @@ export const useAnalyticsStore = defineStore('analytics', () => {
       } catch (err) {
         console.error('[useAnalyticsStore] Błąd synchronizacji danych analitycznych:', err)
       } finally {
-        if (isLoading.value) isLoading.value = false
+        isLoading.value = false
+        isSyncingBackground.value = false
         inflightFetch = null
       }
     })()
@@ -1068,7 +1110,7 @@ export const useAnalyticsStore = defineStore('analytics', () => {
         return
       }
 
-      const mode = sd.settlement_mode || b.settlement_mode || prev.mode || (/^(EE_|EKO-|OES\/)/i.test(tid) ? 'EKOEN' : 'EEP')
+      const mode = sd.settlement_mode || b.settlement_mode || prev.mode || (isInternalEkoenCode(tid) ? 'EKOEN' : 'EEP')
       const stTxt = String(sd.status_rozliczenia || b.ticket_status || b.status || prev.status || '').toLowerCase()
       const isUnsettledExplicit = b.billing_state === 'UNSETTLED' && visitsArr.length === 0
       const isPre = !isUnsettledExplicit && (stTxt.includes('wstępn') || stTxt.includes('wstepn') || b.billing_state === 'PRE_SETTLED')
@@ -1274,39 +1316,64 @@ export const useAnalyticsStore = defineStore('analytics', () => {
       }
     }))
 
-    // 2. OFFERS
-    const liveOffersSource = (offersStore.offers && offersStore.offers.length > 0)
-      ? offersStore.offers.map(o => {
-          const dIso = String(o.offer_date || o.created_at || '').slice(0, 10)
-          const netto = Number(o.total_netto) || 0
-          return {
-            id: o.id,
-            offer_number: o.offer_number && o.offer_number !== '-' ? o.offer_number : 'Szkic roboczy',
-            date: dIso,
-            month: dIso ? dIso.slice(0, 7) : 'Brak daty',
-            client: o.client_name || 'Brak klienta',
-            qp: normalizeShortQp(o.station_qp) || '-',
-            project_name: String(o.project_name || o.description || '').slice(0, 120),
-            status_offer: String(o.status_offer || 'PRZYGOTOWANIE').toUpperCase(),
-            status_exec: String(o.status_exec || 'OCZEKUJE').toUpperCase(),
-            status_billing: String(o.status_billing || 'NIEROZLICZONE').toUpperCase(),
-            is_collective: o.is_collective ? 'TAK' : 'NIE',
-            author: formatAccountName(o.author) || '-',
-            total_netto: netto,
-            total_brutto: Math.round(netto * 1.23 * 100) / 100,
-            pdf_url: o.pdf_url || ''
-          }
-        })
-      : (rawDatasets.value.OFFERS || [])
+    // 2. OFFERS (identyczny schemat pól dla chmury i lokalnego offersStore — zero przeskakiwania przy tle Sidebara)
+    const offersById = new Map()
+    ;(rawDatasets.value.OFFERS || []).forEach((ro, idx) => {
+      const oid = String(ro.id || ro.offer_number || `off_${idx}`)
+      const dIso = normalizeAnalyticsIsoDate(ro.date || ro.offer_date)
+      const netto = Number(ro.total_netto) || 0
+      offersById.set(oid, {
+        ...ro,
+        id: oid,
+        offer_number: ro.offer_number && ro.offer_number !== '-' ? ro.offer_number : 'Szkic roboczy',
+        date: dIso,
+        month: dIso ? dIso.slice(0, 7) : 'Brak daty',
+        client: ro.client || ro.client_name || 'Brak klienta',
+        qp: normalizeShortQp(ro.qp || ro.station_qp) || (String(ro.qp || ro.station_qp || '').trim() || '-'),
+        author: formatAccountName(ro.author) || ro.author || '-',
+        total_netto: netto,
+        total_brutto: Math.round(netto * 1.23 * 100) / 100
+      })
+    })
+    ;(offersStore.offers || []).forEach(o => {
+      const oid = String(o.id || '')
+      if (!oid) return
+      const prev = offersById.get(oid) || {}
+      const dIso = normalizeAnalyticsIsoDate(o.offer_date || o.created_at || prev.date)
+      const netto = Number(o.total_netto) || 0
+      const cleanQp = normalizeShortQp(o.station_qp) || String(o.station_qp || '').replace(/\n+/g, ', ').trim() || prev.qp || '-'
+      offersById.set(oid, {
+        ...prev,
+        id: oid,
+        offer_number: o.offer_number && o.offer_number !== '-' ? o.offer_number : 'Szkic roboczy',
+        date: dIso,
+        month: dIso ? dIso.slice(0, 7) : 'Brak daty',
+        client: o.client_name || prev.client || 'Brak klienta',
+        qp: cleanQp,
+        project_name: String(o.project_name || o.description || prev.project_name || '').slice(0, 120),
+        status_offer: String(o.status_offer || 'PRZYGOTOWANIE').toUpperCase(),
+        status_exec: String(o.status_exec || 'OCZEKUJE').toUpperCase(),
+        status_billing: String(o.status_billing || 'NIEROZLICZONE').toUpperCase(),
+        is_collective: o.is_collective ? 'TAK' : 'NIE',
+        author: formatAccountName(o.author) || prev.author || '-',
+        total_netto: netto,
+        total_brutto: Math.round(netto * 1.23 * 100) / 100,
+        pdf_url: o.pdf_url || prev.pdf_url || ''
+      })
+    })
 
-    const offers = attachFastHaystack(liveOffersSource.map(o => ({
-      ...o,
-      quarter: toQuarterLabel(o.date),
-      year: o.date ? o.date.slice(0, 4) : 'Brak',
-      vat_pln: Math.round(((Number(o.total_brutto) || 0) - (Number(o.total_netto) || 0)) * 100) / 100
-    })))
+    const offers = attachFastHaystack(
+      Array.from(offersById.values())
+        .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id || '').localeCompare(String(a.id || '')))
+        .map(o => ({
+          ...o,
+          quarter: toQuarterLabel(o.date),
+          year: o.date ? o.date.slice(0, 4) : 'Brak',
+          vat_pln: Math.round(((Number(o.total_brutto) || 0) - (Number(o.total_netto) || 0)) * 100) / 100
+        }))
+    )
 
-    // 3. TICKETS (żywe scalanie chmury ze zmianami w ticketsStore w 0 ms)
+    // 3. TICKETS (żywe scalanie chmury ze zmianami w ticketsStore w 0 ms + obsługa QP-XXX-001)
     const ticketByKey = new Map()
     ;(rawDatasets.value.TICKETS || []).forEach(rt => {
       if (rt?.code) ticketByKey.set(String(rt.code).replace(/^#/, '').trim().toLowerCase(), rt)
@@ -1316,8 +1383,8 @@ export const useAnalyticsStore = defineStore('analytics', () => {
       if (!code) return
       const key = code.replace(/^#/, '').toLowerCase()
       const prev = ticketByKey.get(key) || {}
-      const dIso = String(t.created_at || prev.date || '').slice(0, 10)
-      const isEko = /^(EE_|EKO-)/i.test(code)
+      const dIso = normalizeAnalyticsIsoDate(t.created_at || prev.date)
+      const isEko = isInternalEkoenCode(code) || String(t.module || '').toLowerCase() === 'ekoen'
       const hasClosedDate = [t.closed_at, t.completed_at, t.cancelled_at].some(d => d && String(d).trim() !== '' && String(d).trim() !== '-')
       ticketByKey.set(key, {
         ...prev,
@@ -1409,21 +1476,49 @@ export const useAnalyticsStore = defineStore('analytics', () => {
       day_of_week: toWeekdayLabel(s.date)
     })))
 
-    // 5. STATIONS
+    // 5. STATIONS (scalanie z zachowaniem mocy kW i nazw klientów z backendu — zero zerowania mocy po doładowaniu mapy)
+    const clientNameLookup = new Map()
+    ;[...(stationsStore.clients || []), ...(mapStore.clients || [])].forEach(c => {
+      if (c?.id && c?.name) clientNameLookup.set(String(c.id).trim().toLowerCase(), String(c.name).trim())
+    })
+
+    const stationsByQp = new Map()
+    ;(rawDatasets.value.STATIONS || []).forEach((rs, idx) => {
+      const qKey = normalizeShortQp(rs.qp || rs.public_id || rs.id) || `st_${idx}`
+      stationsByQp.set(qKey, {
+        ...rs,
+        qp: qKey,
+        power_kw: inferChargerPowerKw(rs.model, rs.power_kw)
+      })
+    })
+
     const liveStationsPool = stationsStore.stations?.length ? stationsStore.stations : (mapStore.stations || [])
-    const baseStations = liveStationsPool.length > 0
-      ? liveStationsPool.map(s => ({
-          qp: normalizeShortQp(s.public_id || s.id) || '-',
-          client: s.client_name || s.client_id || 'Brak klienta',
-          city: s.city || 'Nieznane miasto',
-          status: s.status || 'Działa',
-          model: s.model || 'Ekoenergetyka',
-          tech: s.technician_id || 'Nieprzypisany',
-          power_kw: Number(s.power_kw || s.power) || 0,
-          has_fault: s.active_ticket_id ? 'Awaria / Zgłoszenie' : 'Sprawna',
-          active_ticket_id: s.active_ticket_id || '-'
-        }))
-      : (rawDatasets.value.STATIONS || [])
+    liveStationsPool.forEach(s => {
+      const qKey = normalizeShortQp(s.public_id || s.id)
+      if (!qKey) return
+      const prev = stationsByQp.get(qKey) || {}
+      const rawCl = String(s.client_name || s.client_id || '').trim()
+      const resolvedClient = clientNameLookup.get(rawCl.toLowerCase()) ||
+        ((rawCl && !/^[0-9a-f-]{24,}$/i.test(rawCl)) ? rawCl : '') ||
+        prev.client ||
+        'Brak klienta'
+      const mdl = s.model || prev.model || 'Ekoenergetyka'
+
+      stationsByQp.set(qKey, {
+        ...prev,
+        qp: qKey,
+        client: resolvedClient,
+        city: s.city || prev.city || 'Nieznane miasto',
+        status: s.status || prev.status || 'Działa',
+        model: mdl,
+        tech: resolveAnalyticsTech(s.technician_id || prev.tech),
+        power_kw: inferChargerPowerKw(mdl, s.power_kw || s.power || prev.power_kw),
+        has_fault: s.active_ticket_id ? 'Awaria / Zgłoszenie' : 'Sprawna',
+        active_ticket_id: s.active_ticket_id || '-'
+      })
+    })
+
+    const baseStations = Array.from(stationsByQp.values())
 
     const stations = attachFastHaystack(baseStations.map(st => {
       const kw = Number(st.power_kw) || 0
@@ -1940,6 +2035,7 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     generatedAt,
     lastSyncTime,
     isLoading,
+    isSyncingBackground,
     isExportingSheet,
     isSavingModel,
     workspaceMode,

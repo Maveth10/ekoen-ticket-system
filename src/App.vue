@@ -1,10 +1,18 @@
 <template>
   <div
     id="app-root"
-    :style="accentCssVars"
-    class="font-sans fixed inset-0 w-full h-full overflow-hidden flex flex-row transition-colors duration-300"
+    :style="[accentCssVars, appRootViewportStyle]"
+    class="font-sans fixed left-0 right-0 w-full overflow-hidden flex flex-row transition-colors duration-300"
     :class="isDark ? 'bg-[#0b1120] text-slate-100' : 'bg-[#f4f6f8] text-slate-800'"
   >
+    <!-- Niewidoczna sonda pełnej ramki do pomiaru realnie widocznej części ekranu telefonu (także wewnątrz iframe GAS) -->
+    <Teleport to="body">
+      <div
+        ref="viewportProbeRef"
+        class="fixed inset-0 pointer-events-none -z-50 opacity-0"
+        aria-hidden="true"
+      ></div>
+    </Teleport>
 
     <!-- ========================================== -->
     <!-- EKRAN WYBORU DOSTĘPU                       -->
@@ -241,7 +249,7 @@
             ></div>
 
             <div
-              class="fixed inset-0 z-[120] shadow-2xl will-change-transform"
+              class="absolute inset-0 z-[120] shadow-2xl will-change-transform"
               :class="[
                 isActivelyPullingBento ? '' : 'transition-transform duration-300 cubic-bezier(0.16, 1, 0.3, 1)',
                 currentActiveView !== 'dashboard' && !isActivelyPullingBento ? 'pointer-events-none' : ''
@@ -295,12 +303,13 @@
           </template>
 
           <main
-            class="flex-1 relative h-full overflow-hidden z-10 flex flex-col transition-colors"
+            class="flex-1 min-h-0 relative h-full overflow-hidden z-10 flex flex-col transition-colors"
             :class="isDark ? 'bg-[#0b1120]' : 'bg-[#f4f6f8]'"
             id="main-content-area"
           >
-            <div class="flex-1 overflow-hidden relative">
-              <TicketsView v-if="currentActiveView === 'tickets'" @switch-view="changeView" />
+            <div class="flex-1 min-h-0 w-full relative overflow-hidden">
+              <div class="ekoen-panel-slot absolute inset-0 overflow-hidden flex flex-col">
+                <TicketsView v-if="currentActiveView === 'tickets'" @switch-view="changeView" />
               <ClientsView v-else-if="currentActiveView === 'clients'" @switch-view="changeView" />
               <ScheduleView
                 v-else-if="currentActiveView === 'schedule'"
@@ -322,14 +331,15 @@
               <div v-else-if="currentActiveView === 'dashboard'" class="h-full w-full"></div>
 
               <div v-else class="flex flex-col items-center justify-center h-full text-slate-400">
-                <svg class="w-16 h-16 mb-4 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-                <h2 class="text-xl font-black uppercase tracking-widest opacity-60">Moduł w budowie</h2>
+                  <svg class="w-16 h-16 mb-4 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                  <h2 class="text-xl font-black uppercase tracking-widest opacity-60">Moduł w budowie</h2>
+                </div>
               </div>
             </div>
 
-            <!-- STAŁA DOLNA BELKA NAWIGACJI TYLKO NA TELEFONACH (< 768px; w Ofertach belka jest zintegrowana z kolejkami Ofert) -->
+            <!-- STAŁA DOLNA BELKA NAWIGACJI TYLKO NA TELEFONACH (< 768px oraz poziomo; w Ofertach zintegrowana z kolejkami Ofert) -->
             <nav
-              v-if="isPhoneViewport && currentActiveView !== 'dashboard' && currentActiveView !== 'offers'"
+              v-if="isPhoneViewport && currentActiveView !== 'dashboard' && currentActiveView !== 'offers' && currentActiveView !== 'analytics'"
               class="shrink-0 border-t backdrop-blur-xl z-[85] select-none"
               :class="isDark ? 'bg-slate-900/96 border-slate-800 text-slate-200' : 'bg-white/96 border-slate-200 text-slate-700 shadow-[0_-8px_24px_rgba(15,23,42,0.06)]'"
               style="padding-bottom: env(safe-area-inset-bottom, 0px);"
@@ -582,8 +592,103 @@ settingsStore.loadSettings()
 
 const { isDark, activeAccentHex, accentCssVars, hexWithAlpha } = useModalIntelligence()
 
+const detectPhoneViewport = () => {
+  if (typeof window === 'undefined') return false
+  const w = window.innerWidth
+  const h = window.innerHeight
+  // Telefon w pionie (< 768px) oraz telefon obrócony poziomo (< 1024px przy niskim ekranie <= 560px)
+  return w < 768 || (w < 1024 && h <= 560)
+}
+
 const isMobileViewport = ref(typeof window !== 'undefined' ? window.innerWidth < 1024 : false)
-const isPhoneViewport = ref(typeof window !== 'undefined' ? window.innerWidth < 768 : false)
+const isPhoneViewport = ref(detectPhoneViewport())
+
+// Dynamiczne dopasowanie wysokości i offsetu #app-root do realnie widocznej części ekranu telefonu (omija ucinanie przez pasek Chrome/Safari i zewnętrzny iframe GAS)
+const viewportProbeRef = ref(null)
+const visibleViewportTop = ref(0)
+const visibleViewportHeight = ref(0)
+let viewportProbeObserver = null
+let viewportReprobeTimer = null
+
+const isVirtualKeyboardLikelyOpen = (visH, fullH) => {
+  if (typeof document === 'undefined') return false
+  const el = document.activeElement
+  const tag = el?.tagName?.toUpperCase?.() || ''
+  const isEditable = tag === 'INPUT' || tag === 'TEXTAREA' || Boolean(el?.isContentEditable)
+  return Boolean(isEditable && fullH > 0 && visH < fullH * 0.68)
+}
+
+const applyMeasuredVisibleViewport = (topPx, heightPx, fullFrameH = 0) => {
+  if (!heightPx || heightPx < 200) return
+  if (isVirtualKeyboardLikelyOpen(heightPx, fullFrameH || window.innerHeight)) return
+  visibleViewportTop.value = Math.max(0, Math.round(topPx))
+  visibleViewportHeight.value = Math.round(heightPx)
+}
+
+const syncFromVisualViewport = () => {
+  if (typeof window === 'undefined') return
+  const vv = window.visualViewport
+  if (vv && vv.height > 200) {
+    // Jeśli zewnętrzny iframe GAS przycina ekran jeszcze bardziej, IntersectionObserver skoryguje to w kolejnej klatce
+    if (!visibleViewportHeight.value || Math.abs(vv.height - window.innerHeight) > 2) {
+      applyMeasuredVisibleViewport(vv.offsetTop || 0, vv.height, window.innerHeight)
+    }
+  }
+}
+
+const scheduleViewportReprobe = (delayMs = 90) => {
+  if (viewportReprobeTimer) clearTimeout(viewportReprobeTimer)
+  viewportReprobeTimer = setTimeout(() => {
+    syncFromVisualViewport()
+    const probeEl = viewportProbeRef.value
+    if (viewportProbeObserver && probeEl) {
+      viewportProbeObserver.unobserve(probeEl)
+      viewportProbeObserver.observe(probeEl)
+    }
+  }, delayMs)
+}
+
+const initViewportProbeObserver = () => {
+  if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined' || !viewportProbeRef.value) {
+    syncFromVisualViewport()
+    return
+  }
+  const thresholds = []
+  for (let i = 0; i <= 79; i++) thresholds.push(i / 100)
+  for (let j = 800; j <= 1000; j += 2) thresholds.push(j / 1000)
+
+  viewportProbeObserver = new IntersectionObserver((entries) => {
+    const entry = entries?.[0]
+    if (!entry) return
+    const ir = entry.intersectionRect
+    const br = entry.boundingClientRect
+    if (ir && ir.height > 200) {
+      let effTop = ir.top
+      let effHeight = ir.height
+      const vv = window.visualViewport
+      if (vv && vv.height > 200 && ir.height >= br.height - 2) {
+        effHeight = Math.min(effHeight, vv.height)
+        effTop = Math.max(effTop, vv.offsetTop || 0)
+      }
+      applyMeasuredVisibleViewport(effTop, effHeight, br.height)
+    }
+  }, { root: null, threshold: thresholds })
+
+  viewportProbeObserver.observe(viewportProbeRef.value)
+}
+
+const appRootViewportStyle = computed(() => {
+  if (visibleViewportHeight.value > 200) {
+    return {
+      top: `${visibleViewportTop.value}px`,
+      height: `${visibleViewportHeight.value}px`
+    }
+  }
+  return {
+    top: '0px',
+    height: '100dvh'
+  }
+})
 
 const handleAppViewportResize = () => {
   if (typeof window === 'undefined') return
@@ -591,7 +696,8 @@ const handleAppViewportResize = () => {
   const nextMobile = w < 1024
   const wasMobile = isMobileViewport.value
   isMobileViewport.value = nextMobile
-  isPhoneViewport.value = w < 768
+  isPhoneViewport.value = detectPhoneViewport()
+  scheduleViewportReprobe(40)
 
   // Przy rozszerzeniu okna na PC w trybie klasycznym wyjdź z ekranu Bento na domyślny moduł
   if (wasMobile && !nextMobile && uiMode.value === 'classic' && currentActiveView.value === 'dashboard') {
@@ -1319,7 +1425,18 @@ const handleSpotlightNavigate = ({ view, query }) => {
 onMounted(() => {
   installGasTrashActorProxy()
   installGasHistoryHandler()
+  nextTick(() => {
+    syncFromVisualViewport()
+    initViewportProbeObserver()
+  })
+  const onPassiveViewportTouchEnd = () => scheduleViewportReprobe(110)
+  window.__ekoenVpTouchEnd = onPassiveViewportTouchEnd
   window.addEventListener('resize', handleAppViewportResize)
+  window.addEventListener('orientationchange', handleAppViewportResize)
+  window.addEventListener('focusout', onPassiveViewportTouchEnd)
+  window.addEventListener('touchend', onPassiveViewportTouchEnd, { passive: true })
+  window.visualViewport?.addEventListener('resize', handleAppViewportResize)
+  window.visualViewport?.addEventListener('scroll', handleAppViewportResize)
   window.addEventListener('pointerdown', armHistoryOnFirstUserGesture, true)
   window.addEventListener('touchstart', onWindowEdgeTouchStart, { passive: true })
   window.addEventListener('touchmove', onWindowEdgeTouchMove, { passive: false })
@@ -1340,7 +1457,19 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  if (viewportReprobeTimer) clearTimeout(viewportReprobeTimer)
+  if (viewportProbeObserver) {
+    viewportProbeObserver.disconnect()
+    viewportProbeObserver = null
+  }
   window.removeEventListener('resize', handleAppViewportResize)
+  window.removeEventListener('orientationchange', handleAppViewportResize)
+  if (window.__ekoenVpTouchEnd) {
+    window.removeEventListener('focusout', window.__ekoenVpTouchEnd)
+    window.removeEventListener('touchend', window.__ekoenVpTouchEnd)
+  }
+  window.visualViewport?.removeEventListener('resize', handleAppViewportResize)
+  window.visualViewport?.removeEventListener('scroll', handleAppViewportResize)
   window.removeEventListener('pointerdown', armHistoryOnFirstUserGesture, true)
   window.removeEventListener('touchstart', onWindowEdgeTouchStart)
   window.removeEventListener('touchmove', onWindowEdgeTouchMove)
@@ -1517,6 +1646,23 @@ function handleLogout() {
   currentActiveView.value = resolveHomeView()
 }
 </script>
+
+<style>
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.ekoen-panel-slot > * {
+  max-height: 100% !important;
+  min-height: 0 !important;
+}
+</style>
 
 <style scoped>
 .animate-fadeIn {

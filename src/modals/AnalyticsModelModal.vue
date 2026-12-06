@@ -3,42 +3,42 @@
     <div
       v-if="show"
       @click.self="emit('close')"
-      class="fixed inset-0 z-[2160] bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-2 md:p-4 font-sans animate-fadeIn"
+      class="fixed inset-0 z-[36400] bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-2 md:p-4 font-sans animate-fadeIn"
       :style="accentVars"
     >
       <div
-        class="rounded-3xl shadow-2xl border w-full h-full max-w-[1660px] max-h-[96vh] flex flex-col overflow-hidden transition-colors"
+        class="rounded-t-3xl sm:rounded-3xl shadow-2xl border w-full h-[96dvh] sm:h-full max-w-[1660px] max-h-[96dvh] sm:max-h-[96vh] flex flex-col overflow-hidden transition-colors"
         :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-100' : 'bg-[#f4f6f8] border-slate-200 text-slate-800'"
       >
         <!-- ============================================================ -->
         <!-- NAGŁÓWEK STUDIA ANALITYKI (STANDARD EKOEN LIGHT / DARK)      -->
         <!-- ============================================================ -->
         <div
-          class="px-6 py-4 border-b flex items-center justify-between gap-4 shrink-0"
+          class="px-4 sm:px-6 py-3.5 sm:py-4 border-b flex items-center justify-between gap-3 shrink-0"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
         >
-          <div class="flex items-center gap-3.5 min-w-0">
+          <div class="flex items-center gap-3 min-w-0">
             <div
-              class="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
+              class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center border shrink-0"
               :style="{ backgroundColor: `${activeAccentHex}18`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
             >
-              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+              <svg class="w-5 h-5" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
             </div>
             <div class="min-w-0">
-              <div class="flex items-center gap-2.5 flex-wrap">
-                <h3 class="text-sm font-black uppercase tracking-widest truncate" :class="isDark ? 'text-white' : 'text-slate-800'">
-                  Studio Wykresu i Raportu BI
+              <div class="flex items-center gap-2 flex-wrap">
+                <h3 class="text-xs sm:text-sm font-black uppercase tracking-widest truncate" :class="isDark ? 'text-white' : 'text-slate-800'">
+                  Studio Raportu BI
                 </h3>
                 <span
-                  class="px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider border"
+                  class="px-2 py-0.5 rounded-lg text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider border truncate max-w-[180px]"
                   :style="{ backgroundColor: `${activeAccentHex}14`, borderColor: `${activeAccentHex}35`, color: activeAccentHex }"
                 >
                   {{ liveEval.schema.label.split('(')[0].trim() }}
                 </span>
               </div>
-              <p class="text-[11px] text-slate-400 font-semibold truncate mt-0.5">
-                Pasujące rekordy: <span class="font-mono font-black" :class="isDark ? 'text-slate-200' : 'text-slate-700'">{{ liveEval.totals.rowCount }}</span>
-                • Grupy na osi: <span class="font-mono font-black" :class="isDark ? 'text-slate-200' : 'text-slate-700'">{{ liveEval.series.length }}</span>
+              <p class="text-[10.5px] sm:text-[11px] text-slate-400 font-semibold truncate mt-0.5">
+                Rekordy: <span class="font-mono font-black" :class="isDark ? 'text-slate-200' : 'text-slate-700'">{{ liveEval.totals.rowCount }}</span>
+                • Grupy: <span class="font-mono font-black" :class="isDark ? 'text-slate-200' : 'text-slate-700'">{{ liveEval.series.length }}</span>
               </p>
             </div>
           </div>
@@ -51,15 +51,56 @@
           >✕</button>
         </div>
 
+        <!-- PRZEŁĄCZNIK KONFIGURACJA / PODGLĄD NA TELEFONACH I TABLETACH (< 1024px) -->
+        <div
+          class="lg:hidden px-3.5 py-2 border-b shrink-0"
+          :class="isDark ? 'bg-slate-900/95 border-slate-800' : 'bg-slate-50 border-slate-200'"
+        >
+          <div
+            class="grid grid-cols-2 p-1 rounded-xl border gap-1"
+            :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-200/70 border-slate-200'"
+          >
+            <button
+              type="button"
+              @click="mobileStudioTab = 'CONFIG'"
+              class="py-1.5 px-2.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer truncate"
+              :class="mobileStudioTab === 'CONFIG'
+                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                : 'text-slate-400'"
+            >
+              1. Konfiguracja
+            </button>
+            <button
+              type="button"
+              @click="mobileStudioTab = 'PREVIEW'"
+              class="py-1.5 px-2.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5 truncate"
+              :class="mobileStudioTab === 'PREVIEW'
+                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
+                : 'text-slate-400'"
+            >
+              <span class="truncate">2. Podgląd</span>
+              <span
+                class="px-1.5 py-0.2 rounded-full text-[9.5px] font-mono text-white shrink-0"
+                :style="{ backgroundColor: activeAccentHex }"
+              >
+                {{ liveEval.totals.rowCount }}
+              </span>
+            </button>
+          </div>
+        </div>
+
         <!-- ============================================================ -->
         <!-- GŁÓWNY OBSZAR ROBOCZY: LEWA KONFIGURACJA (5) + PODGLĄD (7)   -->
         <!-- ============================================================ -->
-        <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 p-4 overflow-hidden min-h-0">
+        <div class="flex-1 flex flex-col lg:grid lg:grid-cols-12 gap-4 p-3 sm:p-4 overflow-hidden min-h-0">
 
           <!-- LEWA STRONA: 4 ZAKŁADKI KONFIGURACJI -->
           <div
-            class="lg:col-span-5 flex flex-col rounded-2xl border shadow-2xs overflow-hidden min-h-0"
-            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
+            class="lg:col-span-5 flex-1 lg:flex-initial flex-col rounded-2xl border shadow-2xs overflow-hidden min-h-0"
+            :class="[
+              mobileStudioTab !== 'CONFIG' ? 'hidden lg:flex' : 'flex',
+              isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'
+            ]"
           >
             <!-- Lekki segmentowy pasek zakładek -->
             <div
@@ -501,10 +542,13 @@
           </div>
 
           <!-- PRAWA STRONA: PODGLĄD FINALNY 1:1 (KPI + WYKRES + TABELA) -->
-          <div class="lg:col-span-7 flex flex-col gap-3 overflow-y-auto modal-scrollbar pr-1 min-h-0">
+          <div
+            class="lg:col-span-7 flex-1 lg:flex-initial flex-col gap-3 overflow-y-auto modal-scrollbar pr-0.5 sm:pr-1 min-h-0"
+            :class="mobileStudioTab !== 'PREVIEW' ? 'hidden lg:flex' : 'flex'"
+          >
 
             <!-- Mini KPI Podglądu -->
-            <div class="grid grid-cols-3 gap-3 shrink-0">
+            <div class="grid grid-cols-3 gap-2 sm:gap-3 shrink-0">
               <div
                 class="rounded-2xl border p-3.5 shadow-2xs"
                 :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
@@ -720,23 +764,24 @@
         <!-- STOPKA ZAPISU Z AUTO-NAZWĄ I KOLEJKOWANIEM 0 ms              -->
         <!-- ============================================================ -->
         <div
-          class="px-6 py-3.5 border-t flex items-center justify-between flex-wrap gap-3 shrink-0"
+          class="px-3.5 sm:px-6 py-3 sm:py-3.5 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 shrink-0"
           :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
+          style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));"
         >
-          <div class="flex items-center gap-2 flex-wrap flex-1 min-w-[280px]">
-            <div class="relative flex items-center">
+          <div class="flex items-center gap-2 flex-wrap flex-1 min-w-0">
+            <div class="relative flex items-center flex-1 sm:flex-initial min-w-[180px] sm:w-80">
               <input
                 v-model="modelForm.name"
                 type="text"
                 :placeholder="`Auto-nazwa: ${suggestedModelName}`"
-                class="amm-input h-10 w-80 pl-3.5 pr-16 rounded-xl border text-xs font-bold focus:outline-none transition-colors"
+                class="amm-input h-9 sm:h-10 w-full pl-3 pr-14 rounded-xl border text-xs font-bold focus:outline-none transition-colors"
                 :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-slate-50 focus:bg-white border-slate-300 text-slate-800'"
               />
               <button
                 v-if="!modelForm.name.trim()"
                 type="button"
                 @click="modelForm.name = suggestedModelName"
-                class="absolute right-2 px-2 py-1 rounded-lg text-[9.5px] font-black uppercase cursor-pointer"
+                class="absolute right-1.5 px-2 py-1 rounded-lg text-[9.5px] font-black uppercase cursor-pointer"
                 :style="{ backgroundColor: `${activeAccentHex}18`, color: activeAccentHex }"
                 title="Wstaw proponowaną nazwę modelu"
               >
@@ -746,50 +791,50 @@
 
             <select
               v-model="modelForm.category"
-              class="amm-input h-10 px-3 rounded-xl border text-xs font-extrabold focus:outline-none cursor-pointer"
+              class="amm-input h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl border text-xs font-extrabold focus:outline-none cursor-pointer max-w-[165px] sm:max-w-none truncate"
               :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'"
             >
               <option v-for="cat in CATEGORY_TABS" :key="cat.id" :value="cat.id">{{ cat.label }}</option>
             </select>
           </div>
 
-          <div class="flex items-center gap-2 flex-wrap">
+          <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
             <button
               v-if="editingExistingCustomId"
               type="button"
               @click="showDeleteConfirm = true"
-              class="h-10 px-4 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 text-xs font-black uppercase cursor-pointer transition-colors"
+              class="h-9 sm:h-10 px-3 sm:px-4 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 text-[11px] sm:text-xs font-black uppercase cursor-pointer transition-colors"
             >
-              Usuń model
+              Usuń
             </button>
 
             <button
               type="button"
               @click="handleApplyWithoutSaving"
-              class="h-10 px-4 rounded-xl border text-xs font-extrabold cursor-pointer transition-colors"
+              class="h-9 sm:h-10 px-3 sm:px-4 rounded-xl border text-[11px] sm:text-xs font-extrabold cursor-pointer transition-colors"
               :class="isDark ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200' : 'border-slate-300 bg-white hover:bg-slate-50 text-slate-700'"
               title="Pokaż ten wykres i raport na głównym ekranie bez zapisywania na stałe"
             >
-              Zastosuj na ekranie
+              Zastosuj
             </button>
 
             <button
               v-if="editingExistingCustomId"
               type="button"
               @click="handleSaveModel(false)"
-              class="h-10 px-4 rounded-xl border-2 text-xs font-black uppercase cursor-pointer transition-all"
+              class="h-9 sm:h-10 px-3 sm:px-4 rounded-xl border-2 text-[11px] sm:text-xs font-black uppercase cursor-pointer transition-all"
               :style="{ borderColor: activeAccentHex, color: activeAccentHex }"
             >
-              Zapisz jako kopię
+              Kopia
             </button>
 
             <button
               type="button"
               @click="handleSaveModel(true)"
-              class="h-10 px-6 rounded-xl text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer hover:brightness-95 transition-all"
+              class="flex-1 sm:flex-initial h-9 sm:h-10 px-4 sm:px-6 rounded-xl text-white text-[11px] sm:text-xs font-black uppercase tracking-wider shadow-md cursor-pointer hover:brightness-95 transition-all whitespace-nowrap"
               :style="{ backgroundColor: activeAccentHex }"
             >
-              {{ editingExistingCustomId ? 'Zapisz zmiany w modelu' : '★ Zapisz nowy model' }}
+              {{ editingExistingCustomId ? 'Zapisz zmiany' : '★ Zapisz model' }}
             </button>
           </div>
         </div>
@@ -855,6 +900,7 @@ const accentVars = computed(() => ({ '--amm-accent': activeAccentHex.value }))
 
 const datasetList = Object.values(DATASET_SCHEMAS)
 
+const mobileStudioTab = ref('CONFIG')
 const activeStudioTab = ref('DATA')
 const previewTableMode = ref('SUMMARY')
 const previewDrill = ref({ group: '', subGroup: '' })
@@ -896,6 +942,7 @@ const editingExistingCustomId = computed(() =>
 
 watch(() => props.show, (isOpen) => {
   if (!isOpen) return
+  mobileStudioTab.value = 'CONFIG'
   activeStudioTab.value = 'DATA'
   previewDrill.value = { group: '', subGroup: '' }
   showDeleteConfirm.value = false
@@ -1107,8 +1154,28 @@ const handleKeydown = (e) => {
   emit('close')
 }
 
-onMounted(() => window.addEventListener('keydown', handleKeydown))
-onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
+const handleStudioMobileBack = (e) => {
+  if (!props.show) return
+  e.preventDefault()
+  if (showDeleteConfirm.value) {
+    showDeleteConfirm.value = false
+    return
+  }
+  if (mobileStudioTab.value === 'PREVIEW') {
+    mobileStudioTab.value = 'CONFIG'
+    return
+  }
+  emit('close')
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
+  window.addEventListener('ekoen:mobile-back', handleStudioMobileBack)
+})
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown)
+  window.removeEventListener('ekoen:mobile-back', handleStudioMobileBack)
+})
 </script>
 
 <style scoped>

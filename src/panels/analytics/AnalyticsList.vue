@@ -1,5 +1,5 @@
 <template>
-  <div :style="accentCssVars" class="w-full max-w-full min-w-0 overflow-x-hidden flex flex-col gap-4">
+  <div :style="accentCssVars" class="w-full max-w-full min-w-0 flex-1 flex flex-col gap-4">
 
     <!-- ================================================================ -->
     <!-- TRYB 1: WYKRES I ANALIZA (INTERAKTYWNY KOKPIT BI)                -->
@@ -247,7 +247,10 @@
     <div
       v-if="workspaceMode === 'dashboard' || workspaceMode === 'sheet'"
       class="analytics-card w-full max-w-full min-w-0 overflow-hidden rounded-2xl border shadow-sm flex flex-col transition-colors"
-      :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
+      :class="[
+        isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80',
+        workspaceMode === 'sheet' ? 'flex-1' : ''
+      ]"
     >
       <!-- Nagłówek sekcji rekordów -->
       <div
@@ -356,20 +359,12 @@
           </div>
         </div>
 
-        <!-- Niewidoczny czujnik cichego doczytywania na mobile (< 768px) -->
-        <div
-          v-if="hasMoreDetailRows"
-          ref="mobileSentinelRef"
-          class="h-1 w-full pointer-events-none"
-          aria-hidden="true"
-        ></div>
-      </div>
+        </div>
 
-      <!-- B. WIDOK TABELI DESKTOPOWEJ (>= 768px — ZAMKNIĘTY W EKRANIE + CICHY INFINITY SCROLL) -->
+      <!-- B. WIDOK TABELI DESKTOPOWEJ (>= 768px — PEŁNA WYSOKOŚĆ Z CIĄGŁYM INFINITY SCROLLEM W DÓŁ) -->
       <div
         ref="desktopTableWrapRef"
-        @scroll.passive="onDesktopTableScroll"
-        class="hidden md:block w-full max-w-full overflow-x-auto overflow-y-auto max-h-[75vh] list-scrollbar relative"
+        class="hidden md:block w-full max-w-full overflow-x-auto list-scrollbar relative"
       >
         <table
           class="w-full text-left border-collapse select-none text-[11.5px]"
@@ -526,6 +521,26 @@
         </table>
       </div>
 
+      <!-- Wspólny czujnik i pasek ciągłego doczytywania w dół (Infinity Scroll dla PC i Mobile) -->
+      <div
+        v-if="hasMoreDetailRows"
+        ref="infiniteSentinelRef"
+        class="px-4 py-3 border-t flex items-center justify-between gap-3 text-[11px] font-bold"
+        :class="isDark ? 'bg-[#0b1120]/70 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200/80 text-slate-500'"
+      >
+        <span>
+          Wyświetlono <strong class="font-mono text-[var(--acc)]">{{ paginatedDetailRows.length }}</strong> z <strong class="font-mono">{{ sortedDetailRows.length }}</strong> rekordów
+        </span>
+        <button
+          type="button"
+          @click="loadMoreRowsSilently"
+          class="px-3 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider hover:border-[var(--acc)] hover:text-[var(--acc)] transition-colors cursor-pointer"
+          :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-700'"
+        >
+          Wczytaj kolejne +{{ Math.min(PAGE_BATCH_SIZE, sortedDetailRows.length - paginatedDetailRows.length) }}
+        </button>
+      </div>
+
     </div>
 
   </div>
@@ -571,7 +586,7 @@ const PAGE_BATCH_SIZE = 100
 const detailLimit = ref(PAGE_BATCH_SIZE)
 const tableSort = ref({ key: '', dir: 'desc' })
 const desktopTableWrapRef = ref(null)
-const mobileSentinelRef = ref(null)
+const infiniteSentinelRef = ref(null)
 
 const getCompactColWidthStyle = (col) => {
   if (col.type === 'link') return { width: '64px' }
@@ -620,11 +635,19 @@ const hasMoreDetailRows = computed(() =>
 )
 
 let isAppendingBatch = false
+let boundScrollRoot = null
+let infiniteIo = null
 
-const ensureDesktopScrollableBuffer = () => {
-  const el = desktopTableWrapRef.value
-  if (!el || !hasMoreDetailRows.value || el.clientHeight === 0) return
-  if (el.scrollHeight - el.scrollTop - el.clientHeight < 300) {
+const resolveScrollRoot = () => {
+  const anchor = infiniteSentinelRef.value || desktopTableWrapRef.value
+  return anchor?.closest?.('.analytics-custom-scrollbar') || null
+}
+
+const checkScrollProximityAndLoad = () => {
+  if (!hasMoreDetailRows.value) return
+  const root = boundScrollRoot || resolveScrollRoot()
+  if (!root) return
+  if (root.scrollHeight - root.scrollTop - root.clientHeight < 750) {
     loadMoreRowsSilently()
   }
 }
@@ -638,47 +661,53 @@ const loadMoreRowsSilently = () => {
   )
   nextTick(() => {
     isAppendingBatch = false
-    ensureDesktopScrollableBuffer()
+    checkScrollProximityAndLoad()
   })
 }
 
-const onDesktopTableScroll = (e) => {
-  const el = e?.target || desktopTableWrapRef.value
-  if (!el || !hasMoreDetailRows.value) return
-  if (el.scrollHeight - el.scrollTop - el.clientHeight < 650) {
-    loadMoreRowsSilently()
+const disconnectInfiniteScroll = () => {
+  if (infiniteIo) {
+    infiniteIo.disconnect()
+    infiniteIo = null
+  }
+  if (boundScrollRoot) {
+    boundScrollRoot.removeEventListener('scroll', checkScrollProximityAndLoad)
+    boundScrollRoot = null
   }
 }
 
-let mobileIo = null
-const disconnectMobileIo = () => {
-  if (mobileIo) {
-    mobileIo.disconnect()
-    mobileIo = null
+const setupInfiniteScroll = () => {
+  disconnectInfiniteScroll()
+  const sentinelEl = infiniteSentinelRef.value
+  const root = resolveScrollRoot()
+
+  if (root) {
+    boundScrollRoot = root
+    boundScrollRoot.addEventListener('scroll', checkScrollProximityAndLoad, { passive: true })
   }
+
+  if (sentinelEl && typeof IntersectionObserver !== 'undefined') {
+    infiniteIo = new IntersectionObserver(
+      (entries) => {
+        if (entries.some(en => en.isIntersecting)) {
+          loadMoreRowsSilently()
+        }
+      },
+      { root: root || null, rootMargin: '850px 0px' }
+    )
+    infiniteIo.observe(sentinelEl)
+  }
+
+  checkScrollProximityAndLoad()
 }
 
-const setupMobileIo = (el) => {
-  disconnectMobileIo()
-  if (!el || typeof IntersectionObserver === 'undefined') return
-  const scrollRoot = el.closest('.analytics-custom-scrollbar') || null
-  mobileIo = new IntersectionObserver(
-    (entries) => {
-      if (entries.some(en => en.isIntersecting)) {
-        loadMoreRowsSilently()
-      }
-    },
-    { root: scrollRoot, rootMargin: '800px 0px' }
-  )
-  mobileIo.observe(el)
-}
-
-watch(mobileSentinelRef, (el) => {
-  setupMobileIo(el)
+watch(infiniteSentinelRef, () => {
+  nextTick(() => setupInfiniteScroll())
 })
 
 watch(
   () => [
+    props.workspaceMode,
     props.activeModelId,
     props.drill.group,
     props.drill.subGroup,
@@ -689,22 +718,16 @@ watch(
   ],
   () => {
     detailLimit.value = PAGE_BATCH_SIZE
-    if (desktopTableWrapRef.value) {
-      desktopTableWrapRef.value.scrollTop = 0
-    }
-    nextTick(() => ensureDesktopScrollableBuffer())
+    nextTick(() => setupInfiniteScroll())
   }
 )
 
 onMounted(() => {
-  nextTick(() => {
-    ensureDesktopScrollableBuffer()
-    if (mobileSentinelRef.value) setupMobileIo(mobileSentinelRef.value)
-  })
+  nextTick(() => setupInfiniteScroll())
 })
 
 onBeforeUnmount(() => {
-  disconnectMobileIo()
+  disconnectInfiniteScroll()
 })
 
 const sortDetailBy = (colKey) => {
