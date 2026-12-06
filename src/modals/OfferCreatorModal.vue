@@ -151,46 +151,6 @@
         </div>
 
         <!-- ============================================================ -->
-        <!-- PRZEŁĄCZNIK WIDOKU NA TELEFONIE I TABLECIE (< 1024px)        -->
-        <!-- ============================================================ -->
-        <div
-          class="lg:hidden px-3.5 py-2 border-b shrink-0"
-          :class="isDark ? 'bg-slate-900/95 border-slate-800' : 'bg-slate-50 border-slate-200'"
-        >
-          <div
-            class="grid grid-cols-2 p-1 rounded-xl border gap-1"
-            :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-200/70 border-slate-200'"
-          >
-            <button
-              type="button"
-              @click="mobileCreatorTab = 'FORM'"
-              class="py-1.5 px-2.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5 truncate"
-              :class="mobileCreatorTab === 'FORM'
-                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
-                : 'text-slate-400'"
-            >
-              <span class="truncate">1. Formularz</span>
-              <span
-                class="px-1.5 py-0.2 rounded-full text-[9.5px] font-mono text-white shrink-0"
-                :style="{ backgroundColor: activeAccentHex }"
-              >
-                {{ formatMoney(totalNetto) }}
-              </span>
-            </button>
-            <button
-              type="button"
-              @click="switchToMobilePreview"
-              class="py-1.5 px-2.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer truncate"
-              :class="mobileCreatorTab === 'PREVIEW'
-                ? (isDark ? 'bg-slate-800 text-white shadow-2xs' : 'bg-white text-slate-900 shadow-2xs')
-                : 'text-slate-400'"
-            >
-              2. Podgląd PDF
-            </button>
-          </div>
-        </div>
-
-        <!-- ============================================================ -->
         <!-- CIAŁO 2-KOLUMNOWE                                            -->
         <!-- ============================================================ -->
         <div class="flex-1 flex flex-col lg:grid lg:grid-cols-12 gap-4 p-3 sm:p-4 overflow-hidden min-h-0">

@@ -205,6 +205,49 @@ const isOfferArchived = (o) => {
   return false
 }
 
+// Jedno źródło prawdy dla kolejek bocznego menu (PC) i dolnego menu (Mobile) — licznik = wynik tabeli 1:1
+export const matchesOfferQueue = (o, queueId = 'ACTIVE') => {
+  if (!o) return false
+  const q = String(queueId || 'ACTIVE').toUpperCase()
+  const archived = isOfferArchived(o)
+
+  if (q === 'ARCHIVE') return archived
+  if (archived) return false
+  if (q === 'ACTIVE' || q === 'ALL') return true
+
+  const stOff = String(o.status_offer || '').toUpperCase()
+  const stEx = String(o.status_exec || '').toUpperCase()
+  const stBill = String(o.status_billing || '').toUpperCase()
+  const hasRep = Boolean(o.hasReport || (Array.isArray(o.visitReports) && o.visitReports.length > 0))
+  const hasVisits = Array.isArray(o.scheduledVisits) && o.scheduledVisits.length > 0
+  const draft = isOfferDraft(o)
+
+  if (q === 'DRAFTS') {
+    return draft
+  }
+  if (q === 'UNSCHEDULED') {
+    const isInRealization =
+      stOff === 'ZAAKCEPTOWANA' ||
+      stEx === 'W TOKU' ||
+      stEx === 'OCZEKUJE NA CZĘŚCI' ||
+      Boolean(String(o.ticket_ids || '').trim() && !draft && stOff !== 'OCZEKUJE NA AKCEPTACJE')
+    return isInRealization && stEx !== 'ZREALIZOWANO' && !hasVisits
+  }
+  if (q === 'READY_TO_BILL') {
+    return stBill === 'PRZEKAZANE DO FV' || (stBill === 'NIEROZLICZONE' && (stEx === 'ZREALIZOWANO' || stOff === 'ZAAKCEPTOWANA') && hasRep)
+  }
+  if (q === 'MISSING_REPORT') {
+    return stEx === 'ZREALIZOWANO' && !hasRep
+  }
+  if (q === 'COLLECTIVE') {
+    return Boolean(o.is_collective)
+  }
+  if (q === 'FLAGGED') {
+    return Boolean(o.is_flagged)
+  }
+  return true
+}
+
 const formatPlnStr = (num) =>
   (Number(num) || 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' zł'
 
@@ -447,26 +490,19 @@ export const useOffersStore = defineStore('offers', () => {
     let missingReportCount = 0
 
     offers.value.forEach(o => {
-      const archived = isOfferArchived(o)
-      if (archived) {
+      if (matchesOfferQueue(o, 'ARCHIVE')) {
         archiveCount++
       } else {
         activeCount++
-        if (isOfferDraft(o)) {
-          draftsCount++
-        }
-        if (o.status_offer !== 'ANULOWANE' && o.status_exec !== 'ZREALIZOWANO' && (!o.scheduledVisits || o.scheduledVisits.length === 0)) {
-          unscheduledCount++
-        }
+        if (matchesOfferQueue(o, 'DRAFTS')) draftsCount++
+        if (matchesOfferQueue(o, 'UNSCHEDULED')) unscheduledCount++
+        if (matchesOfferQueue(o, 'READY_TO_BILL')) readyToBillCount++
+        if (matchesOfferQueue(o, 'MISSING_REPORT')) missingReportCount++
+        if (matchesOfferQueue(o, 'COLLECTIVE')) collectiveCount++
+        if (matchesOfferQueue(o, 'FLAGGED')) flaggedCount++
       }
-      if (o.is_flagged) flaggedCount++
 
       if (o.status_offer === 'ANULOWANE' || o.status_exec === 'ANULOWANE') return
-
-      const hasRep = Boolean(o.hasReport || (o.visitReports && o.visitReports.length > 0))
-      if (o.status_billing === 'NIEROZLICZONE' && hasRep) readyToBillCount++
-      if (o.status_exec === 'ZREALIZOWANO' && !hasRep) missingReportCount++
-      if (o.is_collective && o.status_billing !== 'ROZLICZONE') collectiveCount++
 
       const amt = Number(o.total_netto) || 0
       if (o.status_billing === 'PRZEKAZANE DO FV' || o.status_billing === 'ROZLICZONE') {
@@ -1563,6 +1599,7 @@ export const useOffersStore = defineStore('offers', () => {
     hasOfficialOesNumber,
     isOfferDraft,
     extractOfferStationsPairs,
+    matchesOfferQueue,
     isOfferArchived,
     toggleOfferVersionsAccordion,
     getOfferVersionChain,

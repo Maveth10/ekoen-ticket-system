@@ -1015,23 +1015,33 @@
                           <span>Podepnij do OES</span>
                         </button>
 
-                        <!-- Wiersz dokumentów i narzędzi pomocniczych -->
-                        <div class="flex items-center gap-1">
+                        <!-- Wiersz dokumentów (gdy jest PDF, ma własny 2-kolumnowy wiersz bez ściskania Kopiuj) -->
+                        <div v-if="!isDocsColVisible && o.pdf_url" class="grid grid-cols-2 gap-1">
                           <a
-                            v-if="!isDocsColVisible && o.pdf_url"
                             :href="o.pdf_url"
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="flex-1 px-1.5 py-1 rounded-lg border text-[9.5px] font-black text-center transition-colors"
+                            class="px-2 py-1 rounded-lg border text-[9.5px] font-black text-center transition-colors"
                             :class="isDark ? 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border-rose-500/35' : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'"
                           >
                             PDF
                           </a>
                           <button
-                            v-if="!isDocsColVisible"
                             type="button"
                             @click="$emit('open-case-folder', o)"
-                            class="flex-1 px-1.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[9.5px] font-black transition-colors cursor-pointer border border-slate-700"
+                            class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[9.5px] font-black transition-colors cursor-pointer border border-slate-700"
+                            title="Otwórz Teczkę Sprawy na Dysku Google"
+                          >
+                            Teczka
+                          </button>
+                        </div>
+
+                        <div class="flex items-center gap-1">
+                          <button
+                            v-if="!isDocsColVisible && !o.pdf_url"
+                            type="button"
+                            @click="$emit('open-case-folder', o)"
+                            class="flex-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[9.5px] font-black transition-colors cursor-pointer border border-slate-700"
                             title="Otwórz Teczkę Sprawy na Dysku Google"
                           >
                             Teczka
@@ -1040,7 +1050,7 @@
                             v-if="auth.offerPermissions.canEdit"
                             type="button"
                             @click="emitOpenOffer(o, true, null)"
-                            class="flex-1 min-w-0 px-1.5 py-1 rounded-lg border text-[9.5px] font-bold transition-colors cursor-pointer truncate hover:border-[var(--acc)] hover:text-[var(--acc)]"
+                            class="flex-1 px-2 py-1 rounded-lg border text-[9.5px] font-bold transition-colors cursor-pointer whitespace-nowrap hover:border-[var(--acc)] hover:text-[var(--acc)]"
                             :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-300' : 'border-slate-200 bg-white text-slate-600'"
                             title="Utwórz nową ofertę na bazie tej pozycji"
                           >

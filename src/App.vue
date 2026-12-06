@@ -1,8 +1,8 @@
 <template>
   <div
     id="app-root"
-    :style="[accentCssVars, { height: '100dvh' }]"
-    class="font-sans h-screen w-screen overflow-hidden flex flex-row relative transition-colors duration-300"
+    :style="accentCssVars"
+    class="font-sans fixed inset-0 w-full h-full overflow-hidden flex flex-row transition-colors duration-300"
     :class="isDark ? 'bg-[#0b1120] text-slate-100' : 'bg-[#f4f6f8] text-slate-800'"
   >
 
@@ -233,9 +233,9 @@
               :style="{ opacity: Math.min(1, tabDragX / 260) }"
             ></div>
 
-            <!-- Czuła strefa dotyku przy lewej krawędzi na telefonach i tabletach (zostawia wolne dolne menu Ofert) -->
+            <!-- Czuła strefa dotyku przy lewej krawędzi wyłącznie na tabletach (768px–1023px) -->
             <div
-              v-if="isMobileViewport && currentActiveView !== 'dashboard'"
+              v-if="isMobileViewport && !isPhoneViewport && currentActiveView !== 'dashboard'"
               id="bento-left-edge-zone"
               class="fixed left-0 top-0 bottom-16 w-3.5 z-[94] touch-pan-y"
             ></div>
@@ -260,9 +260,9 @@
                 @logout="handleLogout"
               />
 
-              <!-- Języczek wysuwania Bento (wystaje z krawędzi ekranu LUB z prawej krawędzi Sidebara w Bento Desktop) -->
+              <!-- Języczek wysuwania Bento (ukryty na telefonach z dolną belką oraz w Bento Desktop z bocznym Sidebarem) -->
               <div
-                v-if="currentActiveView !== 'dashboard'"
+                v-if="!isPhoneViewport && currentActiveView !== 'dashboard' && !showDesktopSidebar"
                 @pointerdown="onTabPointerDown"
                 @mouseenter="onBentoTabMouseEnter"
                 @mouseleave="onBentoTabMouseLeave"
@@ -327,7 +327,48 @@
               </div>
             </div>
 
-            </main>
+            <!-- STAŁA DOLNA BELKA NAWIGACJI TYLKO NA TELEFONACH (< 768px; w Ofertach belka jest zintegrowana z kolejkami Ofert) -->
+            <nav
+              v-if="isPhoneViewport && currentActiveView !== 'dashboard' && currentActiveView !== 'offers'"
+              class="shrink-0 border-t backdrop-blur-xl z-[85] select-none"
+              :class="isDark ? 'bg-slate-900/96 border-slate-800 text-slate-200' : 'bg-white/96 border-slate-200 text-slate-700 shadow-[0_-8px_24px_rgba(15,23,42,0.06)]'"
+              style="padding-bottom: env(safe-area-inset-bottom, 0px);"
+            >
+              <div
+                class="grid h-[58px] max-w-md mx-auto px-1.5"
+                :style="{ gridTemplateColumns: `repeat(${mobileDockItems.length}, minmax(0, 1fr))` }"
+              >
+                <button
+                  v-for="item in mobileDockItems"
+                  :key="item.id"
+                  type="button"
+                  @click="changeView(item.id)"
+                  class="relative flex flex-col items-center justify-center gap-0.5 rounded-xl my-1 mx-0.5 transition-all active:scale-95 cursor-pointer"
+                  :class="item.isBento
+                    ? 'text-[var(--acc)] font-black'
+                    : (currentActiveView === item.id
+                      ? 'bg-[var(--acc-soft)] text-[var(--acc)] font-black'
+                      : (isDark ? 'text-slate-400 hover:text-slate-200 font-bold' : 'text-slate-500 hover:text-slate-800 font-bold'))"
+                >
+                  <div
+                    class="w-7 h-6 rounded-lg flex items-center justify-center relative"
+                    :class="item.isBento ? 'bg-[var(--acc)] text-white shadow-2xs' : ''"
+                  >
+                    <span class="w-4 h-4" v-html="item.icon"></span>
+                    <span
+                      v-if="item.badge > 0"
+                      class="absolute -top-1 -right-1.5 min-w-[14px] h-[14px] px-1 rounded-full bg-rose-500 text-white text-[8px] font-mono font-black flex items-center justify-center"
+                    >
+                      {{ item.badge > 99 ? '99' : item.badge }}
+                    </span>
+                  </div>
+                  <span class="text-[9px] uppercase tracking-wider leading-none truncate max-w-full px-0.5">
+                    {{ item.label }}
+                  </span>
+                </button>
+              </div>
+            </nav>
+          </main>
         </div>
       </template>
 
@@ -474,7 +515,7 @@
           class="fixed z-[2050] h-9 px-3.5 rounded-full border shadow-lg backdrop-blur-xl flex items-center gap-2 text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-all hover:scale-[1.03] hover:border-[var(--acc)]"
           :class="[
             isDark ? 'bg-slate-900/90 border-slate-700 text-slate-200' : 'bg-white/95 border-slate-200 text-slate-700',
-            'bottom-3.5 right-3.5 sm:bottom-4 sm:right-4'
+            isPhoneViewport && currentActiveView !== 'dashboard' ? 'bottom-[68px] right-3' : 'bottom-3.5 right-3.5 sm:bottom-4 sm:right-4'
           ]"
           title="Otwórz Globalny Rentgen DEV 360° (dwukrotny Shift lub Ctrl+/)"
         >
@@ -542,18 +583,68 @@ settingsStore.loadSettings()
 const { isDark, activeAccentHex, accentCssVars, hexWithAlpha } = useModalIntelligence()
 
 const isMobileViewport = ref(typeof window !== 'undefined' ? window.innerWidth < 1024 : false)
+const isPhoneViewport = ref(typeof window !== 'undefined' ? window.innerWidth < 768 : false)
 
 const handleAppViewportResize = () => {
   if (typeof window === 'undefined') return
-  const nextMobile = window.innerWidth < 1024
+  const w = window.innerWidth
+  const nextMobile = w < 1024
   const wasMobile = isMobileViewport.value
   isMobileViewport.value = nextMobile
+  isPhoneViewport.value = w < 768
 
   // Przy rozszerzeniu okna na PC w trybie klasycznym wyjdź z ekranu Bento na domyślny moduł
   if (wasMobile && !nextMobile && uiMode.value === 'classic' && currentActiveView.value === 'dashboard') {
     currentActiveView.value = resolveDesktopClassicHome()
   }
 }
+
+const mobileDockItems = computed(() => {
+  const canAccess = (key) => (authStore.hasPanelAccess ? authStore.hasPanelAccess(key) : true)
+  const items = [
+    {
+      id: 'dashboard',
+      label: 'Menu',
+      isBento: true,
+      badge: settingsStore.totalFeedbackUnread || 0,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>'
+    }
+  ]
+
+  if (canAccess('tickets')) {
+    items.push({
+      id: 'tickets',
+      label: 'Zgłoszenia',
+      badge: 0,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 10 22 10"/><line x1="9" x2="15" y1="15" y2="15"/></svg>'
+    })
+  }
+  if (canAccess('schedule')) {
+    items.push({
+      id: 'schedule',
+      label: 'Grafik',
+      badge: 0,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>'
+    })
+  }
+  if (canAccess('map')) {
+    items.push({
+      id: 'map',
+      label: 'Mapa',
+      badge: 0,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>'
+    })
+  }
+  if (canAccess('storage')) {
+    items.push({
+      id: 'storage',
+      label: 'Magazyn',
+      badge: 0,
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>'
+    })
+  }
+  return items
+})
 
 const resolveDesktopClassicHome = () => {
   const def = settingsStore.defaultPage
@@ -629,6 +720,7 @@ const onTabPointerUp = (e) => {
 let edgeSwipeState = { active: false, locked: false, startX: 0, startY: 0, startTime: 0 }
 
 const onWindowEdgeTouchStart = (e) => {
+  if (isPhoneViewport.value) return
   if (!isAuthenticated.value || currentActiveView.value === 'dashboard' || isDraggingTab.value) return
   if (!isMobileViewport.value && uiMode.value !== 'modern') return
   if (!e.touches || e.touches.length !== 1) return
