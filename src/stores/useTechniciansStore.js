@@ -7,7 +7,7 @@ import { useScheduleStore } from './useScheduleStore'
 import { useStorageStore } from './useStorageStore'
 import { useTicketsStore } from './useTicketsStore'
 import { useBillingsStore } from './useBillingsStore'
-import { enqueueSyncTask, isChannelBusy } from '../composables/useModalIntelligence'
+import { enqueueSyncTask, isChannelBusy, setSystemDictionaries } from '../composables/useModalIntelligence'
 
 export const isTechActive = (tech) => {
   if (!tech) return false
@@ -300,11 +300,17 @@ export const useTechniciansStore = defineStore('technicians', () => {
     // 2. Równoległe pobranie kadr, stacji i rozszerzonych uprawnień z ochroną writeVersion
     inflightFetch = (async () => {
       try {
+        const mapStore = useMapStore()
+        const alreadyHasStations = stations.value.length > 0 || (mapStore.stations?.length || 0) > 0
         const [techRes, mapRes, extRes] = await Promise.all([
           runGasCall('getTechniciansFromBase'),
-          runGasCall('getMapData').catch(() => null),
+          (silent && alreadyHasStations) ? Promise.resolve(null) : runGasCall('getMapData').catch(() => null),
           runGasCall('getTechniciansCredentialsExt').catch(() => null)
         ])
+
+        if (mapRes?.dictionaries) {
+          setSystemDictionaries(mapRes.dictionaries)
+        }
 
         // Gwarancja, że spóźniony odczyt z sieci nie nadpisze lokalnej edycji 0 ms wykonanej w międzyczasie
         if (activeWrites === 0 && writeVersion === fetchStartVersion && !techRes?.__mockSkipped) {
@@ -316,6 +322,8 @@ export const useTechniciansStore = defineStore('technicians', () => {
 
         if (mapRes?.stations) {
           stations.value = mapRes.stations.filter(Boolean)
+        } else if (mapStore.stations?.length > 0 && stations.value.length === 0) {
+          stations.value = [...mapStore.stations]
         }
         persistQuickCache()
       } catch (err) {

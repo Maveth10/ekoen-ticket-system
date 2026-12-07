@@ -3,7 +3,13 @@ import { useAuthStore } from './useAuthStore'
 import { useSettingsStore } from './useSettingsStore'
 import { useScheduleStore } from './useScheduleStore'
 import { useMapStore } from './useMapStore'
-import { enqueueSyncTask } from '../composables/useModalIntelligence'
+import {
+  enqueueSyncTask,
+  isChannelBusy,
+  setSystemDictionaries,
+  registerCaseFileInstant,
+  registerKnownCaseFolderUrl
+} from '../composables/useModalIntelligence'
 
 const ICON_TICKETS = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iMyIgeT0iNCIgd2lkdGg9IjE4IiBoZWlnaHQ9IjE4IiByeD0iMiIgcnk9IjIiLz48bGluZSB4MT0iMTYiIHkxPSIyIiB4Mj0iMTYiIHkyPSI2Ii8+PGxpbmUgeDE9IjgiIHkxPSIyIiB4Mj0iOCIgeTE9IjYiLz48bGluZSB4MT0iMyIgeTE9IjEwIiB4Mj0iMjEiIHkyPSIxMCIvPjwvc3ZnPg=="
 const ICON_DUPLICATES = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iOSIgeT0iOSIgd2lkdGg9IjEzIiBoZWlnaHQ9IjEzIiByeD0iMiIgcnk9IjIiLz48cGF0aCBkPSJNNSAxNUg0YTIgMiAwIDAgMS0yLTJWNGEyIDIgMCAwIDEgMi0yaDlhMiAyIDAgMCAxIDIgMnYxIi8+PC9zdmc+"
@@ -18,13 +24,29 @@ const isGasAvailable = () => typeof google !== 'undefined' && Boolean(google.scr
 
 const runGasCall = (fnName, ...args) =>
   new Promise((resolve, reject) => {
+    if (!isGasAvailable()) {
+      resolve({ success: true, __mockSkipped: true })
+      return
+    }
     google.script.run
-      .withSuccessHandler(res => resolve(typeof res === 'string' ? JSON.parse(res) : res))
+      .withSuccessHandler(res => {
+        const parsed = typeof res === 'string'
+          ? (() => { try { return JSON.parse(res) } catch (_) { return res } })()
+          : res
+        if (parsed && typeof parsed === 'object' && parsed.success === false) {
+          reject(new Error(parsed.error || parsed.message || `Błąd GAS (${fnName})`))
+          return
+        }
+        resolve(parsed)
+      })
       .withFailureHandler(err => reject(err))
       [fnName](...args)
   })
 
 let activeWriteCount = 0
+let writeVersion = 0
+const inflightFetchByModule = new Map()
+let reconcileTimer = null
 const healedTicketIdsInSession = new Set()
 
 const isUuidFormat = (val) =>
@@ -601,82 +623,105 @@ export const useTicketsStore = defineStore('tickets', {
       } catch (_) {}
     },
 
+    scheduleSilentReconcile(delayMs = 1500) {
+      if (!isGasAvailable()) return
+      clearTimeout(reconcileTimer)
+      reconcileTimer = setTimeout(() => {
+        if (activeWriteCount === 0 && !isChannelBusy('tickets')) {
+          this.fetchTicketsData(true)
+        }
+      }, delayMs)
+    },
+
     async fetchTicketsData(silent = false) {
       this.loadTabsConfiguration()
       const requestedModule = this.activeModule
-    if (requestedModule === 'gt') {
-      this.hydrateModuleFromCache('ekoen')
-      this.isLoading = false
-      return
-    }
+      if (requestedModule === 'gt') {
+        this.hydrateModuleFromCache('ekoen')
+        this.isLoading = false
+        return
+      }
 
       // Natychmiastowe wczytanie z RAM lub Cache (0 ms bez blokowania interfejsu)
       const hydrated = this.hydrateModuleFromCache(requestedModule)
-      if (!hydrated && !silent) {
-        this.isLoading = true
-      } else {
-        this.isLoading = false
-      }
+      this.isLoading = !hydrated && !silent
 
       if (!isGasAvailable()) {
         this.isLoading = false
         return
       }
 
-      // Nie nadpisujemy świeżych zmian lokalnych, gdy w tle trwa jeszcze zapis w kolejce
-      if (silent && activeWriteCount > 0) return
-
-      try {
-        let parsedTickets = []
-
-        if (requestedModule === 'axon') {
-          const res = await runGasCall('getAxonDataForFrontend')
-          if (res?.stations) this.stations = res.stations
-          if (res?.techs) this.techList = res.techs
-          if (res?.parts) this.partsCatalog = res.parts
-          parsedTickets = Array.isArray(res) ? res : (res?.tickets || [])
-        } else if (requestedModule === 'ekoen' || requestedModule === 'zgloszenia') {
-          const res = await runGasCall('getTicketsData')
-          if (res?.stations) this.stations = res.stations
-          if (res?.techs) this.techList = res.techs
-          if (res?.parts) this.partsCatalog = res.parts
-          parsedTickets = Array.isArray(res) ? res : (res?.tickets || [])
-        } else if (requestedModule === 'historia') {
-          const [axonRes, ekoRes] = await Promise.all([
-            runGasCall('getTicketsFromSheet'),
-            runGasCall('getTicketsData')
-          ])
-          if (ekoRes?.parts) this.partsCatalog = ekoRes.parts
-          if (ekoRes?.techs) this.techList = ekoRes.techs
-          if (ekoRes?.stations) this.stations = ekoRes.stations
-          const axonList = Array.isArray(axonRes) ? axonRes : []
-          const ekoList = Array.isArray(ekoRes) ? ekoRes : (ekoRes?.tickets || [])
-          parsedTickets = [...axonList, ...ekoList]
-        }
-
-        if (activeWriteCount > 0) {
-          this.isLoading = false
-          return
-        }
-
-        this.setupTechTabs()
-        const normalized = this.normalizeAndHealTickets(parsedTickets.filter(Boolean), requestedModule, false)
-        const processed = this.processPingPongStatuses(normalized)
-        const enriched = this.applySessionLinks(this.applyCachedOffers(this.applyCachedAttentions(processed)))
-
-        this.persistModuleCache(requestedModule, enriched)
-        if (requestedModule === 'ekoen') this.persistModuleCache('zgloszenia', enriched)
-        else if (requestedModule === 'zgloszenia') this.persistModuleCache('ekoen', enriched)
-        if (this.activeModule === requestedModule) {
-          this.tickets = enriched
-        }
-      } catch (err) {
-        console.error(`[useTicketsStore] Błąd pobierania (${requestedModule}):`, err)
-      } finally {
-        if (this.activeModule === requestedModule) {
-          this.isLoading = false
-        }
+      // Nie nadpisujemy świeżych zmian lokalnych, gdy w tle trwa zapis w kolejce FIFO
+      if (silent && (activeWriteCount > 0 || isChannelBusy('tickets'))) {
+        this.isLoading = false
+        return
       }
+
+      if (inflightFetchByModule.has(requestedModule)) {
+        return inflightFetchByModule.get(requestedModule)
+      }
+
+      const fetchStartVer = writeVersion
+
+      const promise = (async () => {
+        try {
+          let parsedTickets = []
+
+          if (requestedModule === 'axon') {
+            const res = await runGasCall('getAxonDataForFrontend')
+            if (res?.stations) this.stations = res.stations
+            if (res?.techs) this.techList = res.techs
+            if (res?.parts) this.partsCatalog = res.parts
+            parsedTickets = Array.isArray(res) ? res : (res?.tickets || [])
+          } else if (requestedModule === 'ekoen' || requestedModule === 'zgloszenia') {
+            const res = await runGasCall('getTicketsData')
+            if (res?.dictionaries) setSystemDictionaries(res.dictionaries)
+            if (res?.stations) this.stations = res.stations
+            if (res?.techs) this.techList = res.techs
+            if (res?.parts) this.partsCatalog = res.parts
+            parsedTickets = Array.isArray(res) ? res : (res?.tickets || [])
+          } else if (requestedModule === 'historia') {
+            const [axonRes, ekoRes] = await Promise.all([
+              runGasCall('getTicketsFromSheet'),
+              runGasCall('getTicketsData')
+            ])
+            if (ekoRes?.dictionaries) setSystemDictionaries(ekoRes.dictionaries)
+            if (ekoRes?.parts) this.partsCatalog = ekoRes.parts
+            if (ekoRes?.techs) this.techList = ekoRes.techs
+            if (ekoRes?.stations) this.stations = ekoRes.stations
+            const axonList = Array.isArray(axonRes) ? axonRes : []
+            const ekoList = Array.isArray(ekoRes) ? ekoRes : (ekoRes?.tickets || [])
+            parsedTickets = [...axonList, ...ekoList]
+          }
+
+          // Ochrona przed nadpisaniem lokalnej edycji 0 ms wykonanej podczas lotu zapytania
+          if (activeWriteCount > 0 || isChannelBusy('tickets') || writeVersion !== fetchStartVer) {
+            return
+          }
+
+          this.setupTechTabs()
+          const normalized = this.normalizeAndHealTickets(parsedTickets.filter(Boolean), requestedModule, false)
+          const processed = this.processPingPongStatuses(normalized)
+          const enriched = this.applySessionLinks(this.applyCachedOffers(this.applyCachedAttentions(processed)))
+
+          this.persistModuleCache(requestedModule, enriched)
+          if (requestedModule === 'ekoen') this.persistModuleCache('zgloszenia', enriched)
+          else if (requestedModule === 'zgloszenia') this.persistModuleCache('ekoen', enriched)
+          if (this.activeModule === requestedModule) {
+            this.tickets = enriched
+          }
+        } catch (err) {
+          console.error(`[useTicketsStore] Błąd pobierania (${requestedModule}):`, err)
+        } finally {
+          inflightFetchByModule.delete(requestedModule)
+          if (this.activeModule === requestedModule) {
+            this.isLoading = false
+          }
+        }
+      })()
+
+      inflightFetchByModule.set(requestedModule, promise)
+      return promise
     },
 
     async ensureAllTicketPoolsLoaded() {
@@ -753,6 +798,8 @@ export const useTicketsStore = defineStore('tickets', {
     saveTicketToBase(ticket) {
       if (!ticket) return
 
+      const prevTicketsSnapshot = [...this.tickets]
+      writeVersion++
       const explicitSource = String(ticket.__sourceType || '').toUpperCase()
       const actionMode = String(ticket.__actionMode || '').toUpperCase()
       const isEditOrReopen = actionMode === 'EDIT' || actionMode === 'REOPEN'
@@ -898,46 +945,135 @@ export const useTicketsStore = defineStore('tickets', {
       }
       healedTicketIdsInSession.add(payloadForGas.id)
 
+      const caseKeys = [
+        optimisticRecord.id,
+        optimisticRecord.ticket_code,
+        optimisticRecord.ticket_number,
+        optimisticRecord.ekoen_code
+      ].filter(Boolean)
+
+      if (rawAttachments.length > 0) {
+        rawAttachments.forEach((att, aIdx) => {
+          const dUrl = att.data?.startsWith('data:')
+            ? att.data
+            : (att.data ? `data:${att.mimeType || 'application/octet-stream'};base64,${att.data}` : '')
+          registerCaseFileInstant({
+            keys: caseKeys,
+            fileObj: {
+              id: `opt_tk_att_${Date.now()}_${aIdx}`,
+              name: `[DIAGNOZA] ${att.name || 'Zalacznik'}`,
+              rawName: att.name || 'Zalacznik',
+              mimeType: att.mimeType || 'application/octet-stream',
+              categoryTag: '[DIAGNOZA]',
+              url: dUrl,
+              previewUrl: dUrl,
+              thumbnailUrl: String(att.mimeType || '').startsWith('image/') ? dUrl : '',
+              isOptimistic: true
+            }
+          })
+        })
+      }
+
+      const patchAttachmentsUrlEverywhere = (folderUrl) => {
+        if (!folderUrl) return
+        registerKnownCaseFolderUrl(caseKeys, folderUrl)
+        ;[this.tickets, this.moduleMemory.ekoen, this.moduleMemory.zgloszenia, this.moduleMemory.axon].forEach(arr => {
+          if (!Array.isArray(arr)) return
+          const hIdx = this.findTicketIndexByKey(arr, payloadForGas.id)
+          if (hIdx > -1) arr[hIdx].attachments_url = folderUrl
+        })
+        this.persistModuleCache(this.activeModule, this.tickets)
+      }
+
       activeWriteCount++
       enqueueSyncTask('tickets', async () => {
         const res = await runGasCall(isEkoenTicket ? 'createEkoenTicketInBase' : 'saveAxonTicketToBase', payloadForGas)
         if (isEkoenTicket && !isEditOrReopen && res && typeof res === 'object' && res.ticket_number) {
-          const hitIdx = this.findTicketIndexByKey(this.tickets, payloadForGas.id)
-          if (hitIdx > -1 && this.tickets[hitIdx].ticket_number !== res.ticket_number) {
-            this.tickets[hitIdx].ticket_number = res.ticket_number
-            this.tickets[hitIdx].ekoen_code = res.ticket_number
-            this.persistModuleCache(this.activeModule, this.tickets)
+          caseKeys.push(res.ticket_number)
+          const patchCode = (arr) => {
+            if (!Array.isArray(arr)) return
+            const hIdx = this.findTicketIndexByKey(arr, payloadForGas.id)
+            if (hIdx > -1 && arr[hIdx].ticket_number !== res.ticket_number) {
+              arr[hIdx].ticket_number = res.ticket_number
+              arr[hIdx].ekoen_code = res.ticket_number
+            }
           }
+          patchCode(this.tickets)
+          patchCode(this.moduleMemory.ekoen)
+          patchCode(this.moduleMemory.zgloszenia)
+          this.persistModuleCache(this.activeModule, this.tickets)
         }
 
-        // Dla zlecenia Axon z nowo dodanymi załącznikami wgraj je do Teczki Sprawy
+        if (res?.attachments_url || res?.folderUrl) {
+          patchAttachmentsUrlEverywhere(res.attachments_url || res.folderUrl)
+        }
+
+        // Dla zlecenia Axon z nowo dodanymi załącznikami wgraj je do wspólnego folderu Teczki Sprawy
         if (!isEkoenTicket && rawAttachments.length > 0 && google.script?.run?.uploadFileToCaseFolder) {
           const shortQp = normalizeStationBaseQp(optimisticRecord.qp_id || optimisticRecord.station_id)
+          let currentFolderUrl = optimisticRecord.attachments_url || ''
           for (const att of rawAttachments) {
-            await runGasCall('uploadFileToCaseFolder', {
+            const upRes = await runGasCall('uploadFileToCaseFolder', {
               ticketId: optimisticRecord.ticket_code || optimisticRecord.id,
               internalId: optimisticRecord.id,
               qpId: shortQp === 'BEZ-QP' ? '' : shortQp,
-              attachmentsUrl: optimisticRecord.attachments_url || '',
+              attachmentsUrl: currentFolderUrl,
               module: 'axon',
               categoryTag: '[DIAGNOZA]',
               fileName: att.name,
               mimeType: att.mimeType || 'application/octet-stream',
               base64Data: att.data?.startsWith('data:') ? att.data : `data:${att.mimeType || 'application/octet-stream'};base64,${att.data}`
-            }).catch(() => {})
+            }).catch(() => null)
+            if (upRes?.folderUrl) {
+              currentFolderUrl = upRes.folderUrl
+              patchAttachmentsUrlEverywhere(currentFolderUrl)
+            }
+            if (upRes?.file || upRes?.fileUrl) {
+              registerCaseFileInstant({
+                keys: caseKeys,
+                folderUrl: currentFolderUrl,
+                fileObj: {
+                  ...(upRes.file || {}),
+                  id: upRes.file?.id || upRes.fileId || `drv_${Date.now()}`,
+                  name: upRes.file?.name || `[DIAGNOZA] ${att.name}`,
+                  rawName: att.name,
+                  url: upRes.file?.url || upRes.fileUrl || '',
+                  isOptimistic: false
+                }
+              })
+            }
           }
         }
         return res
+      }, {
+        onRollback: () => {
+          writeVersion++
+          this.tickets = prevTicketsSnapshot
+          this.persistModuleCache(this.activeModule, this.tickets)
+        }
       }).finally(() => {
         activeWriteCount = Math.max(0, activeWriteCount - 1)
+        this.scheduleSilentReconcile()
       })
     },
 
     deleteTicketFromBase(id) {
       const idx = this.findTicketIndexByKey(this.tickets, id)
-      const backup = idx > -1 ? this.tickets[idx] : null
+      const backup = idx > -1 ? { ...this.tickets[idx] } : null
+      writeVersion++
       if (idx > -1) this.tickets.splice(idx, 1)
       this.persistModuleCache(this.activeModule, this.tickets)
+
+      ;['ekoen', 'zgloszenia'].forEach(mod => {
+        if (mod !== this.activeModule && Array.isArray(this.moduleMemory[mod])) {
+          const mIdx = this.findTicketIndexByKey(this.moduleMemory[mod], id)
+          if (mIdx > -1) {
+            const copy = [...this.moduleMemory[mod]]
+            copy.splice(mIdx, 1)
+            this.persistModuleCache(mod, copy)
+          }
+        }
+      })
 
       try {
         const scheduleStore = useScheduleStore()
@@ -946,14 +1082,20 @@ export const useTicketsStore = defineStore('tickets', {
         }
       } catch (_) {}
 
-      if (this.activeModule === 'ekoen' && isGasAvailable()) {
+      const isEkoRecord = this.activeModule === 'ekoen' || this.activeModule === 'zgloszenia' || Boolean(backup?.ekoen_code || backup?.ticket_number)
+      if (isEkoRecord && isGasAvailable()) {
         activeWriteCount++
         enqueueSyncTask('tickets', () => runGasCall('deleteEkoenTicketFromBase', id), {
           onRollback: () => {
-            if (backup) this.tickets.splice(idx, 0, backup)
+            writeVersion++
+            if (backup) {
+              this.tickets.splice(Math.min(idx, this.tickets.length), 0, backup)
+              this.persistModuleCache(this.activeModule, this.tickets)
+            }
           }
         }).finally(() => {
           activeWriteCount = Math.max(0, activeWriteCount - 1)
+          this.scheduleSilentReconcile()
         })
       }
     },
@@ -979,6 +1121,7 @@ export const useTicketsStore = defineStore('tickets', {
 
       const idx = this.findTicketIndexByKey(this.tickets, key)
       const prev = idx > -1 ? { ...this.tickets[idx] } : null
+      writeVersion++
 
       if (idx > -1) {
         this.tickets[idx].attention_status = payload.attention_status
@@ -1006,10 +1149,16 @@ export const useTicketsStore = defineStore('tickets', {
           runGasCall('saveTicketAttention', { ...payload, module: this.activeModule }),
         {
           onRollback: () => {
-            if (prev && idx > -1) Object.assign(this.tickets[idx], prev)
+            writeVersion++
+            const rIdx = this.findTicketIndexByKey(this.tickets, key)
+            if (prev && rIdx > -1) {
+              Object.assign(this.tickets[rIdx], prev)
+              this.persistModuleCache(this.activeModule, this.tickets)
+            }
           }
         }).finally(() => {
           activeWriteCount = Math.max(0, activeWriteCount - 1)
+          this.scheduleSilentReconcile()
         })
       }
     },
@@ -1077,11 +1226,23 @@ export const useTicketsStore = defineStore('tickets', {
 
       const idx = this.findTicketIndexByKey(this.tickets, key)
       const prevTech = idx > -1 ? this.tickets[idx].technician_id : ''
+      writeVersion++
 
       if (idx > -1) {
         this.tickets[idx].technician_id = payload.technician_id
         this.persistModuleCache(this.activeModule, this.tickets)
       }
+
+      try {
+        const scheduleStore = useScheduleStore()
+        if (Array.isArray(scheduleStore.tickets)) {
+          const sIdx = this.findTicketIndexByKey(scheduleStore.tickets, key)
+          if (sIdx > -1) {
+            scheduleStore.tickets[sIdx].technician_id = payload.technician_id || ''
+            scheduleStore.tickets[sIdx].techName = payload.technician_id || 'BRAK PRZYPISANIA'
+          }
+        }
+      } catch (_) {}
 
       if (isGasAvailable()) {
         activeWriteCount++
@@ -1093,10 +1254,16 @@ export const useTicketsStore = defineStore('tickets', {
           }),
         {
           onRollback: () => {
-            if (idx > -1) this.tickets[idx].technician_id = prevTech
+            writeVersion++
+            const rIdx = this.findTicketIndexByKey(this.tickets, key)
+            if (rIdx > -1) {
+              this.tickets[rIdx].technician_id = prevTech
+              this.persistModuleCache(this.activeModule, this.tickets)
+            }
           }
         }).finally(() => {
           activeWriteCount = Math.max(0, activeWriteCount - 1)
+          this.scheduleSilentReconcile()
         })
       }
     },
@@ -1106,9 +1273,14 @@ export const useTicketsStore = defineStore('tickets', {
       if (!key) return
 
       const idx = this.findTicketIndexByKey(this.tickets, key)
+      const prevFwd = idx > -1 ? this.tickets[idx].forwarded_to_axon : ''
+      const prevAxId = idx > -1 ? this.tickets[idx].axon_ticket_id : ''
+      writeVersion++
+
       if (idx > -1) {
         this.tickets[idx].forwarded_to_axon = payload.forwarded_to_axon
         this.tickets[idx].axon_ticket_id = payload.axon_ticket_id
+        this.persistModuleCache(this.activeModule, this.tickets)
       }
 
       if (payload.axon_ticket_id) {
@@ -1117,7 +1289,6 @@ export const useTicketsStore = defineStore('tickets', {
           ekoenCode: cleanEkoCode,
           axon_ticket_id: String(payload.axon_ticket_id).trim()
         }
-        // Natychmiastowe dopięcie relacji również w pamięci zakładki Axon (0 ms)
         if (Array.isArray(this.moduleMemory.axon)) {
           const axHit = this.moduleMemory.axon.find(
             a => String(a.ticket_code || a.id) === String(payload.axon_ticket_id).trim()
@@ -1130,8 +1301,19 @@ export const useTicketsStore = defineStore('tickets', {
 
       if (isGasAvailable()) {
         activeWriteCount++
-        enqueueSyncTask('tickets', () => runGasCall('saveEkoenAxonTransfer', payload)).finally(() => {
+        enqueueSyncTask('tickets', () => runGasCall('saveEkoenAxonTransfer', payload), {
+          onRollback: () => {
+            writeVersion++
+            const rIdx = this.findTicketIndexByKey(this.tickets, key)
+            if (rIdx > -1) {
+              this.tickets[rIdx].forwarded_to_axon = prevFwd
+              this.tickets[rIdx].axon_ticket_id = prevAxId
+              this.persistModuleCache(this.activeModule, this.tickets)
+            }
+          }
+        }).finally(() => {
           activeWriteCount = Math.max(0, activeWriteCount - 1)
+          this.scheduleSilentReconcile()
         })
       }
     },
@@ -1299,42 +1481,72 @@ export const useTicketsStore = defineStore('tickets', {
           })
         }
 
+        writeVersion++
         this.tickets.splice(idx, 1, cur)
         this.persistModuleCache('zgloszenia', this.tickets)
         this.persistModuleCache('ekoen', this.tickets)
+
+        if (action === 'APPROVE') {
+          try {
+            const scheduleStore = useScheduleStore()
+            if (Array.isArray(scheduleStore.tickets)) {
+              scheduleStore.tickets.unshift({ ...cur })
+            }
+          } catch (_) {}
+        }
+      }
+
+      const optimisticResponse = {
+        success: true,
+        id: prevCopy?.id || ticketId,
+        ticketNumber: assignedOrderCode || prevCopy?.ticket_number || ''
       }
 
       if (!isGasAvailable()) {
-        return { success: true, ticketNumber: assignedOrderCode }
+        return optimisticResponse
       }
 
       activeWriteCount++
-      try {
-        const res = await enqueueSyncTask('tickets', () =>
-          runGasCall('reviewTicketSubmission', { ticketId, action, targetDepartment, note, overrides }),
-        {
-          onRollback: () => {
-            if (prevCopy && idx > -1) {
-              this.tickets.splice(idx, 1, prevCopy)
-              this.persistModuleCache('zgloszenia', this.tickets)
-              this.persistModuleCache('ekoen', this.tickets)
+      enqueueSyncTask('tickets', async () => {
+        const res = await runGasCall('reviewTicketSubmission', {
+          ticketId,
+          action,
+          targetDepartment,
+          note,
+          overrides
+        })
+        if (res?.success && res.ticketNumber && action === 'APPROVE') {
+          const patchApprovedCode = (arr) => {
+            if (!Array.isArray(arr)) return
+            const hIdx = this.findTicketIndexByKey(arr, res.id || ticketId)
+            if (hIdx > -1) {
+              arr[hIdx].ticket_number = res.ticketNumber
+              arr[hIdx].ekoen_code = res.ticketNumber
             }
           }
-        })
-
-        if (res?.success && res.ticketNumber && action === 'APPROVE') {
-          const hitIdx = this.findTicketIndexByKey(this.tickets, res.id || ticketId)
-          if (hitIdx > -1) {
-            this.tickets[hitIdx].ticket_number = res.ticketNumber
-            this.tickets[hitIdx].ekoen_code = res.ticketNumber
+          patchApprovedCode(this.tickets)
+          patchApprovedCode(this.moduleMemory.ekoen)
+          patchApprovedCode(this.moduleMemory.zgloszenia)
+          this.persistModuleCache('zgloszenia', this.tickets)
+          this.persistModuleCache('ekoen', this.tickets)
+        }
+        return res
+      }, {
+        onRollback: () => {
+          writeVersion++
+          const rIdx = this.findTicketIndexByKey(this.tickets, prevCopy?.id || ticketId)
+          if (prevCopy && rIdx > -1) {
+            this.tickets.splice(rIdx, 1, prevCopy)
             this.persistModuleCache('zgloszenia', this.tickets)
             this.persistModuleCache('ekoen', this.tickets)
           }
         }
-        return res
-      } finally {
+      }).finally(() => {
         activeWriteCount = Math.max(0, activeWriteCount - 1)
-      }
+        this.scheduleSilentReconcile()
+      })
+
+      return optimisticResponse
     },
 
     async supplementSubmission(payload) {
@@ -1395,6 +1607,7 @@ export const useTicketsStore = defineStore('tickets', {
           submission_meta_json: JSON.stringify(meta)
         })
 
+        writeVersion++
         this.tickets.splice(idx, 1, cur)
         this.persistModuleCache('zgloszenia', this.tickets)
         this.persistModuleCache('ekoen', this.tickets)
@@ -1403,19 +1616,22 @@ export const useTicketsStore = defineStore('tickets', {
       if (!isGasAvailable()) return { success: true }
 
       activeWriteCount++
-      try {
-        return await enqueueSyncTask('tickets', () => runGasCall('supplementTicketSubmission', payload), {
-          onRollback: () => {
-            if (prevCopy && idx > -1) {
-              this.tickets.splice(idx, 1, prevCopy)
-              this.persistModuleCache('zgloszenia', this.tickets)
-              this.persistModuleCache('ekoen', this.tickets)
-            }
+      enqueueSyncTask('tickets', () => runGasCall('supplementTicketSubmission', payload), {
+        onRollback: () => {
+          writeVersion++
+          const rIdx = this.findTicketIndexByKey(this.tickets, prevCopy?.id || payload?.ticketId || payload?.id)
+          if (prevCopy && rIdx > -1) {
+            this.tickets.splice(rIdx, 1, prevCopy)
+            this.persistModuleCache('zgloszenia', this.tickets)
+            this.persistModuleCache('ekoen', this.tickets)
           }
-        })
-      } finally {
+        }
+      }).finally(() => {
         activeWriteCount = Math.max(0, activeWriteCount - 1)
-      }
+        this.scheduleSilentReconcile()
+      })
+
+      return { success: true }
     }
   }
 })

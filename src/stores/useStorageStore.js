@@ -393,7 +393,7 @@ export const useStorageStore = defineStore('storage', () => {
     })
   }
 
-  // Optymistyczny zapis pozycji asortymentu / floty (0 ms + FIFO)
+  // Optymistyczny zapis pozycji asortymentu / floty (0 ms + propagacja do Zgłoszeń i Ofert + FIFO)
   const savePartToCloud = (payload, onSuccess, onFailure) => {
     const cleanSku = String(payload.id_sku || payload.sku || '').trim().toUpperCase()
     const record = {
@@ -419,6 +419,27 @@ export const useStorageStore = defineStore('storage', () => {
     else nextParts.unshift(record)
     parts.value = nextParts
     persistQuickCache()
+
+    // Natychmiastowe udostępnienie nowej/edytowanej części w Diagnozie oraz Kreatorze Ofert (0 ms)
+    if (!record.vehicle_plate && (cleanSku || record.name)) {
+      try {
+        const offersStore = useOffersStore()
+        if (Array.isArray(offersStore.warehouseParts)) {
+          const rawPrice = parseFloat(String(record.price || '0').replace(/\s/g, '').replace(/[^\d.,-]/g, '').replace(',', '.')) || 0
+          const whEntry = {
+            id: `WH_${cleanSku || record.id}`,
+            item_type: 'WAREHOUSE_PART',
+            code: cleanSku,
+            name: record.name || cleanSku,
+            category: record.category || '',
+            unit_price_pln: rawPrice
+          }
+          const wIdx = offersStore.warehouseParts.findIndex(w => String(w.code || '').toUpperCase() === cleanSku)
+          if (wIdx > -1) offersStore.warehouseParts[wIdx] = whEntry
+          else offersStore.warehouseParts.unshift(whEntry)
+        }
+      } catch (_) {}
+    }
 
     if (onSuccess) onSuccess(record)
     if (!isGasAvailable()) return

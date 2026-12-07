@@ -35,11 +35,15 @@
             class="offer-card rounded-2xl border overflow-hidden transition-all shadow-2xs"
             :class="[
               getMobileCardZebraClass(o, mIdx),
-              getRowLeftBorderClass(o)
+              getRowLeftBorderClass(o),
+              dragOverOfferId === o.id ? 'ring-2 ring-[var(--acc)]' : ''
             ]"
+            @dragover.prevent="dragOverOfferId = o.id"
+            @dragleave="dragOverOfferId === o.id ? (dragOverOfferId = '') : null"
+            @drop.prevent="handleOfferRowFileDrop($event, o)"
           >
             <div class="p-3.5 space-y-2.5">
-              <!-- Wiersz 1: Numer OES / Typ (Szkic vs Zlecenie) + Wersje + Kwota -->
+              <!-- Wiersz 1: Numer OES / Typ (Szkic vs Dodana oferta PDF vs Zlecenie) + Wersje + Kwota -->
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
                   <div class="flex items-center gap-1.5 flex-wrap">
@@ -239,21 +243,33 @@
 
               <!-- Dolny pasek dokumentów i akcji -->
               <div class="flex items-center justify-between gap-2 pt-2 border-t flex-wrap" :class="isDark ? 'border-slate-800' : 'border-slate-200/80'">
-                <div class="flex items-center gap-1.5">
+                <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
                   <a
                     v-if="o.pdf_url"
                     :href="o.pdf_url"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="h-8 px-2.5 rounded-xl border text-[10px] font-black flex items-center"
+                    @click="openPdfUrlSafe(o.pdf_url, $event)"
+                    class="h-8 px-2.5 rounded-xl border text-[10px] font-black flex items-center gap-1 max-w-[175px]"
                     :class="isDark ? 'bg-rose-500/15 border-rose-500/35 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-700'"
+                    :title="`Dodana oferta PDF: ${getOfferPdfDisplayName(o)}`"
                   >
-                    PDF
+                    <span class="truncate">📄 {{ getOfferPdfDisplayName(o) }}</span>
                   </a>
+                  <button
+                    v-else-if="auth.offerPermissions.canEdit && o.status_offer !== 'ANULOWANE'"
+                    type="button"
+                    @click.stop="triggerRowOfferPdfUpload(o)"
+                    class="h-8 px-2.5 rounded-xl border text-[10px] font-black uppercase flex items-center gap-1 cursor-pointer"
+                    :class="isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300' : 'bg-emerald-50 border-emerald-300 text-emerald-800'"
+                    title="Dodaj gotowy plik PDF oferty z dysku (0 ms)"
+                  >
+                    <span>+ Dodaj ofertę</span>
+                  </button>
                   <button
                     type="button"
                     @click="$emit('open-case-folder', o)"
-                    class="h-8 px-2.5 rounded-xl bg-slate-800 text-white text-[10px] font-black cursor-pointer"
+                    class="h-8 px-2.5 rounded-xl bg-slate-800 text-white text-[10px] font-black cursor-pointer shrink-0"
                   >
                     Teczka
                   </button>
@@ -425,11 +441,14 @@
               <template v-for="(o, rIdx) in group.items" :key="o.id">
                 <tr
                   @click="onOfferRowBackgroundClick($event, o)"
+                  @dragover.prevent="dragOverOfferId = o.id"
+                  @dragleave="dragOverOfferId === o.id ? (dragOverOfferId = '') : null"
+                  @drop.prevent="handleOfferRowFileDrop($event, o)"
                   :class="[
                     getZebraOfferRowClass(o, rIdx),
                     getRowLeftBorderClass(o),
                     hasVersions(o) ? 'cursor-pointer' : '',
-                    highlightedOfferId === o.id ? 'ring-2 ring-inset ring-[var(--acc)] !bg-[var(--acc-soft)]' : ''
+                    highlightedOfferId === o.id || dragOverOfferId === o.id ? 'ring-2 ring-inset ring-[var(--acc)] !bg-[var(--acc-soft)]' : ''
                   ]"
                   class="transition-colors hover:bg-[var(--acc-soft)] align-top"
                 >
@@ -1002,23 +1021,35 @@
                           :href="o.pdf_url"
                           target="_blank"
                           rel="noopener noreferrer"
-                          class="w-full px-2 py-1 rounded-lg border text-[10px] font-black transition-colors truncate"
+                          @click="openPdfUrlSafe(o.pdf_url, $event)"
+                          class="w-full px-2 py-1 rounded-lg border text-[9.5px] font-black transition-colors truncate"
                           :class="isDark ? 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border-rose-500/35' : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'"
+                          :title="`Dodana oferta PDF: ${getOfferPdfDisplayName(o)}`"
                         >
-                          PDF Oferty
+                          📄 {{ getOfferPdfDisplayName(o) }}
                         </a>
+                        <button
+                          v-else-if="auth.offerPermissions.canEdit && o.status_offer !== 'ANULOWANE'"
+                          type="button"
+                          @click.stop="triggerRowOfferPdfUpload(o)"
+                          class="w-full px-2 py-1 rounded-lg border text-[9.5px] font-black uppercase transition-colors cursor-pointer truncate"
+                          :class="isDark ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border-emerald-500/35' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300'"
+                          title="Wgraj gotowy plik PDF oferty z dysku (0 ms)"
+                        >
+                          + Dodaj ofertę
+                        </button>
                         <button
                           type="button"
                           @click="$emit('open-case-folder', o)"
                           class="w-full px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[10px] font-black transition-colors cursor-pointer truncate border border-slate-700"
-                          title="Podgląd plików i wgrywanie raportów / zdjęć na Dysk Google"
+                          title="Otwórz Teczkę Oferty (wrzucony tam PDF zostanie odczytany jako Oferta)"
                         >
                           Teczka
                         </button>
                       </div>
                     </template>
 
-                    <!-- 9. Scalone Dokumenty i Akcje (z wyraźnym przyciskiem Podepnij do OES) -->
+                    <!-- 9. Scalone Dokumenty i Akcje (z nazwą wgranego PDF i przyciskiem + Dodaj ofertę) -->
                     <template v-else-if="col.id === 'actions'">
                       <div class="flex flex-col gap-1" @click.stop>
                         <button
@@ -1030,7 +1061,32 @@
                             ? (isDark ? 'bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/35' : 'bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-300')
                             : 'bg-[var(--acc)] hover:brightness-95 text-white shadow-xs'"
                         >
-                          {{ o.pdf_url || o.snapshot ? 'Edytuj wycenę' : 'Wycena PDF' }}
+                          {{ o.pdf_url || o.snapshot ? 'Edytuj wycenę' : 'Kreator PDF' }}
+                        </button>
+
+                        <!-- PRZYCISK DODANEGO PLIKU OFERTY (Z NAZWĄ PLIKU) LUB "+ DODAJ OFERTĘ" -->
+                        <a
+                          v-if="!isDocsColVisible && o.pdf_url"
+                          :href="o.pdf_url"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          @click="openPdfUrlSafe(o.pdf_url, $event)"
+                          class="w-full px-2 py-1 rounded-lg border text-[9.5px] font-black flex items-center justify-between gap-1 transition-colors min-w-0"
+                          :class="isDark ? 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border-rose-500/35' : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'"
+                          :title="`Dodana oferta PDF: ${getOfferPdfDisplayName(o)} (kliknij, aby otworzyć)`"
+                        >
+                          <span class="truncate">📄 {{ getOfferPdfDisplayName(o) }}</span>
+                          <span class="shrink-0 opacity-75">↗</span>
+                        </a>
+                        <button
+                          v-else-if="!isDocsColVisible && !o.pdf_url && auth.offerPermissions.canEdit && o.status_offer !== 'ANULOWANE'"
+                          type="button"
+                          @click.stop="triggerRowOfferPdfUpload(o)"
+                          class="w-full px-2 py-1 rounded-lg border text-[9.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                          :class="isDark ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border-emerald-500/35' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300'"
+                          title="Wgraj gotowy plik PDF oferty z dysku (0 ms) lub upuść plik PDF na wiersz"
+                        >
+                          <span>+ Dodaj ofertę</span>
                         </button>
 
                         <!-- DEDYKOWANY PRZYCISK PODPINANIA SZKICU DO ISTNIEJĄCEJ OFERTY OES -->
@@ -1047,34 +1103,13 @@
                           <span>Podepnij do OES</span>
                         </button>
 
-                        <!-- Wiersz dokumentów (gdy jest PDF, ma własny 2-kolumnowy wiersz bez ściskania Kopiuj) -->
-                        <div v-if="!isDocsColVisible && o.pdf_url" class="grid grid-cols-2 gap-1">
-                          <a
-                            :href="o.pdf_url"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="px-2 py-1 rounded-lg border text-[9.5px] font-black text-center transition-colors"
-                            :class="isDark ? 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border-rose-500/35' : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'"
-                          >
-                            PDF
-                          </a>
-                          <button
-                            type="button"
-                            @click="$emit('open-case-folder', o)"
-                            class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[9.5px] font-black transition-colors cursor-pointer border border-slate-700"
-                            title="Otwórz Teczkę Sprawy na Dysku Google"
-                          >
-                            Teczka
-                          </button>
-                        </div>
-
                         <div class="flex items-center gap-1">
                           <button
-                            v-if="!isDocsColVisible && !o.pdf_url"
+                            v-if="!isDocsColVisible"
                             type="button"
                             @click="$emit('open-case-folder', o)"
                             class="flex-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[9.5px] font-black transition-colors cursor-pointer border border-slate-700"
-                            title="Otwórz Teczkę Sprawy na Dysku Google"
+                            title="Otwórz Teczkę Oferty na Dysku Google (wrzucony tam PDF zostanie odczytany jako Oferta)"
                           >
                             Teczka
                           </button>
@@ -1670,6 +1705,13 @@
       </div>
     </Teleport>
 
+    <input
+      ref="rowOfferPdfInput"
+      type="file"
+      accept=".pdf,application/pdf"
+      class="hidden"
+      @change="handleRowOfferPdfSelected"
+    />
   </div>
 </template>
 
@@ -1907,9 +1949,106 @@ const getDisplayedStationPairs = (o) => {
   return (all.length > 2 && !isStationsExpanded(o.id)) ? all.slice(0, 2) : all
 }
 
+const rowOfferPdfInput = ref(null)
+const pdfUploadTargetOffer = ref(null)
+const dragOverOfferId = ref('')
+
+const getOfferPdfDisplayName = (o) => {
+  const raw = String(o?.pdf_name || '').replace(/^\[[^\]]+\]\s*/, '').trim()
+  if (raw) return raw
+  if (o?.offer_number && o.offer_number !== '-') {
+    return `${String(o.offer_number).replace(/[\/\\?%*:|"<>]+/g, '_')}.pdf`
+  }
+  return 'Oferta.pdf'
+}
+
+const openPdfUrlSafe = (url, event) => {
+  const raw = String(url || '').trim()
+  if (!raw.startsWith('data:')) return
+  if (event) event.preventDefault()
+  try {
+    const parts = raw.split(',')
+    const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'application/pdf'
+    const bin = atob(parts[1] || '')
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    const blobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }))
+    window.open(blobUrl, '_blank', 'noopener')
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000)
+  } catch (_) {}
+}
+
+const triggerRowOfferPdfUpload = (offer) => {
+  if (!offer) return
+  pdfUploadTargetOffer.value = offer
+  if (rowOfferPdfInput.value) {
+    rowOfferPdfInput.value.value = ''
+    rowOfferPdfInput.value.click()
+  }
+}
+
+const handleRowOfferPdfSelected = async (e) => {
+  const file = e.target?.files?.[0]
+  if (e.target) e.target.value = ''
+  if (!file || !pdfUploadTargetOffer.value) return
+
+  const res = await store.attachOfferPdfFromFile({
+    file,
+    offerId: pdfUploadTargetOffer.value.id
+  })
+  if (res?.success) {
+    emit('notify', `Dodano ofertę (${file.name}) — zapis w Teczce w tle!`)
+  } else {
+    emit('notify', res?.error || 'Błąd wgrywania oferty PDF.')
+  }
+}
+
+const readDroppedFileDataUrl = (file) =>
+  new Promise((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = (ev) => resolve(String(ev.target?.result || ''))
+    r.onerror = (err) => reject(err)
+    r.readAsDataURL(file)
+  })
+
+const handleOfferRowFileDrop = async (e, offer) => {
+  dragOverOfferId.value = ''
+  if (!offer || !auth.offerPermissions.canEdit) return
+  const files = Array.from(e.dataTransfer?.files || []).filter(Boolean)
+  if (files.length === 0) return
+
+  for (const f of files) {
+    const isPdf = String(f.type || '').toLowerCase().includes('pdf') || /\.pdf$/i.test(f.name)
+    if (isPdf) {
+      await store.attachOfferPdfFromFile({ file: f, offerId: offer.id })
+      emit('notify', `Dodano ofertę PDF (${f.name}) — zapis w tle!`)
+    } else {
+      const dataUrl = await readDroppedFileDataUrl(f)
+      await store.uploadFileToOfferFolder({
+        offerId: offer.id,
+        categoryTag: '[AUTO]',
+        fileName: f.name,
+        mimeType: f.type || 'application/octet-stream',
+        base64Data: dataUrl
+      })
+      emit('notify', `Dodano załącznik (${f.name}) do Teczki Oferty!`)
+    }
+  }
+}
+
 const getOfferIdentityMeta = (o) => {
   if (store.hasOfficialOesNumber(o)) {
     return { isOes: true, isDraft: false, label: o.offer_number, badgeClass: '' }
+  }
+  if (o?.pdf_url || o?.pdf_name) {
+    return {
+      isOes: false,
+      isDraft: false,
+      label: 'DODANO OFERTĘ PDF',
+      badgeClass: isDark.value
+        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+        : 'bg-emerald-50 text-emerald-800 border-emerald-300'
+    }
   }
   if (store.isOfferDraft(o)) {
     return {

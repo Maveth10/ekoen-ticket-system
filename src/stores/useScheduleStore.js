@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { useSettingsStore } from './useSettingsStore'
 import { useAuthStore } from './useAuthStore'
+import { isChannelBusy, setExternalChannelBusyCount } from '../composables/useModalIntelligence'
 
 const ICON_USER = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTE5IDIxdi0yYTQgNCAwIDAgMC00LTRIOWE0IDQgMCAwIDAtNCA0djIiLz48Y2lyY2xlIGN4PSIxMiIgY3k9IjciIHI9IjQiLz48L3N2Zz4="
 const CALENDAR_SVG_ICON = '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>'
@@ -709,9 +710,11 @@ export const useScheduleStore = defineStore('schedule', {
                 }
               })
 
-              this.tickets = rawTickets
-                .map(rt => this.extractTicketDataWithMaps(rt, techFastMap, stationByQpMap, clientByIdMap))
-                .filter(Boolean)
+              if (!isChannelBusy('tickets') || this.tickets.length === 0) {
+                this.tickets = rawTickets
+                  .map(rt => this.extractTicketDataWithMaps(rt, techFastMap, stationByQpMap, clientByIdMap))
+                  .filter(Boolean)
+              }
 
               this.usersMap = {}
               this.techList.forEach(t => {
@@ -733,11 +736,13 @@ export const useScheduleStore = defineStore('schedule', {
 
     processMutationQueue() {
       this.pendingSyncCount = mutationQueue.length + (inFlightMutation ? 1 : 0)
+      setExternalChannelBusyCount('schedule', this.pendingSyncCount)
       if (inFlightMutation || mutationQueue.length === 0) return
 
       if (typeof google === 'undefined' || !google.script?.run) {
         mutationQueue.length = 0
         this.pendingSyncCount = 0
+        setExternalChannelBusyCount('schedule', 0)
         return
       }
 
@@ -755,6 +760,7 @@ export const useScheduleStore = defineStore('schedule', {
 
       inFlightMutation = item
       this.pendingSyncCount = mutationQueue.length + 1
+      setExternalChannelBusyCount('schedule', this.pendingSyncCount)
 
       if (item.type === 'delete') {
         if (typeof google.script.run.deleteCalendarEvent !== 'function') {
@@ -763,12 +769,27 @@ export const useScheduleStore = defineStore('schedule', {
           return
         }
         google.script.run
-          .withSuccessHandler(() => {
+          .withSuccessHandler((rawRes) => {
+            const parsed = typeof rawRes === 'string' ? (() => { try { return JSON.parse(rawRes) } catch (_) { return rawRes } })() : rawRes
+            if (parsed && parsed.success === false && item.backupEvent) {
+              deletedEventIds.delete(String(item.eventId))
+              this.events = [...this.events, item.backupEvent]
+              this.scheduleDebouncedCacheWrite()
+            }
             inFlightMutation = null
             this.lastSyncSavedAt = Date.now()
             this.processMutationQueue()
           })
           .withFailureHandler(() => {
+            if ((item.retries || 0) < 1) {
+              item.retries = (item.retries || 0) + 1
+              mutationQueue.unshift(item)
+              setTimeout(() => {
+                inFlightMutation = null
+                this.processMutationQueue()
+              }, 750)
+              return
+            }
             if (item.backupEvent) {
               deletedEventIds.delete(String(item.eventId))
               this.events = [...this.events, item.backupEvent]

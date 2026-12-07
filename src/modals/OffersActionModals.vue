@@ -521,20 +521,27 @@
     </div>
 
     <!-- ========================================================== -->
-    <!-- 3. MODAL: TECZKA SPRAWY Z POZIOMU OFERT                    -->
+    <!-- 3. MODAL: TECZKA SPRAWY Z POZIOMU OFERT (0 MS + DRAG&DROP) -->
     <!-- ========================================================== -->
     <div
       v-if="showCaseFolder"
       @click.self="$emit('close-case-folder')"
+      @paste="handleOfferCasePaste"
       class="fixed inset-0 z-[36360] bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 font-sans animate-fadeIn"
       :style="accentVars"
     >
       <div
-        class="rounded-t-3xl sm:rounded-3xl shadow-2xl border w-full max-w-2xl overflow-hidden flex flex-col max-h-[90dvh] sm:max-h-[88vh] transition-colors"
-        :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+        class="rounded-t-3xl sm:rounded-3xl shadow-2xl border w-full max-w-2xl overflow-hidden flex flex-col max-h-[90dvh] sm:max-h-[88vh] transition-all"
+        :class="[
+          isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800',
+          isOfferCaseDragOver ? 'ring-4 ring-[var(--aux-accent)]' : ''
+        ]"
+        @dragover.prevent="isOfferCaseDragOver = true"
+        @dragleave.prevent="isOfferCaseDragOver = false"
+        @drop.prevent="handleOfferCaseDrop"
       >
         <div
-          class="px-6 py-4 border-b flex items-center justify-between gap-3 shrink-0"
+          class="px-5 sm:px-6 py-4 border-b flex items-center justify-between gap-3 shrink-0"
           :class="isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-100 bg-white'"
         >
           <div class="flex items-center gap-3 min-w-0">
@@ -546,7 +553,7 @@
             </div>
             <div class="min-w-0">
               <h3 class="text-sm font-black uppercase tracking-widest truncate" :class="isDark ? 'text-white' : 'text-slate-800'">
-                Teczka Sprawy: {{ caseOffer?.offer_number && caseOffer?.offer_number !== '-' ? caseOffer.offer_number : (caseOffer?.client_name || 'Szkic') }}
+                Teczka Oferty: {{ caseOffer?.offer_number && caseOffer?.offer_number !== '-' ? caseOffer.offer_number : (caseOffer?.pdf_name || caseOffer?.client_name || 'Szkic') }}
               </h3>
               <div class="text-[11px] font-mono text-slate-400 truncate mt-0.5">
                 {{ caseState.folderName || 'Ładowanie ścieżki na Dysku Google...' }}
@@ -562,35 +569,60 @@
         </div>
 
         <div
-          class="px-6 py-3 border-b flex items-center justify-between flex-wrap gap-2 shrink-0"
+          class="px-5 sm:px-6 py-3 border-b flex items-center justify-between flex-wrap gap-2 shrink-0"
           :class="isDark ? 'bg-slate-950/50 border-slate-800' : 'bg-slate-50 border-slate-200/80'"
         >
           <input
-            ref="caseFileInputRef"
+            ref="offerPdfQuickInputRef"
             type="file"
             class="hidden"
-            accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"
+            accept=".pdf,application/pdf"
+            @change="onQuickOfferPdfSelected"
+          />
+          <input
+            ref="caseFileInputRef"
+            type="file"
+            multiple
+            class="hidden"
+            accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv"
             @change="onCaseFileSelected"
           />
+
           <div class="flex items-center gap-2 flex-wrap">
             <button
               type="button"
-              :disabled="caseState.uploading"
-              @click="triggerCaseUpload('[RAPORT]')"
-              class="px-3.5 py-1.5 rounded-xl text-white text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-50 hover:brightness-95 transition-all"
+              @click="triggerQuickOfferPdfInFolder"
+              class="h-8 px-3.5 rounded-xl text-white text-[10px] font-black uppercase tracking-wider cursor-pointer hover:brightness-95 transition-all flex items-center gap-1.5 shadow-2xs"
               :style="{ backgroundColor: activeAccentHex }"
+              title="Wgraj plik PDF oferty z dysku (0 ms + zapis w tle)"
             >
-              + Wgraj Raport
+              <span>+ Dodaj Ofertę (PDF)</span>
             </button>
-            <button
-              type="button"
-              :disabled="caseState.uploading"
-              @click="triggerCaseUpload('[DIAGNOZA]')"
-              class="px-3.5 py-1.5 rounded-xl border text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-50 transition-colors"
-              :class="isDark ? 'border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200' : 'border-slate-300 bg-white hover:bg-slate-100 text-slate-700'"
+
+            <div
+              class="flex items-center border rounded-xl overflow-hidden h-8 shadow-2xs"
+              :class="isDark ? 'bg-[#0b1120] border-slate-700' : 'bg-white border-slate-300'"
             >
-              + Wgraj Załącznik / Zdjęcie
-            </button>
+              <select
+                v-model="offerCaseUploadCategory"
+                class="h-full text-[9.5px] font-black uppercase tracking-wider px-2 border-r outline-none"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'"
+                title="W Teczce Oferty tryb Auto odczytuje każdy plik PDF jako Ofertę"
+              >
+                <option value="[AUTO]">Auto (PDF = Oferta)</option>
+                <option value="[OFERTA]">Oferta PDF</option>
+                <option value="[RAPORT]">Raport PDF</option>
+                <option value="[DIAGNOZA]">Foto / Diagnoza</option>
+                <option value="[INNE]">Inny plik</option>
+              </select>
+              <button
+                type="button"
+                @click="triggerCaseUpload()"
+                class="h-full px-2.5 text-[10px] font-extrabold uppercase tracking-wider text-sky-600 hover:bg-sky-500/10 transition-colors cursor-pointer"
+              >
+                + Plik
+              </button>
+            </div>
           </div>
 
           <div class="flex items-center gap-2">
@@ -599,7 +631,7 @@
               :href="caseState.ofertyFolderUrl"
               target="_blank"
               rel="noopener noreferrer"
-              class="px-3 py-1.5 rounded-xl border text-[10px] font-black uppercase tracking-wider transition-colors"
+              class="h-8 px-3 rounded-xl border text-[10px] font-black uppercase tracking-wider flex items-center transition-colors"
               :class="isDark ? 'border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200' : 'border-slate-300 bg-white hover:bg-slate-100 text-slate-700'"
             >
               Folder Ofert QP
@@ -609,7 +641,7 @@
               :href="caseState.folderUrl"
               target="_blank"
               rel="noopener noreferrer"
-              class="px-3 py-1.5 rounded-xl border text-[10px] font-black uppercase tracking-wider transition-colors"
+              class="h-8 px-3 rounded-xl border text-[10px] font-black uppercase tracking-wider flex items-center transition-colors"
               :style="{ borderColor: activeAccentHex, color: activeAccentHex }"
             >
               Dysk Google ↗
@@ -618,32 +650,35 @@
         </div>
 
         <div
-          class="p-6 flex-1 overflow-y-auto modal-scrollbar space-y-2"
+          class="p-5 sm:p-6 flex-1 overflow-y-auto modal-scrollbar space-y-2"
           :class="isDark ? 'bg-[#0b1120]/60' : 'bg-[#f8fafc]'"
         >
-          <div v-if="caseState.loading || caseState.uploading" class="py-12 text-center text-xs font-bold text-slate-400 animate-pulse">
-            {{ caseState.uploading ? 'Przesyłanie pliku do Teczki Sprawy na Dysku Google...' : 'Pobieranie zawartości teczki z Dysku Google...' }}
+          <div v-if="caseState.loading && displayedOfferCaseFiles.length === 0" class="py-12 text-center text-xs font-bold text-slate-400 animate-pulse">
+            Pobieranie zawartości teczki z Dysku Google...
           </div>
 
           <div v-else-if="caseState.error" class="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-bold text-rose-500">
             {{ caseState.error }}
           </div>
 
-          <div v-else-if="caseState.files.length === 0" class="py-12 text-center text-xs font-bold text-slate-400">
-            Teczka sprawy jest jeszcze pusta.
+          <div v-else-if="displayedOfferCaseFiles.length === 0" class="py-12 text-center space-y-1">
+            <div class="text-xs font-black uppercase tracking-wider text-slate-400">Teczka oferty jest pusta</div>
+            <div class="text-[11px] font-medium text-slate-400">
+              Upuść tutaj plik PDF (zostanie odczytany jako Oferta), kliknij „+ Dodaj Ofertę (PDF)” lub wklej zrzut ekranu (Ctrl+V).
+            </div>
           </div>
 
           <div
             v-else
-            v-for="f in caseState.files"
+            v-for="f in displayedOfferCaseFiles"
             :key="f.id"
             class="p-3 rounded-2xl border flex items-center justify-between gap-3 transition-colors"
             :class="isDark ? 'bg-slate-900 border-slate-800 hover:border-slate-700' : 'bg-white border-slate-200 hover:border-slate-300'"
           >
             <div class="flex items-center gap-3 min-w-0">
               <img
-                v-if="f.thumbUrl"
-                :src="f.thumbUrl"
+                v-if="f.thumbSrc"
+                :src="f.thumbSrc"
                 alt=""
                 class="w-10 h-10 rounded-lg object-cover border shrink-0"
                 :class="isDark ? 'border-slate-700' : 'border-slate-200'"
@@ -663,26 +698,42 @@
                   :href="f.url"
                   target="_blank"
                   rel="noopener noreferrer"
+                  @click="openDocUrlSafe(f.url, $event)"
                   class="font-extrabold text-xs truncate block transition-colors"
                   :class="isDark ? 'text-slate-100 hover:text-white' : 'text-slate-800 hover:text-slate-950'"
                 >
                   {{ f.name }}
                 </a>
-                <div class="text-[10px] font-semibold text-slate-400 mt-0.5">
-                  {{ f.category }} • {{ f.updated || '-' }}
+                <div class="text-[10px] font-semibold text-slate-400 mt-0.5 flex items-center gap-1.5">
+                  <span>{{ f.category }}</span>
+                  <span>•</span>
+                  <span v-if="f.isOptimistic" class="text-sky-500 font-bold animate-pulse">Zapis w tle (dostępny od razu)</span>
+                  <span v-else>{{ f.updated || '-' }}</span>
                 </div>
               </div>
             </div>
 
-            <a
-              :href="f.url"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="px-3 py-1.5 rounded-xl border text-[10px] font-black uppercase shrink-0 transition-colors"
-              :class="isDark ? 'border-slate-700 text-slate-200 hover:bg-slate-800' : 'border-slate-200 text-slate-700 hover:bg-slate-50'"
-            >
-              Otwórz
-            </a>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <a
+                :href="f.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                @click="openDocUrlSafe(f.url, $event)"
+                class="px-3 py-1.5 rounded-xl border text-[10px] font-black uppercase transition-colors"
+                :class="isDark ? 'border-slate-700 text-slate-200 hover:bg-slate-800' : 'border-slate-200 text-slate-700 hover:bg-slate-50'"
+              >
+                Otwórz
+              </a>
+              <button
+                v-if="canDeleteRecords && !f.isOptimistic"
+                type="button"
+                @click="removeOfferCaseFile(f)"
+                class="px-2.5 py-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-600 text-rose-500 hover:text-white text-[10px] font-black uppercase cursor-pointer transition-colors"
+                title="Usuń plik z Teczki Oferty (przenieś do _ARCHIWUM_USUNIETE)"
+              >
+                Usuń
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -698,7 +749,14 @@ import { useSettingsStore } from '../stores/useSettingsStore'
 import { useStationsStore } from '../stores/useStationsStore'
 import { useGroupTicketsStore } from '../stores/useGroupTicketsStore'
 import { useTheme } from '../composables/useTheme'
-import { useModalIntelligence, isNoBillingExceptionSelected } from '../composables/useModalIntelligence'
+import {
+  useModalIntelligence,
+  isNoBillingExceptionSelected,
+  caseFolderSyncVersion,
+  mergeServerAndOptimisticCaseFiles,
+  removeOptimisticCaseFile,
+  enqueueSyncTask
+} from '../composables/useModalIntelligence'
 
 const DRAFT_QUICK_SCOPES = [
   'Wymiana przewodu CCS2',
@@ -730,6 +788,7 @@ const stationsStore = useStationsStore()
 const gtStore = useGroupTicketsStore()
 const { isDark, primaryColor } = useTheme()
 const {
+  canDeleteRecords,
   ensureReferenceData,
   chargerModelSuggestions,
   suggestClients,
@@ -1129,12 +1188,13 @@ const confirmMergeOffer = async () => {
   }
 }
 
-// 3. Teczka Sprawy Oferty
+// 3. Teczka Sprawy Oferty (0 ms + FIFO + Auto PDF = [OFERTA])
 const caseFileInputRef = ref(null)
-const pendingUploadTag = ref('[DIAGNOZA]')
+const offerPdfQuickInputRef = ref(null)
+const offerCaseUploadCategory = ref('[AUTO]')
+const isOfferCaseDragOver = ref(false)
 const caseState = ref({
   loading: false,
-  uploading: false,
   error: '',
   folderName: '',
   folderUrl: '',
@@ -1142,13 +1202,62 @@ const caseState = ref({
   files: []
 })
 
+const offerCaseKeys = computed(() => {
+  if (!props.caseOffer) return []
+  const tTokens = String(props.caseOffer.ticket_ids || '')
+    .split(/[,;\s]+/)
+    .map(s => s.replace(/^#/, '').trim())
+    .filter(Boolean)
+  return [props.caseOffer.id, ...tTokens].filter(Boolean)
+})
+
+const resolveOfferCaseFileCategory = (f) => {
+  const cat = String(f?.category || '').toUpperCase()
+  if (['OFERTA', 'RAPORT', 'DIAGNOZA', 'INNE'].includes(cat)) return cat
+  const tag = String(f?.categoryTag || f?.name || '').toUpperCase()
+  if (tag.includes('[OFERTA') || tag.includes('OFERTA') || tag.includes('OES')) return 'OFERTA'
+  if (tag.includes('[RAPORT') || tag.includes('RAPORT') || tag.includes('PROTOK')) return 'RAPORT'
+  if (tag.includes('[DIAGNOZ') || String(f?.mimeType || '').startsWith('image/')) return 'DIAGNOZA'
+  return 'INNE'
+}
+
+const displayedOfferCaseFiles = computed(() => {
+  void caseFolderSyncVersion.value
+  const merged = mergeServerAndOptimisticCaseFiles(offerCaseKeys.value, caseState.value.files || [])
+  return merged.map(f => ({
+    ...f,
+    category: resolveOfferCaseFileCategory(f),
+    thumbSrc: f.thumbUrl || (String(f.thumbnailUrl || '').startsWith('data:') ? f.thumbnailUrl : '')
+  }))
+})
+
+const openDocUrlSafe = (url, event) => {
+  const raw = String(url || '').trim()
+  if (!raw || raw === '#generating-pdf') {
+    if (event) event.preventDefault()
+    return
+  }
+  if (!raw.startsWith('data:')) return
+  if (event) event.preventDefault()
+  try {
+    const parts = raw.split(',')
+    const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'application/pdf'
+    const bin = atob(parts[1] || '')
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    const blobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }))
+    window.open(blobUrl, '_blank', 'noopener')
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000)
+  } catch (_) {}
+}
+
 watch(
   () => [props.showCaseFolder, props.caseOffer?.id],
   async ([isOpen, offId]) => {
     if (!isOpen || !offId) return
+    offerCaseUploadCategory.value = '[AUTO]'
     caseState.value = {
       loading: true,
-      uploading: false,
       error: '',
       folderName: '',
       folderUrl: '',
@@ -1168,42 +1277,146 @@ watch(
   }
 )
 
-const triggerCaseUpload = (tag) => {
-  pendingUploadTag.value = tag
+const triggerQuickOfferPdfInFolder = () => {
+  if (offerPdfQuickInputRef.value) {
+    offerPdfQuickInputRef.value.value = ''
+    offerPdfQuickInputRef.value.click()
+  }
+}
+
+const triggerCaseUpload = () => {
   if (caseFileInputRef.value) {
     caseFileInputRef.value.value = ''
     caseFileInputRef.value.click()
   }
 }
 
-const onCaseFileSelected = (e) => {
-  const file = e.target.files?.[0]
-  if (!file || !props.caseOffer) return
+const readLocalFileAsDataUrl = (file) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = (ev) => resolve(String(ev.target?.result || ''))
+    reader.onerror = (err) => reject(err)
+    reader.readAsDataURL(file)
+  })
 
-  caseState.value.uploading = true
+const uploadFilesToOfferCase = async (filesList, forcedTag = '') => {
+  const arr = Array.from(filesList || []).filter(Boolean)
+  if (!props.caseOffer || arr.length === 0) return
+
   caseState.value.error = ''
+  const chosenCat = forcedTag || offerCaseUploadCategory.value || '[AUTO]'
+  let attachedOfferName = ''
 
-  const reader = new FileReader()
-  reader.onload = async (ev) => {
-    const res = await store.uploadFileToOfferFolder({
-      offerId: props.caseOffer.id,
-      fileName: file.name,
-      mimeType: file.type || 'application/octet-stream',
-      base64Data: ev.target.result,
-      categoryTag: pendingUploadTag.value
-    })
-    caseState.value.uploading = false
-    if (res && res.success) {
-      caseState.value.folderName = res.folderName || caseState.value.folderName
-      caseState.value.folderUrl = res.folderUrl || caseState.value.folderUrl
-      caseState.value.ofertyFolderUrl = res.ofertyFolderUrl || caseState.value.ofertyFolderUrl
-      caseState.value.files = res.files || []
-      emit('notify', 'Wgrano plik do Teczki Sprawy!')
+  for (const file of arr) {
+    const isPdf = String(file.type || '').toLowerCase().includes('pdf') || /\.pdf$/i.test(file.name)
+    const treatAsOfferPdf = isPdf && (chosenCat === '[AUTO]' || chosenCat === '[OFERTA]')
+
+    if (treatAsOfferPdf) {
+      attachedOfferName = file.name
+      await store.attachOfferPdfFromFile({
+        file,
+        offerId: props.caseOffer.id
+      })
     } else {
-      caseState.value.error = res?.error || 'Błąd podczas zapisywania pliku na Dysku Google.'
+      const dataUrl = await readLocalFileAsDataUrl(file)
+      const res = await store.uploadFileToOfferFolder({
+        offerId: props.caseOffer.id,
+        fileName: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        base64Data: dataUrl,
+        categoryTag: chosenCat,
+        explicitCategory: chosenCat !== '[AUTO]'
+      })
+      if (res && Array.isArray(res.files)) {
+        caseState.value.files = res.files
+      }
     }
   }
-  reader.readAsDataURL(file)
+
+  emit(
+    'notify',
+    attachedOfferName
+      ? `Dodano ofertę PDF (${attachedOfferName}) — zapis na Dysku w tle!`
+      : `Dodano pliki (${arr.length}) do Teczki Oferty — zapis w tle!`
+  )
+}
+
+const onQuickOfferPdfSelected = async (e) => {
+  const files = Array.from(e.target?.files || [])
+  if (e.target) e.target.value = ''
+  await uploadFilesToOfferCase(files, '[OFERTA]')
+}
+
+const onCaseFileSelected = async (e) => {
+  const files = Array.from(e.target?.files || [])
+  if (e.target) e.target.value = ''
+  await uploadFilesToOfferCase(files)
+}
+
+const handleOfferCaseDrop = async (e) => {
+  isOfferCaseDragOver.value = false
+  const files = Array.from(e.dataTransfer?.files || [])
+  await uploadFilesToOfferCase(files)
+}
+
+const handleOfferCasePaste = async (e) => {
+  const items = e.clipboardData?.items
+  if (!items) return
+  const pasted = []
+  for (let i = 0; i < items.length; i++) {
+    if (items[i].kind === 'file') {
+      const f = items[i].getAsFile()
+      if (f) pasted.push(f)
+    }
+  }
+  if (pasted.length > 0) await uploadFilesToOfferCase(pasted)
+}
+
+const removeOfferCaseFile = (file) => {
+  if (!canDeleteRecords.value || !props.caseOffer || !file) return
+  const targetOffer = props.caseOffer
+  const prevFiles = [...caseState.value.files]
+  const prevPdfUrl = targetOffer.pdf_url
+  const prevPdfName = targetOffer.pdf_name
+
+  caseState.value.files = prevFiles.filter(x => x.id !== file.id && x.url !== file.url)
+  removeOptimisticCaseFile(offerCaseKeys.value, file.id)
+
+  if (targetOffer.pdf_url && (targetOffer.pdf_url === file.url || (file.id && String(targetOffer.pdf_url).includes(file.id)))) {
+    targetOffer.pdf_url = ''
+    targetOffer.pdf_name = ''
+  }
+  emit('notify', `Usunięto plik "${file.name}" z Teczki Oferty!`)
+
+  if (typeof google === 'undefined' || !google.script?.run?.archiveFileInCaseFolder) return
+
+  const firstTicket = String(targetOffer.ticket_ids || '').split(/[,;\s]+/).map(s => s.replace(/^#/, '').trim()).filter(Boolean)[0] || targetOffer.id
+  enqueueSyncTask('case_files', () =>
+    new Promise((resolve, reject) => {
+      google.script.run
+        .withSuccessHandler((raw) => {
+          const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw
+          if (parsed && parsed.success === false) reject(new Error(parsed.error || 'Błąd usuwania pliku'))
+          else resolve(parsed)
+        })
+        .withFailureHandler(reject)
+        .archiveFileInCaseFolder({
+          ticketId: firstTicket,
+          internalId: targetOffer.id,
+          qpId: String(targetOffer.station_qp || '').split(/[\n,;]+/)[0]?.trim() || '',
+          module: targetOffer.ticket_module || 'ekoen',
+          fileId: file.id,
+          fileUrl: file.url || ''
+        })
+    }),
+  {
+    onRollback: () => {
+      caseState.value.files = prevFiles
+      targetOffer.pdf_url = prevPdfUrl
+      targetOffer.pdf_name = prevPdfName
+      emit('notify', 'Błąd usuwania pliku na Dysku Google — przywrócono wpis.')
+    }
+  })
 }
 
 const closeTopAuxModal = () => {

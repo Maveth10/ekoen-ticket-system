@@ -3407,6 +3407,11 @@ const validateForm = () => {
     activeCreatorStep.value = 'REPORT'
     return false
   }
+  if (form.value.techPin.trim() && pinStatus.value === 'INVALID') {
+    validationBanner.value = pinErrorMsg.value || 'Wprowadzony kod PIN technika jest nieprawidłowy.'
+    activeCreatorStep.value = 'REPORT'
+    return false
+  }
   return true
 }
 
@@ -3485,6 +3490,9 @@ const broadcastReportAndSettlementInstant = ({ pdfUrl, settlementStatus, amountL
   }
 
   patchTicketArr(ticketsStore.tickets)
+  patchTicketArr(ticketsStore.moduleMemory?.axon)
+  patchTicketArr(ticketsStore.moduleMemory?.ekoen)
+  patchTicketArr(ticketsStore.moduleMemory?.historia)
   patchTicketArr(scheduleStore.tickets)
 
   if (pdfUrl) {
@@ -3709,23 +3717,46 @@ const handleCommitAndSave = async () => {
 
   if (previewBase64.value) {
     payload.preGeneratedBase64 = previewBase64.value
-  } else {
-    const prev = await store.previewReportPdf(payload)
-    if (prev && prev.success && prev.base64) {
-      previewBase64.value = prev.base64
-      payload.preGeneratedBase64 = prev.base64
-    } else if (!prev?.isDevLocal) {
-      validationBanner.value = prev?.message || 'Błąd podczas generowania pliku PDF.'
-      return
-    }
   }
 
-  const commitRes = await store.commitReportPdf(payload)
+  const savedOrderRefs = [form.value.orderId, form.value.ekoId, form.value.manualOrderId, form.value.internalTicketId]
+    .filter(Boolean)
+    .map(r => String(r).replace(/^#/, '').toLowerCase())
+
+  // 0 ms: natychmiastowa rejestracja raportu w tabeli i Teczce Sprawy, a zapis na Google Drive leci w kolejce FIFO
+  const commitRes = await store.commitReportPdf(payload, {
+    onCommittedInBackground: (driveRes) => {
+      if (!driveRes?.pdfUrl) return
+      ;[
+        ticketsStore.tickets,
+        ticketsStore.moduleMemory?.axon,
+        ticketsStore.moduleMemory?.ekoen,
+        ticketsStore.moduleMemory?.historia,
+        scheduleStore.tickets
+      ].forEach(arr => {
+        if (!Array.isArray(arr)) return
+        arr.forEach(item => {
+          const hit = [item.id, item.ticket_code, item.ticket_number, item.ekoen_code, item.t_id, item.t_code]
+            .filter(Boolean)
+            .some(k => savedOrderRefs.includes(String(k).replace(/^#/, '').toLowerCase()))
+          if (hit) {
+            item.report_url = driveRes.pdfUrl
+            if (driveRes.folderUrl) item.attachments_url = driveRes.folderUrl
+          }
+        })
+      })
+      ticketsStore.persistModuleCache?.(ticketsStore.activeModule, ticketsStore.tickets)
+      ;(billingsStore.billings || []).forEach(b => {
+        const hit = [b.id, b.ticket_id, b.ticket_code]
+          .filter(Boolean)
+          .some(k => savedOrderRefs.includes(String(k).replace(/^#/, '').toLowerCase()))
+        if (hit) b.report_url = driveRes.pdfUrl
+      })
+    }
+  })
+
   if (commitRes && commitRes.success) {
     persistDraftForSettlementModal(commitRes.pdfUrl || '')
-    if (previewBase64.value) {
-      triggerBrowserDownload(previewBase64.value, commitRes.fileName)
-    }
 
     let settlementRes = null
     if (alsoSaveSettlementOnCommit.value && !settlementSavedDone.value) {

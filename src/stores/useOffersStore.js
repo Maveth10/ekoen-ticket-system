@@ -6,7 +6,14 @@ import { useTicketsStore } from './useTicketsStore'
 import { useGroupTicketsStore } from './useGroupTicketsStore'
 import { useScheduleStore } from './useScheduleStore'
 import { useStationsStore } from './useStationsStore'
-import { enqueueSyncTask, isChannelBusy, setSystemDictionaries } from '../composables/useModalIntelligence'
+import {
+  enqueueSyncTask,
+  isChannelBusy,
+  setSystemDictionaries,
+  registerCaseFileInstant,
+  removeOptimisticCaseFile,
+  inferSmartCaseCategoryTag
+} from '../composables/useModalIntelligence'
 import { formatAccountName } from '../composables/userFormat'
 import {
   parseOfferSnapshotSafe,
@@ -97,6 +104,7 @@ export const isOfferDraft = (o) => {
   const stEx = String(o.status_exec || '').trim().toUpperCase()
   if (stOff === 'ANULOWANE' || stEx === 'ANULOWANE') return false
   if (stOff === 'PRZYGOTOWANIE') return true
+  if (o.pdf_url || o.pdf_name) return false
   if (!hasOfficialOesNumber(o) && (Number(o.total_netto) || 0) <= 0 && stOff !== 'ZAAKCEPTOWANA' && stOff !== 'OCZEKUJE NA AKCEPTACJE') {
     return true
   }
@@ -744,7 +752,8 @@ export const useOffersStore = defineStore('offers', () => {
       snapshot: null,
       versions: [],
       current_version_no: 1,
-      pdf_url: '',
+      pdf_url: fullPayload.pdf_url || '',
+      pdf_name: fullPayload.pdf_name || '',
       folder_id: '',
       requested_by: fullPayload.requested_by,
       author: fullPayload.author || fullPayload.requested_by,
@@ -822,6 +831,7 @@ export const useOffersStore = defineStore('offers', () => {
         status_billing: 'NIEROZLICZONE',
         is_flagged: false,
         pdf_url: '',
+        pdf_name: '',
         folder_id: '',
         linkedTickets: [],
         scheduledVisits: [],
@@ -843,24 +853,21 @@ export const useOffersStore = defineStore('offers', () => {
       updated_at: new Date().toISOString()
     }
 
-    // WERSJONOWANIE: jeśli edytujemy istniejącą już wycenę i zmieniły się jakiekolwiek dane merytoryczne -> odkładamy poprzednią wersję!
+    // WERSJONOWANIE NA ŻĄDANIE: nową wersję tworzymy wyłącznie wtedy, gdy użytkownik jawnie włączył "+ Nowa wersja" (createNewVersion === true)
     let newlyArchivedVersion = null
     const existingVersions = Array.isArray(prevSnapshotCopy?.versions) ? [...prevSnapshotCopy.versions] : []
 
-    if (prevSnapshotCopy && isAlreadyInitializedOffer(prevSnapshotCopy)) {
-      const diffCheck = computeOfferVersionDiff(nextCandidate, prevSnapshotCopy)
-      if (diffCheck.hasDiff) {
-        const nextVerNo = existingVersions.length > 0
-          ? Math.max(...existingVersions.map(v => Number(v.version_no) || 1)) + 1
-          : 1
-        newlyArchivedVersion = buildArchivedVersionRecord(
-          prevSnapshotCopy,
-          nextVerNo,
-          enriched.author,
-          nextCandidate
-        )
-        existingVersions.unshift(newlyArchivedVersion)
-      }
+    if (Boolean(enriched.createNewVersion) && prevSnapshotCopy && isAlreadyInitializedOffer(prevSnapshotCopy)) {
+      const nextVerNo = existingVersions.length > 0
+        ? Math.max(...existingVersions.map(v => Number(v.version_no) || 1)) + 1
+        : 1
+      newlyArchivedVersion = buildArchivedVersionRecord(
+        prevSnapshotCopy,
+        nextVerNo,
+        enriched.author,
+        nextCandidate
+      )
+      existingVersions.unshift(newlyArchivedVersion)
     }
 
     nextCandidate.versions = existingVersions
@@ -885,7 +892,7 @@ export const useOffersStore = defineStore('offers', () => {
     }
   }
 
-  // 2. ZAPIS OFERTY BEZ PDF (0 ms UI + WERSJONOWANIE + KOLEJKA FIFO)
+  // 2. ZAPIS OFERTY BEZ PDF (0 ms UI + WERSJONOWANIE NA ŻĄDANIE + KOLEJKA FIFO)
   const saveOffer = async (payload) => {
     if (!auth.offerPermissions.canEdit) {
       return { success: false, error: 'Brak uprawnień do zapisu oferty.' }
@@ -900,7 +907,7 @@ export const useOffersStore = defineStore('offers', () => {
 
     if (!isGasEnv()) {
       persistDevCache()
-      return { success: true, id: recId, offer_number: merged.offer_number }
+      return { success: true, id: recId, offer_number: merged.offer_number, versionCreated: Boolean(newlyArchivedVersion) }
     }
 
     activeWriteJobs++
@@ -944,7 +951,7 @@ export const useOffersStore = defineStore('offers', () => {
       scheduleSilentReconcile()
     })
 
-    return { success: true, id: recId, offer_number: merged.offer_number }
+    return { success: true, id: recId, offer_number: merged.offer_number, versionCreated: Boolean(newlyArchivedVersion) }
   }
 
   // 3. EDYCJA KOMÓRKI W TABELI (0 ms UI + WERSJONOWANIE ZMIAN KWOT/DANYCH + KOLEJKA FIFO)
@@ -1000,30 +1007,9 @@ export const useOffersStore = defineStore('offers', () => {
       }
     }
 
-    // Jeśli w tabeli zmieniono kwotę netto, klienta lub stację na istniejącej ofercie -> zapisujemy poprzednią wersję (z grupowaniem szybkich edycji 25s)
+    // Szybkie poprawki w komórkach tabeli nadpisują bieżący rekord bez cichego tworzenia nowych wersji
     let inlineArchivedVersion = null
-    if (VERSIONED_INLINE_FIELDS.has(fieldName) && isAlreadyInitializedOffer(prevFullCopy)) {
-      const nowMs = Date.now()
-      const lastInlineMs = lastInlineSnapshotTsByOffer.get(target.id) || 0
-      if (nowMs - lastInlineMs > 25000) {
-        const existingVersions = Array.isArray(prevFullCopy.versions) ? [...prevFullCopy.versions] : []
-        const nextVerNo = existingVersions.length > 0
-          ? Math.max(...existingVersions.map(v => Number(v.version_no) || 1)) + 1
-          : 1
-          inlineArchivedVersion = buildArchivedVersionRecord(
-            prevFullCopy,
-            nextVerNo,
-            formatAccountName(auth.user?.username || auth.user?.email) || 'Biuro EKOEN',
-            target
-          )
-        existingVersions.unshift(inlineArchivedVersion)
-        target.versions = existingVersions
-        target.current_version_no = nextVerNo + 1
-        lastInlineSnapshotTsByOffer.set(target.id, nowMs)
-        persistSingleOfferVersionsLocal(target.id, existingVersions)
-      }
-      target.updated_at = new Date().toISOString()
-    }
+    target.updated_at = new Date().toISOString()
 
     persistProdSnapshot()
 
@@ -1203,10 +1189,30 @@ export const useOffersStore = defineStore('offers', () => {
             }
             if (res.offer_number) hit.offer_number = res.offer_number
             if (res.pdfUrl) hit.pdf_url = res.pdfUrl
+            hit.pdf_name = res.pdfName || hit.pdf_name || (
+              hit.offer_number && hit.offer_number !== '-'
+                ? `${String(hit.offer_number).replace(/[\/\\?%*:|"<>]+/g, '_')}.pdf`
+                : 'Oferta.pdf'
+            )
+            const tKeys = String(hit.ticket_ids || '').split(/[,;\s]+/).map(s => s.replace(/^#/, '').trim()).filter(Boolean)
+            registerCaseFileInstant({
+              keys: [hit.id, recId, ...tKeys],
+              folderUrl: res.folderUrl || '',
+              fileObj: {
+                id: `pdf_gen_${hit.id}`,
+                name: `[OFERTA] ${hit.pdf_name}`,
+                rawName: hit.pdf_name,
+                mimeType: 'application/pdf',
+                categoryTag: '[OFERTA]',
+                url: res.pdfUrl || hit.pdf_url,
+                previewUrl: res.pdfUrl || hit.pdf_url,
+                isOptimistic: false
+              }
+            })
             persistProdSnapshot()
           }
         }
-        return res
+        return res ? { ...res, versionCreated: Boolean(newlyArchivedVersion) } : res
       } finally {
         activeWriteJobs = Math.max(0, activeWriteJobs - 1)
         scheduleSilentReconcile()
@@ -1265,27 +1271,8 @@ export const useOffersStore = defineStore('offers', () => {
       }
     }
 
-    // Zapis wersji sprzed dołączenia nowego zgłoszenia/stacji do oferty OES
+    // Dołączenie szkicu/zgłoszenia aktualizuje zakres oferty bez wymuszania nowej wersji
     let mergeArchivedVersion = null
-    if (isAlreadyInitializedOffer(prevTarget)) {
-      const diff = computeOfferVersionDiff(target, prevTarget)
-      if (diff.hasDiff) {
-        const existingVersions = Array.isArray(prevTarget.versions) ? [...prevTarget.versions] : []
-        const nextVerNo = existingVersions.length > 0
-          ? Math.max(...existingVersions.map(v => Number(v.version_no) || 1)) + 1
-          : 1
-          mergeArchivedVersion = buildArchivedVersionRecord(
-            prevTarget,
-            nextVerNo,
-            formatAccountName(auth.user?.username || auth.user?.email) || 'Biuro EKOEN',
-            target
-          )
-        existingVersions.unshift(mergeArchivedVersion)
-        target.versions = existingVersions
-        target.current_version_no = nextVerNo + 1
-        persistSingleOfferVersionsLocal(target.id, existingVersions)
-      }
-    }
 
     draft.status_offer = 'ANULOWANE'
     draft.status_exec = 'ANULOWANE'
@@ -1328,71 +1315,187 @@ export const useOffersStore = defineStore('offers', () => {
     if (!auth.offerPermissions.canEdit) {
       return { success: false, error: 'Brak uprawnień do wysyłania zleceń.' }
     }
-    isSaving.value = true
-    try {
-      const target = offers.value.find(o => o.id === offerId || o.id === resolveOfferId(offerId))
-      const gtStore = useGroupTicketsStore()
+    const target = offers.value.find(o => o.id === offerId || o.id === resolveOfferId(offerId))
+    if (!target) return { success: false, error: 'Nie znaleziono oferty.' }
 
-      if (!isGasEnv()) {
-        if (!target) return { success: false, error: 'Nie znaleziono oferty.' }
-        const pairs = extractOfferStationsPairs(target)
-        if (pairs.length > 1) {
-          const gtRes = await gtStore.createGroupAction({
-            title: target.project_name || `Realizacja oferty ${target.offer_number !== '-' ? target.offer_number : target.client_name}`,
-            action_type: 'OFERTA',
-            client_name: target.client_name || 'EKOEN',
-            description: target.description || '',
-            notes: target.internal_notes || '',
-            stations: pairs.map((p, idx) => ({
-              station_qp: p.qp || `OBIEKT-${idx + 1}`,
-              city: p.location || '',
-              model: p.model || ''
-            }))
-          })
-          const gtCode = gtRes?.group?.gt_number || 'GT-001'
-          target.ticket_ids = [target.ticket_ids, gtCode].filter(Boolean).join(', ')
-          target.ticket_module = 'gt'
-          if (target.status_exec === 'OCZEKUJE') target.status_exec = 'W TOKU'
-          persistDevCache()
-          return { success: true, isGroupTicket: true, ticketNumber: gtCode, gtNumber: gtCode, message: `Utworzono Akcję Grupową ${gtCode} (${pairs.length} stacji)!` }
-        }
-        const rawFirstQp = cleanInlineStationLine(String(target.station_qp || '').split(/[\n,;]+/)[0]).toUpperCase()
-        const validPrefix = /^(?:QP|ST)-\d+/.test(rawFirstQp) ? rawFirstQp.split('-').slice(0, 2).join('-') : 'BEZ-QP'
-        const fakeCode = `${validPrefix}-001`
-        target.ticket_ids = [target.ticket_ids, fakeCode].filter(Boolean).join(', ')
-        if (target.status_exec === 'OCZEKUJE') target.status_exec = 'W TOKU'
-        persistDevCache()
-        return { success: true, isGroupTicket: false, ticketNumber: fakeCode, message: `Przypisano zlecenie ${fakeCode}` }
+    const gtStore = useGroupTicketsStore()
+    const tickStore = useTicketsStore()
+    const schedStore = useScheduleStore()
+    const prevOfferCopy = JSON.parse(JSON.stringify(target))
+    const pairs = extractOfferStationsPairs(target)
+    const isMulti = pairs.length > 1
+    const nowIso = new Date().toISOString()
+
+    writeVersion++
+    let predictedCode = ''
+    let tempEntityId = ''
+
+    if (isMulti) {
+      let maxGt = 0
+      ;(gtStore.groups || []).forEach(g => {
+        const m = String(g.gt_number || '').match(/^GT-(\d+)/i)
+        if (m) maxGt = Math.max(maxGt, parseInt(m[1], 10) || 0)
+      })
+      predictedCode = `GT-${String(maxGt + 1).padStart(3, '0')}`
+      tempEntityId = `GT_OPT_${Date.now()}`
+
+      const startIso = nowIso.slice(0, 10)
+      const endDt = new Date()
+      endDt.setMonth(endDt.getMonth() + 1)
+      const endIso = endDt.toISOString().slice(0, 10)
+
+      const optItems = pairs.map((p, idx) => ({
+        id: `GTI_OPT_${Date.now()}_${idx}`,
+        gt_id: tempEntityId,
+        gt_number: predictedCode,
+        item_code: `${predictedCode}/${String(idx + 1).padStart(3, '0')}`,
+        station_qp: (p.qp || `OBIEKT-${idx + 1}`).toUpperCase(),
+        client_name: target.client_name || 'EKOEN',
+        city: p.location || '',
+        street: '',
+        model: p.model || '',
+        technician_id: '',
+        ticket_status: 'Oczekuje na realizację',
+        raw_diagnoza: '',
+        notes: target.internal_notes || '',
+        parts_str: '',
+        attention_status: '',
+        attention_note: '',
+        report_url: '',
+        attachments_url: '',
+        completed_at: '',
+        updated_at: nowIso
+      }))
+
+      gtStore.groups.unshift({
+        id: tempEntityId,
+        gt_number: predictedCode,
+        title: target.project_name || `Realizacja oferty ${target.offer_number !== '-' ? target.offer_number : target.client_name}`,
+        action_type: 'OFERTA',
+        client_name: target.client_name || 'EKOEN',
+        status: 'W REALIZACJI',
+        techs: [],
+        planned_months: 1,
+        start_date: startIso,
+        end_date: endIso,
+        description: target.description || '',
+        notes: target.internal_notes || '',
+        folder_url: '',
+        summary_url: '',
+        author: formatAccountName(auth.user?.email || auth.user?.username) || 'Biuro EKOEN',
+        created_at: nowIso,
+        updated_at: nowIso,
+        items: optItems
+      })
+      target.ticket_module = 'gt'
+    } else {
+      const scopeType = resolveOfferScopeType(target)
+      const firstPair = pairs[0] || { qp: target.station_qp, location: target.station_location, model: '' }
+      const rawQp = scopeType === 'STATION' ? cleanInlineStationLine(firstPair.qp) : ''
+      predictedCode = tickStore.computeNextStationTicketNumber(rawQp || 'BEZ-QP')
+      tempEntityId = `TK_OPT_${Date.now()}`
+
+      const optimisticSingle = {
+        id: tempEntityId,
+        ticket_number: predictedCode,
+        ekoen_code: predictedCode,
+        qp_id: rawQp.toUpperCase(),
+        station_id: rawQp.toUpperCase(),
+        technician_id: '',
+        status: 'NOWE',
+        ticket_status: 'Oczekuje na realizację',
+        category: 'OFERTA',
+        priority: 'OFERTA',
+        title: target.project_name || `Realizacja oferty ${target.offer_number !== '-' ? target.offer_number : target.client_name}`,
+        subject: target.project_name || `Realizacja oferty ${target.offer_number !== '-' ? target.offer_number : target.client_name}`,
+        description: target.description || '',
+        manufacturer: firstPair.model || '',
+        city: firstPair.location || '',
+        street: '',
+        client_name: target.client_name || 'EKOEN',
+        client: target.client_name || 'EKOEN',
+        notes: target.internal_notes || '',
+        wyjatek_przy_zgloszeniu: target.wyjatek_przy_zgloszeniu || '',
+        axon_ticket_id: target.eep_order || '',
+        forwarded_to_axon: target.eep_order ? 'TAK' : '',
+        created_at: nowIso
       }
 
-      activeWriteJobs++
-      try {
-        const res = await enqueueSyncTask('offers', () => runGas('sendOfferToTickets', resolveOfferId(offerId)))
-        if (res?.success && res.ticketNumber && target) {
-          const existingTokens = String(target.ticket_ids || '').split(/[,;\s]+/).map(s => s.trim()).filter(Boolean)
-          if (!existingTokens.some(t => t.toLowerCase() === String(res.ticketNumber).toLowerCase())) {
-            existingTokens.push(res.ticketNumber)
-          }
-          target.ticket_ids = existingTokens.join(', ')
-          if (target.status_exec === 'OCZEKUJE') target.status_exec = 'W TOKU'
-          if (res.isGroupTicket) {
-            target.ticket_module = 'gt'
-            if (res.group && !gtStore.groups.some(g => g.id === res.group.id || g.gt_number === res.group.gt_number)) {
-              gtStore.groups.unshift(res.group)
-            }
-            gtStore.fetchGroupTickets(true)
-          }
-          persistProdSnapshot()
+      if (tickStore.activeModule === 'ekoen') tickStore.tickets.unshift(optimisticSingle)
+      if (Array.isArray(tickStore.moduleMemory.ekoen)) tickStore.moduleMemory.ekoen.unshift(optimisticSingle)
+      if (Array.isArray(schedStore.tickets)) schedStore.tickets.unshift(optimisticSingle)
+      if (!target.ticket_module) target.ticket_module = 'ekoen'
+    }
+
+    const curToks = String(target.ticket_ids || '').split(/[,;\s]+/).map(s => s.trim()).filter(Boolean)
+    if (!curToks.some(t => t.toLowerCase() === predictedCode.toLowerCase())) {
+      curToks.push(predictedCode)
+    }
+    target.ticket_ids = curToks.join(', ')
+    if (target.status_exec === 'OCZEKUJE') target.status_exec = 'W TOKU'
+    target.updated_at = nowIso
+    persistProdSnapshot()
+
+    const optimisticMsg = isMulti
+      ? `Utworzono Akcję Grupową ${predictedCode} (${pairs.length} stacji)!`
+      : `Utworzono zlecenie ${predictedCode}!`
+
+    if (!isGasEnv()) {
+      persistDevCache()
+      return { success: true, isGroupTicket: isMulti, ticketNumber: predictedCode, gtNumber: isMulti ? predictedCode : '', message: optimisticMsg }
+    }
+
+    activeWriteJobs++
+    enqueueSyncTask('offers', async () => {
+      const res = await runGas('sendOfferToTickets', resolveOfferId(offerId))
+      if (res?.success && res.ticketNumber) {
+        if (res.ticketNumber !== predictedCode) {
+          target.ticket_ids = String(target.ticket_ids || '')
+            .split(/[,;\s]+/)
+            .map(tok => tok.toLowerCase() === predictedCode.toLowerCase() ? res.ticketNumber : tok)
+            .filter(Boolean)
+            .join(', ')
         }
-        return res
-      } finally {
-        activeWriteJobs = Math.max(0, activeWriteJobs - 1)
-        scheduleSilentReconcile()
+        if (res.isGroupTicket && res.group) {
+          const gIdx = gtStore.groups.findIndex(g => g.id === tempEntityId)
+          if (gIdx > -1) gtStore.groups.splice(gIdx, 1, res.group)
+          else if (!gtStore.groups.some(g => g.id === res.group.id)) gtStore.groups.unshift(res.group)
+          gtStore.fetchGroupTickets(true)
+        } else {
+          tickStore.fetchTicketsData(true)
+          schedStore.fetchScheduleData?.(true)
+        }
+        persistProdSnapshot()
       }
-    } catch (err) {
-      return { success: false, error: err?.message || String(err) }
-    } finally {
-      isSaving.value = false
+      return res
+    }, {
+      onRollback: () => {
+        writeVersion++
+        Object.assign(target, prevOfferCopy)
+        if (isMulti) {
+          gtStore.groups = gtStore.groups.filter(g => g.id !== tempEntityId)
+        } else {
+          tickStore.tickets = tickStore.tickets.filter(t => t.id !== tempEntityId)
+          if (Array.isArray(tickStore.moduleMemory.ekoen)) {
+            tickStore.moduleMemory.ekoen = tickStore.moduleMemory.ekoen.filter(t => t.id !== tempEntityId)
+          }
+          if (Array.isArray(schedStore.tickets)) {
+            schedStore.tickets = schedStore.tickets.filter(t => t.id !== tempEntityId)
+          }
+        }
+        persistProdSnapshot()
+      }
+    }).finally(() => {
+      activeWriteJobs = Math.max(0, activeWriteJobs - 1)
+      scheduleSilentReconcile()
+    })
+
+    return {
+      success: true,
+      isGroupTicket: isMulti,
+      ticketNumber: predictedCode,
+      gtNumber: isMulti ? predictedCode : '',
+      message: optimisticMsg
     }
   }
 
@@ -1506,16 +1609,281 @@ export const useOffersStore = defineStore('offers', () => {
     return await runGas('getOfferCaseFolderContents', resolveOfferId(offerId))
   }
 
-  const uploadFileToOfferFolder = async (payload) => {
-    if (!isGasEnv()) {
-      return { success: false, error: 'Wgrywanie plików na Dysk Google działa w środowisku chmurowym.' }
-    }
-    const res = await runGas('uploadOfferCaseFile', {
-      ...payload,
-      offerId: resolveOfferId(payload.offerId)
+  const readOfferFileAsDataUrl = (file) =>
+    new Promise((resolve, reject) => {
+      if (typeof file?.base64Data === 'string' && file.base64Data) {
+        resolve(file.base64Data.startsWith('data:') ? file.base64Data : `data:${file.mimeType || 'application/pdf'};base64,${file.base64Data}`)
+        return
+      }
+      const reader = new FileReader()
+      reader.onload = (ev) => resolve(String(ev.target?.result || ''))
+      reader.onerror = (err) => reject(err)
+      reader.readAsDataURL(file)
     })
-    if (res && res.success) scheduleSilentReconcile()
-    return res
+
+  // 0 ms + FIFO: wgrywanie pliku do Teczki Oferty (PDF w Teczce Oferty jest automatycznie rozpoznawany jako [OFERTA]!)
+  const uploadFileToOfferFolder = async (payload = {}) => {
+    const fName = String(payload.fileName || 'Dokument.pdf').trim()
+    const fMime = String(payload.mimeType || 'application/octet-stream').trim()
+    const isPdf = fMime.toLowerCase().includes('pdf') || /\.pdf$/i.test(fName)
+    const explicitCat = Boolean(payload.explicitCategory)
+    const effectiveTag = (explicitCat && payload.categoryTag && payload.categoryTag !== '[AUTO]')
+      ? payload.categoryTag
+      : ((isPdf || !payload.categoryTag || payload.categoryTag === '[AUTO]')
+          ? inferSmartCaseCategoryTag(fName, fMime, 'OFFERS')
+          : payload.categoryTag)
+
+    const cleanRawName = fName.replace(/^\[[^\]]+\]\s*/, '').trim() || fName
+    const displayTagName = fName.startsWith('[') ? fName : `${effectiveTag} ${cleanRawName}`
+    const dataUrl = String(payload.base64Data || '').startsWith('data:')
+      ? String(payload.base64Data)
+      : `data:${fMime};base64,${String(payload.base64Data || '')}`
+
+    let target = offers.value.find(o => o.id === payload.offerId || o.id === resolveOfferId(payload.offerId)) || null
+    let wasAutoCreated = false
+    let recId = target ? target.id : (payload.offerId || `OFF_TMP_${Date.now()}_${Math.floor(Math.random() * 1000)}`)
+    const prevTargetCopy = target ? JSON.parse(JSON.stringify(target)) : null
+    const nowIso = new Date().toISOString()
+
+    writeVersion++
+
+    if (!target && payload.autoCreateOffer) {
+      wasAutoCreated = true
+      const authorLabel = formatAccountName(payload.author || auth.user?.username || auth.user?.email) || 'Biuro EKOEN'
+      target = {
+        id: recId,
+        offer_number: payload.offer_number || '-',
+        seq_num: 0,
+        offer_date: today.value,
+        monthKey: today.value.slice(0, 7),
+        valid_until: '14 dni',
+        status_offer: 'OCZEKUJE NA AKCEPTACJE',
+        status_exec: 'OCZEKUJE',
+        status_billing: 'NIEROZLICZONE',
+        is_collective: Boolean(payload.is_collective),
+        is_flagged: false,
+        client_id: payload.client_id || '',
+        client_name: payload.client_name || 'EKOEN',
+        client_nip: payload.client_nip || '',
+        client_address: payload.client_address || '',
+        client_contact: payload.client_contact || '',
+        scope_type: String(payload.scope_type || 'STATION').toUpperCase(),
+        wyjatek_przy_zgloszeniu: payload.wyjatek_przy_zgloszeniu || '',
+        station_qp: payload.station_qp || '',
+        station_location: payload.station_location || '',
+        ticket_ids: payload.ticket_ids || '',
+        ticket_module: payload.ticket_module || 'ekoen',
+        eep_order: payload.eep_order || '',
+        project_name: payload.project_name || cleanRawName.replace(/\.pdf$/i, ''),
+        description: payload.description || '',
+        internal_notes: payload.internal_notes || '',
+        total_netto: Number(payload.total_netto) || 0,
+        amountStr: formatPlnStr(Number(payload.total_netto) || 0),
+        snapshot: null,
+        versions: [],
+        current_version_no: 1,
+        pdf_url: '',
+        pdf_name: '',
+        folder_id: '',
+        requested_by: authorLabel,
+        author: authorLabel,
+        created_at: nowIso,
+        updated_at: nowIso,
+        linkedTickets: [],
+        scheduledVisits: [],
+        visitReports: [],
+        hasReport: false,
+        settlementText: ''
+      }
+      offers.value.unshift(target)
+    }
+
+    if (target && effectiveTag === '[OFERTA]' && isPdf && payload.setAsOfferPdf !== false) {
+      target.pdf_url = dataUrl
+      target.pdf_name = cleanRawName
+      if ((!target.status_offer || target.status_offer === 'PRZYGOTOWANIE') && !payload.keepDraftStatus) {
+        target.status_offer = 'OCZEKUJE NA AKCEPTACJE'
+      }
+      target.updated_at = nowIso
+    }
+    persistProdSnapshot()
+
+    const ticketTokens = String(target?.ticket_ids || payload.ticket_ids || '')
+      .split(/[,;\s]+/)
+      .map(s => s.replace(/^#/, '').trim())
+      .filter(Boolean)
+    const caseKeys = [recId, resolveOfferId(recId), ...ticketTokens].filter(Boolean)
+    const tempFileId = `opt_off_f_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+
+    const optFileEntry = registerCaseFileInstant({
+      keys: caseKeys,
+      fileObj: {
+        id: tempFileId,
+        name: displayTagName,
+        rawName: cleanRawName,
+        mimeType: fMime,
+        categoryTag: effectiveTag,
+        url: dataUrl,
+        previewUrl: dataUrl,
+        thumbnailUrl: fMime.startsWith('image/') ? dataUrl : '',
+        isOptimistic: true
+      }
+    })
+
+    if (!isGasEnv()) {
+      persistDevCache()
+      return {
+        success: true,
+        offerId: recId,
+        pdfUrl: target?.pdf_url || dataUrl,
+        pdfName: cleanRawName,
+        uploadedFile: optFileEntry
+      }
+    }
+
+    activeWriteJobs++
+    enqueueSyncTask('offers', async () => {
+      const res = await runGas('uploadOfferCaseFile', {
+        ...payload,
+        offerId: resolveOfferId(recId),
+        autoCreateOffer: wasAutoCreated || Boolean(payload.autoCreateOffer),
+        categoryTag: effectiveTag,
+        explicitCategory: explicitCat,
+        fileName: fName,
+        mimeType: fMime,
+        base64Data: dataUrl
+      })
+
+      if (res?.success) {
+        const finalOfferId = res.offerId || resolveOfferId(recId)
+        const hit = offers.value.find(o => o.id === recId || o.id === finalOfferId)
+        if (hit) {
+          if (finalOfferId && finalOfferId !== recId) {
+            idAliasMap.set(recId, finalOfferId)
+            hit.id = finalOfferId
+            caseKeys.push(finalOfferId)
+          }
+          if (res.pdfUrl && effectiveTag === '[OFERTA]') hit.pdf_url = res.pdfUrl
+          if (res.pdfName && effectiveTag === '[OFERTA]') hit.pdf_name = res.pdfName
+          if (res.statusOffer) hit.status_offer = res.statusOffer
+          persistProdSnapshot()
+        }
+
+        registerCaseFileInstant({
+          keys: caseKeys,
+          folderUrl: res.ofertyFolderUrl || res.folderUrl || '',
+          replaceTempId: tempFileId,
+          fileObj: {
+            ...(res.uploadedFile || {}),
+            id: res.uploadedFile?.id || tempFileId,
+            name: res.uploadedFile?.name || displayTagName,
+            rawName: cleanRawName,
+            mimeType: fMime,
+            categoryTag: effectiveTag,
+            url: res.pdfUrl || res.uploadedFile?.url || dataUrl,
+            previewUrl: dataUrl,
+            isOptimistic: false
+          }
+        })
+      }
+      return res
+    }, {
+      onRollback: () => {
+        writeVersion++
+        removeOptimisticCaseFile(caseKeys, tempFileId)
+        if (wasAutoCreated) {
+          offers.value = offers.value.filter(o => o.id !== recId)
+        } else if (prevTargetCopy) {
+          const idx = offers.value.findIndex(o => o.id === recId || o.id === resolveOfferId(recId))
+          if (idx > -1) offers.value[idx] = prevTargetCopy
+        }
+        persistProdSnapshot()
+      }
+    }).finally(() => {
+      activeWriteJobs = Math.max(0, activeWriteJobs - 1)
+      scheduleSilentReconcile()
+    })
+
+    return {
+      success: true,
+      offerId: recId,
+      pdfUrl: dataUrl,
+      pdfName: cleanRawName,
+      uploadedFile: optFileEntry
+    }
+  }
+
+  // Błyskawiczne "+ Dodaj ofertę (PDF)" z dysku — działa dla istniejącej oferty, szkicu lub bezpośrednio na zleceniu EKOEN / Akcji GT
+  const attachOfferPdfFromFile = async ({
+    file,
+    offerId = '',
+    ticket = null,
+    displayCode = '',
+    prefill = null,
+    forceNewOffer = false
+  } = {}) => {
+    if (!file) return { success: false, error: 'Wybierz plik PDF oferty.' }
+    const dataUrl = await readOfferFileAsDataUrl(file)
+
+    let targetOfferId = offerId
+    let autoCreate = false
+    let meta = { ...(prefill || {}) }
+
+    if (!targetOfferId && ticket && !forceNewOffer) {
+      const tKeys = [
+        displayCode,
+        ticket.ekoen_code,
+        ticket.ticket_number,
+        ticket.gt_number,
+        ticket.item_code,
+        ticket.id
+      ].filter(Boolean)
+      const existingForTicket = getOffersForTicket(tKeys).filter(o => o.status_offer !== 'ANULOWANE')
+      const draftOrFirst = existingForTicket.find(o => isOfferDraft(o) || !o.pdf_url) || existingForTicket[0]
+      if (draftOrFirst) {
+        targetOfferId = draftOrFirst.id
+      }
+    }
+
+    if (!targetOfferId) {
+      autoCreate = true
+      targetOfferId = `OFF_TMP_${Date.now()}_${Math.floor(Math.random() * 1000)}`
+      if (ticket) {
+        const cleanTicketCode = String(
+          displayCode || ticket.gt_number || ticket.ekoen_code || ticket.ticket_number || ticket.id || ''
+        ).replace(/^#/, '').trim()
+        const isGt = Boolean(ticket.gt_number || /^GT-\d+/i.test(cleanTicketCode))
+        const qpVal = isGt
+          ? (Array.isArray(ticket.items) ? ticket.items.map(i => i.station_qp).filter(Boolean).join('\n') : '')
+          : String(ticket.qp_id || ticket.station_id || '').trim()
+        const locVal = isGt
+          ? (Array.isArray(ticket.items) ? ticket.items.map(i => i.city || '-').join('\n') : '')
+          : [ticket.city, ticket.address || ticket.street].filter(Boolean).join(', ')
+
+        meta = {
+          client_name: ticket.client_name || ticket.client || 'EKOEN',
+          station_qp: qpVal,
+          station_location: locVal,
+          ticket_ids: cleanTicketCode,
+          ticket_module: isGt ? 'gt' : 'ekoen',
+          project_name: ticket.title || ticket.subject || String(file.name || '').replace(/\.pdf$/i, ''),
+          description: ticket.description || '',
+          wyjatek_przy_zgloszeniu: ticket.wyjatek_przy_zgloszeniu || '',
+          ...meta
+        }
+      }
+    }
+
+    return await uploadFileToOfferFolder({
+      ...meta,
+      offerId: targetOfferId,
+      autoCreateOffer: autoCreate,
+      categoryTag: '[OFERTA]',
+      setAsOfferPdf: true,
+      fileName: file.name || 'Oferta.pdf',
+      mimeType: file.type || 'application/pdf',
+      base64Data: dataUrl
+    })
   }
 
   const openOfferInPanel = (offerId) => {
@@ -1747,6 +2115,7 @@ export const useOffersStore = defineStore('offers', () => {
     linkTicketToOffer,
     fetchOfferCaseFolder,
     uploadFileToOfferFolder,
+    attachOfferPdfFromFile,
     previewPdf,
     generatePdf,
     getOffersForTicket,

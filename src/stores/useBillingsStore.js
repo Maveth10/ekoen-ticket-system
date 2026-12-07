@@ -1166,7 +1166,9 @@ export const useBillingsStore = defineStore('billings', {
       this.billings = nextList
       this.persistQuickCache()
 
-      // Rozgłoszenie do Zgłoszeń oraz Ofert CPQ w 0 ms (bez czekania na Axon Connect)
+      // Rozgłoszenie do Zgłoszeń oraz Ofert CPQ w 0 ms z pełnym śladem do rollbacku
+      let prevTicketFields = null
+      const prevOfferTexts = []
       try {
         const ticketsStore = useTicketsStore()
         if (Array.isArray(ticketsStore.tickets)) {
@@ -1176,6 +1178,12 @@ export const useBillingsStore = defineStore('billings', {
               .some(k => String(k).replace(/^#/, '').trim().toLowerCase() === keyLow)
           )
           if (tIdx > -1) {
+            prevTicketFields = {
+              id: ticketsStore.tickets[tIdx].id,
+              ticket_status: ticketsStore.tickets[tIdx].ticket_status,
+              settlement_status: ticketsStore.tickets[tIdx].settlement_status,
+              saved_data: ticketsStore.tickets[tIdx].saved_data
+            }
             if (plain.is_deleted) {
               ticketsStore.tickets[tIdx].ticket_status = 'Wykonano'
               ticketsStore.tickets[tIdx].settlement_status = ''
@@ -1190,6 +1198,7 @@ export const useBillingsStore = defineStore('billings', {
                 ? 'Wstępnie rozliczone'
                 : `Rozliczone (${amtStr})`
             }
+            ticketsStore.persistModuleCache?.(ticketsStore.activeModule, ticketsStore.tickets)
           }
         }
 
@@ -1201,6 +1210,7 @@ export const useBillingsStore = defineStore('billings', {
           offersStore.offers.forEach(o => {
             const toks = String(o.ticket_ids || '').toLowerCase().split(/[,;\s]+/).map(x => x.replace(/^#/, '').trim())
             if (toks.includes(keyLow)) {
+              prevOfferTexts.push({ id: o.id, text: o.settlementText })
               o.settlementText = plain.is_deleted
                 ? ''
                 : `W rozliczeniach (${plain.status_rozliczenia || plain.ticket_status}) • ${amtText}`
@@ -1218,6 +1228,23 @@ export const useBillingsStore = defineStore('billings', {
           writeVersion++
           this.billings = prevBillings
           this.persistQuickCache()
+          try {
+            if (prevTicketFields) {
+              const ticketsStore = useTicketsStore()
+              const rIdx = ticketsStore.tickets.findIndex(tk => tk.id === prevTicketFields.id)
+              if (rIdx > -1) {
+                Object.assign(ticketsStore.tickets[rIdx], prevTicketFields)
+                ticketsStore.persistModuleCache?.(ticketsStore.activeModule, ticketsStore.tickets)
+              }
+            }
+            if (prevOfferTexts.length > 0) {
+              const offersStore = useOffersStore()
+              prevOfferTexts.forEach(({ id, text }) => {
+                const hit = (offersStore.offers || []).find(o => o.id === id)
+                if (hit) hit.settlementText = text
+              })
+            }
+          } catch (_) {}
           if (onFailure) onFailure(err)
         }
       }).finally(() => {

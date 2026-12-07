@@ -20,6 +20,7 @@ export const TRACKED_HEADER_FIELDS = [
     paymentTerms: 'Warunki płatności',
     flatRateTerms: 'Klauzula ryczałtu',
     extraNotes: 'Uwagi na PDF',
+    wyjatekPrzyZgloszeniu: 'Wyjątek rozliczeniowy',
     isCollectiveInvoice: 'Faktura zbiorcza',
     warranty: 'Gwarancja',
     discount: 'Rabat',
@@ -35,6 +36,7 @@ export const TRACKED_HEADER_FIELDS = [
     'versions',
     '_revisions',
     'stations',
+    'scopeType',
     'offerNumber',
     'offerDate',
     'validUntil',
@@ -146,13 +148,12 @@ export const TRACKED_HEADER_FIELDS = [
     }
   }
   
-  // Sprawdza czy obiekt był już rzeczywistą ofertą / wyceną (a nie pustą, niewycenioną prośbą z biletu 0 zł)
+  // Tylko oficjalna oferta z nadanym numerem OES (nie szkic roboczy!) kwalifikuje się do odłożenia wersji historycznej
   export const isAlreadyInitializedOffer = (offer) => {
     if (!offer) return false
-    const hasNumber = Boolean(offer.offer_number && offer.offer_number !== '-')
-    const hasSnapshot = Boolean(parseOfferSnapshotSafe(offer.snapshot || offer.snapshot_json))
-    const hasPositiveAmount = (Number(offer.total_netto) || 0) > 0
-    return hasNumber || hasSnapshot || hasPositiveAmount
+    const num = String(offer.offer_number || '').trim()
+    const st = String(offer.status_offer || '').trim().toUpperCase()
+    return Boolean(num && num !== '-' && st !== 'PRZYGOTOWANIE')
   }
   
   const getLineItemSignature = (item, idx) => {

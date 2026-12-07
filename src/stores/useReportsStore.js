@@ -5,7 +5,12 @@ import { useTicketsStore } from './useTicketsStore'
 import { useOffersStore } from './useOffersStore'
 import { useTechniciansStore } from './useTechniciansStore'
 import { useMapStore } from './useMapStore'
-import { enqueueSyncTask } from '../composables/useModalIntelligence'
+import {
+  enqueueSyncTask,
+  isChannelBusy,
+  registerCaseFileInstant,
+  removeOptimisticCaseFile
+} from '../composables/useModalIntelligence'
 
 const INIT_CACHE_KEY = 'CACHE_REPORTS_INIT_V1'
 
@@ -53,6 +58,7 @@ export const useReportsStore = defineStore('reports', () => {
 
   let inflightInit = null
   let inflightIndex = null
+  let reportIndexWriteVer = 0
 
   const isGasEnv = () => typeof google !== 'undefined' && Boolean(google.script?.run)
 
@@ -166,16 +172,18 @@ export const useReportsStore = defineStore('reports', () => {
     return hydrated ? Promise.resolve() : inflightInit
   }
 
-  // Pobranie indeksu wygenerowanych protokołów PDF dla wierszy w tabelach zgłoszeń
+  // Pobranie indeksu wygenerowanych protokołów PDF z ochroną przed nadpisaniem lokalnych zmian 0 ms
   const fetchTicketReportsIndex = async (force = false) => {
     if (!force && Object.keys(reportsByTicket.value).length > 0) return reportsByTicket.value
     if (!isGasEnv()) return reportsByTicket.value
+    if (isChannelBusy('reports') || isChannelBusy('case_files')) return reportsByTicket.value
     if (inflightIndex) return inflightIndex
 
+    const startVer = reportIndexWriteVer
     inflightIndex = (async () => {
       try {
         const res = await runGas('getTicketReportsIndex')
-        if (res && res.success && res.byKey) {
+        if (res && res.success && res.byKey && startVer === reportIndexWriteVer && !isChannelBusy('case_files')) {
           reportsByTicket.value = res.byKey
         }
       } catch (_) {} finally {
@@ -187,17 +195,33 @@ export const useReportsStore = defineStore('reports', () => {
     return inflightIndex
   }
 
-  const registerLocalReportEntry = (keys = [], entry = {}) => {
-    if (!entry.pdfUrl) return
+  const registerLocalReportEntry = (keys = [], entry = {}, replaceId = '') => {
+    if (!entry.pdfUrl && !entry.id) return
+    reportIndexWriteVer++
     const nextMap = { ...reportsByTicket.value }
     keys.forEach(rawKey => {
       const k = String(rawKey || '').replace(/^#/, '').trim().toLowerCase()
       if (!k || k === '-') return
       const existing = Array.isArray(nextMap[k]) ? [...nextMap[k]] : []
-      if (!existing.some(x => x.pdfUrl === entry.pdfUrl)) {
+      const idx = existing.findIndex(x => (replaceId && x.id === replaceId) || (entry.id && x.id === entry.id) || (entry.pdfUrl && x.pdfUrl === entry.pdfUrl))
+      if (idx > -1) {
+        existing[idx] = { ...existing[idx], ...entry }
+      } else {
         existing.unshift(entry)
-        nextMap[k] = existing
       }
+      nextMap[k] = existing
+    })
+    reportsByTicket.value = nextMap
+  }
+
+  const removeLocalReportEntry = (keys = [], targetId = '') => {
+    if (!targetId) return
+    reportIndexWriteVer++
+    const nextMap = { ...reportsByTicket.value }
+    keys.forEach(rawKey => {
+      const k = String(rawKey || '').replace(/^#/, '').trim().toLowerCase()
+      if (!k || !Array.isArray(nextMap[k])) return
+      nextMap[k] = nextMap[k].filter(x => x.id !== targetId)
     })
     reportsByTicket.value = nextMap
   }
@@ -301,42 +325,140 @@ export const useReportsStore = defineStore('reports', () => {
     }
   }
 
-  const commitReportPdf = async (formData) => {
-    isCommitting.value = true
+  const triggerBase64PdfDownload = (base64Str, fileName) => {
+    if (!base64Str || typeof document === 'undefined') return
     try {
-      if (!isGasEnv()) {
-        const localName = `[RAPORT_1]_${formData.orderId || formData.qpNumber || 'EKOEN'}.pdf`
-        return {
-          success: true,
-          visitNr: 1,
-          fileName: localName,
-          pdfUrl: '',
-          message: `Przygotowano raport (${localName}).`
+      const link = document.createElement('a')
+      link.href = `data:application/pdf;base64,${base64Str}`
+      link.download = fileName || 'Raport_EKOEN.pdf'
+      link.click()
+    } catch (_) {}
+  }
+
+  const commitReportPdf = async (formData, { onCommittedInBackground } = {}) => {
+    const ticketKeys = [formData.orderId, formData.ekoId, formData.internalTicketId].filter(Boolean)
+    const refLabel = formData.orderId || formData.ekoId || formData.qpNumber || 'EKOEN'
+    const predictedFileName = `[RAPORT]_${String(refLabel).replace(/[^\w.-]+/g, '_')}_${formData.date || today.value}.pdf`
+    const tempRepId = `REP_OPT_${Date.now()}`
+    const immediateDataUrl = formData.preGeneratedBase64
+      ? `data:application/pdf;base64,${formData.preGeneratedBase64}`
+      : ''
+
+    const optimisticEntry = {
+      id: tempRepId,
+      docType: formData.docType || 'STANDARD',
+      visitNr: 1,
+      date: formData.date || today.value,
+      fileName: predictedFileName,
+      pdfUrl: immediateDataUrl || '#generating-pdf',
+      folderUrl: '',
+      isOptimistic: true
+    }
+
+    // 1. Natychmiastowy (0 ms) wpis do indeksu raportów oraz do rejestru Teczki Sprawy
+    registerLocalReportEntry(ticketKeys, optimisticEntry)
+    registerCaseFileInstant({
+      keys: ticketKeys,
+      fileObj: {
+        id: tempRepId,
+        name: predictedFileName,
+        rawName: predictedFileName,
+        mimeType: 'application/pdf',
+        categoryTag: '[RAPORT]',
+        url: immediateDataUrl,
+        previewUrl: immediateDataUrl,
+        isOptimistic: true
+      }
+    })
+
+    if (formData.preGeneratedBase64) {
+      triggerBase64PdfDownload(formData.preGeneratedBase64, predictedFileName)
+    }
+
+    if (!isGasEnv()) {
+      return {
+        success: true,
+        reportId: tempRepId,
+        visitNr: 1,
+        fileName: predictedFileName,
+        pdfUrl: immediateDataUrl,
+        isOptimistic: false,
+        message: `Przygotowano raport (${predictedFileName}).`
+      }
+    }
+
+    // 2. Renderowanie (jeśli brak podglądu) + zapis do Teczki na Google Drive w kolejce FIFO 'reports'
+    const plainPayload = JSON.parse(JSON.stringify(formData))
+    const hadPreGenerated = Boolean(plainPayload.preGeneratedBase64)
+
+    enqueueSyncTask('reports', async () => {
+      if (!plainPayload.preGeneratedBase64) {
+        const prev = await runGas('previewServiceReportPdf', plainPayload)
+        if (prev && prev.success && prev.base64) {
+          plainPayload.preGeneratedBase64 = prev.base64
+          triggerBase64PdfDownload(prev.base64, prev.fileName || predictedFileName)
         }
       }
 
-      const res = await runGas('commitServiceReportPdf', formData)
-      if (res && res.success && res.pdfUrl) {
-        registerLocalReportEntry(
-          [formData.orderId, formData.ekoId, formData.internalTicketId],
-          {
-            id: res.reportId || `REP_${Date.now()}`,
-            docType: formData.docType || 'STANDARD',
-            visitNr: res.visitNr || 1,
-            date: formData.date || today.value,
-            fileName: res.fileName || 'Raport.pdf',
-            pdfUrl: res.pdfUrl,
-            folderUrl: res.folderUrl || ''
-          }
-        )
+      const res = await runGas('commitServiceReportPdf', plainPayload)
+      if (!res || res.success === false) {
+        throw new Error(res?.message || res?.error || 'Błąd zapisu raportu PDF na Dysku Google')
+      }
+
+      const finalEntry = {
+        id: res.reportId || tempRepId,
+        docType: plainPayload.docType || 'STANDARD',
+        visitNr: res.visitNr || 1,
+        date: plainPayload.date || today.value,
+        fileName: res.fileName || predictedFileName,
+        pdfUrl: res.pdfUrl || immediateDataUrl,
+        folderUrl: res.folderUrl || '',
+        isOptimistic: false
+      }
+
+      registerLocalReportEntry(ticketKeys, finalEntry, tempRepId)
+      registerCaseFileInstant({
+        keys: ticketKeys,
+        folderUrl: res.folderUrl || '',
+        replaceTempId: tempRepId,
+        fileObj: {
+          id: finalEntry.id,
+          name: finalEntry.fileName,
+          rawName: finalEntry.fileName,
+          mimeType: 'application/pdf',
+          categoryTag: '[RAPORT]',
+          url: finalEntry.pdfUrl,
+          previewUrl: immediateDataUrl || finalEntry.pdfUrl,
+          isOptimistic: false
+        }
+      })
+
+      if (!hadPreGenerated && res.base64) {
+        triggerBase64PdfDownload(res.base64, finalEntry.fileName)
+      }
+
+      if (typeof onCommittedInBackground === 'function') {
+        try { onCommittedInBackground(res, finalEntry) } catch (_) {}
       }
       return res
-    } catch (err) {
-      return { success: false, message: err?.message || String(err) }
-    } finally {
-      isCommitting.value = false
+    }, {
+      onRollback: () => {
+        removeLocalReportEntry(ticketKeys, tempRepId)
+        removeOptimisticCaseFile(ticketKeys, tempRepId)
+      }
+    })
+
+    return {
+      success: true,
+      reportId: tempRepId,
+      visitNr: 1,
+      fileName: predictedFileName,
+      pdfUrl: immediateDataUrl || '#generating-pdf',
+      folderUrl: '',
+      isOptimistic: true,
+      message: `Zatwierdzono raport (${predictedFileName}) — zapis do Teczki w tle.`
     }
-  }
+  } 
 
   // Natychmiastowy (0 ms) zapis rozliczenia z kolejką FIFO w tle (brak blokady po wygenerowaniu PDF)
   const saveReportSettlement = async (settlementPayload) => {
@@ -361,31 +483,62 @@ export const useReportsStore = defineStore('reports', () => {
     const calcPln = Number(settlementPayload.totalPln) || 0
     const amountLabel = mode === 'EKOEN' ? `${calcPln.toFixed(2)} PLN` : `${calcEur.toFixed(2)} €`
 
-    // 1. Natychmiastowa aktualizacja powiązanych store'ów w pamięci (0 ms)
+    // 1. Natychmiastowa aktualizacja Bilingów, Zgłoszeń i Ofert w 0 ms (również gdy rekord jeszcze nie istniał w sys_billings)
+    let prevBillingsSnap = null
     try {
       const billingsStore = useBillingsStore()
+      const ticketsStore = useTicketsStore()
       const offersStore = useOffersStore()
       const refId = String(settlementPayload.orderId || settlementPayload.ekoId || '').replace(/^#/, '').trim()
+      const refLow = refId.toLowerCase()
 
       if (refId && Array.isArray(billingsStore.billings)) {
+        prevBillingsSnap = [...billingsStore.billings]
         const bIdx = billingsStore.billings.findIndex(b =>
-          [b.id, b.ticket_id, b.ticket_code].filter(Boolean).some(k => String(k).replace(/^#/, '').toLowerCase() === refId.toLowerCase())
+          [b.id, b.ticket_id, b.ticket_code].filter(Boolean).some(k => String(k).replace(/^#/, '').trim().toLowerCase() === refLow)
         )
+        const patchObj = {
+          id: refId,
+          ticket_id: refId,
+          qp: settlementPayload.qpNumber || '',
+          client: settlementPayload.client || 'EKOEN',
+          technician: settlementPayload.technician || '',
+          technician_id: settlementPayload.technician || '',
+          closed_date: settlementPayload.date || today.value,
+          status: finalStatus,
+          ticket_status: finalStatus,
+          billing_state: finalState,
+          settlement_mode: mode,
+          total_eur: mode === 'EEP' ? calcEur.toFixed(2) : '0.00',
+          total_pln: mode === 'EKOEN' ? calcPln : 0,
+          report_url: settlementPayload.reportUrl || ''
+        }
         if (bIdx > -1) {
           billingsStore.billings[bIdx] = {
             ...billingsStore.billings[bIdx],
-            ticket_status: finalStatus,
-            billing_state: finalState,
-            total_eur: mode === 'EEP' ? calcEur.toFixed(2) : '0.00',
-            report_url: settlementPayload.reportUrl || billingsStore.billings[bIdx].report_url || ''
+            ...patchObj,
+            report_url: patchObj.report_url || billingsStore.billings[bIdx].report_url || ''
           }
+        } else {
+          billingsStore.billings.unshift(patchObj)
+        }
+        billingsStore.persistQuickCache?.()
+      }
+
+      if (refLow && Array.isArray(ticketsStore.tickets)) {
+        const tIdx = ticketsStore.tickets.findIndex(t =>
+          [t.id, t.ticket_code, t.ticket_number, t.ekoen_code].filter(Boolean).some(k => String(k).replace(/^#/, '').trim().toLowerCase() === refLow)
+        )
+        if (tIdx > -1) {
+          ticketsStore.tickets[tIdx].settlement_status = isFinal ? `Rozliczone (${amountLabel})` : 'Wstępnie rozliczone'
+          ticketsStore.persistModuleCache?.(ticketsStore.activeModule, ticketsStore.tickets)
         }
       }
 
-      if (refId && Array.isArray(offersStore.offers)) {
+      if (refLow && Array.isArray(offersStore.offers)) {
         offersStore.offers.forEach(o => {
-          const toks = String(o.ticket_ids || '').toLowerCase().split(/[,;\s]+/)
-          if (toks.includes(refId.toLowerCase())) {
+          const toks = String(o.ticket_ids || '').toLowerCase().split(/[,;\s]+/).map(x => x.replace(/^#/, '').trim())
+          if (toks.includes(refLow)) {
             o.settlementText = `W rozliczeniach (${finalStatus}) • ${amountLabel}`
             if (settlementPayload.reportUrl) o.hasReport = true
           }
@@ -406,10 +559,16 @@ export const useReportsStore = defineStore('reports', () => {
       return optimisticResult
     }
 
-    // 2. Zapis do Arkusza Google w kolejce 'billings' w tle
+    // 2. Zapis do Arkusza Google w kolejce 'billings' w tle z rollbackiem
     const plain = JSON.parse(JSON.stringify(settlementPayload))
-    enqueueSyncTask('billings', () => runGas('saveSettlementFromReportGenerator', plain)).catch(err => {
-      console.error('[useReportsStore] Błąd zapisu rozliczenia w tle:', err)
+    enqueueSyncTask('billings', () => runGas('saveSettlementFromReportGenerator', plain), {
+      onRollback: () => {
+        if (prevBillingsSnap) {
+          const billingsStore = useBillingsStore()
+          billingsStore.billings = prevBillingsSnap
+          billingsStore.persistQuickCache?.()
+        }
+      }
     })
 
     return optimisticResult

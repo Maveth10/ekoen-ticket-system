@@ -385,21 +385,23 @@
                 <!-- Drugi rząd stacji GT: Raport PDF + Teczka + Grafik + Odepnij / Usuń -->
                 <div class="flex items-center gap-1.5">
                   <a
-                    v-if="stRow.report_url"
-                    :href="stRow.report_url"
+                    v-if="rowReport(stRow, 0).hasExistingReport"
+                    :href="rowReport(stRow, 0).url"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="flex-1 h-8 px-2.5 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 text-[9.5px] font-black uppercase flex items-center justify-center truncate"
+                    @click="openDocUrlSafe(rowReport(stRow, 0).url, $event)"
+                    class="flex-1 min-w-0 h-8 px-2.5 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 text-[9.5px] font-black flex items-center justify-center truncate"
+                    :title="rowReport(stRow, 0).title"
                   >
-                    Raport PDF ↗
+                    <span class="truncate">{{ rowReport(stRow, 0).label }} ↗</span>
                   </a>
                   <button
                     type="button"
                     @click="openReportGenerator(stRow, 0)"
-                    class="h-8 px-2.5 rounded-xl border text-[9.5px] font-black uppercase cursor-pointer active:scale-95 transition-transform"
-                    :class="stRow.report_url ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'flex-1 bg-[#58b347] border-[#58b347] text-white'"
+                    class="h-8 px-2.5 rounded-xl border text-[9.5px] font-black uppercase cursor-pointer active:scale-95 transition-transform shrink-0"
+                    :class="rowReport(stRow, 0).hasExistingReport ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'flex-1 bg-[#58b347] border-[#58b347] text-white'"
                   >
-                    {{ stRow.report_url ? '+' : '+ Raport PDF' }}
+                    {{ rowReport(stRow, 0).hasExistingReport ? '+' : '+ Raport PDF' }}
                   </button>
 
                   <button
@@ -840,9 +842,11 @@
                   :href="rowReport(t, idx).url"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="flex-1 h-8 px-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 text-[10px] font-black uppercase flex items-center justify-center truncate"
+                  @click="openDocUrlSafe(rowReport(t, idx).url, $event)"
+                  class="flex-1 min-w-0 h-8 px-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 text-[10px] font-black flex items-center justify-center truncate"
+                  :title="rowReport(t, idx).title"
                 >
-                  {{ rowReport(t, idx).label }} ↗
+                  <span class="truncate">{{ rowReport(t, idx).label }} ↗</span>
                 </a>
                 <button
                   type="button"
@@ -1938,8 +1942,8 @@
                       :href="rowReport(t, idx).url"
                       target="_blank"
                       rel="noopener noreferrer"
-                      @click.stop
-                      class="flex-1 min-w-0 px-2 py-1 text-[9px] font-extrabold uppercase tracking-wider hover:bg-emerald-100 transition-colors flex items-center justify-between gap-1"
+                      @click.stop="openDocUrlSafe(rowReport(t, idx).url, $event)"
+                      class="flex-1 min-w-0 px-2 py-1 text-[9px] font-extrabold tracking-wide hover:bg-emerald-100 transition-colors flex items-center justify-between gap-1"
                       :title="rowReport(t, idx).title"
                     >
                       <span class="truncate">{{ rowReport(t, idx).label }}</span>
@@ -1950,8 +1954,8 @@
                       v-else
                       type="button"
                       @click.stop="toggleReportsPopover(t.id)"
-                      class="flex-1 min-w-0 px-2 py-1 text-[9px] font-extrabold uppercase tracking-wider hover:bg-emerald-100 transition-colors flex items-center justify-between gap-1 cursor-pointer"
-                      title="Pokaż wszystkie wygenerowane raporty i protokoły dla tego zlecenia"
+                      class="flex-1 min-w-0 px-2 py-1 text-[9px] font-extrabold tracking-wide hover:bg-emerald-100 transition-colors flex items-center justify-between gap-1 cursor-pointer"
+                      :title="rowReport(t, idx).title"
                     >
                       <span class="truncate">{{ rowReport(t, idx).label }}</span>
                       <svg class="w-2.5 h-2.5 shrink-0 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="m6 9 6 6 6-6"/></svg>
@@ -2005,6 +2009,7 @@
                       :href="rep.pdfUrl"
                       target="_blank"
                       rel="noopener noreferrer"
+                      @click="openDocUrlSafe(rep.pdfUrl, $event)"
                       class="px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200/80 hover:border-emerald-300 flex items-center justify-between gap-2 transition-colors group"
                     >
                       <div class="min-w-0">
@@ -2541,7 +2546,33 @@ const onReportGenerated = (res) => {
   }
 }
 
-// Zbiera wszystkie realne raporty PDF utworzone / wgrane dla danego zlecenia (bez fałszywego RAPORT W AC)
+const cleanReportDisplayName = (rawName) =>
+  String(rawName || '')
+    .replace(/^\[RAPORT(?:_\d+)?\]\s*/i, '')
+    .replace(/^\[[^\]]+\]\s*/, '')
+    .trim()
+
+const openDocUrlSafe = (url, event) => {
+  const raw = String(url || '').trim()
+  if (!raw || raw === '#generating-pdf') {
+    if (event) event.preventDefault()
+    return
+  }
+  if (!raw.startsWith('data:')) return
+  if (event) event.preventDefault()
+  try {
+    const parts = raw.split(',')
+    const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'application/pdf'
+    const bin = atob(parts[1] || '')
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    const blobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }))
+    window.open(blobUrl, '_blank', 'noopener')
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000)
+  } catch (_) {}
+}
+
+// Zbiera wszystkie realne raporty PDF utworzone / wgrane dla danego zlecenia i pokazuje nazwę pliku na przycisku
 const getReportInfo = (t, idx = 0) => {
   const dispCode = getTicketIdDisplay(t, idx)
   const candidateKeys = [
@@ -2558,24 +2589,27 @@ const getReportInfo = (t, idx = 0) => {
 
   const collected = []
   const seenUrls = new Set()
+  const seenIds = new Set()
 
   candidateKeys.forEach(k => {
-    const arrA = props.reportsIndex?.[k]
     const arrB = reportsStore.reportsByTicket?.[k]
-    ;[arrA, arrB].forEach(arr => {
+    const arrA = props.reportsIndex?.[k]
+    ;[arrB, arrA].forEach(arr => {
       if (Array.isArray(arr)) {
         arr.forEach(item => {
-          if (item?.pdfUrl && !seenUrls.has(item.pdfUrl)) {
-            seenUrls.add(item.pdfUrl)
-            collected.push(item)
-          }
+          if (!item?.pdfUrl) return
+          const iId = String(item.id || '').trim()
+          if (seenUrls.has(item.pdfUrl) || (iId && seenIds.has(iId))) return
+          seenUrls.add(item.pdfUrl)
+          if (iId) seenIds.add(iId)
+          collected.push(item)
         })
       }
     })
   })
 
   const directUrl = t.report_url || t.raport_url || ''
-  if (directUrl && !seenUrls.has(directUrl)) {
+  if (directUrl && !seenUrls.has(directUrl) && !(collected.length > 0 && directUrl.startsWith('data:'))) {
     seenUrls.add(directUrl)
     collected.unshift({
       id: 'direct_' + t.id,
@@ -2589,17 +2623,18 @@ const getReportInfo = (t, idx = 0) => {
 
   if (collected.length > 0) {
     const folderUrl = collected.find(x => x.folderUrl)?.folderUrl || t.attachments_url || ''
+    const firstCleanName = cleanReportDisplayName(collected[0].fileName) || 'Raport.pdf'
     return {
       hasExistingReport: true,
       count: collected.length,
       reports: collected,
       folderUrl,
-      label: collected.length > 1 ? `Raporty (${collected.length})` : 'Raport PDF',
+      label: collected.length > 1 ? `📄 (${collected.length}) ${firstCleanName}` : `📄 ${firstCleanName}`,
       badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100',
       url: collected[0].pdfUrl,
       title: collected.length > 1
-        ? 'Kliknij, aby wybrać z listy raportów dla tego zlecenia'
-        : `Otwórz raport: ${collected[0].fileName}`
+        ? `Dodane raporty (${collected.length}) — najnowszy: ${firstCleanName}`
+        : `Dodano raport: ${firstCleanName}`
     }
   }
 

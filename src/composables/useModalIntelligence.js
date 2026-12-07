@@ -41,17 +41,32 @@ export const EKOENERGETYKA_MODELS = [
 // ============================================================================
 const channelChains = new Map()
 const channelActiveCounts = reactive({})
+const externalChannelCounts = reactive({})
 const pendingSyncCount = ref(0)
 const lastSyncError = ref('')
 let unloadGuardBound = false
 let activeSyncTaskOpId = ''
+
+const recomputeTotalPendingSync = () => {
+  let sum = 0
+  Object.values(channelActiveCounts).forEach(v => { sum += (Number(v) || 0) })
+  Object.values(externalChannelCounts).forEach(v => { sum += (Number(v) || 0) })
+  pendingSyncCount.value = Math.max(0, sum)
+}
 
 export function getCurrentSyncOpId() {
   return activeSyncTaskOpId
 }
 
 export function isChannelBusy(channel = 'default') {
-  return (channelActiveCounts[channel] || 0) > 0
+  return ((channelActiveCounts[channel] || 0) + (externalChannelCounts[channel] || 0)) > 0
+}
+
+export function setExternalChannelBusyCount(channel, count) {
+  bindBeforeUnloadGuard()
+  const key = channel || 'default'
+  externalChannelCounts[key] = Math.max(0, Number(count) || 0)
+  recomputeTotalPendingSync()
 }
 
 const bindBeforeUnloadGuard = () => {
@@ -65,34 +80,43 @@ const bindBeforeUnloadGuard = () => {
   })
 }
 
-export function enqueueSyncTask(channel, taskFn, { onRollback, retries = 1 } = {}) {
+export function enqueueSyncTask(channel, taskFn, { onRollback, retries = 1, rethrow = false } = {}) {
   bindBeforeUnloadGuard()
   const key = channel || 'default'
   const prev = channelChains.get(key) || Promise.resolve()
   const taskOpId = `OP_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`
 
-  pendingSyncCount.value++
   channelActiveCounts[key] = (channelActiveCounts[key] || 0) + 1
+  recomputeTotalPendingSync()
 
   const runWithRetry = async (attempt = 0) => {
     activeSyncTaskOpId = taskOpId
     try {
-      const res = await taskFn()
+      const promiseOrVal = taskFn(taskOpId)
       activeSyncTaskOpId = ''
-      if (res && res.success === false) {
+      const res = await promiseOrVal
+      if (res && typeof res === 'object' && res.success === false) {
         throw new Error(res.error || res.message || 'Błąd zapisu w bazie')
       }
       return res
     } catch (err) {
+      activeSyncTaskOpId = ''
       if (attempt < retries) {
         await new Promise(r => setTimeout(r, 650))
         return runWithRetry(attempt + 1)
       }
-      lastSyncError.value = err?.message || String(err)
+      const errMsg = err?.message || String(err)
+      lastSyncError.value = errMsg
       if (typeof onRollback === 'function') {
         try { onRollback(err) } catch (_) {}
       }
-      throw err
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('ekoen:sync-error', {
+          detail: { channel: key, error: errMsg, ts: Date.now() }
+        }))
+      }
+      if (rethrow) throw err
+      return { success: false, error: errMsg, __rolledBack: true }
     }
   }
 
@@ -100,17 +124,326 @@ export function enqueueSyncTask(channel, taskFn, { onRollback, retries = 1 } = {
     .catch(() => {})
     .then(() => runWithRetry(0))
     .finally(() => {
-      pendingSyncCount.value = Math.max(0, pendingSyncCount.value - 1)
       channelActiveCounts[key] = Math.max(0, (channelActiveCounts[key] || 1) - 1)
+      recomputeTotalPendingSync()
     })
 
-  channelChains.set(key, next)
-  return next
-}
-
-// ============================================================================
-// 2. INTELIGENTNE PODPOWIEDZI I ROZGŁASZANIE DANYCH MIĘDZY STORE'AMI (0 ms)
-// ============================================================================
+    channelChains.set(key, next)
+    return next
+  }
+  
+  // ============================================================================
+  // 1B. GLOBALNY REJESTR I KOLEJKA FIFO TECZKI SPRAWY (0 ms UPLOAD + LIVE REFRESH)
+  // ============================================================================
+  export const caseFolderSyncVersion = ref(0)
+  const optimisticCaseFilesByKey = reactive({})
+  const knownCaseFolderUrlsByKey = reactive({})
+  
+  const normalizeCaseKeyToken = (raw) =>
+    String(raw || '').replace(/^#/, '').trim().toLowerCase()
+  
+  const extractValidCaseKeys = (keysInput) => {
+    const arr = Array.isArray(keysInput) ? keysInput : [keysInput]
+    const out = []
+    arr.forEach(k => {
+      const clean = normalizeCaseKeyToken(k)
+      if (clean && clean !== '-' && clean !== 'brak' && !out.includes(clean)) {
+        out.push(clean)
+      }
+    })
+    return out
+  }
+  
+  export function inferSmartCaseCategoryTag(fileName, mimeType, sourceContext = 'TICKETS') {
+    const up = String(fileName || '').toUpperCase()
+    const mime = String(mimeType || '').toLowerCase()
+    const isPdf = mime.includes('pdf') || /\.PDF$/i.test(up)
+    const ctxUp = String(sourceContext || 'TICKETS').toUpperCase()
+  
+    if (ctxUp === 'OFFERS' && isPdf) return '[OFERTA]'
+    if (up.includes('OFERTA') || up.includes('OES')) return '[OFERTA]'
+    if (up.includes('RAPORT') || up.includes('REPORT') || up.includes('PROTOKOL') || up.includes('PROTOKÓŁ')) return '[RAPORT]'
+    if (isPdf && ctxUp === 'TICKETS') return '[RAPORT]'
+    if (mime.startsWith('image/') || up.includes('LOG') || up.includes('DIAGNOZ')) return '[DIAGNOZA]'
+    return '[INNE]'
+  }
+  
+  export function registerKnownCaseFolderUrl(keysInput, folderUrl) {
+    const cleanUrl = String(folderUrl || '').trim()
+    if (!cleanUrl) return
+    const keys = extractValidCaseKeys(keysInput)
+    keys.forEach(k => {
+      knownCaseFolderUrlsByKey[k] = cleanUrl
+    })
+    caseFolderSyncVersion.value++
+  }
+  
+  export function getKnownCaseFolderUrl(keysInput) {
+    const keys = extractValidCaseKeys(keysInput)
+    for (const k of keys) {
+      if (knownCaseFolderUrlsByKey[k]) return knownCaseFolderUrlsByKey[k]
+    }
+    return ''
+  }
+  
+  export function registerCaseFileInstant({ keys = [], fileObj, folderUrl = '', replaceTempId = '' } = {}) {
+    const validKeys = extractValidCaseKeys(keys)
+    if (validKeys.length === 0 || !fileObj) return null
+  
+    if (folderUrl) {
+      validKeys.forEach(k => { knownCaseFolderUrlsByKey[k] = folderUrl })
+    }
+  
+    const normalizedFile = {
+      id: fileObj.id || `opt_cf_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      name: fileObj.name || fileObj.fileName || 'Dokument',
+      rawName: fileObj.rawName || String(fileObj.name || fileObj.fileName || '').replace(/^\[[^\]]+\]\s*/, '').trim(),
+      mimeType: fileObj.mimeType || 'application/octet-stream',
+      categoryTag: fileObj.categoryTag || inferSmartCaseCategoryTag(fileObj.name, fileObj.mimeType),
+      url: fileObj.url || fileObj.pdfUrl || fileObj.previewUrl || '',
+      previewUrl: fileObj.previewUrl || fileObj.url || '',
+      thumbnailUrl: fileObj.thumbnailUrl || '',
+      size: Number(fileObj.size) || 0,
+      createdAt: fileObj.createdAt || new Date().toISOString(),
+      registeredAtMs: Date.now(),
+      isOptimistic: Boolean(fileObj.isOptimistic),
+      uploadError: fileObj.uploadError || ''
+    }
+  
+    validKeys.forEach(k => {
+      const curList = Array.isArray(optimisticCaseFilesByKey[k]) ? [...optimisticCaseFilesByKey[k]] : []
+      const matchIdx = curList.findIndex(item =>
+        (replaceTempId && item.id === replaceTempId) ||
+        item.id === normalizedFile.id ||
+        (normalizedFile.rawName && item.rawName && item.rawName.toLowerCase() === normalizedFile.rawName.toLowerCase() && item.isOptimistic)
+      )
+      if (matchIdx > -1) {
+        curList[matchIdx] = {
+          ...curList[matchIdx],
+          ...normalizedFile,
+          previewUrl: normalizedFile.previewUrl || curList[matchIdx].previewUrl,
+          thumbnailUrl: normalizedFile.thumbnailUrl || curList[matchIdx].thumbnailUrl
+        }
+      } else {
+        curList.unshift(normalizedFile)
+      }
+      optimisticCaseFilesByKey[k] = curList
+    })
+  
+    caseFolderSyncVersion.value++
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ekoen:case-folder-updated', {
+        detail: { keys: validKeys, file: normalizedFile, folderUrl }
+      }))
+    }
+    return normalizedFile
+  }
+  
+  export function removeOptimisticCaseFile(keysInput, fileId) {
+    const validKeys = extractValidCaseKeys(keysInput)
+    if (!fileId) return
+    validKeys.forEach(k => {
+      if (Array.isArray(optimisticCaseFilesByKey[k])) {
+        optimisticCaseFilesByKey[k] = optimisticCaseFilesByKey[k].filter(f => f.id !== fileId)
+      }
+    })
+    caseFolderSyncVersion.value++
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ekoen:case-folder-updated', {
+        detail: { keys: validKeys, removedId: fileId }
+      }))
+    }
+  }
+  
+  export function getOptimisticCaseFiles(keysInput) {
+    const validKeys = extractValidCaseKeys(keysInput)
+    const seen = new Set()
+    const out = []
+    const nowMs = Date.now()
+  
+    validKeys.forEach(k => {
+      ;(optimisticCaseFilesByKey[k] || []).forEach(f => {
+        // Wygaszamy nieoptymistyczne wpisy starsze niż 90 sekund (są już na stałe na liście z Google Drive)
+        if (!f.isOptimistic && f.registeredAtMs && nowMs - f.registeredAtMs > 90000) return
+        const dedupKey = `${f.id}|${(f.rawName || f.name || '').toLowerCase()}`
+        if (seen.has(dedupKey)) return
+        seen.add(dedupKey)
+        out.push(f)
+      })
+    })
+    return out
+  }
+  
+  export function mergeServerAndOptimisticCaseFiles(keysInput, serverFiles = []) {
+    const srv = Array.isArray(serverFiles) ? serverFiles : []
+    const opt = getOptimisticCaseFiles(keysInput)
+    if (opt.length === 0) return srv
+  
+    const srvIds = new Set(srv.map(s => String(s.id || '').trim()).filter(Boolean))
+    const srvUrls = new Set(srv.map(s => String(s.url || s.viewUrl || '').trim()).filter(Boolean))
+    const srvNamesLow = new Set(
+      srv.map(s => String(s.name || '').replace(/^\[[^\]]+\]\s*/, '').trim().toLowerCase()).filter(Boolean)
+    )
+  
+    const pendingToPrepend = opt.filter(o => {
+      if (o.id && srvIds.has(String(o.id))) return false
+      if (o.url && !o.url.startsWith('data:') && srvUrls.has(String(o.url))) return false
+      if (!o.isOptimistic && o.rawName && srvNamesLow.has(o.rawName.toLowerCase())) return false
+      return true
+    })
+  
+    return [...pendingToPrepend, ...srv]
+  }
+  
+  const readBrowserFileAsDataUrl = (file) =>
+    new Promise((resolve, reject) => {
+      if (typeof file?.dataUrl === 'string' && file.dataUrl.startsWith('data:')) {
+        resolve(file.dataUrl)
+        return
+      }
+      const reader = new FileReader()
+      reader.onload = (ev) => resolve(String(ev.target?.result || ''))
+      reader.onerror = (err) => reject(err)
+      reader.readAsDataURL(file)
+    })
+  
+    export async function enqueueCaseFilesUpload({
+      keys = [],
+      ticketId = '',
+      internalId = '',
+      offerId = '',
+      qpId = '',
+      attachmentsUrl = '',
+      module = 'ekoen',
+      sourceContext = 'TICKETS',
+      categoryTag = '',
+      explicitCategory = false,
+      files = [],
+      onOptimisticFileRegistered = null,
+      onFileSynced = null
+    } = {}) {
+      const rawList = Array.from(files || []).filter(Boolean)
+      if (rawList.length === 0) return []
+    
+      const allKeys = extractValidCaseKeys([...keys, ticketId, internalId, offerId])
+      const effectiveMod = module === 'historia' ? 'axon' : (module || 'ekoen')
+      const cleanQp = String(qpId || '').trim() === '-' ? '' : String(qpId || '').trim()
+    
+      const preparedItems = []
+      for (let i = 0; i < rawList.length; i++) {
+        const f = rawList[i]
+        const fName = f.name || `Plik_${i + 1}`
+        const fMime = f.type || f.mimeType || 'application/octet-stream'
+        const isPdf = fMime.toLowerCase().includes('pdf') || /\.pdf$/i.test(fName)
+        const tag = (explicitCategory && categoryTag && categoryTag !== '[AUTO]')
+          ? categoryTag
+          : ((isPdf || !categoryTag || categoryTag === '[AUTO]')
+              ? inferSmartCaseCategoryTag(fName, fMime, sourceContext)
+              : categoryTag)
+        const cleanRaw = fName.replace(/^\[[^\]]+\]\s*/, '').trim() || fName
+        const displayTagName = fName.startsWith('[') ? fName : `${tag} ${cleanRaw}`
+        const dataUrl = await readBrowserFileAsDataUrl(f)
+        const tempId = `opt_up_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`
+    
+        const optEntry = registerCaseFileInstant({
+          keys: allKeys,
+          folderUrl: attachmentsUrl || getKnownCaseFolderUrl(allKeys),
+          fileObj: {
+            id: tempId,
+            name: displayTagName,
+            rawName: cleanRaw,
+            mimeType: fMime,
+            categoryTag: tag,
+            url: dataUrl,
+            previewUrl: dataUrl,
+            thumbnailUrl: fMime.startsWith('image/') ? dataUrl : '',
+            size: f.size || 0,
+            isOptimistic: true
+          }
+        })
+    
+        const metaItem = { fName, cleanRaw, fMime, tag, displayTagName, dataUrl, tempId, optEntry }
+        preparedItems.push(metaItem)
+        if (typeof onOptimisticFileRegistered === 'function') {
+          try { onOptimisticFileRegistered(optEntry, metaItem) } catch (_) {}
+        }
+      }
+    
+      if (typeof google === 'undefined' || !google.script?.run?.uploadFileToCaseFolder) {
+        return preparedItems.map(p => p.optEntry)
+      }
+    
+      // Jedno wspólne zadanie w kanale 'case_files', przekazujące nowo utworzony folderUrl między plikami!
+      enqueueSyncTask('case_files', async () => {
+        let sharedFolderUrl = attachmentsUrl || getKnownCaseFolderUrl(allKeys) || ''
+    
+        for (const item of preparedItems) {
+          const resRaw = await new Promise((resolve, reject) => {
+            google.script.run
+              .withSuccessHandler(resolve)
+              .withFailureHandler(reject)
+              .uploadFileToCaseFolder({
+                ticketId: ticketId || internalId,
+                internalId: internalId || ticketId,
+                offerId: offerId || '',
+                qpId: cleanQp,
+                attachmentsUrl: sharedFolderUrl,
+                module: effectiveMod,
+                sourceContext,
+                categoryTag: item.tag,
+                explicitCategory: Boolean(explicitCategory),
+                fileName: item.fName,
+                mimeType: item.fMime,
+                base64Data: item.dataUrl
+              })
+          })
+  
+        const res = typeof resRaw === 'string' ? JSON.parse(resRaw) : resRaw
+        if (!res || res.success === false) {
+          removeOptimisticCaseFile(allKeys, item.tempId)
+          throw new Error(res?.error || res?.message || `Błąd wgrywania pliku ${item.fName}`)
+        }
+  
+        if (res.folderUrl) {
+          sharedFolderUrl = res.folderUrl
+        }
+  
+        const committed = registerCaseFileInstant({
+          keys: allKeys,
+          folderUrl: sharedFolderUrl,
+          replaceTempId: item.tempId,
+          fileObj: {
+            ...(res.file || {}),
+            id: res.file?.id || res.fileId || item.tempId,
+            name: res.file?.name || item.displayTagName,
+            rawName: item.fName,
+            mimeType: res.file?.mimeType || item.fMime,
+            categoryTag: item.tag,
+            url: res.file?.url || res.fileUrl || res.reportUrl || item.dataUrl,
+            previewUrl: item.dataUrl,
+            thumbnailUrl: res.file?.thumbnailUrl || (item.fMime.startsWith('image/') ? item.dataUrl : ''),
+            isOptimistic: false
+          }
+        })
+  
+        if (typeof onFileSynced === 'function') {
+          try { onFileSynced(res, committed, sharedFolderUrl) } catch (_) {}
+        }
+      }
+  
+      return { success: true, folderUrl: sharedFolderUrl }
+    }, {
+      onRollback: () => {
+        preparedItems.forEach(it => removeOptimisticCaseFile(allKeys, it.tempId))
+      }
+    })
+  
+    return preparedItems.map(p => p.optEntry)
+  }
+  
+  // ============================================================================
+  // 2. INTELIGENTNE PODPOWIEDZI I ROZGŁASZANIE DANYCH MIĘDZY STORE'AMI (0 ms)
+  // ============================================================================
 export const normalizeShortQp = (raw) => {
   const s = String(raw || '').trim()
   if (!s) return ''
@@ -1045,6 +1378,14 @@ export function useModalIntelligence() {
     evaluateStationWarranty,
     evaluateStationContract,
     evaluateStationInspection,
-    evaluateStationServiceProfile
+    evaluateStationServiceProfile,
+    caseFolderSyncVersion,
+    getKnownCaseFolderUrl,
+    registerKnownCaseFolderUrl,
+    registerCaseFileInstant,
+    removeOptimisticCaseFile,
+    getOptimisticCaseFiles,
+    mergeServerAndOptimisticCaseFiles,
+    enqueueCaseFilesUpload
   }
 }

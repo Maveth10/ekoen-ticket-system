@@ -58,6 +58,9 @@
                   <template v-if="baselinePrevForm && changedFieldsCount > 0">
                     <span class="text-emerald-500 font-extrabold">● Zielone pola ({{ changedFieldsCount }})</span> oznaczają zmiany względem wersji <strong>v{{ prevVersionNo }}</strong> — najedź kursorem na pole, aby zobaczyć poprzednią treść.
                   </template>
+                  <template v-else-if="isEditingExisting && existingHasAssignedNumber && !createNewVersionOnSave">
+                    Tryb poprawiania danych — zapis zaktualizuje bieżącą ofertę bez tworzenia nowej wersji.
+                  </template>
                   <template v-else>
                     Automatyczne powiązanie z bazą stacji Ekoenergetyka, cennikiem CPQ i Teczką Sprawy
                   </template>
@@ -73,7 +76,7 @@
             >✕</button>
           </div>
 
-          <!-- Pasek osi wersji oferty (widoczny gdy oferta posiada historię edycji) -->
+          <!-- Pasek osi wersji oferty (widoczny gdy oferta posiada historię wersji) -->
           <div
             v-if="versionChain.length > 1"
             class="flex items-center justify-between gap-2 flex-wrap pt-2 border-t"
@@ -85,7 +88,7 @@
                 v-for="node in versionChain"
                 :key="node.version_id"
                 type="button"
-                @click="switchInspectedVersion(node)"
+                @click="switchInspectedVersion(node, true)"
                 class="px-3 py-1 rounded-xl border text-[10.5px] font-black transition-all cursor-pointer flex items-center gap-1.5 shrink-0"
                 :class="selectedVersionId === node.version_id
                   ? 'bg-emerald-600 text-white border-emerald-500 shadow-xs'
@@ -96,8 +99,21 @@
               </button>
             </div>
 
-            <div v-if="isViewingHistorical && activeInspectedNode?.pdf_url" class="flex items-center gap-2 ml-auto">
+            <div class="flex items-center gap-2 ml-auto">
+              <button
+                v-if="!isViewingHistorical && !createNewVersionOnSave && rawBaselinePrevForm"
+                type="button"
+                @click="showVersionDiffInEdit = !showVersionDiffInEdit"
+                class="px-3 py-1 rounded-xl border text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+                :class="showVersionDiffInEdit
+                  ? 'bg-emerald-600 text-white border-emerald-500'
+                  : (isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600')"
+              >
+                {{ showVersionDiffInEdit ? `Ukryj różnice vs v${prevVersionNo}` : `Porównaj z v${prevVersionNo}` }}
+              </button>
+
               <a
+                v-if="isViewingHistorical && activeInspectedNode?.pdf_url"
                 :href="activeInspectedNode.pdf_url"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -251,23 +267,40 @@
 
             <div
               v-else-if="isEditingExisting"
-              class="px-4 py-2.5 rounded-2xl border flex items-center justify-between flex-wrap gap-2"
-              :style="{ backgroundColor: `${activeAccentHex}12`, borderColor: `${activeAccentHex}35` }"
+              class="px-4 py-2.5 rounded-2xl border flex items-center justify-between flex-wrap gap-2.5 transition-colors"
+              :class="createNewVersionOnSave
+                ? (isDark ? 'bg-emerald-950/35 border-emerald-500/45' : 'bg-emerald-50/90 border-emerald-300')
+                : ''"
+              :style="!createNewVersionOnSave ? { backgroundColor: `${activeAccentHex}12`, borderColor: `${activeAccentHex}35` } : {}"
             >
-              <div class="text-xs font-bold" :class="isDark ? 'text-slate-200' : 'text-slate-800'">
+              <div class="text-xs font-bold space-y-1" :class="isDark ? 'text-slate-200' : 'text-slate-800'">
                 <template v-if="existingHasAssignedNumber">
-                  Edycja oferty <span class="font-mono font-black" :style="{ color: activeAccentHex }">{{ parentOfferRef?.offer_number }}</span>.
-                  <label class="inline-flex items-center gap-1.5 ml-2 text-[11px] font-semibold text-slate-400 cursor-pointer select-none">
-                    <input type="checkbox" v-model="autoBumpRevisionOnSave" class="rounded" :style="{ accentColor: activeAccentHex }" />
-                    <span>Podbij sufiks rewizji (<strong class="font-mono">{{ nextRevisionPreview }}</strong>) przy zapisie</span>
-                  </label>
+                  <div v-if="!createNewVersionOnSave" class="flex items-center gap-1.5 flex-wrap">
+                    <span>Edycja bieżącej oferty</span>
+                    <span class="font-mono font-black" :style="{ color: activeAccentHex }">{{ parentOfferRef?.offer_number }}</span>
+                    <span class="text-[11px] font-semibold text-slate-400">
+                      (v{{ currentEditingVersionNo }} — poprawki nadpiszą aktualną wycenę bez tworzenia nowej wersji)
+                    </span>
+                  </div>
+                  <div v-else class="flex items-center gap-2 flex-wrap">
+                    <span class="text-emerald-600 dark:text-emerald-300 font-black">
+                      Tworzysz nową wersję v{{ currentEditingVersionNo + 1 }}
+                    </span>
+                    <span class="text-[11px] font-semibold text-slate-400">
+                      (dotychczasowa v{{ currentEditingVersionNo }} zostanie zachowana w historii)
+                    </span>
+                    <label class="inline-flex items-center gap-1.5 ml-1 text-[11px] font-bold cursor-pointer select-none">
+                      <input type="checkbox" v-model="autoBumpRevisionOnSave" class="rounded" :style="{ accentColor: activeAccentHex }" />
+                      <span>Dodaj sufiks <strong class="font-mono">{{ nextRevisionPreview }}</strong> w numerze OES</span>
+                    </label>
+                  </div>
                 </template>
                 <template v-else>
-                  Edycja szkicu roboczego <span class="font-mono font-black text-amber-500">bez numeru OES</span> — możesz wystawić z niego nową ofertę lub podpiąć pod istniejącą OES.
+                  Edycja szkicu roboczego <span class="font-mono font-black text-amber-500">bez numeru OES</span> — możesz wystawić z niego pierwszą ofertę OES (v1) lub podpiąć pod istniejącą OES.
                 </template>
               </div>
 
-              <div class="flex items-center gap-2 ml-auto">
+              <div class="flex items-center gap-1.5 ml-auto flex-wrap">
                 <button
                   v-if="!existingHasAssignedNumber && parentOfferRef"
                   type="button"
@@ -280,15 +313,27 @@
                   Podepnij do istniejącej OES
                 </button>
 
-                <button
-                  v-if="existingHasAssignedNumber"
-                  type="button"
-                  @click="assignFreshNumber"
-                  class="px-3 py-1 rounded-lg text-white text-[10px] font-black uppercase tracking-wider cursor-pointer transition-all hover:brightness-95"
-                  :style="{ backgroundColor: activeAccentHex }"
-                >
-                  Nadaj nowy numer OES
-                </button>
+                <template v-if="existingHasAssignedNumber">
+                  <button
+                    type="button"
+                    @click="toggleCreateNewVersionMode"
+                    class="px-3 py-1.5 rounded-xl border text-[10px] font-black uppercase tracking-wider cursor-pointer transition-all"
+                    :class="createNewVersionOnSave
+                      ? 'bg-emerald-600 text-white border-emerald-500 shadow-xs'
+                      : (isDark ? 'bg-slate-900 border-slate-700 text-emerald-300 hover:border-emerald-500' : 'bg-white border-slate-300 text-emerald-700 hover:border-emerald-500')"
+                  >
+                    {{ createNewVersionOnSave ? `✓ Nowa wersja (v${currentEditingVersionNo + 1})` : `+ Utwórz nową wersję (v${currentEditingVersionNo + 1})` }}
+                  </button>
+
+                  <button
+                    type="button"
+                    @click="assignFreshNumber"
+                    class="px-2.5 py-1.5 rounded-xl border text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-colors"
+                    :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white' : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900'"
+                  >
+                    Nowy nr OES
+                  </button>
+                </template>
               </div>
             </div>
 
@@ -1677,7 +1722,7 @@
                 :class="isDark ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200' : 'border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700'"
                 title="Zapisz ofertę z numerem OES bez generowania pliku PDF"
               >
-                {{ existingHasAssignedNumber ? 'Zapisz zmiany' : 'Zapisz OES' }}
+                {{ existingHasAssignedNumber ? (createNewVersionOnSave ? `Zapisz jako v${currentEditingVersionNo + 1}` : 'Zapisz zmiany') : 'Zapisz OES' }}
               </button>
 
               <button
@@ -1685,10 +1730,12 @@
                 :disabled="isSubmitting"
                 @click="handleSave('pdf')"
                 class="flex-1 sm:flex-initial px-4 sm:px-6 py-2.5 rounded-xl text-white text-[11px] sm:text-xs font-black uppercase tracking-wider shadow-md flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer disabled:opacity-50 hover:brightness-95 transition-all"
-                :style="{ backgroundColor: activeAccentHex }"
+                :style="{ backgroundColor: createNewVersionOnSave ? '#059669' : activeAccentHex }"
               >
                 <svg class="w-4 h-4 shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6 9 17l-5-5"/></svg>
-                <span class="truncate">{{ isSubmitting ? 'Generowanie...' : 'Zapisz i generuj PDF' }}</span>
+                <span class="truncate">
+                  {{ isSubmitting ? 'Generowanie...' : (createNewVersionOnSave ? `Zapisz v${currentEditingVersionNo + 1} i generuj PDF` : 'Zapisz i generuj PDF') }}
+                </span>
               </button>
             </template>
           </div>
@@ -1863,7 +1910,20 @@ const selectedVersionId = ref('')
 const isViewingHistorical = ref(false)
 const viewingVersionNo = ref(1)
 const prevVersionNo = ref(null)
-const baselinePrevForm = ref(null)
+const rawBaselinePrevForm = ref(null)
+const showVersionDiffInEdit = ref(false)
+const createNewVersionOnSave = ref(false)
+
+const currentEditingVersionNo = computed(() =>
+  Number(parentOfferRef.value?.current_version_no) || ((parentOfferRef.value?.versions?.length || 0) + 1)
+)
+
+// Zielone/czerwone porównanie pól działa tylko w podglądzie historii, przy jawnym porównaniu lub podczas tworzenia nowej wersji
+const baselinePrevForm = computed(() => {
+  if (isViewingHistorical.value) return rawBaselinePrevForm.value
+  if (createNewVersionOnSave.value || showVersionDiffInEdit.value) return rawBaselinePrevForm.value
+  return null
+})
 
 const hoveredKey = ref('')
 const focusedKey = ref('')
@@ -2366,7 +2426,31 @@ const nextRevisionPreview = computed(() =>
   incrementRevisionString(form.value.offerNumber)
 )
 
-const switchInspectedVersion = (node) => {
+const toggleCreateNewVersionMode = () => {
+  createNewVersionOnSave.value = !createNewVersionOnSave.value
+  if (createNewVersionOnSave.value) {
+    autoBumpRevisionOnSave.value = true
+    if (parentOfferRef.value) {
+      prevVersionNo.value = currentEditingVersionNo.value
+      rawBaselinePrevForm.value = normalizeRecordToFormModel(parentOfferRef.value, null, false)
+    }
+  } else {
+    autoBumpRevisionOnSave.value = false
+    const chainIdx = versionChain.value.findIndex(n => n.is_current)
+    const olderNode = (chainIdx !== -1 && chainIdx + 1 < versionChain.value.length)
+      ? versionChain.value[chainIdx + 1]
+      : null
+    if (olderNode?.data) {
+      prevVersionNo.value = olderNode.version_no
+      rawBaselinePrevForm.value = normalizeRecordToFormModel(olderNode.data, null, false)
+    } else {
+      prevVersionNo.value = null
+      rawBaselinePrevForm.value = null
+    }
+  }
+}
+
+const switchInspectedVersion = (node, enableDiffView = false) => {
   if (!node) return
   hoveredKey.value = ''
   focusedKey.value = ''
@@ -2377,21 +2461,24 @@ const switchInspectedVersion = (node) => {
   selectedVersionId.value = node.version_id
   viewingVersionNo.value = node.version_no || 1
   isViewingHistorical.value = !node.is_current
+  if (node.is_current && enableDiffView) {
+    showVersionDiffInEdit.value = true
+  }
 
   const chainIdx = versionChain.value.findIndex(n => n.version_id === node.version_id)
   const olderNode = (chainIdx !== -1 && chainIdx + 1 < versionChain.value.length)
     ? versionChain.value[chainIdx + 1]
     : null
 
-  if (olderNode && olderNode.data) {
+  if (!isViewingHistorical.value && createNewVersionOnSave.value && parentOfferRef.value) {
+    prevVersionNo.value = currentEditingVersionNo.value
+    rawBaselinePrevForm.value = normalizeRecordToFormModel(parentOfferRef.value, null, false)
+  } else if (olderNode && olderNode.data) {
     prevVersionNo.value = olderNode.version_no
-    baselinePrevForm.value = normalizeRecordToFormModel(olderNode.data, null, false)
-  } else if (node.is_current && parentOfferRef.value && isAlreadyInitializedOffer(parentOfferRef.value) && versionChain.value.length === 1) {
-    prevVersionNo.value = 1
-    baselinePrevForm.value = normalizeRecordToFormModel(parentOfferRef.value, null, false)
+    rawBaselinePrevForm.value = normalizeRecordToFormModel(olderNode.data, null, false)
   } else {
     prevVersionNo.value = null
-    baselinePrevForm.value = null
+    rawBaselinePrevForm.value = null
   }
 
   const sourceRec = node.is_current ? parentOfferRef.value : { ...parentOfferRef.value, ...(node.data || {}) }
@@ -2410,17 +2497,19 @@ const restoreHistoricalVersionToEdit = () => {
     : form.value.offerNumber
 
   isViewingHistorical.value = false
+  createNewVersionOnSave.value = Boolean(existingHasAssignedNumber.value)
+  autoBumpRevisionOnSave.value = Boolean(existingHasAssignedNumber.value)
+
   const currentHeadNode = versionChain.value[0]
   if (currentHeadNode) {
     selectedVersionId.value = currentHeadNode.version_id
     viewingVersionNo.value = currentHeadNode.version_no
     prevVersionNo.value = currentHeadNode.version_no
-    baselinePrevForm.value = normalizeRecordToFormModel(parentOfferRef.value, null, false)
+    rawBaselinePrevForm.value = normalizeRecordToFormModel(parentOfferRef.value, null, false)
   }
   form.value.id = parentOfferRef.value.id
   form.value.offerNumber = restoredNum
-  autoBumpRevisionOnSave.value = Boolean(existingHasAssignedNumber.value)
-  notifyLocal('Przywrócono dane wybranej wersji do edycji!')
+  notifyLocal('Przywrócono dane starszej wersji — zapis utworzy nową wersję (możesz też wyłączyć „Nowa wersja”, aby nadpisać aktualną).', 3600)
 }
 
 // --- PODPOWIEDZI KLIENTA ---
@@ -2458,6 +2547,7 @@ const applyClientSuggestion = (cand) => {
 
 const assignFreshNumber = () => {
   existingHasAssignedNumber.value = false
+  createNewVersionOnSave.value = false
   autoBumpRevisionOnSave.value = false
   manualNumberEdited.value = false
   assignNewNumberFlag.value = true
@@ -2881,14 +2971,16 @@ const initForm = () => {
 
   const hasNum = Boolean(o && !props.isCopy && o.offer_number && o.offer_number !== '-')
   existingHasAssignedNumber.value = hasNum
-  autoBumpRevisionOnSave.value = hasNum
+  createNewVersionOnSave.value = false
+  autoBumpRevisionOnSave.value = false
+  showVersionDiffInEdit.value = Boolean(inspection?.explicitVersionInspect)
   assignNewNumberFlag.value = !hasNum
 
   if (o && !props.isCopy && Array.isArray(o.versions) && o.versions.length > 0) {
     const chain = inspection?.chain?.length ? inspection.chain : store.getOfferVersionChain(o)
     versionChain.value = chain
     const targetNode = (inspection?.selectedVersionId && chain.find(n => n.version_id === inspection.selectedVersionId)) || chain[0]
-    switchInspectedVersion(targetNode)
+    switchInspectedVersion(targetNode, Boolean(inspection?.explicitVersionInspect))
     return
   }
 
@@ -2905,14 +2997,8 @@ const initForm = () => {
   }
 
   form.value = hydrated
-
-  if (o && !props.isCopy && isAlreadyInitializedOffer(o)) {
-    prevVersionNo.value = 1
-    baselinePrevForm.value = JSON.parse(JSON.stringify(hydrated))
-  } else {
-    prevVersionNo.value = null
-    baselinePrevForm.value = null
-  }
+  prevVersionNo.value = null
+  rawBaselinePrevForm.value = null
 
   if (hydrated.clientName && (!hydrated.clientNip || !hydrated.clientAddress || !hydrated.clientContact)) {
     fillClientDetailsIfMatched(hydrated.clientName)
@@ -2997,9 +3083,15 @@ const buildPayload = (saveAsDraft = false, applyRevisionBump = false) => {
   const sumNetto = totalNetto.value
 
   const resolvedOesNum = form.value.offerNumber.trim() || buildDynamicOfferNumber(form.value.clientName)
+  const shouldCreateNewVer = Boolean(
+    !saveAsDraft &&
+    createNewVersionOnSave.value &&
+    isEditingExisting.value &&
+    existingHasAssignedNumber.value
+  )
   const finalOfferNum = saveAsDraft
     ? '-'
-    : ((applyRevisionBump && autoBumpRevisionOnSave.value && existingHasAssignedNumber.value && !manualNumberEdited.value)
+    : ((applyRevisionBump && shouldCreateNewVer && autoBumpRevisionOnSave.value && !manualNumberEdited.value)
         ? incrementRevisionString(resolvedOesNum)
         : resolvedOesNum)
 
@@ -3057,6 +3149,7 @@ const buildPayload = (saveAsDraft = false, applyRevisionBump = false) => {
     snapshot_json: JSON.stringify(snapshotObj),
     author: snapshotObj.author,
     assignNewNumber: assignNewNumberFlag.value && !manualNumberEdited.value && !saveAsDraft,
+    createNewVersion: shouldCreateNewVer,
     bumpRevision: false,
     saveAsDraft,
     ...snapshotObj,
@@ -3146,7 +3239,7 @@ const handleGeneratePreview = async () => {
 
   isGeneratingPreview.value = true
   previewError.value = ''
-  const payload = buildPayload(false, !isViewingHistorical.value && changedFieldsCount.value > 0)
+  const payload = buildPayload(false, !isViewingHistorical.value && createNewVersionOnSave.value)
 
   try {
     if (typeof google !== 'undefined' && google.script && google.script.run) {

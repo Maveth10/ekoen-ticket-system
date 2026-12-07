@@ -1199,9 +1199,11 @@
                           :href="rep.pdfUrl"
                           target="_blank"
                           rel="noopener noreferrer"
+                          @click="openDocUrlSafe(rep.pdfUrl, $event)"
                           class="px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-extrabold truncate hover:bg-emerald-100"
+                          :title="`Dodano raport: ${cleanRepBtnName(rep.fileName || rep.docType)}`"
                         >
-                          📄 {{ rep.fileName || rep.docType }} ↗
+                          📄 {{ cleanRepBtnName(rep.fileName || rep.docType) }} ↗
                         </a>
                       </div>
                       <div v-else class="text-[10px] text-slate-400 font-medium">
@@ -1566,14 +1568,16 @@
                             :href="getRowReportInfo(t, idx).url"
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="flex-1 text-center text-[9.5px] font-black text-[#2c6623] hover:bg-[#eaf5e9] py-1 truncate px-1"
+                            @click="openDocUrlSafe(getRowReportInfo(t, idx).url, $event)"
+                            class="flex-1 min-w-0 text-left text-[9px] font-black text-[#2c6623] hover:bg-[#eaf5e9] py-1 truncate px-1.5"
+                            :title="`Dodano raport: ${cleanRepBtnName(getRowReportInfo(t, idx).reports[0]?.fileName)}`"
                           >
-                            PDF ↗
+                            📄 {{ cleanRepBtnName(getRowReportInfo(t, idx).reports[0]?.fileName) }}
                           </a>
                           <button
                             type="button"
                             @click="openReportGeneratorForTicket(t, idx)"
-                            class="px-1.5 border-l border-[#58b347]/30 text-[#2c6623] font-black text-[10px] hover:bg-[#eaf5e9] cursor-pointer h-full"
+                            class="px-1.5 border-l border-[#58b347]/30 text-[#2c6623] font-black text-[10px] hover:bg-[#eaf5e9] cursor-pointer h-full shrink-0"
                             title="Dodaj kolejny raport"
                           >+</button>
                         </div>
@@ -2727,9 +2731,11 @@
                   :href="rep.pdfUrl"
                   target="_blank"
                   rel="noopener noreferrer"
+                  @click="openDocUrlSafe(rep.pdfUrl, $event)"
                   class="p-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 flex items-center justify-between gap-2 text-xs font-extrabold text-emerald-900 transition-colors"
+                  :title="cleanRepBtnName(rep.fileName || rep.docType)"
                 >
-                  <span class="truncate">📄 {{ rep.fileName || rep.docType }}</span>
+                  <span class="truncate">📄 {{ cleanRepBtnName(rep.fileName || rep.docType) }}</span>
                   <span class="text-[10px] shrink-0">PDF ↗</span>
                 </a>
               </div>
@@ -2894,7 +2900,7 @@
     <input ref="quickRowAnyFileInput" type="file" multiple class="hidden" @change="handleQuickRowPhotoFiles" />
     <input ref="quickCameraInput" type="file" accept="image/*" capture="environment" class="hidden" @change="handleQuickRowPhotoFiles" />
 
-    <!-- MODAL 1: TECZKA SPRAWY (TELEPORT DO BODY + DRAG & DROP + CTRL+V) -->
+    <!-- MODAL 1: TECZKA SPRAWY (TELEPORT DO BODY + DRAG & DROP + CTRL+V + 0 MS) -->
     <Teleport to="body">
     <div
       v-if="attachmentsModal.show"
@@ -2945,19 +2951,17 @@
             </button>
           </div>
 
-          <!-- Dolny wiersz paska: Akcje pod kciuk (Aparat, Wgraj plik, Generuj PDF, Linki Drive) -->
+          <!-- Dolny wiersz paska: Akcje pod kciuk (Aparat, Wgraj plik z Auto PDF=Raport, Generuj PDF, Linki Drive) -->
           <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-            <!-- Bezpośredni aparat telefonu do Teczki -->
             <button
               type="button"
-              :disabled="attachmentsModal.uploading"
               @click="triggerCaseCameraUpload"
-              class="h-8 px-3 rounded-xl text-[10.5px] font-black uppercase tracking-wider border flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+              class="h-8 px-3 rounded-xl text-[10.5px] font-black uppercase tracking-wider border flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
               :class="isDark ? 'bg-amber-500/15 border-amber-500/35 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-800'"
               title="Zrób zdjęcie aparatem bezpośrednio do Teczki Sprawy"
             >
               <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-              <span>{{ attachmentsModal.uploading ? 'Wgrywanie...' : 'Aparat' }}</span>
+              <span>Aparat</span>
             </button>
 
             <div
@@ -2968,18 +2972,20 @@
                 v-model="genericUploadCategory"
                 class="h-full text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider px-2 border-r outline-none"
                 :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'"
+                title="W trybie Auto każdy plik PDF wrzucony w Zgłoszeniach jest czytany jako Raport"
               >
+                <option value="[AUTO]">Auto (PDF = Raport)</option>
+                <option value="[RAPORT]">Raport / Protokół</option>
                 <option value="[DIAGNOZA]">Foto / Logi</option>
                 <option value="[OFERTA]">Oferta OES</option>
                 <option value="[INNE]">Inny plik</option>
               </select>
               <button
                 type="button"
-                :disabled="attachmentsModal.uploading"
                 @click="triggerCaseGenericUpload"
-                class="h-full px-2.5 text-[10.5px] font-extrabold uppercase tracking-wider text-sky-600 hover:bg-sky-500/10 transition-colors disabled:opacity-50 cursor-pointer"
+                class="h-full px-2.5 text-[10.5px] font-extrabold uppercase tracking-wider text-sky-600 hover:bg-sky-500/10 transition-colors cursor-pointer"
               >
-                {{ attachmentsModal.uploading ? '...' : '+ Plik' }}
+                + Plik
               </button>
             </div>
 
@@ -3052,8 +3058,8 @@
           </div>
           <div class="flex gap-2">
             <button type="button" @click="showVisitReportForm = false" class="h-9 px-3 rounded-xl text-[10px] font-black uppercase border cursor-pointer" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-500'">Anuluj</button>
-            <button type="submit" :disabled="attachmentsModal.uploading" class="flex-1 h-9 px-3 rounded-xl text-[10px] font-black uppercase bg-[#58b347] hover:bg-[#499b3a] text-white shadow-sm disabled:opacity-50 cursor-pointer">
-              {{ attachmentsModal.uploading ? 'Zapis...' : 'Zapisz raport' }}
+            <button type="submit" class="flex-1 h-9 px-3 rounded-xl text-[10px] font-black uppercase bg-[#58b347] hover:bg-[#499b3a] text-white shadow-sm cursor-pointer">
+              Dodaj raport
             </button>
           </div>
         </form>
@@ -3062,15 +3068,15 @@
           class="flex-1 w-full overflow-y-auto ticket-custom-scrollbar p-3.5 sm:p-6"
           style="padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));"
         >
-          <div v-if="attachmentsModal.loading" class="p-12 text-center flex flex-col items-center justify-center h-full">
+          <div v-if="attachmentsModal.loading && displayedCaseModalFiles.length === 0" class="p-12 text-center flex flex-col items-center justify-center h-full">
             <div class="animate-spin rounded-full h-12 w-12 border-b-4 border-[#58b347] mb-4"></div>
             <p class="text-[11px] font-bold uppercase tracking-widest text-slate-400">Pobieranie zawartości teczki z Google Drive...</p>
           </div>
 
-          <div v-else-if="attachmentsModal.files.length === 0" class="p-10 sm:p-16 text-center flex flex-col items-center justify-center h-full">
+          <div v-else-if="displayedCaseModalFiles.length === 0" class="p-10 sm:p-16 text-center flex flex-col items-center justify-center h-full">
             <svg class="w-14 h-14 text-slate-400 opacity-50 mb-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
             <p class="text-slate-400 font-black uppercase tracking-widest text-xs">Teczka sprawy jest pusta</p>
-            <p class="text-slate-400 text-xs mt-1">Kliknij „+ Plik”, przeciągnij i upuść pliki w to okno lub wklej zrzut ekranu (Ctrl+V).</p>
+            <p class="text-slate-400 text-xs mt-1">Upuść tutaj plik PDF (zostanie odczytany jako Raport), kliknij „+ Plik” lub wklej zrzut ekranu (Ctrl+V).</p>
           </div>
 
           <div v-else class="flex flex-col gap-6">
@@ -3092,23 +3098,28 @@
                   <div class="w-full h-24 sm:h-32 flex items-center justify-center overflow-hidden relative" :class="isDark ? 'bg-slate-950' : 'bg-slate-100'">
                     <img
                       v-if="f.mimeType && f.mimeType.includes('image')"
-                      :src="`https://drive.google.com/thumbnail?id=${f.id}&sz=w400`"
+                      :src="getCaseFileThumbSrc(f)"
                       class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                     <div v-else class="flex flex-col items-center justify-center text-slate-400">
-                      <svg class="w-10 h-10" :class="group.key === 'RAPORT' ? 'text-emerald-500' : 'text-red-500'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                      <svg class="w-10 h-10" :class="group.key === 'RAPORT' ? 'text-emerald-500' : (group.key === 'OFERTA' ? 'text-amber-500' : 'text-red-500')" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
                       <span class="text-[9px] font-black uppercase mt-1">{{ (f.name.split('.').pop() || 'PLIK').slice(0, 6) }}</span>
                     </div>
 
-                    <span v-if="group.key === 'RAPORT'" class="absolute top-2 left-2 bg-emerald-600 text-white text-[9px] font-black px-2 py-0.5 rounded-md shadow">
+                    <span v-if="f.isOptimistic" class="absolute top-2 left-2 bg-sky-600 text-white text-[8.5px] font-black px-2 py-0.5 rounded-md shadow animate-pulse">
+                      Zapis w tle...
+                    </span>
+                    <span v-else-if="group.key === 'RAPORT'" class="absolute top-2 left-2 bg-emerald-600 text-white text-[9px] font-black px-2 py-0.5 rounded-md shadow">
                       Wizyta #{{ group.items.length - fIdx }}
                     </span>
 
                     <div class="absolute top-2 right-2 flex gap-1 z-20" @click.stop>
                       <a
+                        v-if="f.url"
                         :href="f.url"
                         target="_blank"
                         rel="noopener noreferrer"
+                        @click="openDocUrlSafe(f.url, $event)"
                         class="w-7 h-7 rounded-lg bg-white/95 hover:bg-blue-600 text-slate-700 hover:text-white shadow flex items-center justify-center transition-colors"
                         title="Otwórz w nowej karcie"
                       >
@@ -3120,9 +3131,9 @@
                   <div class="flex-1 p-2.5 sm:p-3 flex flex-col justify-between border-t" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
                     <div class="text-[10.5px] sm:text-[11px] font-bold truncate group-hover:text-[#58b347]" :class="isDark ? 'text-slate-200' : 'text-slate-700'" :title="f.name">{{ f.name }}</div>
                     <div class="flex items-center justify-between gap-2 pt-1">
-                      <span class="text-[9px] font-semibold text-slate-400 truncate">{{ f.description || f.updated || '' }}</span>
+                      <span class="text-[9px] font-semibold text-slate-400 truncate">{{ f.isOptimistic ? 'Dostępny od razu (0 ms)' : (f.description || f.updated || '') }}</span>
                       <button
-                        v-if="canDeleteRecords"
+                        v-if="canDeleteRecords && !f.isOptimistic"
                         type="button"
                         @click.stop="archiveCaseFile(f)"
                         class="px-2 py-0.5 rounded-md border border-red-200 bg-red-50 hover:bg-red-600 text-red-600 hover:text-white text-[9.5px] font-black uppercase tracking-wider flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
@@ -3130,7 +3141,7 @@
                       >
                         <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
                         <span>Usuń</span>
-                      </button> 
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -3151,13 +3162,13 @@
       <div class="w-full h-full flex items-center justify-center p-3 sm:p-8 relative overflow-auto" @wheel.prevent="handleZoom" @click.self="lightbox.show = false">
         <img
           v-if="lightbox.isImage"
-          :src="`https://drive.google.com/thumbnail?id=${lightbox.fileId}&sz=w3000`"
+          :src="lightbox.previewSrc || `https://drive.google.com/thumbnail?id=${lightbox.fileId}&sz=w3000`"
           class="max-w-full max-h-full object-contain shadow-2xl transition-transform duration-150 ease-out"
           :style="`transform: scale(${lightbox.zoom});`"
         />
         <iframe
           v-else
-          :src="`https://drive.google.com/file/d/${lightbox.fileId}/preview`"
+          :src="lightbox.previewSrc || `https://drive.google.com/file/d/${lightbox.fileId}/preview`"
           class="w-full h-full max-w-[1400px] border-none rounded-xl shadow-2xl bg-white"
         ></iframe>
       </div>
@@ -3179,6 +3190,7 @@
           :href="lightbox.url"
           target="_blank"
           rel="noopener noreferrer"
+          @click="openDocUrlSafe(lightbox.url, $event)"
           class="h-8 px-3 rounded-xl bg-[#58b347] text-white text-[10.5px] font-black uppercase tracking-wider flex items-center"
         >
           Drive ↗
@@ -3315,7 +3327,13 @@ import { useHotlineStore } from '../../stores/useHotlineStore'
 import { useSearchFilters } from '../../composables/useSearchFilters'
 import { useSmartKpiFilters } from '../../composables/useSmartKpiFilters'
 import { useTicketAutoStatus } from '../../composables/useTicketAutoStatus'
-import { useModalIntelligence } from '../../composables/useModalIntelligence'
+import {
+  useModalIntelligence,
+  caseFolderSyncVersion,
+  mergeServerAndOptimisticCaseFiles,
+  enqueueCaseFilesUpload,
+  removeOptimisticCaseFile
+} from '../../composables/useModalIntelligence'
 import { formatAccountName } from '../../composables/userFormat'
 
 import UniversalKpi from '../../common/UniversalKpi.vue'
@@ -4410,22 +4428,50 @@ const quickToggleAttentionStar = (t) => {
   else setDetailAttention(t, 'ACTIVE', t.attention_note || 'Wymaga pilnej weryfikacji')
 }
 
-// Szybkie wgrywanie plików i zdjęć z kart mobilnych, wiersza V2 (przycisk + Drag & Drop) oraz karty V3
+const cleanRepBtnName = (rawName) =>
+  String(rawName || '')
+    .replace(/^\[RAPORT(?:_\d+)?\]\s*/i, '')
+    .replace(/^\[[^\]]+\]\s*/, '')
+    .trim() || 'Raport.pdf'
+
+const dataUrlToBlobUrl = (dataUrl) => {
+  const parts = String(dataUrl || '').split(',')
+  const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'application/pdf'
+  const bin = atob(parts[1] || '')
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return URL.createObjectURL(new Blob([bytes], { type: mime }))
+}
+
+const openDocUrlSafe = (url, event) => {
+  const raw = String(url || '').trim()
+  if (!raw || raw === '#generating-pdf') {
+    if (event) event.preventDefault()
+    return
+  }
+  if (!raw.startsWith('data:')) return
+  if (event) event.preventDefault()
+  try {
+    const blobUrl = dataUrlToBlobUrl(raw)
+    window.open(blobUrl, '_blank', 'noopener')
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000)
+  } catch (_) {}
+}
+
+const getCaseFileThumbSrc = (f) => {
+  if (f?.thumbnailUrl && String(f.thumbnailUrl).startsWith('data:')) return f.thumbnailUrl
+  if (f?.previewUrl && String(f.previewUrl).startsWith('data:')) return f.previewUrl
+  if (f?.url && String(f.url).startsWith('data:')) return f.url
+  return `https://drive.google.com/thumbnail?id=${f.id}&sz=w400`
+}
+
+// Szybkie wgrywanie plików i zdjęć (0 ms + kolejka FIFO — w Zgłoszeniach plik PDF jest czytany jako RAPORT)
 const quickRowPhotoInput = ref(null)
 const quickRowAnyFileInput = ref(null)
 const quickCameraInput = ref(null)
 const quickPhotoTargetTicket = ref(null)
 const v2DragTargetKey = ref('')
 const isCaseModalDragOver = ref(false)
-
-const inferSmartCaseCategoryTag = (fileName, mimeType) => {
-  const up = String(fileName || '').toUpperCase()
-  const mime = String(mimeType || '').toLowerCase()
-  if (up.includes('OFERTA') || up.includes('OES')) return '[OFERTA]'
-  if (up.includes('RAPORT') || up.includes('REPORT') || up.includes('PROTOKOL') || up.includes('PROTOKÓŁ')) return '[RAPORT]'
-  if (mime.startsWith('image/') || up.includes('LOG') || up.includes('DIAGNOZ')) return '[DIAGNOZA]'
-  return '[INNE]'
-}
 
 const triggerQuickRowPhoto = (t, preferCamera = false) => {
   quickPhotoTargetTicket.value = t
@@ -4444,75 +4490,115 @@ const triggerQuickRowFiles = (t) => {
   }
 }
 
-const uploadDirectFilesListToTicket = async (t, files) => {
-  if (!t || !files || files.length === 0) return
-  if (typeof google === 'undefined' || !google.script) {
-    toast.value = { show: true, msg: 'Wgrywanie plików na Dysk Google działa po wdrożeniu w GAS.' }
-    setTimeout(() => { toast.value.show = false }, 2800)
-    return
-  }
+const uploadDirectFilesListToTicket = async (t, files, opts = {}) => {
+  const rawArr = Array.from(files || []).filter(Boolean)
+  if (!t || rawArr.length === 0) return
 
   const rawQp = String(t.qp_id || t.station_id || '').trim()
   const shortQp = formatShortQp(rawQp)
   const tId = String(t.id || t.ticket_code || t.ticket_number || '').trim()
-  const tCode = getTicketCodeLabel(t, 0)
+  const tCode = opts.ticketCode || getTicketCodeLabel(t, 0)
   const resolvedMod = (t.__isGtItem || t.gt_id || t.ekoen_code)
     ? 'ekoen'
     : (store.activeModule === 'historia' ? 'axon' : store.activeModule)
 
-  toast.value = { show: true, msg: `Wgrywanie (${files.length}) do Teczki #${tCode || tId}...` }
-  try {
-    for (const file of files) {
-      const dataUrl = await readFileAsDataUrl(file)
-      const tag = inferSmartCaseCategoryTag(file.name, file.type)
-      const resRaw = await new Promise((resolve, reject) => {
-        google.script.run
-          .withSuccessHandler(resolve)
-          .withFailureHandler(reject)
-          .uploadFileToCaseFolder({
-            ticketId: tCode || tId,
-            internalId: tId,
-            qpId: shortQp === '-' ? '' : shortQp,
-            attachmentsUrl: t.attachments_url || '',
-            module: resolvedMod,
-            categoryTag: tag,
-            fileName: file.name,
-            mimeType: file.type || 'application/octet-stream',
-            base64Data: dataUrl
-          })
+  const catTag = opts.categoryTag || '[AUTO]'
+  const explicitCat = Boolean(opts.explicitCategory && catTag !== '[AUTO]')
+
+  // Jeśli użytkownik w Zgłoszeniach jawnie wybrał kategorię [OFERTA] i wrzucił PDF na zlecenie EKOEN/GT -> podpinamy od razu jako Ofertę PDF w 0 ms!
+  if (explicitCat && catTag === '[OFERTA]' && canTicketHaveEkoenOffer(t)) {
+    const pdfsForOffer = rawArr.filter(f => String(f.type || '').toLowerCase().includes('pdf') || /\.pdf$/i.test(f.name))
+    const restFiles = rawArr.filter(f => !pdfsForOffer.includes(f))
+    for (const pdfFile of pdfsForOffer) {
+      await offersStore.attachOfferPdfFromFile({
+        file: pdfFile,
+        ticket: t,
+        displayCode: tCode
       })
-      const res = typeof resRaw === 'string' ? JSON.parse(resRaw) : resRaw
-      if (res?.folderUrl) {
-        t.attachments_url = res.folderUrl
+    }
+    if (restFiles.length === 0) {
+      toast.value = { show: true, msg: `Dodano ofertę PDF (${pdfsForOffer[0]?.name}) — zapis w tle!` }
+      setTimeout(() => { toast.value.show = false }, 2600)
+      return
+    }
+    files = restFiles
+  }
+
+  let addedReportName = ''
+
+  await enqueueCaseFilesUpload({
+    keys: [tCode, tId, t.ticket_code, t.ticket_number, t.ekoen_code].filter(Boolean),
+    ticketId: tCode || tId,
+    internalId: tId,
+    qpId: shortQp === '-' ? '' : shortQp,
+    attachmentsUrl: opts.attachmentsUrl || t.attachments_url || '',
+    module: resolvedMod,
+    sourceContext: 'TICKETS',
+    categoryTag: catTag,
+    explicitCategory: explicitCat,
+    files,
+    onOptimisticFileRegistered: (optEntry, metaItem) => {
+      if (metaItem.tag === '[RAPORT]') {
+        addedReportName = metaItem.cleanRaw
+        t.report_url = optEntry.url
         if (t.__isGtItem || t.gt_id) {
-          gtStore.updateSingleMaluch(t.__gtId || t.gt_id, t.id, {
-            attachments_url: res.folderUrl,
-            ...(res.reportUrl ? { report_url: res.reportUrl } : {})
-          })
+          gtStore.updateSingleMaluch(t.__gtId || t.gt_id, t.id, { report_url: optEntry.url })
         }
-      }
-      if (res?.reportUrl) {
-        t.report_url = res.reportUrl
         handleReportCreated({
           ticketCode: tCode,
           ticketId: tId,
           reportEntry: {
-            id: 'up_' + Date.now(),
-            docType: 'RAPORT PDF',
+            id: optEntry.id,
+            docType: 'WGRANY PDF',
             date: new Date().toISOString().slice(0, 10),
-            fileName: file.name,
-            pdfUrl: res.reportUrl,
-            folderUrl: res.folderUrl || ''
+            fileName: metaItem.cleanRaw,
+            pdfUrl: optEntry.url,
+            folderUrl: t.attachments_url || '',
+            isOptimistic: true
+          }
+        })
+      }
+    },
+    onFileSynced: (res, committed, sharedFolderUrl) => {
+      if (sharedFolderUrl) {
+        t.attachments_url = sharedFolderUrl
+        if (t.__isGtItem || t.gt_id) {
+          gtStore.updateSingleMaluch(t.__gtId || t.gt_id, t.id, {
+            attachments_url: sharedFolderUrl,
+            ...(res?.reportUrl ? { report_url: res.reportUrl } : {})
+          })
+        }
+      }
+      if (attachmentsModal.value.show && (attachmentsModal.value.ticketId === tId || attachmentsModal.value.ticketCode === tCode) && res?.files) {
+        syncCaseResultToTicket(res)
+      }
+      if (res?.reportEntry || (committed?.categoryTag === '[RAPORT]' && res?.reportUrl)) {
+        const finalUrl = res.reportEntry?.pdfUrl || res.reportUrl || committed.url
+        t.report_url = finalUrl
+        handleReportCreated({
+          ticketCode: tCode,
+          ticketId: tId,
+          replaceId: committed?.id || '',
+          reportEntry: {
+            id: res.reportEntry?.id || committed?.id || ('up_' + Date.now()),
+            docType: 'WGRANY PDF',
+            date: res.reportEntry?.date || new Date().toISOString().slice(0, 10),
+            fileName: res.reportEntry?.rawName || res.reportEntry?.fileName || committed?.rawName || 'Raport.pdf',
+            pdfUrl: finalUrl,
+            folderUrl: sharedFolderUrl || ''
           }
         })
       }
     }
-    toast.value = { show: true, msg: `Wgrano pliki (${files.length}) do Teczki Sprawy!` }
-    setTimeout(() => { toast.value.show = false }, 2600)
-  } catch (err) {
-    toast.value = { show: true, msg: `Błąd wgrywania: ${err?.message || err}` }
-    setTimeout(() => { toast.value.show = false }, 3500)
+  })
+
+  toast.value = {
+    show: true,
+    msg: addedReportName
+      ? `Dodano raport (${addedReportName}) — zapis w Teczce w tle!`
+      : `Dodano pliki (${Array.from(files).length}) do Teczki — zapis w tle!`
   }
+  setTimeout(() => { toast.value.show = false }, 2600)
 }
 
 const handleQuickRowPhotoFiles = async (e) => {
@@ -4546,7 +4632,19 @@ const onStandaloneReportSaved = (res) => {
   if (!t || !res) return
   if (t.gt_id && res.pdfUrl) {
     gtStore.updateSingleMaluch(t.gt_id, t.id, { report_url: res.pdfUrl, ticket_status: 'Wykonano' })
-    toast.value = { show: true, msg: `Zapisano raport PDF dla ${t.item_code || t.qp_id} (dodano do Teczki ${t.gt_number})!` }
+    handleReportCreated({
+      ticketCode: standaloneReportCode.value,
+      ticketId: t.id,
+      reportEntry: {
+        id: res.reportId || ('rep_' + Date.now()),
+        docType: res.docType || 'RAPORT',
+        date: new Date().toISOString().slice(0, 10),
+        fileName: res.fileName || 'Raport.pdf',
+        pdfUrl: res.pdfUrl,
+        folderUrl: res.folderUrl || ''
+      }
+    })
+    toast.value = { show: true, msg: `Zapisano raport PDF dla ${t.item_code || t.qp_id} (zapis do Teczki w tle)!` }
     setTimeout(() => { toast.value.show = false }, 3000)
     return
   }
@@ -4584,11 +4682,32 @@ const attachmentsModal = ref({
   attachmentsUrl: '', folderName: '', folderUrl: '', stationFolderUrl: '', files: []
 })
 const showVisitReportForm = ref(false)
-const genericUploadCategory = ref('[DIAGNOZA]')
+const genericUploadCategory = ref('[AUTO]')
 const caseGenericFileInput = ref(null)
 const caseCameraFileInput = ref(null)
 const visitReportFileInput = ref(null)
 const visitReportForm = ref({ date: '', tech: '', note: '' })
+
+const mapTagToBucketCategory = (f) => {
+  const explicitCat = String(f?.category || '').toUpperCase()
+  if (['RAPORT', 'DIAGNOZA', 'OFERTA', 'INNE'].includes(explicitCat)) return explicitCat
+  const tagUp = String(f?.categoryTag || f?.name || '').toUpperCase()
+  if (tagUp.includes('[RAPORT') || tagUp.includes('RAPORT') || tagUp.includes('PROTOK')) return 'RAPORT'
+  if (tagUp.includes('[OFERTA') || tagUp.includes('OFERTA') || tagUp.includes('OES')) return 'OFERTA'
+  if (tagUp.includes('[DIAGNOZ') || String(f?.mimeType || '').startsWith('image/')) return 'DIAGNOZA'
+  return 'INNE'
+}
+
+const displayedCaseModalFiles = computed(() => {
+  // Reaktywne spięcie z globalnym rejestrem 0 ms (DiagnoseModal, ReportGeneratorModal, Drag & Drop)
+  void caseFolderSyncVersion.value
+  const keys = [attachmentsModal.value.ticketCode, attachmentsModal.value.ticketId].filter(Boolean)
+  const merged = mergeServerAndOptimisticCaseFiles(keys, attachmentsModal.value.files || [])
+  return merged.map(f => ({
+    ...f,
+    category: mapTagToBucketCategory(f)
+  }))
+})
 
 const groupedCaseFiles = computed(() => {
   const buckets = {
@@ -4597,14 +4716,14 @@ const groupedCaseFiles = computed(() => {
     OFERTA: { key: 'OFERTA', title: 'Oferty handlowe (OES)', color: '#f59e0b', items: [] },
     INNE: { key: 'INNE', title: 'Pozostałe dokumenty', color: '#64748b', items: [] }
   }
-  attachmentsModal.value.files.forEach(f => {
+  displayedCaseModalFiles.value.forEach(f => {
     const cat = buckets[f.category] ? f.category : 'INNE'
     buckets[cat].items.push(f)
   })
   return Object.values(buckets).filter(g => g.items.length > 0)
 })
 
-const lightbox = ref({ show: false, fileId: null, isImage: true, zoom: 1 })
+const lightbox = ref({ show: false, fileId: null, url: '', previewSrc: '', isImage: true, zoom: 1 })
 const draggedMenuColIdx = ref(null)
 const draggedHeaderIdx = ref(null)
 
@@ -4834,6 +4953,7 @@ const syncCaseResultToTicket = (res) => {
 
 const openAttachmentsList = (ticketOrUrl) => {
   showVisitReportForm.value = false
+  genericUploadCategory.value = '[AUTO]'
   if (ticketOrUrl && typeof ticketOrUrl === 'object' && !Array.isArray(ticketOrUrl)) {
     const t = ticketOrUrl
     const rawQp = String(t.qp_id || t.station_id || '').trim()
@@ -4907,57 +5027,60 @@ const triggerCaseGenericUpload = () => {
 }
 
 const triggerCaseCameraUpload = () => {
-  genericUploadCategory.value = '[DIAGNOZA]'
   if (caseCameraFileInput.value) {
     caseCameraFileInput.value.value = ''
     caseCameraFileInput.value.click()
   }
 }
 
-const uploadFilesIntoOpenCaseModal = async (files) => {
-  if (!files || files.length === 0) return
-  if (typeof google === 'undefined' || !google.script) {
-    toast.value = { show: true, msg: 'Wgrywanie na Dysk Google działa po wdrożeniu w GAS.' }
-    setTimeout(() => { toast.value.show = false }, 2800)
-    return
+const resolveTicketForOpenCaseModal = () => {
+  const rawKeys = [attachmentsModal.value.ticketId, attachmentsModal.value.ticketCode]
+    .filter(Boolean)
+    .map(k => String(k).replace(/^#/, '').trim())
+
+  const hit = (store.tickets || []).find(t =>
+    rawKeys.some(rk =>
+      String(t.id || '').trim() === rk ||
+      String(t.ticket_code || '').trim() === rk ||
+      String(t.ticket_number || '').trim() === rk ||
+      String(t.ekoen_code || '').trim() === rk
+    )
+  )
+  if (hit) return hit
+
+  for (const grp of (gtStore.groups || [])) {
+    const gItem = (grp.items || []).find(it => rawKeys.includes(String(it.id)) || rawKeys.includes(String(it.item_code)))
+    if (gItem) return mapV23GtItemToRow(grp, gItem)
   }
 
-  attachmentsModal.value.uploading = true
-  try {
-    const effMod = store.activeModule === 'historia' ? 'axon' : store.activeModule
-    for (const file of files) {
-      const dataUrl = await readFileAsDataUrl(file)
-      const resRaw = await new Promise((resolve, reject) => {
-        google.script.run
-          .withSuccessHandler(resolve)
-          .withFailureHandler(reject)
-          .uploadFileToCaseFolder({
-            ticketId: attachmentsModal.value.ticketCode || attachmentsModal.value.ticketId,
-            internalId: attachmentsModal.value.ticketId,
-            qpId: attachmentsModal.value.qp,
-            attachmentsUrl: attachmentsModal.value.folderUrl || attachmentsModal.value.attachmentsUrl,
-            module: effMod,
-            categoryTag: genericUploadCategory.value,
-            fileName: file.name,
-            mimeType: file.type || 'application/octet-stream',
-            base64Data: dataUrl
-          })
-      })
-      const res = typeof resRaw === 'string' ? JSON.parse(resRaw) : resRaw
-      if (res && res.success) syncCaseResultToTicket(res)
-    }
-    toast.value = { show: true, msg: `Wgrano pliki (${files.length}) do Teczki Sprawy!` }
-    setTimeout(() => { toast.value.show = false }, 2500)
-  } catch (err) {
-    alert('Błąd wgrywania pliku: ' + err)
-  } finally {
-    attachmentsModal.value.uploading = false
+  return {
+    id: attachmentsModal.value.ticketId,
+    ticket_code: attachmentsModal.value.ticketCode,
+    ticket_number: attachmentsModal.value.ticketCode,
+    ekoen_code: store.activeModule === 'ekoen' ? attachmentsModal.value.ticketCode : '',
+    qp_id: attachmentsModal.value.qp,
+    attachments_url: attachmentsModal.value.folderUrl || attachmentsModal.value.attachmentsUrl
   }
+}
+
+const uploadFilesIntoOpenCaseModal = async (files, forcedTag = '') => {
+  const arr = Array.from(files || []).filter(Boolean)
+  if (arr.length === 0) return
+  const targetTicket = resolveTicketForOpenCaseModal()
+  const chosenCat = forcedTag || genericUploadCategory.value || '[AUTO]'
+
+  await uploadDirectFilesListToTicket(targetTicket, arr, {
+    ticketCode: attachmentsModal.value.ticketCode || attachmentsModal.value.ticketId,
+    attachmentsUrl: attachmentsModal.value.folderUrl || attachmentsModal.value.attachmentsUrl,
+    categoryTag: chosenCat,
+    explicitCategory: chosenCat !== '[AUTO]'
+  })
 }
 
 const handleCaseGenericFiles = async (e) => {
   const files = Array.from(e.target.files || [])
-  await uploadFilesIntoOpenCaseModal(files)
+  const isCam = e.target === caseCameraFileInput.value
+  await uploadFilesIntoOpenCaseModal(files, isCam ? '[DIAGNOZA]' : '')
   if (e.target) e.target.value = ''
 }
 
@@ -4982,71 +5105,9 @@ const handleCaseModalPaste = async (e) => {
 
 const submitCaseVisitReport = async () => {
   const file = visitReportFileInput.value?.files?.[0]
-  if (!file || typeof google === 'undefined' || !google.script) return
-
-  attachmentsModal.value.uploading = true
-  try {
-    const dataUrl = await readFileAsDataUrl(file)
-    const resRaw = await new Promise((resolve, reject) => {
-      google.script.run
-        .withSuccessHandler(resolve)
-        .withFailureHandler(reject)
-        .uploadFileToCaseFolder({
-          ticketId: attachmentsModal.value.ticketCode || attachmentsModal.value.ticketId,
-          internalId: attachmentsModal.value.ticketId,
-          qpId: attachmentsModal.value.qp,
-          attachmentsUrl: attachmentsModal.value.folderUrl || attachmentsModal.value.attachmentsUrl,
-          module: store.activeModule,
-          categoryTag: '[RAPORT]',
-          visitDate: visitReportForm.value.date,
-          visitTech: visitReportForm.value.tech,
-          visitNote: visitReportForm.value.note,
-          fileName: file.name,
-          mimeType: file.type || 'application/pdf',
-          base64Data: dataUrl
-        })
-    })
-    const res = typeof resRaw === 'string' ? JSON.parse(resRaw) : resRaw
-    if (res && res.success) {
-      syncCaseResultToTicket(res)
-      const newestReportFile = (res.files || []).find(f => f.category === 'RAPORT')
-      if (newestReportFile?.url) {
-        const repItem = {
-          id: newestReportFile.id || ('man_' + Date.now()),
-          docType: 'SKAN / WGRANY',
-          date: visitReportForm.value.date || new Date().toISOString().slice(0, 10),
-          fileName: newestReportFile.name || file.name,
-          pdfUrl: newestReportFile.url,
-          folderUrl: res.folderUrl || ''
-        }
-        handleReportCreated({
-          ticketCode: attachmentsModal.value.ticketCode,
-          ticketId: attachmentsModal.value.ticketId,
-          reportEntry: repItem
-        })
-        if (typeof google !== 'undefined' && google.script?.run) {
-          google.script.run.registerManualReportInSysReports({
-            ticketCode: attachmentsModal.value.ticketCode || attachmentsModal.value.ticketId,
-            ticketId: attachmentsModal.value.ticketId,
-            qp: attachmentsModal.value.qp,
-            date: visitReportForm.value.date,
-            tech: visitReportForm.value.tech,
-            fileId: newestReportFile.id || '',
-            fileName: newestReportFile.name || file.name,
-            pdfUrl: newestReportFile.url,
-            folderUrl: res.folderUrl || ''
-          })
-        }
-      }
-      showVisitReportForm.value = false
-      toast.value = { show: true, msg: 'Zapisano raport z wizyty w teczce!' }
-      setTimeout(() => { toast.value.show = false }, 2500)
-    }
-  } catch (err) {
-    alert('Błąd zapisu raportu: ' + err)
-  } finally {
-    attachmentsModal.value.uploading = false
-  }
+  if (!file) return
+  showVisitReportForm.value = false
+  await uploadFilesIntoOpenCaseModal([file], '[RAPORT]')
 }
 
 const archiveCaseFile = (file) => {
@@ -5112,11 +5173,18 @@ const archiveCaseFile = (file) => {
 }
 
 const openLightbox = (file) => {
+  const isImg = file.mimeType ? file.mimeType.includes('image') : true
+  const rawDataSrc = [file.previewUrl, file.url, file.thumbnailUrl].find(u => typeof u === 'string' && u.startsWith('data:')) || ''
+  let previewSrc = ''
+  if (rawDataSrc) {
+    previewSrc = isImg ? rawDataSrc : dataUrlToBlobUrl(rawDataSrc)
+  }
   lightbox.value = {
     show: true,
     fileId: file.id,
-    url: file.url || '',
-    isImage: file.mimeType ? file.mimeType.includes('image') : true,
+    url: file.url || rawDataSrc || '',
+    previewSrc,
+    isImage: isImg,
     zoom: 1
   }
 }
@@ -5214,20 +5282,27 @@ const fetchReportsIndex = () => {
   })
 }
 
-const handleReportCreated = ({ ticketCode, ticketId, reportEntry }) => {
-  if (!reportEntry?.pdfUrl) return
+const handleReportCreated = ({ ticketCode, ticketId, reportEntry, replaceId = '' }) => {
+  if (!reportEntry?.pdfUrl && !reportEntry?.id) return
   const nextMap = { ...ticketReportsMap.value }
   ;[ticketCode, ticketId].forEach(rawKey => {
     const k = String(rawKey || '').replace(/^#/, '').trim().toLowerCase()
     if (!k) return
     const list = Array.isArray(nextMap[k]) ? [...nextMap[k]] : []
-    if (!list.some(x => x.pdfUrl === reportEntry.pdfUrl)) {
+    const exIdx = list.findIndex(x =>
+      (replaceId && x.id === replaceId) ||
+      (reportEntry.id && x.id === reportEntry.id) ||
+      (reportEntry.pdfUrl && x.pdfUrl === reportEntry.pdfUrl)
+    )
+    if (exIdx > -1) {
+      list[exIdx] = { ...list[exIdx], ...reportEntry }
+    } else {
       list.unshift(reportEntry)
-      nextMap[k] = list
     }
+    nextMap[k] = list
   })
   ticketReportsMap.value = nextMap
-  reportsStore.registerLocalReportEntry([ticketCode, ticketId], reportEntry)
+  reportsStore.registerLocalReportEntry([ticketCode, ticketId], reportEntry, replaceId)
   try { localStorage.setItem(REPORTS_INDEX_CACHE_KEY, JSON.stringify(nextMap)) } catch (_) {}
 
   const matchIdx = store.tickets.findIndex(x =>

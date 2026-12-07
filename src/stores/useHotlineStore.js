@@ -5,7 +5,7 @@ import { useTicketsStore } from './useTicketsStore'
 import { useTechniciansStore } from './useTechniciansStore'
 import { useSettingsStore } from './useSettingsStore'
 import { idbGetCache, idbSetCache } from '../composables/storageShield'
-import { enqueueSyncTask } from '../composables/useModalIntelligence'
+import { enqueueSyncTask, isChannelBusy } from '../composables/useModalIntelligence'
 import { formatAccountName } from '../composables/userFormat'
 
 const HOTLINE_IDB_KEY = 'CACHE_HOTLINE_FORUM_V1'
@@ -57,6 +57,9 @@ export const useHotlineStore = defineStore('hotline', () => {
   const seenTimestampsMap = ref({})
 
   let activeWrites = 0
+  let writeVersion = 0
+  let inflightFetch = null
+  let reconcileTimer = null
 
   const getReadStorageKey = () => {
     const auth = useAuthStore()
@@ -330,6 +333,16 @@ export const useHotlineStore = defineStore('hotline', () => {
     })
   }
 
+  const scheduleSilentReconcile = (delayMs = 1500) => {
+    if (!isGasEnv()) return
+    clearTimeout(reconcileTimer)
+    reconcileTimer = setTimeout(() => {
+      if (activeWrites === 0 && !isChannelBusy('hotline')) {
+        fetchForumData(true)
+      }
+    }, delayMs)
+  }
+
   const fetchForumData = async (silent = false) => {
     loadSeenMap()
     if (kpiTabs.value.length === 0) loadTabsConfiguration()
@@ -338,24 +351,32 @@ export const useHotlineStore = defineStore('hotline', () => {
       if (!hadCache && !silent) isLoading.value = true
     }
 
-    if (silent && activeWrites > 0) return
-
-    try {
-      const res = await runGas('getHotlineForumData')
-      if (res?.__offlineMock) {
-        isLoading.value = false
-        return
-      }
-      if (activeWrites === 0 && Array.isArray(res?.threads)) {
-        threads.value = res.threads
-        mergeCandidates.value = Array.isArray(res.mergeCandidates) ? res.mergeCandidates : []
-        persistCache()
-      }
-    } catch (err) {
-      console.error('[useHotlineStore] Błąd pobierania wątków Infolinii:', err)
-    } finally {
+    if (silent && (activeWrites > 0 || isChannelBusy('hotline'))) {
       isLoading.value = false
+      return
     }
+    if (inflightFetch) return inflightFetch
+
+    const fetchStartVer = writeVersion
+
+    inflightFetch = (async () => {
+      try {
+        const res = await runGas('getHotlineForumData')
+        if (res?.__offlineMock) return
+        if (activeWrites === 0 && !isChannelBusy('hotline') && writeVersion === fetchStartVer && Array.isArray(res?.threads)) {
+          threads.value = res.threads
+          mergeCandidates.value = Array.isArray(res.mergeCandidates) ? res.mergeCandidates : []
+          persistCache()
+        }
+      } catch (err) {
+        console.error('[useHotlineStore] Błąd pobierania wątków Infolinii:', err)
+      } finally {
+        isLoading.value = false
+        inflightFetch = null
+      }
+    })()
+
+    return inflightFetch
   }
 
   const getSimulatedRoleParam = () => {
@@ -367,13 +388,15 @@ export const useHotlineStore = defineStore('hotline', () => {
     const idx = threads.value.findIndex(t => t.id === threadId || t.zgl_number === threadId)
     if (idx === -1) throw new Error('Nie znaleziono wątku.')
 
+    writeVersion++
     const targetUuid = threads.value[idx].id
+    const targetZgl = threads.value[idx].zgl_number || ''
     const sig = resolveMySignature()
     const nowIso = new Date().toISOString()
     const tempPost = {
       id: `tmp_hp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       thread_id: targetUuid,
-      zgl_number: threads.value[idx].zgl_number,
+      zgl_number: targetZgl,
       author_email: sig.email,
       author_name: sig.name,
       author_role: sig.roleLabel,
@@ -383,7 +406,7 @@ export const useHotlineStore = defineStore('hotline', () => {
       attachment_url: attachment?.preview || attachment?.data || '',
       attachment_name: attachment?.name || '',
       created_at: nowIso,
-      isPending: true
+      isPending: false
     }
 
     threads.value[idx].posts = [...(threads.value[idx].posts || []), tempPost]
@@ -392,25 +415,17 @@ export const useHotlineStore = defineStore('hotline', () => {
     persistCache()
 
     const simRole = getSimulatedRoleParam()
-    activeWrites++
-    try {
-      const res = await enqueueSyncTask('hotline', () =>
-        runGas('addHotlineForumPost', {
-          threadId: targetUuid,
-          zglNumber: threads.value[idx]?.zgl_number || '',
-          message: tempPost.message,
-          simulatedRole: simRole,
-          attachment: attachment ? { name: attachment.name, mimeType: attachment.mimeType, data: attachment.data } : null
-        }),
-      {
-        onRollback: () => {
-          const rIdx = threads.value.findIndex(t => t.id === targetUuid)
-          if (rIdx > -1) {
-            threads.value[rIdx].posts = (threads.value[rIdx].posts || []).filter(p => p.id !== tempPost.id)
-          }
-        }
-      })
+    const attPayload = attachment ? { name: attachment.name, mimeType: attachment.mimeType, data: attachment.data } : null
 
+    activeWrites++
+    enqueueSyncTask('hotline', async () => {
+      const res = await runGas('addHotlineForumPost', {
+        threadId: targetUuid,
+        zglNumber: targetZgl,
+        message: tempPost.message,
+        simulatedRole: simRole,
+        attachment: attPayload
+      })
       if (res?.post) {
         const hitIdx = threads.value.findIndex(t => t.id === targetUuid)
         if (hitIdx > -1) {
@@ -421,9 +436,21 @@ export const useHotlineStore = defineStore('hotline', () => {
         }
       }
       return res
-    } finally {
+    }, {
+      onRollback: () => {
+        writeVersion++
+        const rIdx = threads.value.findIndex(t => t.id === targetUuid)
+        if (rIdx > -1) {
+          threads.value[rIdx].posts = (threads.value[rIdx].posts || []).filter(p => p.id !== tempPost.id)
+          persistCache()
+        }
+      }
+    }).finally(() => {
       activeWrites = Math.max(0, activeWrites - 1)
-    }
+      scheduleSilentReconcile()
+    })
+
+    return { success: true, post: tempPost }
   }
 
   const dispatchThreadToDepartment = async ({ threadId, targetDepartment, note = '', overrides = {} }) => {
@@ -432,6 +459,7 @@ export const useHotlineStore = defineStore('hotline', () => {
     const idx = threads.value.findIndex(t => t.id === threadId)
     if (idx === -1) throw new Error('Nie znaleziono wątku.')
 
+    writeVersion++
     const backup = JSON.parse(JSON.stringify(threads.value[idx]))
     const sig = resolveMySignature()
     const cleanDept = String(targetDepartment || 'SERWIS').toUpperCase()
@@ -484,7 +512,7 @@ export const useHotlineStore = defineStore('hotline', () => {
 
     const simRole = getSimulatedRoleParam()
     activeWrites++
-    try {
+    enqueueSyncTask('hotline', async () => {
       const res = await runGas('dispatchHotlineThread', {
         threadId,
         targetDepartment: cleanDept,
@@ -494,12 +522,24 @@ export const useHotlineStore = defineStore('hotline', () => {
       })
       ticketsStore.fetchTicketsData?.(true)
       return res
-    } catch (err) {
-      threads.value.splice(idx, 1, backup)
-      persistCache()
-      throw err
-    } finally {
+    }, {
+      onRollback: () => {
+        writeVersion++
+        const rIdx = threads.value.findIndex(t => t.id === threadId)
+        if (rIdx > -1) threads.value.splice(rIdx, 1, backup)
+        persistCache()
+      }
+    }).finally(() => {
       activeWrites = Math.max(0, activeWrites - 1)
+      scheduleSilentReconcile()
+    })
+
+    return {
+      success: true,
+      id: threadId,
+      target_department: cleanDept,
+      verification_status: nextVerStat,
+      post: sysPost
     }
   }
 
@@ -508,11 +548,15 @@ export const useHotlineStore = defineStore('hotline', () => {
     const idx = threads.value.findIndex(t => t.id === sourceThreadId)
     if (idx === -1) throw new Error('Nie znaleziono wątku źródłowego.')
 
+    writeVersion++
     const backup = JSON.parse(JSON.stringify(threads.value[idx]))
     const sig = resolveMySignature()
     const cleanTargetCode = String(targetCodeOrId || '').replace(/^#/, '').trim().toUpperCase()
     const nowIso = new Date().toISOString()
     const nowShort = nowIso.slice(0, 16).replace('T', ' ')
+
+    const srcZgl = threads.value[idx].zgl_number || sourceThreadId
+    const srcTitle = threads.value[idx].title || ''
 
     threads.value[idx] = {
       ...threads.value[idx],
@@ -526,7 +570,7 @@ export const useHotlineStore = defineStore('hotline', () => {
         {
           id: `tmp_mrg_${Date.now()}`,
           thread_id: sourceThreadId,
-          zgl_number: threads.value[idx].zgl_number,
+          zgl_number: srcZgl,
           author_email: sig.email,
           author_name: sig.name,
           author_role: sig.roleLabel,
@@ -547,32 +591,73 @@ export const useHotlineStore = defineStore('hotline', () => {
         }
       ]
     }
+
+    // Optymistyczne dopisanie powiązania również w wątku docelowym (0 ms)
+    const tgtIdx = threads.value.findIndex(t =>
+      String(t.id).toUpperCase() === cleanTargetCode ||
+      String(t.zgl_number || '').toUpperCase() === cleanTargetCode ||
+      String(t.ticket_number || '').toUpperCase() === cleanTargetCode ||
+      String(t.work_order_number || '').toUpperCase() === cleanTargetCode
+    )
+    const targetBackup = tgtIdx > -1 ? JSON.parse(JSON.stringify(threads.value[tgtIdx])) : null
+    if (tgtIdx > -1 && tgtIdx !== idx) {
+      threads.value[tgtIdx] = {
+        ...threads.value[tgtIdx],
+        last_activity_at: nowIso,
+        posts: [
+          ...(threads.value[tgtIdx].posts || []),
+          {
+            id: `tmp_mrg_tgt_${Date.now()}`,
+            thread_id: threads.value[tgtIdx].id,
+            zgl_number: threads.value[tgtIdx].zgl_number,
+            author_email: sig.email,
+            author_name: sig.name,
+            author_role: sig.roleLabel,
+            author_dept: sig.deptKey,
+            post_type: 'SYSTEM_MERGE',
+            message: `Podpięto powiązane zgłoszenie #${srcZgl} (${srcTitle || 'Bez tytułu'}).${note ? '\nKomentarz: ' + note : ''}`,
+            created_at: nowIso
+          }
+        ]
+      }
+    }
     persistCache()
 
     const simRole = getSimulatedRoleParam()
     activeWrites++
-    try {
+    enqueueSyncTask('hotline', async () => {
       const res = await runGas('mergeHotlineThread', {
         sourceThreadId,
         targetCodeOrId: cleanTargetCode,
         note,
         simulatedRole: simRole
       })
-      await fetchForumData(true)
       ticketsStore.fetchTicketsData?.(true)
       return res
-    } catch (err) {
-      threads.value.splice(idx, 1, backup)
-      persistCache()
-      throw err
-    } finally {
+    }, {
+      onRollback: () => {
+        writeVersion++
+        const rIdx = threads.value.findIndex(t => t.id === sourceThreadId)
+        if (rIdx > -1) threads.value.splice(rIdx, 1, backup)
+        if (targetBackup) {
+          const rtIdx = threads.value.findIndex(t => t.id === targetBackup.id)
+          if (rtIdx > -1) threads.value.splice(rtIdx, 1, targetBackup)
+        }
+        persistCache()
+      }
+    }).finally(() => {
       activeWrites = Math.max(0, activeWrites - 1)
-    }
+      scheduleSilentReconcile()
+    })
+
+    return { success: true, sourceId: sourceThreadId, targetCode: cleanTargetCode }
   }
 
   const resolveDepartmentThread = async ({ threadId, note = '' }) => {
     const idx = threads.value.findIndex(t => t.id === threadId)
-    if (idx === -1) return
+    if (idx === -1) return { success: false }
+
+    writeVersion++
     const backup = JSON.parse(JSON.stringify(threads.value[idx]))
     const sig = resolveMySignature()
     const nowIso = new Date().toISOString()
@@ -616,15 +701,19 @@ export const useHotlineStore = defineStore('hotline', () => {
 
     const simRole = getSimulatedRoleParam()
     activeWrites++
-    try {
-      return await runGas('resolveHotlineDeptThread', { threadId, note, simulatedRole: simRole })
-    } catch (err) {
-      threads.value.splice(idx, 1, backup)
-      persistCache()
-      throw err
-    } finally {
+    enqueueSyncTask('hotline', () => runGas('resolveHotlineDeptThread', { threadId, note, simulatedRole: simRole }), {
+      onRollback: () => {
+        writeVersion++
+        const rIdx = threads.value.findIndex(t => t.id === threadId)
+        if (rIdx > -1) threads.value.splice(rIdx, 1, backup)
+        persistCache()
+      }
+    }).finally(() => {
       activeWrites = Math.max(0, activeWrites - 1)
-    }
+      scheduleSilentReconcile()
+    })
+
+    return { success: true, id: threadId }
   }
 
   const openThreadFromExternal = ({ codeOrId, fromView = 'tickets', returnModule = '', returnLabel = 'Zleceń Serwisu' }) => {

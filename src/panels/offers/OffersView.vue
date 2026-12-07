@@ -43,11 +43,22 @@
                 v-if="auth.offerPermissions.canCreate"
                 type="button"
                 @click.stop="openDraftModal()"
-                class="h-8 px-2.5 rounded-xl border text-[10.5px] font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer"
+                class="h-8 px-2 rounded-xl border text-[10px] font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer"
                 :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700 shadow-2xs'"
               >
                 <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
                 <span>Szkic</span>
+              </button>
+
+              <button
+                v-if="auth.offerPermissions.canEdit || auth.offerPermissions.canGeneratePdf"
+                type="button"
+                @click.stop="triggerQuickAddOfferPdf"
+                class="h-8 px-2.5 rounded-xl border text-[10px] font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer"
+                :class="isDark ? 'bg-slate-900 border-[var(--acc-border)] text-[var(--acc)]' : 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'"
+                title="Wgraj gotowy plik PDF oferty z dysku (0 ms)"
+              >
+                <span>+ PDF</span>
               </button>
 
               <button
@@ -306,6 +317,18 @@
               >
                 <svg class="w-4 h-4 text-amber-500 shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                 <span>Szybkie zlecenie</span>
+              </button>
+
+              <button
+                v-if="auth.offerPermissions.canEdit || auth.offerPermissions.canGeneratePdf"
+                type="button"
+                @click.stop="triggerQuickAddOfferPdf"
+                class="border hover:border-[var(--acc)] hover:text-[var(--acc)] font-extrabold px-4 py-2.5 rounded-xl text-[13px] shadow-sm transition-all flex items-center gap-2 h-[42px] mr-2 cursor-pointer whitespace-nowrap"
+                :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'"
+                title="Wgraj gotowy plik PDF oferty bezpośrednio z dysku (0 ms + zapis w tle)"
+              >
+                <svg class="w-4 h-4 text-[var(--acc)] shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <span>+ Dodaj ofertę PDF</span>
               </button>
 
               <button
@@ -705,6 +728,14 @@
       @delete-version="promptDeleteOfferVersion"
       @open-merge="handleMergeFromCreator"
     />
+
+    <input
+      ref="quickAddOfferPdfInput"
+      type="file"
+      accept=".pdf,application/pdf"
+      class="hidden"
+      @change="handleQuickAddOfferPdf"
+    />
   </div>
 </template>
 
@@ -1018,7 +1049,7 @@ const checkOfferSearch = (o, rawQuery) => {
     : ''
 
   const hay = [
-    o.offer_number, o.client_name, o.client_nip, o.station_qp,
+    o.offer_number, o.pdf_name, o.client_name, o.client_nip, o.station_qp,
     o.station_location, o.scope_type, o.ticket_ids, o.eep_order, o.project_name,
     o.description, o.internal_notes, o.author, o.requested_by,
     o.status_offer, o.status_exec, o.status_billing, prevVersionsTxt
@@ -1572,6 +1603,40 @@ const markGroupAsCollective = async (items) => {
   showToast('Oznaczono grupę jako FV zbiorczą!')
 }
 
+const quickAddOfferPdfInput = ref(null)
+
+const triggerQuickAddOfferPdf = () => {
+  if (quickAddOfferPdfInput.value) {
+    quickAddOfferPdfInput.value.value = ''
+    quickAddOfferPdfInput.value.click()
+  }
+}
+
+const handleQuickAddOfferPdf = async (e) => {
+  const file = e.target?.files?.[0]
+  if (e.target) e.target.value = ''
+  if (!file) return
+
+  const res = await store.attachOfferPdfFromFile({
+    file,
+    forceNewOffer: true
+  })
+  if (res?.success) {
+    activeOfferView.value = 'offers'
+    sidebarQueueFilter.value = 'ACTIVE'
+    activeKpiTabs.value = ['ALL']
+    syncToSidebarState()
+    persistOffersUiConfig()
+    if (res.offerId) {
+      highlightedOfferId.value = res.offerId
+      setTimeout(() => { highlightedOfferId.value = '' }, 4000)
+    }
+    showToast(`Dodano ofertę PDF (${file.name}) — zapis na Dysku w tle!`)
+  } else {
+    showToast(res?.error || 'Błąd dodawania pliku PDF oferty.', 3200)
+  }
+}
+
 const openDraftModal = (prefill = null) => {
   draftPrefillData.value = prefill
   showDraftModal.value = true
@@ -1628,6 +1693,7 @@ const openCreatorModal = (arg = null, legacyIsCopy = false, legacyPrefill = null
       parentOfferId: offerObj.id,
       parentOffer: offerObj,
       selectedVersionId: activeNode?.version_id || '',
+      explicitVersionInspect: Boolean(selectedVerNode),
       isHistorical: Boolean(activeNode && !activeNode.is_current),
       versionNo: activeNode?.version_no || 1,
       previousVersionNo: activeNode?.previousVersionNo || null,
@@ -1668,7 +1734,7 @@ const onCreatorSaved = (res) => {
   store.activeVersionInspection = null
   activeOfferView.value = 'offers'
   syncToSidebarState()
-  showToast('Zapisano wycenę i zaktualizowano historię wersji!')
+  showToast(res?.versionCreated ? 'Utworzono nową wersję oferty!' : 'Zapisano zmiany w ofercie!')
   if (res && res.id) {
     highlightedOfferId.value = res.id
     setTimeout(() => { highlightedOfferId.value = '' }, 4000)
@@ -1693,11 +1759,6 @@ const promptSendToTickets = (offer) => {
       try {
         const res = await store.sendOfferToTickets(offer.id)
         if (res && res.success) {
-          if (res.isGroupTicket || /^GT-\d+/i.test(String(res.ticketNumber || ''))) {
-            gtStore.fetchGroupTickets(true)
-          }
-          if (ticketsStore.fetchTicketsData) ticketsStore.fetchTicketsData(true)
-          if (scheduleStore.fetchScheduleData) scheduleStore.fetchScheduleData(true)
           showToast(res.message || `Utworzono zlecenie ${res.ticketNumber}!`, 3400)
         } else {
           showToast(res?.error || 'Nie udało się utworzyć zlecenia.', 3400)

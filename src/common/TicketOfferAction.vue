@@ -1,5 +1,13 @@
 <template>
   <div v-if="isEkoenOfferAllowed" :class="fullWidth ? 'w-full' : 'inline-flex'" :style="accentVars" @click.stop>
+    <input
+      ref="offerPdfFileInput"
+      type="file"
+      accept=".pdf,application/pdf"
+      class="hidden"
+      @change="handleOfferPdfSelected"
+    />
+
     <div v-if="primaryOffer" class="flex items-center gap-1 w-full">
       <button
         type="button"
@@ -7,17 +15,17 @@
         class="flex-1 min-w-0 rounded-xl px-2 py-1 text-left border transition-all flex items-center justify-between gap-1"
         :class="[
           getOfferBadgeClass(primaryOffer),
-          (auth.offerPermissions.canViewPanel || !isPricedOffer(primaryOffer)) ? 'cursor-pointer' : 'cursor-default'
+          (auth.offerPermissions.canViewPanel || !hasOfferDocumentOrNumber(primaryOffer)) ? 'cursor-pointer' : 'cursor-default'
         ]"
         :title="getOfferTooltip(primaryOffer)"
       >
-        <span class="flex items-center gap-1.5 min-w-0 text-[9px] font-black uppercase tracking-wider">
+        <span class="flex items-center gap-1.5 min-w-0 text-[9px] font-black tracking-wider">
           <span
-            v-if="!isPricedOffer(primaryOffer) && primaryOffer.status_offer === 'PRZYGOTOWANIE'"
+            v-if="!hasOfferDocumentOrNumber(primaryOffer) && primaryOffer.status_offer === 'PRZYGOTOWANIE'"
             class="w-1.5 h-1.5 rounded-full animate-ping shrink-0"
             :class="isDark ? 'bg-violet-400' : 'bg-violet-600'"
           ></span>
-          <span class="truncate">{{ getPrimaryLabel(primaryOffer) }}</span>
+          <span class="truncate" :class="isCustomUploadedPdf(primaryOffer) ? '' : 'uppercase'">{{ getPrimaryLabel(primaryOffer) }}</span>
         </span>
 
         <span
@@ -44,15 +52,27 @@
         :href="primaryOffer.pdf_url"
         target="_blank"
         rel="noopener noreferrer"
-        @click.stop
+        @click.stop="openPdfUrlSafe(primaryOffer.pdf_url, $event)"
         class="px-1.5 h-[26px] rounded-xl border text-[8.5px] font-black uppercase tracking-wider flex items-center justify-center shrink-0 transition-colors"
         :class="isDark
           ? 'border-rose-500/35 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300'
           : 'border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700'"
-        title="Otwórz wygenerowany plik PDF oferty"
+        :title="`Otwórz plik PDF oferty: ${getCleanOfferPdfName(primaryOffer) || primaryOffer.offer_number || 'Oferta.pdf'}`"
       >
         PDF
       </a>
+      <button
+        v-else-if="!primaryOffer.pdf_url && (auth.offerPermissions.canEdit || auth.offerPermissions.canGeneratePdf)"
+        type="button"
+        @click.stop="triggerOfferPdfUpload(primaryOffer.id, false)"
+        class="px-1.5 h-[26px] rounded-xl border text-[8.5px] font-black uppercase tracking-wider flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+        :class="isDark
+          ? 'border-emerald-500/35 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300'
+          : 'border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800'"
+        title="Dodaj gotowy plik PDF oferty z dysku (0 ms)"
+      >
+        +PDF
+      </button>
 
       <button
         v-if="auth.offerPermissions.canEdit"
@@ -62,7 +82,7 @@
         :class="isDark
           ? 'border-slate-700 bg-slate-800/80 text-slate-300 hover:border-[var(--toa-accent)] hover:text-[var(--toa-accent)]'
           : 'border-slate-200 bg-white text-slate-600 hover:border-[var(--toa-accent)] hover:text-[var(--toa-accent)]'"
-        title="Zarządzaj powiązaniem ofert (podepnij inną lub odepnij)"
+        title="Zarządzaj powiązaniem ofert (podepnij inną, wgraj PDF lub odepnij)"
       >
         <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
       </button>
@@ -79,24 +99,40 @@
       </button>
     </div>
 
-    <div v-else-if="auth.offerPermissions.canGeneratePdf" class="flex items-center gap-1 w-full">
+    <div v-else-if="auth.offerPermissions.canGeneratePdf || auth.offerPermissions.canEdit" class="flex items-center gap-1 w-full">
       <button
+        v-if="auth.offerPermissions.canGeneratePdf"
         type="button"
         @click.stop="handleCreateOfferInPanel"
-        class="toa-create-btn flex-1 min-w-0 rounded-xl px-2 py-1 text-[9px] font-extrabold uppercase tracking-widest border border-dashed transition-colors cursor-pointer text-center truncate"
+        class="toa-create-btn flex-1 min-w-0 rounded-xl px-2 py-1 text-[9px] font-extrabold uppercase tracking-wider border border-dashed transition-colors cursor-pointer text-center truncate"
         :class="isDark
           ? 'border-slate-700 text-slate-400 bg-slate-800/50'
           : 'border-slate-300 text-slate-400 bg-white/70'"
         title="Otwórz Kreator Oferty PDF z danymi tego zgłoszenia"
       >
-        + Przygotuj ofertę
+        + Oferta
+      </button>
+
+      <button
+        type="button"
+        @click.stop="triggerOfferPdfUpload('', false)"
+        class="toa-create-btn rounded-xl px-2 py-1 text-[9px] font-extrabold uppercase tracking-wider border border-dashed transition-colors cursor-pointer text-center truncate"
+        :class="[
+          auth.offerPermissions.canGeneratePdf ? 'shrink-0' : 'flex-1 min-w-0',
+          isDark
+            ? 'border-slate-700 text-slate-300 bg-slate-800/50'
+            : 'border-slate-300 text-slate-600 bg-white/70'
+        ]"
+        title="Dodaj gotową ofertę PDF z dysku do tego zlecenia (0 ms)"
+      >
+        {{ auth.offerPermissions.canGeneratePdf ? '+ PDF' : '+ Dodaj ofertę' }}
       </button>
 
       <button
         v-if="auth.offerPermissions.canEdit"
         type="button"
         @click.stop="openLinkOfferModal"
-        class="toa-create-btn w-7 h-[25px] rounded-xl border border-dashed flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+        class="toa-create-btn w-6 h-[25px] rounded-xl border border-dashed flex items-center justify-center shrink-0 cursor-pointer transition-colors"
         :class="isDark
           ? 'border-slate-700 text-slate-400 bg-slate-800/50'
           : 'border-slate-300 text-slate-500 bg-white/70'"
@@ -202,17 +238,27 @@
 
             <!-- Szukajka istniejących ofert -->
             <div class="space-y-2">
-              <div class="flex items-center justify-between">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
                 <label class="text-[10px] font-black uppercase tracking-widest text-slate-400">Podepnij istniejącą ofertę z rejestru</label>
-                <button
-                  v-if="auth.offerPermissions.canGeneratePdf"
-                  type="button"
-                  @click="showLinkModal = false; handleCreateOfferInPanel()"
-                  class="text-[10px] font-black uppercase tracking-wider hover:underline cursor-pointer"
-                  :style="{ color: activeAccentHex }"
-                >
-                  + Lub utwórz nową ofertę
-                </button>
+                <div class="flex items-center gap-3">
+                  <button
+                    v-if="auth.offerPermissions.canEdit || auth.offerPermissions.canGeneratePdf"
+                    type="button"
+                    @click="showLinkModal = false; triggerOfferPdfUpload('', true)"
+                    class="text-[10px] font-black uppercase tracking-wider hover:underline cursor-pointer"
+                    :style="{ color: activeAccentHex }"
+                  >
+                    + Dodaj ofertę PDF z dysku
+                  </button>
+                  <button
+                    v-if="auth.offerPermissions.canGeneratePdf"
+                    type="button"
+                    @click="showLinkModal = false; handleCreateOfferInPanel()"
+                    class="text-[10px] font-black uppercase tracking-wider hover:underline cursor-pointer text-slate-400 hover:text-slate-200"
+                  >
+                    + Kreator CPQ
+                  </button>
+                </div>
               </div>
 
               <input
@@ -452,27 +498,94 @@ const primaryOffer = vueComputed(() => {
 
 const isPricedOffer = (off) => Boolean(off && off.offer_number && off.offer_number !== '-')
 
+const getCleanOfferPdfName = (off) =>
+  String(off?.pdf_name || '').replace(/^\[[^\]]+\]\s*/, '').trim()
+
+const hasOfferDocumentOrNumber = (off) =>
+  Boolean(isPricedOffer(off) || off?.pdf_url || getCleanOfferPdfName(off))
+
+const isCustomUploadedPdf = (off) => {
+  const fn = getCleanOfferPdfName(off)
+  if (!fn) return false
+  if (!isPricedOffer(off)) return true
+  const numSafe = String(off.offer_number || '').replace(/[\/\\?%*:|"<>]+/g, '_').toLowerCase()
+  const fnBase = fn.replace(/\.pdf$/i, '').toLowerCase()
+  return fnBase !== numSafe
+}
+
 const shortOfferNum = (num) => {
   const parts = String(num || '').split('/')
   return parts.length >= 3 ? `${parts[0]}/${parts[1]}/${parts[2]}` : String(num || '')
+}
+
+const offerPdfFileInput = ref(null)
+const pendingUploadOfferId = ref('')
+const pendingForceNewOffer = ref(false)
+
+const triggerOfferPdfUpload = (offerId = '', forceNew = false) => {
+  pendingUploadOfferId.value = offerId
+  pendingForceNewOffer.value = Boolean(forceNew)
+  if (offerPdfFileInput.value) {
+    offerPdfFileInput.value.value = ''
+    offerPdfFileInput.value.click()
+  }
+}
+
+const handleOfferPdfSelected = async (e) => {
+  const file = e.target?.files?.[0]
+  if (e.target) e.target.value = ''
+  if (!file) return
+
+  await offersStore.attachOfferPdfFromFile({
+    file,
+    offerId: pendingUploadOfferId.value,
+    ticket: props.ticket,
+    displayCode: normalizedMeta.value.primaryId,
+    prefill: buildPrefillPayload(),
+    forceNewOffer: pendingForceNewOffer.value
+  })
+}
+
+const openPdfUrlSafe = (url, event) => {
+  const raw = String(url || '').trim()
+  if (!raw.startsWith('data:')) return
+  if (event) event.preventDefault()
+  try {
+    const parts = raw.split(',')
+    const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'application/pdf'
+    const bin = atob(parts[1] || '')
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    const blobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }))
+    window.open(blobUrl, '_blank', 'noopener')
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000)
+  } catch (_) {}
 }
 
 const getPrimaryLabel = (off) => {
   const st = String(off.status_offer || '').toUpperCase()
   const hasNum = isPricedOffer(off)
   const sNum = hasNum ? shortOfferNum(off.offer_number) : ''
+  const pdfName = getCleanOfferPdfName(off)
+  const customPdf = isCustomUploadedPdf(off)
+  const refLabel = customPdf ? pdfName : (sNum || pdfName)
 
   if (auth.offerPermissions.canViewPanel) {
-    if (!hasNum && st === 'PRZYGOTOWANIE') return 'Prośba o ofertę!'
-    if (st === 'ZAAKCEPTOWANA') return sNum ? `✓ ${sNum}` : 'Oferta zaakcept.'
-    if (st === 'OCZEKUJE NA AKCEPTACJE') return sNum ? `Oferta: ${sNum}` : 'Oferta wysłana'
-    if (st === 'ANULOWANE') return sNum ? `✕ ${sNum}` : 'Oferta anulowana'
-    return sNum ? `Szkic: ${sNum}` : 'Oferta w toku'
+    if (!refLabel && st === 'PRZYGOTOWANIE') return 'Prośba o ofertę!'
+    if (st === 'ZAAKCEPTOWANA') return refLabel ? `✓ ${refLabel}` : 'Oferta zaakcept.'
+    if (st === 'OCZEKUJE NA AKCEPTACJE') {
+      if (customPdf) return `📄 ${pdfName}`
+      return refLabel ? `Oferta: ${refLabel}` : 'Oferta wysłana'
+    }
+    if (st === 'ANULOWANE') return refLabel ? `✕ ${refLabel}` : 'Oferta anulowana'
+    if (customPdf) return `📄 ${pdfName}`
+    return refLabel ? `Szkic: ${refLabel}` : 'Oferta w toku'
   }
 
-  if (st === 'ZAAKCEPTOWANA') return '✓ Oferta zaakcept.'
-  if (st === 'OCZEKUJE NA AKCEPTACJE') return 'Oferta wysłana'
+  if (st === 'ZAAKCEPTOWANA') return refLabel ? `✓ ${refLabel}` : '✓ Oferta zaakcept.'
+  if (st === 'OCZEKUJE NA AKCEPTACJE') return refLabel ? `📄 ${refLabel}` : 'Oferta wysłana'
   if (st === 'ANULOWANE') return '✕ Oferta anulowana'
+  if (refLabel) return `📄 ${refLabel}`
   return 'W wycenie (prośba)'
 }
 
@@ -480,7 +593,7 @@ const getOfferBadgeClass = (off) => {
   const st = String(off.status_offer || '').toUpperCase()
   const dark = isDark.value
 
-  if (!isPricedOffer(off) && st === 'PRZYGOTOWANIE') {
+  if (!hasOfferDocumentOrNumber(off) && st === 'PRZYGOTOWANIE') {
     return dark
       ? 'bg-violet-500/15 border-violet-500/40 text-violet-200 hover:bg-violet-500/25 shadow-2xs'
       : 'bg-violet-50 border-violet-300 text-slate-700 hover:bg-violet-100 shadow-2xs'
@@ -490,7 +603,7 @@ const getOfferBadgeClass = (off) => {
       ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200 hover:bg-emerald-500/25'
       : 'bg-emerald-50 border-emerald-300 text-slate-700 hover:bg-emerald-100'
   }
-  if (st === 'OCZEKUJE NA AKCEPTACJE') {
+  if (st === 'OCZEKUJE NA AKCEPTACJE' || off.pdf_url) {
     return dark
       ? 'bg-indigo-500/15 border-indigo-500/40 text-indigo-200 hover:bg-indigo-500/25'
       : 'bg-indigo-50 border-indigo-300 text-slate-700 hover:bg-indigo-100'
@@ -508,7 +621,7 @@ const getOfferBadgeClass = (off) => {
 const getOfferJumpBtnClass = (off) => {
   const st = String(off?.status_offer || '').toUpperCase()
   const dark = isDark.value
-  if (!isPricedOffer(off) && st === 'PRZYGOTOWANIE') {
+  if (!hasOfferDocumentOrNumber(off) && st === 'PRZYGOTOWANIE') {
     return dark
       ? 'border-violet-500/40 bg-violet-500/15 text-violet-300 hover:bg-violet-500/25'
       : 'border-violet-300 bg-violet-50 text-violet-700 hover:bg-violet-100'
@@ -518,7 +631,7 @@ const getOfferJumpBtnClass = (off) => {
       ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
       : 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
   }
-  if (st === 'OCZEKUJE NA AKCEPTACJE') {
+  if (st === 'OCZEKUJE NA AKCEPTACJE' || off?.pdf_url) {
     return dark
       ? 'border-indigo-500/40 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/25'
       : 'border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
@@ -529,14 +642,16 @@ const getOfferJumpBtnClass = (off) => {
 }
 
 const getOfferTooltip = (off) => {
+  const pdfName = getCleanOfferPdfName(off)
   if (auth.offerPermissions.canViewPanel) {
-    const num = isPricedOffer(off) ? off.offer_number : 'Szkic / Prośba z serwisu'
+    const num = isPricedOffer(off) ? off.offer_number : (pdfName ? `Dodana oferta PDF: ${pdfName}` : 'Szkic / Prośba z serwisu')
+    const fileLine = (isPricedOffer(off) && pdfName) ? `\nPlik PDF: ${pdfName}` : ''
     const price = Number(off.total_netto) > 0 ? ` • ${off.amountStr || (off.total_netto + ' zł netto')}` : ''
     const note = off.project_name ? `\nZakres: ${off.project_name}` : ''
     const actionHint = auth.offerPermissions.canEdit
       ? '\nKliknij pigułkę, aby edytować wycenę • ↗ przełącza do tabeli Ofert'
       : '\nKliknij, aby przejść do tej pozycji w module Ofert'
-    return `${num} (${off.status_offer})${price}${note}${actionHint}`
+    return `${num} (${off.status_offer})${price}${fileLine}${note}${actionHint}`
   }
   return `${getPrimaryLabel(off)}${off.project_name ? ' — ' + off.project_name : ''}`
 }

@@ -310,6 +310,58 @@
                     ></textarea>
                   </div>
                 </div>
+
+                <!-- Szybkie wgrywanie zdjęć, logów i PDF prosto do Teczki Sprawy (0 ms + kolejka FIFO w tle) -->
+                <div
+                  class="border rounded-2xl p-4 shadow-2xs space-y-2.5 transition-colors"
+                  :class="[
+                    isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80',
+                    isDiagDropActive ? 'ring-2 ring-[var(--diag-accent)]' : ''
+                  ]"
+                  @dragover.prevent="isDiagDropActive = true"
+                  @dragleave.prevent="isDiagDropActive = false"
+                  @drop.prevent="handleDiagFilesDrop"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[10.5px] font-black uppercase tracking-widest" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                      Pliki i zdjęcia do Teczki Sprawy
+                    </span>
+                    <span v-if="diagQueuedFilesNames.length > 0" class="text-[10px] font-mono font-black" :style="{ color: activeAccentHex }">
+                      ✓ Dodano: {{ diagQueuedFilesNames.length }}
+                    </span>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-2">
+                    <label
+                      class="h-9 px-3 rounded-xl border text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200 hover:border-slate-500' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'"
+                    >
+                      <span>📷 Aparat</span>
+                      <input type="file" accept="image/*" capture="environment" class="hidden" @change="handleDiagFilesSelected" />
+                    </label>
+                    <label
+                      class="h-9 px-3 rounded-xl border text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      :style="{ backgroundColor: `${activeAccentHex}14`, borderColor: `${activeAccentHex}40`, color: activeAccentHex }"
+                    >
+                      <span>+ Wgraj pliki</span>
+                      <input type="file" multiple class="hidden" @change="handleDiagFilesSelected" />
+                    </label>
+                  </div>
+
+                  <div v-if="diagQueuedFilesNames.length > 0" class="flex flex-wrap gap-1 pt-0.5">
+                    <span
+                      v-for="(fn, fIdx) in diagQueuedFilesNames"
+                      :key="'dqf_' + fIdx"
+                      class="px-2 py-0.5 rounded-md border text-[9.5px] font-mono font-bold truncate max-w-full"
+                      :class="isDark ? 'bg-slate-950 border-slate-800 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'"
+                    >
+                      ✓ {{ fn }}
+                    </span>
+                  </div>
+                  <p v-else class="text-[10px] font-medium text-slate-400">
+                    Upuść pliki tutaj lub wybierz powyżej — trafią do Teczki w 0 ms i prześlą się w tle.
+                  </p>
+                </div>
               </div>
 
               <!-- ======================================================== -->
@@ -678,7 +730,11 @@ import { useMapStore } from '../stores/useMapStore'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useSettingsStore } from '../stores/useSettingsStore'
 import { useTheme } from '../composables/useTheme'
-import { useModalIntelligence, normalizeShortQp } from '../composables/useModalIntelligence'
+import {
+  useModalIntelligence,
+  normalizeShortQp,
+  enqueueCaseFilesUpload
+} from '../composables/useModalIntelligence'
 import ConfirmModal from '../common/ConfirmModal.vue'
 
 const WAREHOUSE_TABS = [
@@ -748,6 +804,45 @@ const expandedCats = ref({})
 const showOriginalIssue = ref(false)
 const accState = ref({ diag: true, notes: false })
 const confirmDeleteVisitModal = ref({ show: false, visitId: null })
+const isDiagDropActive = ref(false)
+const diagQueuedFilesNames = ref([])
+
+const pushFilesFromDiagnoseToCaseFolder = async (fileList) => {
+  const arr = Array.from(fileList || []).filter(Boolean)
+  if (arr.length === 0) return
+  const t = currentTicket.value || {}
+  const tCode = String(currentTicketCode.value || '').trim()
+  const tId = String(t.id || props.ticketId || tCode).trim()
+  const mod = (t.ekoen_code || t.ticket_number || store.activeModule === 'ekoen') ? 'ekoen' : 'axon'
+
+  arr.forEach(f => diagQueuedFilesNames.value.push(f.name))
+
+  await enqueueCaseFilesUpload({
+    keys: [tCode, tId, t.ticket_code, t.ticket_number, t.ekoen_code],
+    ticketId: tCode || tId,
+    internalId: tId,
+    qpId: stationContext.value.qp || '',
+    attachmentsUrl: t.attachments_url || '',
+    module: mod,
+    categoryTag: '[DIAGNOZA]',
+    files: arr,
+    onFileSynced: (res, _committed, sharedFolderUrl) => {
+      if (sharedFolderUrl && currentTicket.value) {
+        currentTicket.value.attachments_url = sharedFolderUrl
+      }
+    }
+  })
+}
+
+const handleDiagFilesSelected = async (e) => {
+  await pushFilesFromDiagnoseToCaseFolder(e.target.files)
+  if (e.target) e.target.value = ''
+}
+
+const handleDiagFilesDrop = async (e) => {
+  isDiagDropActive.value = false
+  await pushFilesFromDiagnoseToCaseFolder(e.dataTransfer?.files)
+}
 
 const closeSearchDropdown = () => {
   isPartDropdownOpen.value = false
@@ -1078,6 +1173,8 @@ watch(() => [props.show, props.ticketId], ([isOpen]) => {
   }
 
   mobileDiagTab.value = 'DIAG'
+  isDiagDropActive.value = false
+  diagQueuedFilesNames.value = []
   techMissingWarning.value = false
   partSearchQuery.value = ''
   catalogQuickFilter.value = ''
@@ -1318,38 +1415,47 @@ const applyInstantCrossStoreInventoryDelta = (ops) => {
       catHit.used_total = Math.max(0, (parseFloat(catHit.used_total) || 0) + op.delta)
     }
 
-    // 2. Główny Magazyn (storageStore.parts + optymistyczny wpis w logach)
-    const storageHit = (storageStore.parts || []).find(sp =>
-      (isRealSku && String(sp.id_sku || sp.sku || '').toLowerCase() === skuLow) ||
-      String(sp.name || '').toLowerCase() === nameLow
-    )
-    if (storageHit) {
-      if (op.warehouse === 'zg_stock') storageHit.zg_stock = (parseFloat(storageHit.zg_stock) || 0) - op.delta
-      else if (op.warehouse === 'warsaw_stock' || op.warehouse === 'wa_stock') storageHit.warsaw_stock = (parseFloat(storageHit.warsaw_stock) || 0) - op.delta
-      else if (op.tech) {
-        const tLow = op.tech.toLowerCase().trim()
-        const colKey = Object.keys(storageHit).find(k => k.toLowerCase().trim() === tLow || k.toLowerCase().includes(tLow))
-        if (colKey) storageHit[colKey] = (parseFloat(storageHit[colKey]) || 0) - op.delta
+    // 2. Główny Magazyn (storageStore.parts i logs to shallowRef — kopiujemy referencje tablic dla reakcji w 0 ms)
+    if (Array.isArray(storageStore.parts)) {
+      const nextStorageParts = [...storageStore.parts]
+      const spIdx = nextStorageParts.findIndex(sp =>
+        (isRealSku && String(sp.id_sku || sp.sku || '').toLowerCase() === skuLow) ||
+        String(sp.name || '').toLowerCase() === nameLow
+      )
+      if (spIdx > -1) {
+        const storageHit = { ...nextStorageParts[spIdx] }
+        if (op.warehouse === 'zg_stock') storageHit.zg_stock = (parseFloat(storageHit.zg_stock) || 0) - op.delta
+        else if (op.warehouse === 'warsaw_stock' || op.warehouse === 'wa_stock') storageHit.warsaw_stock = (parseFloat(storageHit.warsaw_stock) || 0) - op.delta
+        else if (op.tech) {
+          const tLow = op.tech.toLowerCase().trim()
+          const colKey = Object.keys(storageHit).find(k => k.toLowerCase().trim() === tLow || k.toLowerCase().includes(tLow))
+          if (colKey) storageHit[colKey] = (parseFloat(storageHit[colKey]) || 0) - op.delta
+        }
+        storageHit.used_stock = Math.max(0, (parseFloat(storageHit.used_stock) || 0) + op.delta)
+        nextStorageParts[spIdx] = storageHit
+        storageStore.parts = nextStorageParts
       }
-      storageHit.used_stock = Math.max(0, (parseFloat(storageHit.used_stock) || 0) + op.delta)
     }
 
     if (Array.isArray(storageStore.logs)) {
-      storageStore.logs.unshift({
-        id: 'LOG_TMP_' + Date.now() + Math.random(),
-        date: new Date().toISOString(),
-        operation_type: op.delta > 0 ? 'ZUŻYCIE' : 'KOREKTA ZUŻYCIA',
-        part_sku: isRealSku ? op.sku : op.name,
-        quantity: Math.abs(op.delta),
-        technician_id: op.warehouse === 'zg_stock' ? 'ZG' : (op.warehouse === 'warsaw_stock' ? 'WA' : (op.tech || 'TEREN')),
-        ticket_id: String(currentTicketCode.value || ''),
-        notes: `${op.delta > 0 ? 'Zużyto na zleceniu:' : 'Korekta na zleceniu:'} ${currentTicketCode.value} | Część: ${op.name}`
-      })
+      storageStore.logs = [
+        {
+          id: 'LOG_TMP_' + Date.now() + Math.random(),
+          date: new Date().toISOString(),
+          operation_type: op.delta > 0 ? 'ZUŻYCIE' : 'KOREKTA ZUŻYCIA',
+          part_sku: isRealSku ? op.sku : op.name,
+          quantity: Math.abs(op.delta),
+          technician_id: op.warehouse === 'zg_stock' ? 'ZG' : (op.warehouse === 'warsaw_stock' ? 'WA' : (op.tech || 'TEREN')),
+          ticket_id: String(currentTicketCode.value || ''),
+          notes: `${op.delta > 0 ? 'Zużyto na zleceniu:' : 'Korekta na zleceniu:'} ${currentTicketCode.value} | Część: ${op.name}`
+        },
+        ...storageStore.logs
+      ]
     }
   })
 }
 
-// Natychmiastowe odświeżenie pól diagnozy i części na rekordzie zgłoszenia we wszystkich otwartych widokach (0 ms)
+// Natychmiastowe odświeżenie pól diagnozy i części we wszystkich pulach Zgłoszeń, Harmonogramie i Bilingach (0 ms)
 const patchTicketAcrossStores = (updatedFields) => {
   const codeLow = String(currentTicketCode.value || '').toLowerCase()
   const rawIdLow = String(currentTicket.value?.id || '').toLowerCase()
@@ -1372,8 +1478,12 @@ const patchTicketAcrossStores = (updatedFields) => {
   }
 
   patchInArray(store.tickets)
+  patchInArray(store.moduleMemory?.axon)
+  patchInArray(store.moduleMemory?.ekoen)
+  patchInArray(store.moduleMemory?.historia)
   patchInArray(scheduleStore.tickets)
   patchInArray(billingsStore.billings)
+  store.persistModuleCache?.(store.activeModule, store.tickets)
 }
 
 const buildUpdatedTicket = () => {
