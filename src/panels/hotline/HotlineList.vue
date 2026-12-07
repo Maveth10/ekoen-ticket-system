@@ -126,12 +126,25 @@
             </th>
 
             <th
+              class="py-3.5 px-4 w-[205px] border-r cursor-pointer transition-colors"
+              :class="isDark ? 'border-slate-800 hover:bg-slate-800/80' : 'border-slate-200/70 hover:bg-slate-200/60'"
+              @click="$emit('sort', 'client')"
+            >
+              <div class="flex items-center justify-between">
+                <span>Klient / Kontakt</span>
+                <svg v-if="currentSort.col === 'client'" class="w-3.5 h-3.5 text-[#58b347] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                  <path v-if="currentSort.dir === 'asc'" d="m6 9 6 6 6-6"/><path v-else d="m18 15-6-6-6 6"/>
+                </svg>
+              </div>
+            </th>
+
+            <th
               class="py-3.5 px-4 border-r cursor-pointer transition-colors"
               :class="isDark ? 'border-slate-800 hover:bg-slate-800/80' : 'border-slate-200/70 hover:bg-slate-200/60'"
               @click="$emit('sort', 'title')"
             >
               <div class="flex items-center justify-between">
-                <span>Temat Wątku i Zgłaszający</span>
+                <span>Temat Wątku</span>
                 <svg v-if="currentSort.col === 'title'" class="w-3.5 h-3.5 text-[#58b347] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
                   <path v-if="currentSort.dir === 'asc'" d="m6 9 6 6 6-6"/><path v-else d="m18 15-6-6-6 6"/>
                 </svg>
@@ -168,7 +181,7 @@
 
         <tbody class="divide-y text-xs" :class="isDark ? 'divide-slate-800 bg-slate-900' : 'divide-slate-200 bg-white'">
           <tr v-if="!threads || threads.length === 0">
-            <td colspan="5" class="p-12 text-center text-slate-400 font-bold">
+            <td colspan="6" class="p-12 text-center text-slate-400 font-bold">
               Brak wątków zgłoszeń pasujących do wybranych filtrów.
             </td>
           </tr>
@@ -237,18 +250,27 @@
               </div>
             </td>
 
-            <!-- 3. Temat Wątku + Klient + podgląd ostatniego wpisu -->
+            <!-- 3. Klient / Kontakt -->
+            <td class="py-3.5 px-4 border-r align-middle" :class="isDark ? 'border-slate-800/90' : 'border-slate-200/70'">
+              <div class="font-extrabold text-xs uppercase line-clamp-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                {{ th.client || 'EKOEN' }}
+              </div>
+              <div v-if="th.contact_person || th.contact_phone" class="text-[10.5px] text-slate-400 truncate mt-0.5">
+                {{ [th.contact_person && th.contact_person.toLowerCase() !== String(th.client || '').toLowerCase() ? th.contact_person : '', th.contact_phone].filter(Boolean).join(' • ') }}
+              </div>
+            </td>
+
+            <!-- 4. Temat Wątku + podgląd ostatniego wpisu -->
             <td class="py-3.5 px-4 border-r align-middle min-w-0" :class="isDark ? 'border-slate-800/90' : 'border-slate-200/70'">
               <div class="font-extrabold text-[13px] line-clamp-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
                 {{ th.title }}
               </div>
               <div class="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
-                <span class="font-bold" :class="isDark ? 'text-slate-300' : 'text-slate-700'">{{ th.client || 'EKOEN' }}</span>
-                <span v-if="th.contact_phone" class="font-mono ml-1.5">• {{ th.contact_phone }}</span>
-                <span v-if="getLastPostPreview(th)" class="text-[#2c6623] dark:text-emerald-400 font-semibold ml-1.5">
-                  • {{ getLastPostPreview(th) }}
+                <span v-if="getLastPostPreview(th)" class="text-[#2c6623] dark:text-emerald-400 font-semibold">
+                  {{ getLastPostPreview(th) }}
                 </span>
-                <span v-else-if="th.description" class="ml-1"> — {{ th.description }}</span>
+                <span v-else-if="th.description">{{ th.description }}</span>
+                <span v-else>-</span>
               </div>
             </td>
 

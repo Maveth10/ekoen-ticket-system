@@ -532,6 +532,20 @@ export const useTicketsStore = defineStore('tickets', {
           t.ticket_code = !isUuidFormat(t.id) ? String(t.id).trim() : `AC-${yr}-${String(idx + 1).padStart(3, '0')}`
         }
 
+        if (isEkoRow) {
+          const metaObj = parseSubmissionMeta(t)
+          const resolvedClient = String(t.client_name || t.client || metaObj?.company_name || t.contact_name || '').trim()
+          const rawContact = String(t.contact_person || metaObj?.contact_person || t.contact_name || '').trim()
+          t.client_name = resolvedClient
+          t.client = resolvedClient
+          t.contact_person = rawContact && rawContact.toLowerCase() !== resolvedClient.toLowerCase() ? rawContact : ''
+          if (!t.address && t.street) t.address = t.street
+          if (!t.postcode && t.zip) t.postcode = t.zip
+          if (!t.product && t.manufacturer) t.product = t.manufacturer
+          if (!t.title && t.subject) t.title = t.subject
+          if (!t.category && t.priority) t.category = t.priority
+        }
+
         return t
       })
     },
@@ -808,16 +822,19 @@ export const useTicketsStore = defineStore('tickets', {
             }
           }
 
-        optimisticRecord = {
-          ...cleanInput,
-          id: stableId,
-          ticket_code: !isEkoenTicket ? (cleanInput.ticket_code || stableId) : (cleanInput.ticket_code || ''),
-          ticket_number: isEkoenTicket ? nextEkoNum : (cleanInput.ticket_number || ''),
-          ekoen_code: isEkoenTicket ? nextEkoNum : (cleanInput.ekoen_code || ''),
-          subject: cleanInput.subject || cleanInput.title || '',
-          title: cleanInput.title || cleanInput.subject || '',
-          created_at: nowIso
-        }
+          const resolvedClientVal = String(cleanInput.client_name ?? cleanInput.client ?? '').trim()
+          optimisticRecord = {
+            ...cleanInput,
+            id: stableId,
+            client_name: resolvedClientVal,
+            client: resolvedClientVal,
+            ticket_code: !isEkoenTicket ? (cleanInput.ticket_code || stableId) : (cleanInput.ticket_code || ''),
+            ticket_number: isEkoenTicket ? nextEkoNum : (cleanInput.ticket_number || ''),
+            ekoen_code: isEkoenTicket ? nextEkoNum : (cleanInput.ekoen_code || ''),
+            subject: cleanInput.subject || cleanInput.title || '',
+            title: cleanInput.title || cleanInput.subject || '',
+            created_at: nowIso
+          }
 
         if (this.activeModule === targetModuleKey || this.activeModule === 'zgloszenia' || this.activeModule === 'historia') {
           this.tickets.unshift(optimisticRecord)
@@ -1189,9 +1206,15 @@ export const useTicketsStore = defineStore('tickets', {
             text: `Koordynator przekazał zgłoszenie do działu: ${cleanDept}${note ? ' — ' + note : ''}`
           })
 
+          if (overrides.client_name !== undefined || overrides.client !== undefined) {
+            meta.company_name = overrides.client_name ?? overrides.client
+          }
           Object.assign(cur, overrides, {
             ...(overrides.qp_id !== undefined ? { qp_id: overrides.qp_id, station_id: overrides.qp_id } : {}),
             ...(overrides.title !== undefined ? { title: overrides.title, subject: overrides.title } : {}),
+            ...(overrides.client_name !== undefined || overrides.client !== undefined
+              ? { client_name: overrides.client_name ?? overrides.client, client: overrides.client_name ?? overrides.client }
+              : {}),
             target_department: cleanDept,
             status: 'DO_WERYFIKACJI',
             ticket_status: 'Do weryfikacji',
@@ -1227,9 +1250,15 @@ export const useTicketsStore = defineStore('tickets', {
           })
 
           const nextTech = overrides.technician_id !== undefined ? overrides.technician_id : (cur.technician_id || '')
+          const finalClient = overrides.client_name !== undefined
+            ? overrides.client_name
+            : (overrides.client !== undefined ? overrides.client : (cur.client_name || cur.client || meta.company_name || ''))
+          if (finalClient) meta.company_name = finalClient
           Object.assign(cur, overrides, {
             qp_id: finalQp,
             station_id: finalQp,
+            client_name: finalClient,
+            client: finalClient,
             technician_id: nextTech,
             ticket_number: assignedOrderCode,
             ekoen_code: assignedOrderCode,
@@ -1335,6 +1364,15 @@ export const useTicketsStore = defineStore('tickets', {
           nextDesc = [nextDesc, `[UZUPEŁNIENIE ${nowStamp} • ${actor}]:\n${payload.replyText}`].filter(Boolean).join('\n\n')
         }
 
+        if (payload.client_name !== undefined || payload.client !== undefined) {
+          meta.company_name = payload.client_name ?? payload.client
+        }
+        if (payload.contact_name !== undefined) {
+          meta.contact_person = payload.contact_name
+        }
+        const nextClient = (payload.client_name !== undefined || payload.client !== undefined)
+          ? (payload.client_name ?? payload.client)
+          : (cur.client_name || cur.client || '')
         Object.assign(cur, {
           qp_id: payload.qp !== undefined ? payload.qp : cur.qp_id,
           station_id: payload.qp !== undefined ? payload.qp : cur.station_id,
@@ -1343,6 +1381,9 @@ export const useTicketsStore = defineStore('tickets', {
           manufacturer: payload.manufacturer !== undefined ? payload.manufacturer : cur.manufacturer,
           title: payload.title !== undefined ? payload.title : cur.title,
           subject: payload.title !== undefined ? payload.title : cur.subject,
+          client_name: nextClient,
+          client: nextClient,
+          contact_person: payload.contact_name !== undefined ? payload.contact_name : (cur.contact_person || ''),
           contact_name: payload.contact_name !== undefined ? payload.contact_name : cur.contact_name,
           contact_phone: payload.contact_phone !== undefined ? payload.contact_phone : cur.contact_phone,
           contact_email: payload.contact_email !== undefined ? payload.contact_email : cur.contact_email,

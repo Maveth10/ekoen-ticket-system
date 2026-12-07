@@ -969,8 +969,12 @@
 
                     <!-- 2. KLIENT & TERMIN W GRAFIKU -->
                     <td class="py-3.5 px-3.5 border-r space-y-2" :class="isDark ? 'border-slate-800' : 'border-slate-200/80'">
-                      <div class="font-black text-xs uppercase leading-snug" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
-                        {{ t.client || 'EKOEN' }}
+                      <div
+                        @click="copyValue(getTicketClientDisplay(t))"
+                        class="font-black text-xs uppercase leading-snug cursor-pointer hover:text-[#58b347]"
+                        :class="isDark ? 'text-slate-100' : 'text-slate-800'"
+                      >
+                        {{ getTicketClientDisplay(t) || 'EKOEN' }}
                       </div>
                       <div v-if="t.city || t.address || t.street" class="text-[10.5px] text-slate-500 leading-snug">
                         {{ [t.city, t.address || t.street].filter(Boolean).join(', ') }}
@@ -1419,8 +1423,12 @@
 
                     <!-- 2. KLIENT / WIZYTY W GRAFIKU -->
                     <td class="py-3.5 px-3 border-r space-y-1.5" :class="isDark ? 'border-slate-800' : 'border-slate-200/80'">
-                      <div class="font-black text-[11px] uppercase leading-snug" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
-                        {{ t.client || 'Brak klienta' }}
+                      <div
+                        @click="copyValue(getTicketClientDisplay(t))"
+                        class="font-black text-[11px] uppercase leading-snug cursor-pointer hover:text-[#58b347]"
+                        :class="isDark ? 'text-slate-100' : 'text-slate-800'"
+                      >
+                        {{ getTicketClientDisplay(t) || 'Brak klienta' }}
                       </div>
                       <div class="text-[10.5px] text-slate-500 leading-snug">
                         {{ [t.city, t.address || t.street].filter(Boolean).join(', ') || '-' }}
@@ -1600,9 +1608,9 @@
                           {{ t.title || t.subject }}
                         </div>
                         <div class="text-[10px] text-slate-500 leading-snug">
-                          <div><strong>Klient:</strong> {{ t.client || '-' }}</div>
-                          <div v-if="t.contact_person || t.contact_phone || t.contact_email">
-                            <strong>Kontakt:</strong> {{ [t.contact_person, t.contact_phone, t.contact_email].filter(Boolean).join(' | ') }}
+                          <div><strong>Klient:</strong> {{ getTicketClientDisplay(t) || '-' }}</div>
+                          <div v-if="getTicketContactPersonDisplay(t) || t.contact_phone || t.contact_email">
+                            <strong>Kontakt:</strong> {{ [getTicketContactPersonDisplay(t), t.contact_phone, t.contact_email].filter(Boolean).join(' | ') }}
                           </div>
                           <div><strong>QP:</strong> {{ t.qp_id_full || t.qp_id || t.station_id || '-' }} • <strong>Kategoria:</strong> {{ t.category || '-' }}</div>
                         </div>
@@ -1798,17 +1806,18 @@
                 :class="isDark ? 'bg-[#070b14] border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'"
               >
                 <tr>
-                  <th class="py-3.5 px-5 w-[165px] rounded-tl-2xl cursor-pointer hover:text-[#58b347]" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-100'" @click="sortBy('code')">ID Zlecenia</th>
-                  <th class="py-3.5 px-4 w-[195px] cursor-pointer hover:text-[#58b347]" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-100'" @click="sortBy('station')">Numer QP / Postęp</th>
+                  <th class="py-3.5 px-5 w-[160px] rounded-tl-2xl cursor-pointer hover:text-[#58b347]" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-100'" @click="sortBy('code')">ID Zlecenia</th>
+                  <th class="py-3.5 px-4 w-[180px] cursor-pointer hover:text-[#58b347]" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-100'" @click="sortBy('station')">Numer QP / Postęp</th>
+                  <th class="py-3.5 px-4 w-[205px] cursor-pointer hover:text-[#58b347]" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-100'" @click="sortBy('client_contact')">Klient</th>
                   <th class="py-3.5 px-4 cursor-pointer hover:text-[#58b347]" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-100'" @click="sortBy('description')">Tytuł Zgłoszenia</th>
-                  <th class="py-3.5 px-4 w-[195px] cursor-pointer hover:text-[#58b347]" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-100'" @click="sortBy('tech_parts')">Technik / Zespół</th>
-                  <th class="py-3.5 px-5 w-[225px] rounded-tr-2xl text-right" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-100'">Status</th>
+                  <th class="py-3.5 px-4 w-[185px] cursor-pointer hover:text-[#58b347]" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-100'" @click="sortBy('tech_parts')">Technik / Zespół</th>
+                  <th class="py-3.5 px-5 w-[215px] rounded-tr-2xl text-right" :class="isDark ? 'bg-[#070b14]' : 'bg-slate-100'">Status</th>
                 </tr>
               </thead>
 
               <tbody class="divide-y text-xs" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
                 <tr v-if="v23UnifiedRows.length === 0">
-                  <td colspan="5" class="p-12 text-center text-slate-400 font-bold">Brak zgłoszeń pasujących do wybranych filtrów.</td>
+                  <td colspan="6" class="p-12 text-center text-slate-400 font-bold">Brak zgłoszeń pasujących do wybranych filtrów.</td>
                 </tr>
 
                 <template
@@ -1863,14 +1872,20 @@
                       </div>
                     </td>
 
-                    <!-- 3. Tytuł akcji + szybkie przyciski zarządcze -->
+                    <!-- 3. Klient akcji GT -->
+                    <td class="py-3.5 px-4 align-middle">
+                      <div class="font-black text-xs uppercase line-clamp-2 leading-snug" :class="isDark ? 'text-white' : 'text-[#1c4516]'">
+                        {{ grp.client_name || 'EKOEN' }}
+                      </div>
+                    </td>
+
+                    <!-- 4. Tytuł akcji + szybkie przyciski zarządcze -->
                     <td class="py-3.5 px-4 align-middle">
                       <div class="font-black text-[13px] line-clamp-1" :class="isDark ? 'text-white' : 'text-[#1c4516]'">
                         {{ grp.title }}
                       </div>
-                      <div class="text-[11px] line-clamp-1 mt-0.5" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
-                        <span class="font-bold">{{ grp.client_name || 'EKOEN' }}</span>
-                        <span v-if="grp.description"> — {{ grp.description }}</span>
+                      <div v-if="grp.description" class="text-[11px] line-clamp-1 mt-0.5" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                        {{ grp.description }}
                       </div>
 
                       <div class="flex items-center gap-1.5 flex-wrap mt-2" @click.stop>
@@ -1976,7 +1991,7 @@
                     class="border-b border-l-[6px] !border-l-[#58b347]"
                     :class="isDark ? 'bg-[#0f2416] border-[#58b347]/30' : 'bg-[#e2f2df] border-[#58b347]/35'"
                   >
-                    <td colspan="5" class="px-5 py-2">
+                    <td colspan="6" class="px-5 py-2">
                       <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-1.5 flex-wrap">
                           <span class="text-[9.5px] font-black uppercase tracking-widest text-[#2c6623] mr-1">
@@ -2033,7 +2048,7 @@
                     class="border-b border-l-[6px] !border-l-[#58b347]"
                     :class="isDark ? 'bg-[#0f2416] border-[#58b347]/30' : 'bg-[#e7f5e5] border-[#58b347]/35'"
                   >
-                    <td colspan="5" class="px-5 py-2 text-center">
+                    <td colspan="6" class="px-5 py-2 text-center">
                       <div class="inline-flex items-center gap-3">
                         <button
                           type="button"
@@ -2109,19 +2124,32 @@
                         {{ formatShortQp(ticket.qp_id || ticket.station_id) }}
                       </div>
                       <div class="text-[10.5px] text-slate-400 font-medium truncate max-w-[175px]">
-                        {{ [ticket.city, ticket.product].filter(Boolean).join(' • ') || '-' }}
+                        {{ [ticket.city, ticket.product || ticket.manufacturer].filter(Boolean).join(' • ') || '-' }}
                       </div>
                     </td>
 
-                    <!-- 3. Tytuł zgłoszenia -->
+                    <!-- 3. Klient -->
+                    <td class="py-3.5 px-4 align-middle">
+                      <div
+                        class="font-extrabold text-xs uppercase line-clamp-1"
+                        :class="getTicketClientDisplay(ticket) ? (isDark ? 'text-slate-100' : 'text-slate-800') : 'text-slate-400 italic'"
+                      >
+                        {{ getTicketClientDisplay(ticket) || 'Brak klienta' }}
+                      </div>
+                      <div v-if="getTicketContactPersonDisplay(ticket) || ticket.contact_phone" class="text-[10.5px] text-slate-400 truncate mt-0.5">
+                        {{ [getTicketContactPersonDisplay(ticket), ticket.contact_phone].filter(Boolean).join(' • ') }}
+                      </div>
+                    </td>
+
+                    <!-- 4. Tytuł zgłoszenia -->
                     <td class="py-3.5 px-4 align-middle">
                       <div class="font-extrabold text-[13px] line-clamp-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
                         {{ ticket.title || ticket.subject || firstLineOf(ticket.description) || 'Zgłoszenie serwisowe' }}
                       </div>
                       <div class="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
-                        <span class="font-bold" :class="isDark ? 'text-slate-300' : 'text-slate-600'">{{ ticket.client || 'EKOEN' }}</span>
-                        <span v-if="ticket.raw_diagnoza" class="text-[#58b347] font-semibold"> • Diagnoza: {{ firstLineOf(ticket.raw_diagnoza) }}</span>
-                        <span v-else-if="ticket.description"> — {{ ticket.description }}</span>
+                        <span v-if="ticket.raw_diagnoza" class="text-[#58b347] font-semibold">Diagnoza: {{ firstLineOf(ticket.raw_diagnoza) }}</span>
+                        <span v-else-if="ticket.description">{{ ticket.description }}</span>
+                        <span v-else>-</span>
                       </div>
                     </td>
 
@@ -2335,8 +2363,8 @@
               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs">
                 <div class="p-3 rounded-xl border" :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-200/70'">
                   <span class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Klient / Operator</span>
-                  <span @click="copyValue(currentDetailTicket.client)" class="font-extrabold cursor-pointer hover:text-[#58b347]" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
-                    {{ currentDetailTicket.client || 'EKOEN' }}
+                  <span @click="copyValue(getTicketClientDisplay(currentDetailTicket))" class="font-extrabold cursor-pointer hover:text-[#58b347]" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                    {{ getTicketClientDisplay(currentDetailTicket) || 'EKOEN' }}
                   </span>
                 </div>
 
@@ -2356,8 +2384,8 @@
 
                 <div class="p-3 rounded-xl border" :class="isDark ? 'bg-[#0b1120] border-slate-800' : 'bg-slate-50 border-slate-200/70'">
                   <span class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Osoba kontaktowa</span>
-                  <span @click="copyValue(currentDetailTicket.contact_person)" class="font-bold cursor-pointer hover:text-[#58b347]" :class="isDark ? 'text-slate-200' : 'text-slate-800'">
-                    {{ currentDetailTicket.contact_person || currentDetailTicket.contact_name || '-' }}
+                  <span @click="copyValue(getTicketContactPersonDisplay(currentDetailTicket))" class="font-bold cursor-pointer hover:text-[#58b347]" :class="isDark ? 'text-slate-200' : 'text-slate-800'">
+                    {{ getTicketContactPersonDisplay(currentDetailTicket) || '-' }}
                   </span>
                 </div>
 
@@ -3325,8 +3353,33 @@ const {
   myTechId,
   myTechName,
   accentCssVars,
-  effectWrapperClass
+  effectWrapperClass,
+  findStationByQp
 } = useModalIntelligence()
+
+const getTicketClientDisplay = (t) => {
+  if (!t) return ''
+  const metaComp = parseSubmissionMeta(t)?.company_name
+  const direct = String(t.client_name || t.client || metaComp || '').trim()
+  if (direct && direct !== '-' && !['brak danych', 'brak klienta'].includes(direct.toLowerCase())) {
+    return direct
+  }
+  const rawQp = String(t.qp_id || t.station_id || '').trim()
+  const shortQp = rawQp.includes('-') ? rawQp.split('-').slice(0, 2).join('-') : rawQp
+  const stClient = shortQp ? String(findStationByQp(shortQp)?.clientName || '').trim() : ''
+  if (stClient && stClient !== '-') return stClient
+  const legacyContact = String(t.contact_name || '').trim()
+  if (legacyContact && legacyContact !== '-') return legacyContact
+  return ''
+}
+
+const getTicketContactPersonDisplay = (t) => {
+  if (!t) return ''
+  const clLow = getTicketClientDisplay(t).toLowerCase()
+  const cand = String(t.contact_person || parseSubmissionMeta(t)?.contact_person || t.contact_name || '').trim()
+  if (!cand || cand === '-' || cand.toLowerCase() === clLow) return ''
+  return cand
+}
 const { checkTicketSearch } = useSearchFilters()
 
 const ticketReportsMap = ref({})
@@ -3577,6 +3630,7 @@ const checkTicketSearchExtended = (t, queryStr) => {
       (t.ekoen_code && String(t.ekoen_code).toLowerCase().includes(qLow)) ||
       (t.linked_ekoen_id && String(t.linked_ekoen_id).toLowerCase().includes(qLow)) ||
       (t.axon_ticket_id && String(t.axon_ticket_id).toLowerCase().includes(qLow)) ||
+      (t.client_name && String(t.client_name).toLowerCase().includes(qLow)) ||
       (t.offer_number && String(t.offer_number).toLowerCase().includes(qLow)) ||
       (t.offer_note && String(t.offer_note).toLowerCase().includes(qLow))
     ) {
@@ -3584,7 +3638,11 @@ const checkTicketSearchExtended = (t, queryStr) => {
     }
   }
   const autoInfo = getAutoTicketStatusInfo(t)
-  return checkTicketSearch({ ...t, ticket_status: autoInfo.effectiveStatus }, queryStr)
+  return checkTicketSearch({
+    ...t,
+    client: getTicketClientDisplay(t) || t.client || '',
+    ticket_status: autoInfo.effectiveStatus
+  }, queryStr)
 }
 
 const { filteredBaseList, tabCounts: baseTabCounts, evaluateQueries } = useSmartKpiFilters(store, checkTicketSearchExtended)
@@ -4585,7 +4643,7 @@ const sortTicketArray = (arr) => {
     else if (col === 'code') { valA = a.ticket_code || a.ticket_number || a.id || ''; valB = b.ticket_code || b.ticket_number || b.id || '' }
     else if (col === 'used_parts') { valA = String(a.raw_info || '') + String(a.req_status || ''); valB = String(b.raw_info || '') + String(b.req_status || '') }
     else if (col === 'diagnoza') { valA = String(a.raw_diagnoza || '') + String(a.notes || ''); valB = String(b.raw_diagnoza || '') + String(b.notes || '') }
-    else if (col === 'client_contact') { valA = a.client || ''; valB = b.client || '' }
+    else if (col === 'client_contact') { valA = getTicketClientDisplay(a); valB = getTicketClientDisplay(b) }
     else if (col === 'audit') {
       const getRank = (item) => {
         const st = String(item.attention_status || '').toUpperCase()
@@ -5668,7 +5726,7 @@ const ensureBillingEntryForTicket = (rawPayload) => {
     id: stubId,
     ticket_id: cleanCode || stubId,
     raw_id: t?.id || stubId,
-    client: t?.client || (isEko ? 'EKOEN' : ''),
+    client: getTicketClientDisplay(t) || (isEko ? 'EKOEN' : ''),
     qp: shortQp !== '-' ? shortQp : (t?.qp_id || t?.station_id || 'QP-'),
     technician: getTechName(t?.technician_id) || t?.technician_id || '',
     technician_id: t?.technician_id || '',
@@ -6294,8 +6352,8 @@ const buildPrefillFromTicketRow = (t, displayCode = '', moduleHint = '') => {
   const loc = [t?.city, t?.address || t?.street].filter(Boolean).join(', ')
   const mod = moduleHint || (store.activeModule === 'ekoen' ? 'ekoen' : 'axon')
   return {
-    client_name: t?.client || (mod === 'ekoen' ? 'EKOEN' : ''),
-    client_contact: [t?.contact_person || t?.contact_name, t?.contact_email, t?.contact_phone].filter(Boolean).join(' | '),
+    client_name: getTicketClientDisplay(t) || (mod === 'ekoen' ? 'EKOEN' : ''),
+    client_contact: [getTicketContactPersonDisplay(t), t?.contact_email, t?.contact_phone].filter(Boolean).join(' | '),
     station_qp: shortQp !== '-' ? shortQp : (t?.qp_id || t?.station_id || ''),
     station_location: loc,
     ticket_ids: code,

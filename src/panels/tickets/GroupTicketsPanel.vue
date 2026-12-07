@@ -224,7 +224,8 @@
                 <tr>
                   <th class="py-3 px-3 w-10 text-center">✓</th>
                   <th class="py-3 px-3 w-36">Kod / Stacja QP</th>
-                  <th class="py-3 px-3 w-56">Lokalizacja i Model</th>
+                  <th class="py-3 px-3 w-44">Klient</th>
+                  <th class="py-3 px-3 w-52">Lokalizacja i Model</th>
                   <th class="py-3 px-3 w-44">Serwisant</th>
                   <th class="py-3 px-3 w-44">Status stacji</th>
                   <th class="py-3 px-3">Diagnoza, Części i Notatka</th>
@@ -234,7 +235,7 @@
 
               <tbody class="divide-y" :class="isDark ? 'divide-slate-800' : 'divide-slate-200'">
                 <tr v-if="getVisibleItems(grp).length === 0">
-                  <td colspan="7" class="p-6 text-center text-slate-400 font-bold">Brak stacji w tym widoku.</td>
+                  <td colspan="8" class="p-6 text-center text-slate-400 font-bold">Brak stacji w tym widoku.</td>
                 </tr>
 
                 <tr
@@ -274,6 +275,16 @@
                     >
                       {{ it.station_qp }}
                     </button>
+                  </td>
+
+                  <td class="py-2.5 px-3">
+                    <span
+                      @click="emit('copy', it.client_name || grp.client_name)"
+                      class="font-extrabold text-[11px] uppercase leading-snug line-clamp-2 cursor-pointer hover:text-[var(--acc)]"
+                      :class="isDark ? 'text-slate-100' : 'text-slate-800'"
+                    >
+                      {{ it.client_name || grp.client_name || 'EKOEN' }}
+                    </span>
                   </td>
 
                   <td class="py-2.5 px-3">

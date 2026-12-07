@@ -1869,9 +1869,10 @@ const loadHistoryTicketIntoForm = (ht, mode = 'EDIT') => {
   form.value.city = r.city || stRef?.city || ''
   form.value.street = r.street || r.address || stRef?.street || ''
   form.value.zip = r.zip || r.postcode || stRef?.raw?.postcode || ''
+  const rawContactPerson = String(r.contact_person || r.contact_name || '').trim()
   form.value.isInternal = isInt
   form.value.client = isInt ? '' : rawClient
-  form.value.contact_name = r.contact_person || r.contact_name || ''
+  form.value.contact_name = (rawContactPerson && rawContactPerson.toLowerCase() !== rawClient.toLowerCase()) ? rawContactPerson : ''
   form.value.contact_phone = r.contact_phone || ''
   form.value.contact_email = r.contact_email || ''
   form.value.title = rawTitle
@@ -2286,7 +2287,8 @@ const submit = async () => {
       zip: form.value.zip.trim(),
       postcode: form.value.zip.trim(),
       client: finalClient,
-      contact_name: form.value.isInternal ? finalClient : (form.value.contact_name.trim() || finalClient),
+      client_name: finalClient,
+      contact_name: form.value.isInternal ? '' : form.value.contact_name.trim(),
       contact_person: form.value.isInternal ? '' : form.value.contact_name.trim(),
       contact_phone: form.value.isInternal ? '' : form.value.contact_phone.trim(),
       contact_email: form.value.isInternal ? '' : form.value.contact_email.trim(),
@@ -2367,7 +2369,8 @@ const submit = async () => {
     subject: finalTitle,
     technician_id: isSubmissionCreateMode.value ? '' : form.value.technician,
     client: finalClient,
-    contact_name: form.value.isInternal ? finalClient : (form.value.contact_name.trim() || finalClient),
+    client_name: finalClient,
+    contact_name: form.value.isInternal ? '' : form.value.contact_name.trim(),
     contact_person: form.value.isInternal ? '' : form.value.contact_name.trim(),
     status: isSubmissionCreateMode.value ? (goesToKoordynator ? 'WERYFIKACJA_INFOLINIA' : 'DO_WERYFIKACJI') : 'NOWE',
     ticket_status: isSubmissionCreateMode.value

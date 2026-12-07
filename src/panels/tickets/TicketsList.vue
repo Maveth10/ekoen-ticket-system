@@ -533,7 +533,7 @@
                   </div>
 
                   <div class="text-xs font-extrabold mt-1 truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
-                    {{ t.client || 'EKOEN' }}
+                    {{ resolveRowClientName(t) || 'EKOEN' }}
                     <span v-if="t.product || t.manufacturer" class="font-semibold text-slate-400"> • {{ t.product || t.manufacturer }}</span>
                   </div>
                 </div>
@@ -597,7 +597,7 @@
                 class="h-7 px-2.5 rounded-lg bg-[#58b347] text-white text-[10px] font-black flex items-center gap-1 shadow-2xs active:scale-95 transition-transform shrink-0"
               >
                 <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-                <span class="truncate max-w-[140px]">{{ t.contact_person || t.contact_phone }}</span>
+                <span class="truncate max-w-[140px]">{{ resolveRowContactPerson(t) || t.contact_phone }}</span>
               </a>
             </div>
 
@@ -1574,12 +1574,24 @@
               </div>
 
               <!-- KLIENT -->
-              <div v-else-if="col.id === 'client_contact'" class="h-[148px] overflow-hidden flex flex-col pt-1">
-                <div @click.stop="$emit('copy', t.client)" class="text-[10px] font-bold text-slate-700 uppercase tracking-wider block mb-1 cursor-pointer hover:text-blue-600 transition-colors w-fit">{{ t.client || 'Brak klienta' }}</div>
-                <div class="text-[10px] text-slate-500 font-medium mt-1.5 leading-relaxed">
-                  <span v-if="t.contact_person" @click.stop="$emit('copy', t.contact_person)" class="block cursor-pointer hover:text-blue-600 w-fit"><span class="font-bold">Osoba:</span> {{ t.contact_person }}</span>
-                  <span v-if="t.contact_phone" @click.stop="$emit('copy', t.contact_phone)" class="block cursor-pointer hover:text-blue-600 w-fit"><span class="font-bold">Tel:</span> {{ t.contact_phone }}</span>
-                  <span v-if="t.contact_email" @click.stop="$emit('copy', t.contact_email)" class="block cursor-pointer hover:text-blue-600 w-fit"><span class="font-bold">Email:</span> {{ t.contact_email }}</span>
+              <div v-else-if="col.id === 'client_contact'" class="h-[148px] overflow-y-auto ticket-custom-scrollbar pr-1 flex flex-col pt-1">
+                <div
+                  @click.stop="$emit('copy', resolveRowClientName(t))"
+                  class="text-[10.5px] font-black uppercase tracking-wider block mb-1 cursor-pointer hover:text-[#58b347] transition-colors leading-snug"
+                  :class="resolveRowClientName(t) ? (isDark ? 'text-slate-100' : 'text-slate-800') : 'text-slate-400 italic'"
+                >
+                  {{ resolveRowClientName(t) || 'Brak klienta' }}
+                </div>
+                <div class="text-[10px] text-slate-500 font-medium mt-1 leading-relaxed space-y-0.5">
+                  <span v-if="resolveRowContactPerson(t)" @click.stop="$emit('copy', resolveRowContactPerson(t))" class="block cursor-pointer hover:text-blue-600 break-words">
+                    <span class="font-bold" :class="isDark ? 'text-slate-300' : 'text-slate-700'">Osoba:</span> {{ resolveRowContactPerson(t) }}
+                  </span>
+                  <span v-if="t.contact_phone" @click.stop="$emit('copy', t.contact_phone)" class="block font-mono cursor-pointer hover:text-blue-600">
+                    <span class="font-sans font-bold" :class="isDark ? 'text-slate-300' : 'text-slate-700'">Tel:</span> {{ t.contact_phone }}
+                  </span>
+                  <span v-if="t.contact_email" @click.stop="$emit('copy', t.contact_email)" class="block cursor-pointer hover:text-blue-600 break-all">
+                    <span class="font-bold" :class="isDark ? 'text-slate-300' : 'text-slate-700'">Email:</span> {{ t.contact_email }}
+                  </span>
                 </div>
               </div>
 
@@ -2301,6 +2313,29 @@ const handleDescriptionClick = (t) => {
 
 const store = useTicketsStore()
 const hotlineStore = useHotlineStore()
+
+const resolveRowClientName = (t) => {
+  if (!t) return ''
+  const metaComp = parseSubmissionMeta(t)?.company_name
+  const direct = String(t.client_name || t.client || metaComp || '').trim()
+  if (direct && direct !== '-' && !['brak danych', 'brak klienta'].includes(direct.toLowerCase())) {
+    return direct
+  }
+  const shortQp = getShortQp(t.qp_id || t.station_id)
+  const stClient = (shortQp && shortQp !== '-') ? String(findStationByQp(shortQp)?.clientName || '').trim() : ''
+  if (stClient && stClient !== '-') return stClient
+  const legacyContact = String(t.contact_name || '').trim()
+  if (legacyContact && legacyContact !== '-') return legacyContact
+  return ''
+}
+
+const resolveRowContactPerson = (t) => {
+  if (!t) return ''
+  const clLow = resolveRowClientName(t).toLowerCase()
+  const cand = String(t.contact_person || parseSubmissionMeta(t)?.contact_person || t.contact_name || '').trim()
+  if (!cand || cand === '-' || cand.toLowerCase() === clLow) return ''
+  return cand
+}
 
 const getOriginZglCode = (t) => {
   if (!t || t.__isGtItem) return ''

@@ -634,9 +634,15 @@
             </div>
           </div>
 
-          <div>
-            <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Tytuł zlecenia *</label>
-            <input v-model="approveForm.title" type="text" required class="w-full h-10 px-3.5 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)]" :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'" />
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div class="sm:col-span-5">
+              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Klient / Operator</label>
+              <input v-model="approveForm.client_name" type="text" placeholder="np. ORLEN / EKOEN" class="w-full h-10 px-3.5 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)]" :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'" />
+            </div>
+            <div class="sm:col-span-7">
+              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Tytuł zlecenia *</label>
+              <input v-model="approveForm.title" type="text" required class="w-full h-10 px-3.5 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)]" :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'" />
+            </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -785,10 +791,14 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Osoba kontaktowa / Firma</label>
-              <input v-model="supplementForm.contact_name" type="text" class="w-full h-10 px-3 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)]" :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'" />
+              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Klient / Firma</label>
+              <input v-model="supplementForm.client_name" type="text" placeholder="Nazwa firmy..." class="w-full h-10 px-3 rounded-xl border text-xs font-extrabold focus:outline-none focus:border-[var(--acc)]" :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Osoba kontaktowa</label>
+              <input v-model="supplementForm.contact_name" type="text" placeholder="Imię i nazwisko..." class="w-full h-10 px-3 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)]" :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'" />
             </div>
             <div>
               <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Telefon kontaktowy</label>
@@ -1094,8 +1104,18 @@ const submitDispatchToDept = async () => {
 
 // --- B. AKCEPTACJA W DZIALE -> UTWORZENIE ZLECENIA EKOEN ---
 const approveModal = ref({ show: false, sub: null })
+const resolveAllowedApproveTech = (rawTech) => {
+  const cand = String(rawTech || '').split(/[,;/]+/)[0].trim()
+  if (!cand) return ''
+  const existsInActive = (props.techList || []).some(
+    t => String(t?.name || t || '').trim().toLowerCase() === cand.toLowerCase()
+  )
+  return existsInActive ? cand : ''
+}
+
 const approveForm = ref({
   qp_id: '',
+  client_name: '',
   technician_id: '',
   category: 'AWARIA',
   city: '',
@@ -1120,7 +1140,8 @@ const openApproveModal = (sub) => {
   approveModal.value = { show: true, sub }
   approveForm.value = {
     qp_id: sub.station_id || sub.qp_id || dbSt?.qp || '',
-    technician_id: sub.technician_id || dbSt?.techName || '',
+    client_name: sub.client_name || getMeta(sub).company_name || sub.client || dbSt?.clientName || sub.contact_name || '',
+    technician_id: resolveAllowedApproveTech(sub.technician_id) || resolveAllowedApproveTech(dbSt?.techName),
     category: String(sub.priority || sub.category || 'AWARIA').toUpperCase(),
     city: sub.city || dbSt?.city || '',
     street: sub.street || sub.address || dbSt?.street || '',
@@ -1136,19 +1157,23 @@ const onApproveQpInput = () => {
   showApproveQpDrop.value = true
   const hit = findStationByQp(approveForm.value.qp_id)
   if (hit) {
+    if (!approveForm.value.client_name && hit.clientName) approveForm.value.client_name = hit.clientName
     if (!approveForm.value.city && hit.city) approveForm.value.city = hit.city
     if (!approveForm.value.street && hit.street) approveForm.value.street = hit.street
     if (!approveForm.value.manufacturer && hit.model && hit.model !== '-') approveForm.value.manufacturer = hit.model
-    if (!approveForm.value.technician_id && hit.techName) approveForm.value.technician_id = hit.techName
+    const activeTech = resolveAllowedApproveTech(hit.techName)
+    if (!approveForm.value.technician_id && activeTech) approveForm.value.technician_id = activeTech
   }
 }
 
 const pickApproveStation = (cand) => {
   approveForm.value.qp_id = cand.qp
+  if (cand.clientName) approveForm.value.client_name = cand.clientName
   if (cand.city) approveForm.value.city = cand.city
   if (cand.street) approveForm.value.street = cand.street
   if (cand.model && cand.model !== '-') approveForm.value.manufacturer = cand.model
-  if (!approveForm.value.technician_id && cand.techName) approveForm.value.technician_id = cand.techName
+  const activeTech = resolveAllowedApproveTech(cand.techName)
+  if (!approveForm.value.technician_id && activeTech) approveForm.value.technician_id = activeTech
   showApproveQpDrop.value = false
 }
 
@@ -1163,6 +1188,7 @@ const submitApprove = async () => {
       note: approveForm.value.clientNote.trim(),
       overrides: {
         qp_id: approveForm.value.qp_id.trim().toUpperCase(),
+        client_name: approveForm.value.client_name.trim(),
         technician_id: approveForm.value.technician_id,
         category: approveForm.value.category,
         city: approveForm.value.city.trim(),
@@ -1223,18 +1249,22 @@ const supplementForm = ref({
   qp: '',
   city: '',
   street: '',
+  client_name: '',
   contact_name: '',
   contact_phone: '',
   replyText: ''
 })
 
 const openSupplementModal = (sub) => {
+  const curClient = sub.client_name || getMeta(sub).company_name || sub.client || ''
+  const rawPerson = getMeta(sub).contact_person || sub.contact_person || sub.contact_name || ''
   supplementModal.value = { show: true, sub }
   supplementForm.value = {
     qp: sub.station_id || sub.qp_id || '',
     city: sub.city || '',
     street: sub.street || sub.address || '',
-    contact_name: sub.contact_name || sub.client || '',
+    client_name: curClient,
+    contact_name: rawPerson.toLowerCase() !== curClient.toLowerCase() ? rawPerson : '',
     contact_phone: sub.contact_phone || '',
     replyText: ''
   }
@@ -1250,6 +1280,7 @@ const submitSupplement = async () => {
       qp: supplementForm.value.qp.trim().toUpperCase(),
       city: supplementForm.value.city.trim(),
       street: supplementForm.value.street.trim(),
+      client_name: supplementForm.value.client_name.trim(),
       contact_name: supplementForm.value.contact_name.trim(),
       contact_phone: supplementForm.value.contact_phone.trim(),
       replyText: supplementForm.value.replyText.trim()

@@ -1138,7 +1138,8 @@ const sortedThreads = computed(() => {
     let vB = ''
     if (col === 'code') { vA = a.zgl_number || ''; vB = b.zgl_number || '' }
     else if (col === 'station') { vA = a.qp || a.city || ''; vB = b.qp || b.city || '' }
-    else if (col === 'title') { vA = `${a.title || ''} ${a.client || ''}`; vB = `${b.title || ''} ${b.client || ''}` }
+    else if (col === 'client') { vA = a.client || ''; vB = b.client || '' }
+    else if (col === 'title') { vA = a.title || ''; vB = b.title || '' }
     else if (col === 'status') { vA = a.verification_status || ''; vB = b.verification_status || '' }
     else { vA = a.last_activity_at || a.created_at || ''; vB = b.last_activity_at || b.created_at || '' }
 
