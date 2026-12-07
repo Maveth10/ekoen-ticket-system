@@ -2763,20 +2763,20 @@
               </div>
             </div>
 
-            <!-- Panel 4: Oferta Handlowa i Rozliczenie -->
+            <!-- Panel 4: Oferta Handlowa (tylko EKOEN/GT) i Rozliczenie -->
             <div
               class="border rounded-2xl p-5 shadow-2xs space-y-3.5"
               :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'"
             >
               <h2 class="text-xs font-black uppercase tracking-widest text-slate-500 border-b pb-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
-                Oferta i Rozliczenie
+                {{ canTicketHaveEkoenOffer(currentDetailTicket) ? 'Oferta i Rozliczenie' : 'Rozliczenie Zlecenia' }}
               </h2>
 
-              <div>
+              <div v-if="canTicketHaveEkoenOffer(currentDetailTicket)">
                 <span class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5">Oferta handlowa (sys_offers)</span>
                 <TicketOfferAction
                   :ticket="currentDetailTicket"
-                  :module="(currentDetailTicket.__isGtItem || store.activeModule === 'ekoen') ? 'ekoen' : 'axon'"
+                  module="ekoen"
                   :displayCode="getTicketCodeLabel(currentDetailTicket, 0)"
                   fullWidth
                   @open-offer-editor="openOfferEditorFromTicket"
@@ -2784,7 +2784,7 @@
                 />
               </div>
 
-              <div class="pt-2 border-t" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+              <div :class="canTicketHaveEkoenOffer(currentDetailTicket) ? ['pt-2 border-t', isDark ? 'border-slate-800' : 'border-slate-100'] : ''">
                 <div class="flex items-center justify-between mb-2">
                   <span class="text-[10px] font-black uppercase tracking-wider text-slate-400">Status bilingowy (sys_billings)</span>
                   <button
@@ -3353,6 +3353,11 @@ const activeTechLookup = computed(() => buildInactiveTechLookup(techniciansStore
 const settingsStore = useSettingsStore()
 const authStore = useAuthStore()
 const hotlineStore = useHotlineStore()
+
+const canTicketHaveEkoenOffer = (t) => {
+  if (!t || store.activeModule === 'axon') return false
+  return Boolean(t.__isGtItem || t.gt_id || t.gt_number || t.ekoen_code || t.ticket_number)
+}
 
 const getOriginZglForView = (t) => {
   if (!t || t.__isGtItem) return ''

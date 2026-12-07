@@ -1141,11 +1141,12 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { isTechActive } from '../../stores/useTechniciansStore'
-import { useTicketsStore } from '../../stores/useTicketsStore'
+import { useTicketsStore, isTicketInVerification } from '../../stores/useTicketsStore'
+import { useGroupTicketsStore, isGroupActionClosed, isMaluchDone } from '../../stores/useGroupTicketsStore'
 import { useScheduleStore } from '../../stores/useScheduleStore'
 import { useStorageStore } from '../../stores/useStorageStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
-import { useModalIntelligence } from '../../composables/useModalIntelligence'
+import { useModalIntelligence, normalizeTechIdentityKey } from '../../composables/useModalIntelligence'
 import {
   CERT_PRESETS,
   getCategoryMeta,
@@ -1179,10 +1180,91 @@ const emit = defineEmits([
 ])
 
 const ticketsStore = useTicketsStore()
+const gtStore = useGroupTicketsStore()
 const scheduleStore = useScheduleStore()
 const storageStore = useStorageStore()
 const settingsStore = useSettingsStore()
 const { isDark, canManage, isTechnician, isMyTechRecord, canEditTechRecord } = useModalIntelligence()
+
+const isTicketClosedOrFinishedForTech = (tk) => {
+  if (!tk || tk.t_is_closed === true) return true
+  if (isTicketInVerification(tk)) return true
+
+  const workLow = String(tk.ticket_status || tk.work_status || '').toLowerCase().trim()
+  const sysLow = String(tk.status || tk.axon_status || tk.t_status || '').toLowerCase().trim()
+  const settLow = String(tk.settlement_status || '').toLowerCase().trim()
+
+  const isReopened = tk.is_reopened === 'TAK' || tk.is_reopened === true
+  if (isReopened) {
+    return (
+      workLow.includes('wykonano') ||
+      workLow.includes('zrealizowano') ||
+      workLow.includes('zakończ') ||
+      workLow.includes('zakoncz') ||
+      (workLow.includes('rozliczone') && !workLow.includes('nierozliczone'))
+    )
+  }
+
+  const closeDates = [
+    tk.closed_at, tk.date_closed, tk.date_canceled,
+    tk.completed_at, tk.cancelled_at, tk.zamknieto, tk.zakonczono
+  ]
+  if (closeDates.some(d => d && String(d).trim() !== '' && String(d).trim() !== '-')) {
+    return true
+  }
+
+  const combined = `${sysLow} | ${workLow} | ${settLow}`
+  if (
+    combined.includes('zakończ') ||
+    combined.includes('zakoncz') ||
+    combined.includes('zamknięt') ||
+    combined.includes('zamkniet') ||
+    combined.includes('zrealizowan') ||
+    combined.includes('wykonano') ||
+    combined.includes('zrobione') ||
+    combined.includes('anulow') ||
+    combined.includes('odrzucon') ||
+    combined.includes('podpiet') ||
+    combined.includes('dubel') ||
+    combined.includes('closed') ||
+    combined.includes('cancel') ||
+    combined.includes('complete') ||
+    combined.includes('done') ||
+    combined.includes('finish') ||
+    combined.includes('archiv') ||
+    combined.includes('resolv') ||
+    combined.includes('reject') ||
+    combined.includes('fakturowan') ||
+    combined.includes('invoicing')
+  ) {
+    return true
+  }
+
+  if (
+    (workLow.includes('rozliczone') && !workLow.includes('nierozliczone')) ||
+    (settLow.includes('rozliczone') && !settLow.includes('nierozliczone'))
+  ) {
+    return true
+  }
+
+  return false
+}
+
+const matchesTechAssignment = (rawField, techIdLow, techNameNorm) => {
+  const s = String(rawField || '').trim()
+  if (!s) return false
+  return s.split(/[,;/]+/).some((part) => {
+    const clean = part.trim()
+    if (!clean) return false
+    if (techIdLow && clean.toLowerCase() === techIdLow) return true
+    if (!techNameNorm) return false
+    const partNorm = normalizeTechIdentityKey(clean)
+    if (!partNorm) return false
+    if (partNorm === techNameNorm) return true
+    const toks = partNorm.split(' ').filter(Boolean)
+    return toks.length === 2 && `${toks[1]} ${toks[0]}` === techNameNorm
+  })
+}
 
 const getTechColor = (tech) => tech?.zone_color || tech?.color || props.accentHex
 
@@ -1364,40 +1446,75 @@ const techStatsBundle = computed(() => {
   const monMs = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMon, 0, 0, 0, 0).getTime()
   const sunMs = monMs + 7 * 86400000 - 1
 
+  const stationClientByQp = new Map()
+  const normalizedStations = (props.allStations || []).map(s => {
+    const sq = getShortQp(s.public_id || s.name).toUpperCase()
+    const sClient = String(s.client_name || s.client_id || '').trim()
+    if (sq && sq !== '-' && sClient && sClient !== '-' && !/^[0-9a-f-]{24,}$/i.test(sClient)) {
+      stationClientByQp.set(sq, sClient)
+    }
+    return {
+      station: s,
+      techRaw: String(s.technician_id || s.technician || '').trim()
+    }
+  })
+
   const uniqueOpenTickets = []
   const seenCodes = new Set()
 
-  ;[...(ticketsStore.tickets || []), ...(scheduleStore.tickets || [])].forEach(tk => {
-    const code = String(tk.ticket_code || tk.ekoen_code || tk.ticket_number || tk.t_code || tk.id || '').trim()
+  const combinedTicketSources = [
+    ...(ticketsStore.tickets || []),
+    ...(ticketsStore.moduleMemory?.ekoen || []),
+    ...(ticketsStore.moduleMemory?.axon || []),
+    ...(scheduleStore.tickets || [])
+  ]
+
+  combinedTicketSources.forEach(tk => {
+    if (!tk) return
+    const code = String(tk.ekoen_code || tk.ticket_code || tk.ticket_number || tk.t_code || tk.id || '').replace(/^#/, '').trim()
     if (!code || seenCodes.has(code.toLowerCase())) return
     seenCodes.add(code.toLowerCase())
 
-    const st = String(tk.ticket_status || tk.status || tk.t_status || '').toLowerCase()
-    if (
-      st.includes('wykonano') || st.includes('zrealizowano') || st.includes('zamknięt') ||
-      st.includes('closed') || st.includes('anulow') ||
-      (st.includes('rozliczone') && !st.includes('nierozliczone') && !st.includes('wstępnie'))
-    ) {
-      return
-    }
+    if (isTicketClosedOrFinishedForTech(tk)) return
 
     const shortQp = getShortQp(tk.qp_id || tk.station_id || tk.t_qp)
     if (shortQp && shortQp !== '-') faultQps.add(shortQp.toUpperCase())
 
+    const rawClient = String(tk.client_name || tk.client || tk.t_client || '').trim()
+    const cleanClient = (rawClient && rawClient.toLowerCase() !== 'brak danych' && rawClient !== '-')
+      ? rawClient
+      : (stationClientByQp.get(shortQp.toUpperCase()) || '')
+
     uniqueOpenTickets.push({
       code,
       qp: shortQp,
-      techRaw: String(tk.technician_id || tk.techName || tk.tech || '').trim().toLowerCase(),
-      status: tk.ticket_status || tk.status || tk.t_status || 'W toku',
-      clientAndCity: [tk.client || tk.t_client, tk.city || tk.t_address].filter(Boolean).join(' • ') || '-'
+      techRaw: String(tk.technician_id || tk.techName || tk.tech || '').trim(),
+      status: tk.ticket_status || tk.status || tk.t_status || 'Nowe',
+      clientAndCity: [cleanClient, tk.city || tk.t_address].filter(Boolean).join(' • ') || '-'
     })
   })
 
-  // Jednorazowa normalizacja stacji przed pętlą pracowników
-  const normalizedStations = (props.allStations || []).map(s => ({
-    station: s,
-    techLow: String(s.technician_id || s.technician || '').toLowerCase()
-  }))
+  // Aktywne stacje z otwartych Akcji Grupowych (GT-XXX/001) przypisane do technika
+  ;(gtStore.groups || []).forEach(grp => {
+    if (!grp || isGroupActionClosed(grp)) return
+    ;(grp.items || []).forEach(it => {
+      if (!it || isMaluchDone(it) || !String(it.technician_id || '').trim()) return
+      const itemCode = String(it.item_code || `${grp.gt_number}/${it.station_qp}`).trim()
+      if (!itemCode || seenCodes.has(itemCode.toLowerCase())) return
+      seenCodes.add(itemCode.toLowerCase())
+
+      const shortQp = getShortQp(it.station_qp)
+      if (shortQp && shortQp !== '-') faultQps.add(shortQp.toUpperCase())
+
+      uniqueOpenTickets.push({
+        code: itemCode,
+        qp: shortQp,
+        techRaw: String(it.technician_id || '').trim(),
+        status: it.ticket_status || 'Oczekuje na realizację',
+        clientAndCity: [it.client_name || grp.client_name, it.city].filter(Boolean).join(' • ') || '-'
+      })
+    })
+  })
 
   const fleetByPlate = new Map()
   ;(storageStore.parts || []).forEach(p => {
@@ -1411,14 +1528,15 @@ const techStatsBundle = computed(() => {
     const tIdLow = String(tech.id || '').trim().toLowerCase()
     const tName = String(tech.name || '').trim()
     const tNameLow = tName.toLowerCase()
+    const tNameNorm = normalizeTechIdentityKey(tName)
     const tNameSnake = tNameLow.replace(/\s+/g, '_')
 
     const stations = normalizedStations
-      .filter(ns => ns.techLow && ((tNameLow && ns.techLow.includes(tNameLow)) || (tIdLow && ns.techLow.includes(tIdLow))))
+      .filter(ns => matchesTechAssignment(ns.techRaw, tIdLow, tNameNorm))
       .map(ns => ns.station)
 
     const openTickets = uniqueOpenTickets.filter(tk =>
-      tk.techRaw && (tk.techRaw === tNameLow || tk.techRaw === tIdLow || (tNameLow && tk.techRaw.includes(tNameLow)))
+      matchesTechAssignment(tk.techRaw, tIdLow, tNameNorm)
     )
 
     let weekVisits = 0
@@ -1552,7 +1670,15 @@ const hasOpenFaultOnStation = (s) => {
   if (shortQp && techStatsBundle.value.faultQps.has(shortQp)) return true
   if (!s.active_ticket_id) return false
   const tSt = String(s.ticket_status || '').toLowerCase()
-  return !tSt.includes('wykonano') && !tSt.includes('zamknięt') && !tSt.includes('closed') && !tSt.includes('rozliczone')
+  return (
+    !tSt.includes('wykonano') &&
+    !tSt.includes('zakończ') &&
+    !tSt.includes('zakoncz') &&
+    !tSt.includes('zamknięt') &&
+    !tSt.includes('anulow') &&
+    !tSt.includes('closed') &&
+    !tSt.includes('rozliczone')
+  )
 }
 
 const getExternalStationGpsUrl = (s) => {

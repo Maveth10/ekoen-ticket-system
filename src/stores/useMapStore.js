@@ -3,7 +3,7 @@ import { ref, shallowRef } from 'vue'
 import { useSettingsStore } from './useSettingsStore'
 import { useTechniciansStore } from './useTechniciansStore'
 import { useStationsStore } from './useStationsStore'
-import { enqueueSyncTask, isChannelBusy } from '../composables/useModalIntelligence'
+import { enqueueSyncTask, isChannelBusy, setSystemDictionaries } from '../composables/useModalIntelligence'
 
 const CACHE_KEY = 'CACHE_MAP_DATA'
 export const MAP_UI_KEY = 'EKOEN_MAP_UI'
@@ -158,6 +158,9 @@ export const useMapStore = defineStore('map', () => {
     inflightFetch = (async () => {
       try {
         const res = await runGasCall('getMapData')
+        if (res?.dictionaries && !res.__mockSkipped) {
+          setSystemDictionaries(res.dictionaries)
+        }
         if (res && !res.__mockSkipped && activeWrites === 0 && writeVersion === fetchStartVersion) {
           stations.value = (res.stations || []).filter(Boolean)
           clients.value = (res.clients || []).filter(Boolean)

@@ -160,6 +160,69 @@
             class="lg:col-span-7 flex-1 min-h-0 overflow-y-auto creator-scrollbar space-y-4 pr-0.5 sm:pr-1"
             :class="mobileCreatorTab !== 'FORM' ? 'hidden lg:block' : 'block'"
           >
+            <!-- ALERT BANNER WARUNKÓW STACJI + WYJĄTEK ROZLICZENIOWY PER OFERTA (SLOWNIKI!D:D) -->
+            <div
+              v-if="form.scopeType === 'STATION' && matchedOfferStationsEntries.length > 0"
+              class="rounded-2xl border p-3.5 sm:p-4 space-y-3 animate-fadeIn"
+              :class="protectedOfferStations.length > 0
+                ? (isDark ? 'bg-amber-950/25 border-amber-500/40' : 'bg-amber-50/90 border-amber-300')
+                : (isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200')"
+            >
+              <div class="space-y-1.5">
+                <div
+                  v-for="stEnt in matchedOfferStationsEntries.slice(0, 3)"
+                  :key="'ban_' + stEnt.qp"
+                  class="flex items-center flex-wrap gap-x-2 gap-y-1 text-[11px] leading-snug"
+                >
+                  <span class="font-mono font-black text-xs" :style="{ color: activeAccentHex }">{{ stEnt.qp }}</span>
+                  <span class="text-slate-400">|</span>
+                  <span>
+                    <strong class="text-slate-400 uppercase text-[9.5px]">Tryb:</strong>
+                    <strong class="ml-1" :class="isDark ? 'text-white' : 'text-slate-900'">{{ stEnt.serviceProfile.trybObslugi || 'Standardowy' }}</strong>
+                  </span>
+                  <span class="text-slate-400">|</span>
+                  <span>
+                    <strong class="text-slate-400 uppercase text-[9.5px]">Gwarancja EEP:</strong>
+                    <strong class="ml-1 font-mono" :class="stEnt.serviceProfile.warranty.isOnEepWarranty ? 'text-emerald-500' : (isDark ? 'text-slate-300' : 'text-slate-700')">
+                      {{ stEnt.serviceProfile.warranty.badgeLabel }}
+                    </strong>
+                  </span>
+                  <span class="text-slate-400">|</span>
+                  <span>
+                    <strong class="text-slate-400 uppercase text-[9.5px]">Rozliczenie:</strong>
+                    <strong class="ml-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ stEnt.serviceProfile.wariantRozliczenia || 'Brak wariantu' }}</strong>
+                  </span>
+                  <span class="text-slate-400">|</span>
+                  <span>
+                    <strong class="text-slate-400 uppercase text-[9.5px]">SLA:</strong>
+                    <strong class="ml-1" :class="stEnt.serviceProfile.slaAktywne ? 'text-indigo-400' : 'text-slate-400'">
+                      {{ stEnt.serviceProfile.slaAktywne ? (stEnt.serviceProfile.slaWariant || 'Aktywne') : 'Brak SLA' }}
+                    </strong>
+                  </span>
+                </div>
+                <div v-if="matchedOfferStationsEntries.length > 3" class="text-[10px] font-bold text-slate-400">
+                  + {{ matchedOfferStationsEntries.length - 3 }} kolejnych stacji na ofercie
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center pt-2 border-t" :class="isDark ? 'border-slate-800/80' : 'border-amber-200/80'">
+                <label class="sm:col-span-5 text-[10px] font-black uppercase tracking-wider" :class="protectedOfferStations.length > 0 ? 'text-amber-600 dark:text-amber-300' : 'text-slate-400'">
+                  Wyjątek przy zgłoszeniu / ofercie:
+                </label>
+                <div class="sm:col-span-7">
+                  <select
+                    v-model="form.wyjatekPrzyZgloszeniu"
+                    :disabled="isViewingHistorical"
+                    class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-extrabold focus:outline-none cursor-pointer"
+                    :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                  >
+                    <option v-for="opt in offerExceptionOptions" :key="opt" :value="opt">
+                      {{ opt }}
+                    </option>
+                  </select>
+                </div>
+              </div>
+            </div>
 
             <!-- BANER TRYBU HISTORYCZNEGO LUB EDYCJI (+ PODPINANIE SZKICU DO OES) -->
             <div
@@ -1631,6 +1694,50 @@
           </div>
         </div>
 
+        <!-- MODAL POTWIERDZENIA WYSTAWIENIA OFERTY KOMERCYJNEJ DLA STACJI NA GWARANCJI EEP / UMOWIE -->
+        <div
+          v-if="showOfferWarrantyConfirmModal"
+          class="fixed inset-0 z-[37500] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
+          @click.self="showOfferWarrantyConfirmModal = false"
+        >
+          <div
+            class="w-full max-w-lg rounded-3xl border-2 border-amber-500 p-5 sm:p-6 shadow-2xl space-y-4"
+            :class="isDark ? 'bg-slate-900 text-slate-100' : 'bg-white text-slate-800'"
+          >
+            <div class="flex items-start gap-3">
+              <div class="w-10 h-10 rounded-2xl bg-amber-500 text-white font-black text-lg flex items-center justify-center shrink-0">!</div>
+              <div class="space-y-1">
+                <h4 class="text-xs sm:text-sm font-black uppercase tracking-wider text-amber-500">
+                  Stacja na gwarancji EEP / umowie — czy na pewno wystawiasz ofertę komercyjną?
+                </h4>
+                <p class="text-xs font-medium leading-relaxed" :class="isDark ? 'text-slate-300' : 'text-slate-600'">
+                  Stacja <strong class="font-mono font-black">{{ protectedOfferStations.map(s => s.qp).join(', ') }}</strong> posiada aktywną ochronę
+                  ({{ protectedOfferStations[0]?.serviceProfile.warranty.isOnEepWarranty ? protectedOfferStations[0]?.serviceProfile.warranty.badgeLabel : protectedOfferStations[0]?.serviceProfile.trybObslugi || 'Aktywna umowa' }}),
+                  a pole <strong>Wyjątek przy zgłoszeniu</strong> nie zmienia trybu rozliczenia.
+                </p>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                @click="showOfferWarrantyConfirmModal = false"
+                class="px-4 py-2 rounded-xl border text-xs font-extrabold uppercase tracking-wider cursor-pointer"
+                :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 text-slate-700'"
+              >
+                Wróć i wybierz wyjątek
+              </button>
+              <button
+                type="button"
+                @click="confirmWarrantyOverrideAndSaveOffer"
+                class="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer"
+              >
+                Tak, wystaw ofertę komercyjną
+              </button>
+            </div>
+          </div>
+        </div>
+
         <!-- WEWNĘTRZNY TOAST MODALA -->
         <div
           v-show="localToast.show"
@@ -1653,7 +1760,7 @@ import { useSettingsStore } from '../stores/useSettingsStore'
 import { useGroupTicketsStore } from '../stores/useGroupTicketsStore'
 import { useStationsStore } from '../stores/useStationsStore'
 import { useTheme } from '../composables/useTheme'
-import { useModalIntelligence } from '../composables/useModalIntelligence'
+import { useModalIntelligence, isNoBillingExceptionSelected } from '../composables/useModalIntelligence'
 import { formatAccountName } from '../composables/userFormat'
 import { parseOfferSnapshotSafe, normalizeOfferDateIso, formatOfferDatePl, isAlreadyInitializedOffer } from '../composables/offerVersioning'
 
@@ -1694,7 +1801,8 @@ const {
   findStationByQp,
   suggestTickets,
   findTicketByCode,
-  broadcastClientUpdate
+  broadcastClientUpdate,
+  systemDictionaries
 } = useModalIntelligence()
 
 const localToast = ref({ show: false, msg: '' })
@@ -1727,6 +1835,7 @@ const form = ref({
   clientAddress: '',
   clientContact: '',
   scopeType: 'STATION',
+  wyjatekPrzyZgloszeniu: '',
   stations: [],
   projectName: '',
   eepOrder: '',
@@ -1857,6 +1966,13 @@ const normalizeRecordToFormModel = (rec, pre = null, allowLookupFill = false) =>
     clientAddress: snap?.clientAddress || rec?.client_address || pre?.clientAddress || '',
     clientContact: snap?.clientContact || rec?.client_contact || pre?.clientContact || '',
     scopeType: resolvedScopeType,
+    wyjatekPrzyZgloszeniu: String(
+      rec?.wyjatek_przy_zgloszeniu ||
+      snap?.wyjatekPrzyZgloszeniu ||
+      pre?.wyjatek_przy_zgloszeniu ||
+      systemDictionaries.value?.wyjatek_przy_zgloszeniu?.[0] ||
+      'Brak (zgodnie z kartą stacji)'
+    ).trim(),
     stations: stationsList,
     projectName: snap?.projectName || rec?.project_name || pre?.project_name || '',
     eepOrder: snap?.eepOrder || rec?.eep_order || pre?.eep_order || '',
@@ -2519,9 +2635,24 @@ const linkedTicketTokens = computed(() =>
     .filter(Boolean)
 )
 
+const isAxonTicketCandidate = (tkOrCode) => {
+  if (tkOrCode && typeof tkOrCode === 'object') {
+    const mod = String(tkOrCode.module || tkOrCode.source || tkOrCode.sourceType || '').toLowerCase()
+    if (mod === 'axon') return true
+    if (tkOrCode.raw && !tkOrCode.raw.ekoen_code && !tkOrCode.raw.ticket_number && !tkOrCode.raw.gt_id) return true
+    const c = String(tkOrCode.code || '').replace(/^#/, '').trim()
+    return /^(?:\d+|AC-\d{4}-\d+)$/i.test(c)
+  }
+  return /^(?:\d+|AC-\d{4}-\d+)$/i.test(String(tkOrCode || '').replace(/^#/, '').trim())
+}
+
 const addLinkedTicketToken = (rawCode) => {
   const clean = String(rawCode || '').replace(/^#/, '').trim()
   if (!clean) return
+  if (isAxonTicketCandidate(clean)) {
+    notifyLocal('Oferty wiążemy wyłącznie ze zleceniami EKOEN lub Akcjami GT (nr AC wpisz w polu Zamówienie EEP / AC).', 3400)
+    return
+  }
   const list = [...linkedTicketTokens.value]
   if (!list.some(t => t.toLowerCase() === clean.toLowerCase())) {
     list.push(clean)
@@ -2541,6 +2672,8 @@ const commitManualTicketToken = () => {
   if (!raw) return
   raw.split(/[,;\s]+/).forEach(tok => addLinkedTicketToken(tok))
   ticketPickerQuery.value = ''
+  showOfferWarrantyConfirmModal.value = false
+  offerWarrantyOverrideConfirmed.value = false
   showTicketDropdown.value = false
 }
 
@@ -2553,8 +2686,8 @@ const ticketSuggestionsList = computed(() => {
   const qLow = q.toLowerCase().replace(/^#/, '')
   const alreadyLinked = new Set(linkedTicketTokens.value.map(t => t.toLowerCase()))
 
-  const singleHits = suggestTickets(q, primaryFirstQp.value, 10)
-    .filter(tk => tk?.code && !alreadyLinked.has(String(tk.code).toLowerCase()))
+  const singleHits = suggestTickets(q, primaryFirstQp.value, 18)
+    .filter(tk => tk?.code && !isAxonTicketCandidate(tk) && !alreadyLinked.has(String(tk.code).toLowerCase()))
 
   const gtHits = (gtStore.groups || [])
     .filter(g => {
@@ -2583,6 +2716,8 @@ const ticketSuggestionsList = computed(() => {
 const applyTicketToOffer = (tk) => {
   addLinkedTicketToken(tk.code)
   ticketPickerQuery.value = ''
+  showOfferWarrantyConfirmModal.value = false
+  offerWarrantyOverrideConfirmed.value = false
   showTicketDropdown.value = false
 
   if (tk.eepOrder && !form.value.eepOrder) form.value.eepOrder = tk.eepOrder
@@ -2721,6 +2856,8 @@ const applyCatalogSuggestion = (item, cand) => {
 const initForm = () => {
   ensureReferenceData()
   ticketPickerQuery.value = ''
+  showOfferWarrantyConfirmModal.value = false
+  offerWarrantyOverrideConfirmed.value = false
   if (!gtStore.hasLoaded) gtStore.fetchGroupTickets(true)
   mobileCreatorTab.value = 'FORM'
   hoveredKey.value = ''
@@ -2866,6 +3003,8 @@ const buildPayload = (saveAsDraft = false, applyRevisionBump = false) => {
         ? incrementRevisionString(resolvedOesNum)
         : resolvedOesNum)
 
+  const cleanException = String(form.value.wyjatekPrzyZgloszeniu || '').trim()
+
   const snapshotObj = {
     offerNumber: finalOfferNum,
     offerDate: form.value.offerDate,
@@ -2876,6 +3015,7 @@ const buildPayload = (saveAsDraft = false, applyRevisionBump = false) => {
     clientAddress: form.value.clientAddress.trim(),
     clientContact: form.value.clientContact.trim(),
     scopeType,
+    wyjatekPrzyZgloszeniu: cleanException,
     stations: cleanStations,
     projectName: form.value.projectName.trim(),
     eepOrder: form.value.eepOrder.trim(),
@@ -2904,6 +3044,7 @@ const buildPayload = (saveAsDraft = false, applyRevisionBump = false) => {
     client_address: snapshotObj.clientAddress,
     client_contact: snapshotObj.clientContact,
     scope_type: scopeType,
+    wyjatek_przy_zgloszeniu: cleanException,
     station_qp: stationQpStr,
     station_location: stationLocStr,
     ticket_ids: form.value.ticketIds.trim(),
@@ -3027,10 +3168,60 @@ const handleGeneratePreview = async () => {
   }
 }
 
+const matchedOfferStationsEntries = computed(() => {
+  if (form.value.scopeType !== 'STATION') return []
+  const seen = new Set()
+  const out = []
+  ;(form.value.stations || []).forEach(st => {
+    const q = String(st?.qp || '').trim()
+    if (!q || q === '-') return
+    const hit = findStationByQp(q)
+    if (hit && !seen.has(hit.qp)) {
+      seen.add(hit.qp)
+      out.push(hit)
+    }
+  })
+  return out
+})
+
+const protectedOfferStations = computed(() =>
+  matchedOfferStationsEntries.value.filter(e => e?.serviceProfile?.requiresCommercialOfferWarning)
+)
+
+const offerExceptionOptions = computed(() => {
+  const list = Array.isArray(systemDictionaries.value?.wyjatek_przy_zgloszeniu)
+    ? [...systemDictionaries.value.wyjatek_przy_zgloszeniu]
+    : ['Brak (zgodnie z kartą stacji)']
+  const cur = String(form.value.wyjatekPrzyZgloszeniu || '').trim()
+  if (cur && !list.includes(cur)) list.push(cur)
+  return list
+})
+
+const showOfferWarrantyConfirmModal = ref(false)
+const offerWarrantyOverrideConfirmed = ref(false)
+const pendingOfferSaveMode = ref('pdf')
+
+const confirmWarrantyOverrideAndSaveOffer = () => {
+  offerWarrantyOverrideConfirmed.value = true
+  showOfferWarrantyConfirmModal.value = false
+  handleSave(pendingOfferSaveMode.value)
+}
+
 const handleSave = async (saveMode = 'pdf') => {
   if (isViewingHistorical.value) return
   if (!form.value.clientName.trim()) {
     notifyLocal('Podaj nazwę klienta!')
+    return
+  }
+
+  if (
+    form.value.scopeType === 'STATION' &&
+    protectedOfferStations.value.length > 0 &&
+    isNoBillingExceptionSelected(form.value.wyjatekPrzyZgloszeniu) &&
+    !offerWarrantyOverrideConfirmed.value
+  ) {
+    pendingOfferSaveMode.value = saveMode
+    showOfferWarrantyConfirmModal.value = true
     return
   }
 

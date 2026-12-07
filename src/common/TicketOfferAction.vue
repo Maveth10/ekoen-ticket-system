@@ -1,5 +1,5 @@
 <template>
-  <div :class="fullWidth ? 'w-full' : 'inline-flex'" :style="accentVars" @click.stop>
+  <div v-if="isEkoenOfferAllowed" :class="fullWidth ? 'w-full' : 'inline-flex'" :style="accentVars" @click.stop>
     <div v-if="primaryOffer" class="flex items-center gap-1 w-full">
       <button
         type="button"
@@ -311,6 +311,7 @@ const getSharedTokenIndex = (offersStore) => {
 import { ref, computed as vueComputed, onMounted, getCurrentInstance } from 'vue'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useSettingsStore } from '../stores/useSettingsStore'
+import { useTicketsStore } from '../stores/useTicketsStore'
 import { useTheme } from '../composables/useTheme'
 import OfferRequestModal from '../modals/OfferRequestModal.vue'
 
@@ -327,7 +328,18 @@ const instance = getCurrentInstance()
 const offersStore = useOffersStore()
 const auth = useAuthStore()
 const settingsStore = useSettingsStore()
+const ticketsStore = useTicketsStore()
 const { isDark, primaryColor } = useTheme()
+
+// Oferty EKOEN można wiązać wyłącznie ze zleceniami wewnętrznymi EKOEN oraz Akcjami Grupowymi GT (nigdy ze zleceniami zewnętrznymi Axon Connect)
+const isEkoenOfferAllowed = vueComputed(() => {
+  if (ticketsStore.activeModule === 'axon') return false
+  const t = props.ticket || {}
+  if (t.__isGtItem || t.gt_id || t.gt_number || t.ekoen_code || t.ticket_number) return true
+  if (props.module === 'ekoen' || props.module === 'gt') return true
+  const code = String(props.displayCode || t.id || '').replace(/^#/, '').trim()
+  return /^(?:GT-\d+|(?:QP|ST)-\d+-\d{3}|BEZ-QP-\d+|ZGL-\d{4}-\d+|EKO-\d{4}-\d+|EE_\d+)/i.test(code)
+})
 const tokenIndex = getSharedTokenIndex(offersStore)
 
 const activeAccentHex = vueComputed(() => {

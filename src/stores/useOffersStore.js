@@ -6,7 +6,7 @@ import { useTicketsStore } from './useTicketsStore'
 import { useGroupTicketsStore } from './useGroupTicketsStore'
 import { useScheduleStore } from './useScheduleStore'
 import { useStationsStore } from './useStationsStore'
-import { enqueueSyncTask, isChannelBusy } from '../composables/useModalIntelligence'
+import { enqueueSyncTask, isChannelBusy, setSystemDictionaries } from '../composables/useModalIntelligence'
 import { formatAccountName } from '../composables/userFormat'
 import {
   parseOfferSnapshotSafe,
@@ -636,6 +636,7 @@ export const useOffersStore = defineStore('offers', () => {
           ])
 
           if (!res.success) throw new Error(res.error || 'Błąd pobierania ofert')
+          if (res.dictionaries) setSystemDictionaries(res.dictionaries)
 
           if (activeWriteJobs === 0 && writeVersion === fetchStartVer) {
             const cloudVers = (verRes && verRes.success && Array.isArray(verRes.versions)) ? verRes.versions : null

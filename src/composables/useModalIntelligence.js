@@ -130,6 +130,355 @@ export const normalizeTechIdentityKey = (val) =>
     .replace(/\s+/g, ' ')
     .trim()
 
+// ============================================================================
+// DYNAMICZNE SŁOWNIKI Z ZAKŁADKI "SLOWNIKI" W GOOGLE SHEETS (0 ms CACHE + RAM)
+// ============================================================================
+const SYSTEM_DICTIONARIES_CACHE_KEY = 'CACHE_SYSTEM_DICTIONARIES_V1'
+
+const FALLBACK_SYSTEM_DICTIONARIES = {
+  tryb_obslugi: [
+    'Umowa serwisowa EEP',
+    'Dystrybucja EKOEN',
+    'Operatorka EKOEN',
+    'Stacja wynajęta',
+    'Serwis komercyjny (pogwarancyjny)'
+  ],
+  wariant_rozliczenia: [
+    'EEP pokrywa 100% (części + obsługa)',
+    'EKOEN pokrywa koszt -> Refaktura na EEP',
+    'EKOEN pokrywa koszt -> Refaktura na Klienta',
+    'EKOEN pokrywa koszt (w cenie najmu / SLA)',
+    'Klient płaci 100% (wg oferty OES)',
+    'Mieszany: części EEP, robocizna Klient'
+  ],
+  sla_wariant: [
+    'Brak SLA (standard)',
+    'SLA: 4h zdalnie / 24h on-site',
+    'SLA: 24h dni robocze',
+    'SLA: 48h',
+    'SLA: 72h',
+    'Niestandardowy (patrz uwagi)'
+  ],
+  wyjatek_przy_zgloszeniu: [
+    'Brak (zgodnie z kartą stacji)',
+    'Express: EKOEN wykłada za części -> Refaktura na Klienta',
+    'Express: EKOEN wykłada za części -> Refaktura na EEP',
+    'Express: Klient płaci bezpośrednio za części',
+    'Wina klienta / uszkodzenie mech. -> 100% Klient'
+  ]
+}
+
+const loadInitialSystemDictionaries = () => {
+  try {
+    const raw = localStorage.getItem(SYSTEM_DICTIONARIES_CACHE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object') {
+        return {
+          tryb_obslugi: Array.isArray(parsed.tryb_obslugi) && parsed.tryb_obslugi.length ? parsed.tryb_obslugi : [...FALLBACK_SYSTEM_DICTIONARIES.tryb_obslugi],
+          wariant_rozliczenia: Array.isArray(parsed.wariant_rozliczenia) && parsed.wariant_rozliczenia.length ? parsed.wariant_rozliczenia : [...FALLBACK_SYSTEM_DICTIONARIES.wariant_rozliczenia],
+          sla_wariant: Array.isArray(parsed.sla_wariant) && parsed.sla_wariant.length ? parsed.sla_wariant : [...FALLBACK_SYSTEM_DICTIONARIES.sla_wariant],
+          wyjatek_przy_zgloszeniu: Array.isArray(parsed.wyjatek_przy_zgloszeniu) && parsed.wyjatek_przy_zgloszeniu.length ? parsed.wyjatek_przy_zgloszeniu : [...FALLBACK_SYSTEM_DICTIONARIES.wyjatek_przy_zgloszeniu],
+          ...parsed
+        }
+      }
+    }
+  } catch (_) {}
+  return JSON.parse(JSON.stringify(FALLBACK_SYSTEM_DICTIONARIES))
+}
+
+export const systemDictionaries = ref(loadInitialSystemDictionaries())
+export const systemDictionariesLoaded = ref(false)
+let inflightDictsPromise = null
+
+export function setSystemDictionaries(rawDicts) {
+  if (!rawDicts || typeof rawDicts !== 'object') return
+  const cleanList = (arr, fallbackArr) => {
+    if (!Array.isArray(arr)) return fallbackArr
+    const trimmed = arr.map(x => String(x || '').trim()).filter(Boolean)
+    return trimmed.length > 0 ? trimmed : fallbackArr
+  }
+
+  const next = { ...systemDictionaries.value }
+  Object.keys(rawDicts).forEach((k) => {
+    if (Array.isArray(rawDicts[k])) {
+      next[k] = cleanList(rawDicts[k], FALLBACK_SYSTEM_DICTIONARIES[k] || [])
+    }
+  })
+
+  systemDictionaries.value = next
+  systemDictionariesLoaded.value = true
+  try {
+    localStorage.setItem(SYSTEM_DICTIONARIES_CACHE_KEY, JSON.stringify(next))
+  } catch (_) {}
+}
+
+export function fetchSystemDictionariesOnce() {
+  if (systemDictionariesLoaded.value) return Promise.resolve(systemDictionaries.value)
+  if (inflightDictsPromise) return inflightDictsPromise
+  if (typeof google === 'undefined' || !google.script?.run?.getSystemDictionaries) {
+    return Promise.resolve(systemDictionaries.value)
+  }
+
+  inflightDictsPromise = new Promise((resolve) => {
+    google.script.run
+      .withSuccessHandler((raw) => {
+        try {
+          const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw
+          if (parsed?.success && parsed.dictionaries) {
+            setSystemDictionaries(parsed.dictionaries)
+          }
+        } catch (_) {}
+        resolve(systemDictionaries.value)
+      })
+      .withFailureHandler(() => resolve(systemDictionaries.value))
+      .getSystemDictionaries()
+  }).finally(() => {
+    inflightDictsPromise = null
+  })
+
+  return inflightDictsPromise
+}
+
+// ============================================================================
+// KALKULATORY UMÓW, GWARANCJI EEP, SLA I PRZEGLĄDÓW STACJI (YYYY-MM-DD)
+// ============================================================================
+export const normalizeStationDateIso = (rawVal) => {
+  const s = String(rawVal ?? '').trim()
+  if (!s || s === '-' || s.toUpperCase() === 'BRAK' || s === 'NULL' || s === 'UNDEFINED') return ''
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+    const d = new Date(s)
+    if (!isNaN(d.getTime())) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    }
+  }
+  const mIso = s.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})$/)
+  if (mIso) return `${mIso[1]}-${String(mIso[2]).padStart(2, '0')}-${String(mIso[3]).padStart(2, '0')}`
+  const mPl = s.match(/^(\d{1,2})[-./](\d{1,2})[-./](\d{4})$/)
+  if (mPl) return `${mPl[3]}-${String(mPl[2]).padStart(2, '0')}-${String(mPl[1]).padStart(2, '0')}`
+  return ''
+}
+
+export const computeDefaultNextInspectionIso = (inspectionDateRaw) => {
+  const base = normalizeStationDateIso(inspectionDateRaw)
+  if (!base) return ''
+  const [y, m, d] = base.split('-').map(Number)
+  const dt = new Date(y, (m || 1) - 1 + 12, d || 1, 12, 0, 0)
+  if (isNaN(dt.getTime())) return ''
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+}
+
+const getDaysFromTodayLocal = (isoDateStr) => {
+  const clean = normalizeStationDateIso(isoDateStr)
+  if (!clean) return null
+  const now = new Date()
+  const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const [y, m, d] = clean.split('-').map(Number)
+  const targetMs = new Date(y, (m || 1) - 1, d || 1).getTime()
+  return Math.round((targetMs - todayMs) / 86400000)
+}
+
+export const isNoBillingExceptionSelected = (val) => {
+  const s = String(val || '').trim().toLowerCase()
+  return !s || s === '-' || s.startsWith('brak')
+}
+
+export const evaluateStationWarranty = (st) => {
+  const eepFrom = normalizeStationDateIso(st?.gwarancja_eep_od)
+  const eepUntil = normalizeStationDateIso(st?.gwarancja_eep_do)
+  const ekoenUntil = normalizeStationDateIso(st?.gwarancja_ekoen_do)
+
+  const eepDaysLeft = getDaysFromTodayLocal(eepUntil)
+  const isOnEepWarranty = Boolean(eepUntil && eepDaysLeft !== null && eepDaysLeft >= 0)
+
+  const ekoenDaysLeft = getDaysFromTodayLocal(ekoenUntil)
+  const isOnEkoenWarranty = Boolean(ekoenUntil && ekoenDaysLeft !== null && ekoenDaysLeft >= 0)
+
+  const badgeLabel = isOnEepWarranty
+    ? `NA GWARANCJI EEP (do ${eepUntil})`
+    : (eepUntil ? `PO GWARANCJI (do ${eepUntil})` : 'PO GWARANCJI')
+
+  const shortLabel = isOnEepWarranty ? 'NA GWARANCJI EEP' : 'PO GWARANCJI'
+
+  return {
+    state: isOnEepWarranty ? 'ON_WARRANTY' : (eepUntil ? 'POST_WARRANTY' : 'NO_DATE'),
+    isOnEepWarranty,
+    hasEepDate: Boolean(eepUntil),
+    eepFrom,
+    eepUntil,
+    eepDaysLeft,
+    ekoenUntil,
+    ekoenDaysLeft,
+    isOnEkoenWarranty,
+    badgeLabel,
+    shortLabel
+  }
+}
+
+export const evaluateStationContract = (st) => {
+  const tryb = String(st?.tryb_obslugi || '').trim()
+  const nr = String(st?.nr_umowy || '').trim()
+  const fromIso = normalizeStationDateIso(st?.umowa_od)
+  const untilIso = normalizeStationDateIso(st?.umowa_do)
+
+  if (untilIso) {
+    const daysLeft = getDaysFromTodayLocal(untilIso)
+    if (daysLeft !== null && daysLeft < 0) {
+      return {
+        state: 'EXPIRED',
+        isActiveContract: false,
+        isIndefinite: false,
+        fromIso,
+        untilIso,
+        daysLeft,
+        shortLabel: 'WYGASŁA',
+        label: `WYGASŁA (${untilIso})`
+      }
+    }
+    if (daysLeft !== null && daysLeft < 30) {
+      return {
+        state: 'EXPIRING',
+        isActiveContract: true,
+        isIndefinite: false,
+        fromIso,
+        untilIso,
+        daysLeft,
+        shortLabel: 'WYGASA',
+        label: `WYGASA (${daysLeft} dni • do ${untilIso})`
+      }
+    }
+    return {
+      state: 'ACTIVE',
+      isActiveContract: true,
+      isIndefinite: false,
+      fromIso,
+      untilIso,
+      daysLeft,
+      shortLabel: 'AKTYWNA',
+      label: `AKTYWNA (do ${untilIso})`
+    }
+  }
+
+  const isContractMode = Boolean(tryb && !/komercyjn|pogwarancyjn/i.test(tryb))
+  if (nr || fromIso || isContractMode) {
+    return {
+      state: 'ACTIVE',
+      isActiveContract: true,
+      isIndefinite: true,
+      fromIso,
+      untilIso: '',
+      daysLeft: null,
+      shortLabel: 'AKTYWNA',
+      label: fromIso ? `AKTYWNA (od ${fromIso} • bezterminowo)` : 'AKTYWNA (bezterminowo)'
+    }
+  }
+
+  return {
+    state: 'NONE',
+    isActiveContract: false,
+    isIndefinite: false,
+    fromIso: '',
+    untilIso: '',
+    daysLeft: null,
+    shortLabel: 'BRAK UMOWY',
+    label: 'BRAK UMOWY'
+  }
+}
+
+export const evaluateStationInspection = (st) => {
+  const lastDateIso = normalizeStationDateIso(st?.inspection_date)
+  const explicitNext = normalizeStationDateIso(st?.kolejny_przeglad)
+  const nextDateIso = explicitNext || computeDefaultNextInspectionIso(lastDateIso)
+
+  if (!nextDateIso) {
+    return {
+      state: 'NONE',
+      lastDateIso,
+      nextDateIso: '',
+      isAutoCalculated: false,
+      daysLeft: null,
+      shortLabel: 'BRAK DATY',
+      label: 'BRAK DATY'
+    }
+  }
+
+  const daysLeft = getDaysFromTodayLocal(nextDateIso)
+  if (daysLeft !== null && daysLeft < 0) {
+    return {
+      state: 'OVERDUE',
+      lastDateIso,
+      nextDateIso,
+      isAutoCalculated: !explicitNext,
+      daysLeft,
+      shortLabel: 'PRZETERMINOWANY',
+      label: `PRZETERMINOWANY (${nextDateIso})`
+    }
+  }
+  if (daysLeft !== null && daysLeft < 30) {
+    return {
+      state: 'PLAN_SOON',
+      lastDateIso,
+      nextDateIso,
+      isAutoCalculated: !explicitNext,
+      daysLeft,
+      shortLabel: 'ZAPLANUJ',
+      label: `ZAPLANUJ (${daysLeft}d • ${nextDateIso})`
+    }
+  }
+  return {
+    state: 'CURRENT',
+    lastDateIso,
+    nextDateIso,
+    isAutoCalculated: !explicitNext,
+    daysLeft,
+    shortLabel: 'AKTUALNY',
+    label: `AKTUALNY (${nextDateIso})`
+  }
+}
+
+export const evaluateStationServiceProfile = (rawStation) => {
+  const st = rawStation || {}
+  const trybObslugi = String(st.tryb_obslugi || '').trim()
+  const nrUmowy = String(st.nr_umowy || '').trim()
+  const wariantRozliczenia = String(st.wariant_rozliczenia || '').trim()
+  const slaAktywne = st.sla_aktywne === true || String(st.sla_aktywne || '').trim().toUpperCase() === 'TAK'
+  const slaWariant = String(st.sla_wariant || '').trim()
+  const slaUwagi = String(st.sla_uwagi || '').trim()
+
+  const warranty = evaluateStationWarranty(st)
+  const contract = evaluateStationContract(st)
+  const inspection = evaluateStationInspection(st)
+
+  const hasAnyTermsConfigured = Boolean(
+    trybObslugi ||
+    wariantRozliczenia ||
+    nrUmowy ||
+    warranty.hasEepDate ||
+    warranty.ekoenUntil ||
+    contract.state !== 'NONE' ||
+    slaAktywne ||
+    (slaWariant && !slaWariant.toLowerCase().startsWith('brak'))
+  )
+
+  const requiresCommercialOfferWarning = Boolean(
+    warranty.isOnEepWarranty || contract.isActiveContract
+  )
+
+  return {
+    hasAnyTermsConfigured,
+    trybObslugi,
+    nrUmowy,
+    wariantRozliczenia,
+    slaAktywne,
+    slaWariant,
+    slaUwagi,
+    warranty,
+    contract,
+    inspection,
+    requiresCommercialOfferWarning
+  }
+}
+
 export function useModalIntelligence() {
   const authStore = useAuthStore()
   const settingsStore = useSettingsStore()
@@ -279,6 +628,9 @@ export function useModalIntelligence() {
 
   // Ciche dociągnięcie słowników w tle bez blokowania interfejsu
   const ensureReferenceData = () => {
+    if (!systemDictionariesLoaded.value) {
+      fetchSystemDictionariesOnce()
+    }
     if (!mapStore.stations?.length && !stationsStore.stations?.length && !mapStore.isLoading) {
       mapStore.fetchMapData?.(true)
     }
@@ -393,7 +745,7 @@ export function useModalIntelligence() {
     return byIdHit ? byIdHit.name : raw
   }
 
-  // Indeks stacji po kodzie QP O(1)
+  // Indeks stacji po kodzie QP O(1) wraz z profilem umowy, gwarancji EEP, SLA i przeglądu
   const stationsIndex = computed(() => {
     const byQp = new Map()
     const list = []
@@ -406,6 +758,7 @@ export function useModalIntelligence() {
       const street = String(s.street_number || s.street || '').trim()
       const location = [city, street].filter(Boolean).join(', ')
       const model = String(s.model || s.station_model || '').trim()
+      const serviceProfile = evaluateStationServiceProfile(s)
 
       const item = {
         id: s.id,
@@ -421,6 +774,19 @@ export function useModalIntelligence() {
         activeTicketId: s.active_ticket_id || '',
         lat: s.gps_lat,
         lng: s.gps_lng,
+        tryb_obslugi: serviceProfile.trybObslugi,
+        nr_umowy: serviceProfile.nrUmowy,
+        umowa_od: serviceProfile.contract.fromIso,
+        umowa_do: serviceProfile.contract.untilIso,
+        gwarancja_eep_od: serviceProfile.warranty.eepFrom,
+        gwarancja_eep_do: serviceProfile.warranty.eepUntil,
+        gwarancja_ekoen_do: serviceProfile.warranty.ekoenUntil,
+        wariant_rozliczenia: serviceProfile.wariantRozliczenia,
+        sla_aktywne: serviceProfile.slaAktywne ? 'TAK' : 'NIE',
+        sla_wariant: serviceProfile.slaWariant,
+        sla_uwagi: serviceProfile.slaUwagi,
+        kolejny_przeglad: serviceProfile.inspection.nextDateIso,
+        serviceProfile,
         raw: s
       }
       if (!byQp.has(shortQp)) byQp.set(shortQp, item)
@@ -441,20 +807,22 @@ export function useModalIntelligence() {
     return Array.from(set)
   })
 
-  // Połączony indeks zgłoszeń O(1) (Axon Connect + Ekoen EKO-XXXX / EE_XXX)
+  // Połączony indeks zgłoszeń O(1) (Axon Connect + Ekoen QP-XXX-001 / BEZ-QP-001)
   const unifiedTickets = computed(() => {
     const byCode = new Map()
     const list = []
 
     const pushTicket = (t, fallbackMod = 'axon') => {
       if (!t) return
-      const isEko = Boolean(
-        t.ekoen_code ||
-        /^(EE_|EKO-)/i.test(String(t.ticket_number || '')) ||
-        fallbackMod === 'ekoen'
-      )
       const code = String(t.ekoen_code || t.ticket_code || t.ticket_number || t.t_code || t.id || '').replace(/^#/, '').trim()
       if (!code) return
+      const isEko = Boolean(
+        t.ekoen_code ||
+        t.ticket_number ||
+        t.gt_id ||
+        /^(?:GT-\d+|(?:QP|ST)-\d+-\d{3}|BEZ-QP-\d+|ZGL-\d{4}-\d+|EE_\d+|EKO-\d{4}-\d+)/i.test(code) ||
+        (!t.ticket_code && fallbackMod === 'ekoen')
+      )
 
       const qp = normalizeShortQp(t.qp_id || t.station_id || t.t_qp)
       const stFallback = qp ? stationsIndex.value.byQp.get(qp) : null
@@ -486,8 +854,10 @@ export function useModalIntelligence() {
       if (t.id) byCode.set(String(t.id).toLowerCase(), entry)
     }
 
-    ;(ticketsStore.tickets || []).forEach(t => pushTicket(t, 'axon'))
-    ;(scheduleStore.tickets || []).forEach(t => pushTicket(t, 'ekoen'))
+    ;(ticketsStore.tickets || []).forEach(t => pushTicket(t, ticketsStore.activeModule === 'ekoen' ? 'ekoen' : 'axon'))
+    ;(ticketsStore.moduleMemory?.ekoen || []).forEach(t => pushTicket(t, 'ekoen'))
+    ;(ticketsStore.moduleMemory?.axon || []).forEach(t => pushTicket(t, 'axon'))
+    ;(scheduleStore.tickets || []).forEach(t => pushTicket(t, 'axon'))
 
     return { list, byCode }
   })
@@ -667,6 +1037,14 @@ export function useModalIntelligence() {
     suggestClients,
     suggestParts,
     broadcastClientUpdate,
-    broadcastPartUpdate
+    broadcastPartUpdate,
+    systemDictionaries,
+    systemDictionariesLoaded,
+    setSystemDictionaries,
+    fetchSystemDictionariesOnce,
+    evaluateStationWarranty,
+    evaluateStationContract,
+    evaluateStationInspection,
+    evaluateStationServiceProfile
   }
 }

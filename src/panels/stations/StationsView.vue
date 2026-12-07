@@ -201,6 +201,52 @@
           <span>{{ pill.mobileLabel }}</span>
           <span class="text-[10px] font-mono font-black opacity-80">{{ tabCounts[pill.id] || 0 }}</span>
         </button>
+
+        <button
+          v-if="store.activeModule === 'ekoenergetyka'"
+          type="button"
+          @click="showMobileContractFilters = !showMobileContractFilters"
+          class="h-8 px-3 rounded-xl border text-[10.5px] font-black uppercase whitespace-nowrap shrink-0 cursor-pointer"
+          :class="hasActiveContractFilters
+            ? 'bg-[var(--acc)] text-white border-[var(--acc)]'
+            : (isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-700')"
+        >
+          Umowy / SLA {{ hasActiveContractFilters ? '●' : '▾' }}
+        </button>
+      </div>
+
+      <!-- Mobilny panel filtrów umownych / gwarancyjnych / SLA -->
+      <div
+        v-if="store.activeModule === 'ekoenergetyka' && showMobileContractFilters"
+        class="grid grid-cols-2 gap-1.5 pt-1"
+      >
+        <select v-model="contractFilters.tryb" @change="currentPage = 1" class="h-8 px-2 rounded-xl border text-[10.5px] font-bold" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'">
+          <option value="ALL">Tryb: Wszystkie</option>
+          <option v-for="opt in (systemDictionaries.tryb_obslugi || [])" :key="'mt_' + opt" :value="opt">{{ opt }}</option>
+        </select>
+        <select v-model="contractFilters.warranty" @change="currentPage = 1" class="h-8 px-2 rounded-xl border text-[10.5px] font-bold" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'">
+          <option value="ALL">Gwarancja EEP: Wszystkie</option>
+          <option value="ON_WARRANTY">Na gwarancji EEP</option>
+          <option value="POST_WARRANTY">Po gwarancji</option>
+        </select>
+        <select v-model="contractFilters.billing" @change="currentPage = 1" class="h-8 px-2 rounded-xl border text-[10.5px] font-bold" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'">
+          <option value="ALL">Rozliczenie: Wszystkie</option>
+          <option v-for="opt in (systemDictionaries.wariant_rozliczenia || [])" :key="'mb_' + opt" :value="opt">{{ opt }}</option>
+        </select>
+        <select v-model="contractFilters.sla" @change="currentPage = 1" class="h-8 px-2 rounded-xl border text-[10.5px] font-bold" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'">
+          <option value="ALL">SLA: Wszystkie</option>
+          <option value="TAK">SLA: TAK</option>
+          <option value="NIE">SLA: NIE</option>
+        </select>
+        <select v-model="contractFilters.inspection" @change="currentPage = 1" class="col-span-2 h-8 px-2 rounded-xl border text-[10.5px] font-bold" :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'">
+          <option value="ALL">Kolejny przegląd: Wszystkie</option>
+          <option value="OVERDUE">Przeterminowany</option>
+          <option value="PLAN_SOON">Zaplanuj (&lt;30 dni)</option>
+          <option value="CURRENT">Aktualny</option>
+        </select>
+        <button v-if="hasActiveContractFilters" type="button" @click="resetContractFilters" class="col-span-2 h-7 rounded-lg bg-rose-500/15 text-rose-500 text-[10px] font-black uppercase cursor-pointer">
+          Wyczyść filtry umów ✕
+        </button>
       </div>
     </div>
 
@@ -327,6 +373,92 @@
           </button>
         </template>
       </UniversalSearch>
+
+      <!-- PASEK FILTRÓW UMÓW, GWARANCJI EEP, ROZLICZEŃ, SLA I PRZEGLĄDÓW (ZASILANY Z SLOWNIKI) -->
+      <div v-if="store.activeModule === 'ekoenergetyka'" class="px-6 lg:px-8 pt-1 pb-1">
+        <div
+          class="rounded-2xl border px-3.5 py-2.5 flex items-center gap-2 flex-wrap shadow-2xs"
+          :class="isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200/90'"
+        >
+          <span class="text-[10px] font-black uppercase tracking-widest text-slate-400 mr-1 shrink-0">
+            Umowy i SLA:
+          </span>
+
+          <select
+            v-model="contractFilters.tryb"
+            @change="currentPage = 1"
+            class="h-8 px-2.5 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)] cursor-pointer max-w-[195px]"
+            :class="contractFilters.tryb !== 'ALL'
+              ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
+              : (isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700')"
+          >
+            <option value="ALL">Tryb obsługi: Wszystkie</option>
+            <option v-for="opt in (systemDictionaries.tryb_obslugi || [])" :key="'dt_' + opt" :value="opt">{{ opt }}</option>
+            <option value="EMPTY">Brak przypisanego trybu</option>
+          </select>
+
+          <select
+            v-model="contractFilters.warranty"
+            @change="currentPage = 1"
+            class="h-8 px-2.5 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+            :class="contractFilters.warranty !== 'ALL'
+              ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
+              : (isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700')"
+          >
+            <option value="ALL">Gwarancja EEP: Wszystkie</option>
+            <option value="ON_WARRANTY">NA GWARANCJI EEP</option>
+            <option value="POST_WARRANTY">PO GWARANCJI</option>
+          </select>
+
+          <select
+            v-model="contractFilters.billing"
+            @change="currentPage = 1"
+            class="h-8 px-2.5 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)] cursor-pointer max-w-[235px]"
+            :class="contractFilters.billing !== 'ALL'
+              ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
+              : (isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700')"
+          >
+            <option value="ALL">Wariant rozliczenia: Wszystkie</option>
+            <option v-for="opt in (systemDictionaries.wariant_rozliczenia || [])" :key="'db_' + opt" :value="opt">{{ opt }}</option>
+          </select>
+
+          <select
+            v-model="contractFilters.sla"
+            @change="currentPage = 1"
+            class="h-8 px-2.5 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+            :class="contractFilters.sla !== 'ALL'
+              ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
+              : (isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700')"
+          >
+            <option value="ALL">SLA: Wszystkie</option>
+            <option value="TAK">SLA: TAK</option>
+            <option value="NIE">SLA: NIE</option>
+          </select>
+
+          <select
+            v-model="contractFilters.inspection"
+            @change="currentPage = 1"
+            class="h-8 px-2.5 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)] cursor-pointer"
+            :class="contractFilters.inspection !== 'ALL'
+              ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
+              : (isDark ? 'bg-[#0b1120] border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700')"
+          >
+            <option value="ALL">Kolejny przegląd: Wszystkie</option>
+            <option value="OVERDUE">Przeterminowany</option>
+            <option value="PLAN_SOON">Zaplanuj (&lt;30 dni)</option>
+            <option value="CURRENT">Aktualny</option>
+          </select>
+
+          <button
+            v-if="hasActiveContractFilters"
+            type="button"
+            @click="resetContractFilters"
+            class="h-8 px-3 rounded-xl border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500 hover:text-white text-rose-500 text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-colors ml-auto"
+          >
+            Wyczyść filtry ✕
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- 3. GŁÓWNA TREŚĆ -->
@@ -429,7 +561,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import {
   useStationsStore,
   STATIONS_UI_KEY,
@@ -469,8 +601,57 @@ const {
   activeAccentHex,
   accentCssVars,
   effectWrapperClass,
-  hexWithAlpha
+  hexWithAlpha,
+  systemDictionaries,
+  evaluateStationServiceProfile
 } = useModalIntelligence()
+
+const showMobileContractFilters = ref(false)
+const contractFilters = reactive({
+  tryb: 'ALL',
+  warranty: 'ALL',
+  billing: 'ALL',
+  sla: 'ALL',
+  inspection: 'ALL'
+})
+
+const hasActiveContractFilters = computed(() =>
+  contractFilters.tryb !== 'ALL' ||
+  contractFilters.warranty !== 'ALL' ||
+  contractFilters.billing !== 'ALL' ||
+  contractFilters.sla !== 'ALL' ||
+  contractFilters.inspection !== 'ALL'
+)
+
+const resetContractFilters = () => {
+  contractFilters.tryb = 'ALL'
+  contractFilters.warranty = 'ALL'
+  contractFilters.billing = 'ALL'
+  contractFilters.sla = 'ALL'
+  contractFilters.inspection = 'ALL'
+  currentPage.value = 1
+}
+
+const matchesStationContractFilters = (s) => {
+  if (store.activeModule !== 'ekoenergetyka' || !hasActiveContractFilters.value) return true
+  const prof = evaluateStationServiceProfile(s)
+
+  if (contractFilters.tryb !== 'ALL') {
+    if (contractFilters.tryb === 'EMPTY') {
+      if (prof.trybObslugi) return false
+    } else if (prof.trybObslugi.toLowerCase() !== contractFilters.tryb.toLowerCase()) {
+      return false
+    }
+  }
+  if (contractFilters.warranty === 'ON_WARRANTY' && !prof.warranty.isOnEepWarranty) return false
+  if (contractFilters.warranty === 'POST_WARRANTY' && prof.warranty.isOnEepWarranty) return false
+  if (contractFilters.billing !== 'ALL' && prof.wariantRozliczenia.toLowerCase() !== contractFilters.billing.toLowerCase()) return false
+  if (contractFilters.sla === 'TAK' && !prof.slaAktywne) return false
+  if (contractFilters.sla === 'NIE' && prof.slaAktywne) return false
+  if (contractFilters.inspection !== 'ALL' && prof.inspection.state !== contractFilters.inspection) return false
+
+  return true
+}
 
 const isMobileTechOpen = ref(false)
 const showQuickTicketModal = ref(false)
@@ -639,16 +820,21 @@ const draggedMenuColIdx = ref(null)
 const draggedHeaderIdx = ref(null)
 
 const columns = ref([
-  { id: 'actions', label: 'AKCJE', visible: true, locked: true, sortable: false, width: '96px' },
-  { id: 'public_id', label: 'ID STACJI', visible: true, sortable: true, width: '108px' },
-  { id: 'client', label: 'KLIENT', visible: true, sortable: true, width: 'auto' },
-  { id: 'location', label: 'LOKALIZACJA', visible: true, sortable: true, width: 'auto' },
-  { id: 'region', label: 'REGION', visible: true, sortable: true, width: '116px' },
-  { id: 'model', label: 'MODEL', visible: true, sortable: true, width: 'auto' },
-  { id: 'udt', label: 'UDT', visible: true, sortable: true, width: '100px' },
-  { id: 'ticket', label: 'ZGŁOSZENIE', visible: true, sortable: true, width: '144px' },
-  { id: 'tech', label: 'OPIEKUN', visible: true, sortable: true, width: '150px' },
-  { id: 'status', label: 'STATUS', visible: true, sortable: true, width: '188px' }
+  { id: 'actions', label: 'AKCJE', visible: true, locked: true, sortable: false, width: '88px' },
+  { id: 'public_id', label: 'ID STACJI', visible: true, sortable: true, width: '104px' },
+  { id: 'client', label: 'KLIENT', visible: true, sortable: true, width: '150px' },
+  { id: 'location', label: 'LOKALIZACJA', visible: true, sortable: true, width: '170px' },
+  { id: 'tryb_obslugi', label: 'TRYB OBSŁUGI', visible: true, sortable: true, width: '152px' },
+  { id: 'gwarancja_eep', label: 'GWARANCJA EEP', visible: true, sortable: true, width: '146px' },
+  { id: 'wariant_rozliczenia', label: 'ROZLICZENIE', visible: true, sortable: true, width: '175px' },
+  { id: 'sla_info', label: 'SLA', visible: true, sortable: true, width: '128px' },
+  { id: 'kolejny_przeglad', label: 'KOLEJNY PRZEGLĄD', visible: true, sortable: true, width: '142px' },
+  { id: 'model', label: 'MODEL', visible: true, sortable: true, width: '132px' },
+  { id: 'udt', label: 'OSTATNI UDT', visible: false, sortable: true, width: '102px' },
+  { id: 'region', label: 'REGION', visible: false, sortable: true, width: '112px' },
+  { id: 'ticket', label: 'ZGŁOSZENIE', visible: true, sortable: true, width: '138px' },
+  { id: 'tech', label: 'OPIEKUN', visible: true, sortable: true, width: '142px' },
+  { id: 'status', label: 'STATUS', visible: true, sortable: true, width: '168px' }
 ])
 
 const visibleColumns = computed(() => columns.value.filter(c => c.visible))
@@ -702,6 +888,13 @@ const stationHaystackMap = computed(() => {
         s.street_number,
         s.region,
         s.country,
+        s.tryb_obslugi,
+        s.nr_umowy,
+        s.wariant_rozliczenia,
+        s.sla_wariant,
+        s.sla_uwagi,
+        s.gwarancja_eep_do,
+        s.kolejny_przeglad,
         s.model,
         s.power_kw,
         s.serial_number,
@@ -773,7 +966,7 @@ const tabCounts = computed(() => {
   const counts = {}
   if (!store.kpiTabs) return counts
 
-  let searchFilteredBase = activePool.value
+  let searchFilteredBase = activePool.value.filter(matchesStationContractFilters)
   const validSearch = store.searchQueriesMain.filter(q => q.text.trim() !== '')
 
   if (validSearch.length > 0) {
@@ -802,7 +995,7 @@ const tabCounts = computed(() => {
 })
 
 const filteredStations = computed(() => {
-  let base = [...activePool.value]
+  let base = activePool.value.filter(matchesStationContractFilters)
   const activeTabsIds = store.activeTabs || ['ALL']
 
   if (!activeTabsIds.includes('ALL')) {
@@ -846,6 +1039,21 @@ const filteredStations = computed(() => {
       } else if (col === 'udt') {
         valA = a.inspection_date || ''
         valB = b.inspection_date || ''
+      } else if (col === 'tryb_obslugi') {
+        valA = a.tryb_obslugi || ''
+        valB = b.tryb_obslugi || ''
+      } else if (col === 'gwarancja_eep') {
+        valA = a.gwarancja_eep_do || ''
+        valB = b.gwarancja_eep_do || ''
+      } else if (col === 'wariant_rozliczenia') {
+        valA = a.wariant_rozliczenia || ''
+        valB = b.wariant_rozliczenia || ''
+      } else if (col === 'sla_info') {
+        valA = `${a.sla_aktywne || 'NIE'}_${a.sla_wariant || ''}`
+        valB = `${b.sla_aktywne || 'NIE'}_${b.sla_wariant || ''}`
+      } else if (col === 'kolejny_przeglad') {
+        valA = evaluateStationServiceProfile(a).inspection.nextDateIso || '9999-12-31'
+        valB = evaluateStationServiceProfile(b).inspection.nextDateIso || '9999-12-31'
       } else {
         valA = a[col] || ''
         valB = b[col] || ''
@@ -1013,7 +1221,7 @@ const openAnalytics = (qp) => {
 }
 
 const DEFAULT_COLUMNS_TEMPLATE = JSON.parse(JSON.stringify(columns.value))
-const STATIONS_COLS_SCHEMA_VERSION = 3
+const STATIONS_COLS_SCHEMA_VERSION = 4
 
 const loadStationsUiConfig = () => {
   try {
@@ -1211,7 +1419,18 @@ watch(
       if (!existing) {
         byId.set(idStr, ms)
         changed = true
-      } else if (existing.gps_lat !== ms.gps_lat || existing.gps_lng !== ms.gps_lng || existing.city !== ms.city || existing.model !== ms.model) {
+      } else if (
+        existing.gps_lat !== ms.gps_lat ||
+        existing.gps_lng !== ms.gps_lng ||
+        existing.city !== ms.city ||
+        existing.model !== ms.model ||
+        existing.tryb_obslugi !== ms.tryb_obslugi ||
+        existing.gwarancja_eep_do !== ms.gwarancja_eep_do ||
+        existing.wariant_rozliczenia !== ms.wariant_rozliczenia ||
+        existing.sla_aktywne !== ms.sla_aktywne ||
+        existing.sla_wariant !== ms.sla_wariant ||
+        existing.kolejny_przeglad !== ms.kolejny_przeglad
+      ) {
         byId.set(idStr, { ...existing, ...ms })
         changed = true
       }

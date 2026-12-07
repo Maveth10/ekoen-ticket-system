@@ -4,7 +4,7 @@ import { useAuthStore } from './useAuthStore'
 import { useSettingsStore } from './useSettingsStore'
 import { useMapStore } from './useMapStore'
 import { useTicketsStore, parseStationTicketCode } from './useTicketsStore'
-import { enqueueSyncTask, isChannelBusy } from '../composables/useModalIntelligence'
+import { enqueueSyncTask, isChannelBusy, setSystemDictionaries } from '../composables/useModalIntelligence'
 import { useTicketAutoStatus } from '../composables/useTicketAutoStatus'
 
 const ICON_STATIONS = "PHN2ZyBjbGFzcz0idy02IGgtNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PGxpbmUgeDE9IjgiIHkxPSI2IiB4Mj0iMjEiIHkyPSI2Ii8+PGxpbmUgeDE9IjgiIHkxPSIxMiIgeDI9IjIxIiB5Mj0iMTIiLz48bGluZSB4MT0iOCIgeTE9IjE4IiB4Mj0iMjEiIHkyPSIxOCIvPjxsaW5lIHgxPSIzIiB5MT0iNiIgeDI9IjMuMDEiIHkyPSI2Ii8+PGxpbmUgeDE9IjMiIHkxPSIxMiIgeDI9IjMuMDEiIHkyPSIxMiIvPjxsaW5lIHgxPSIzIiB5MT0iMTgiIHgyPSIzLjAxIiB5Mj0iMTgiLz48L3N2Zz4="
@@ -366,6 +366,10 @@ export const useStationsStore = defineStore('stations', () => {
           runGasCall('getScheduleData').catch(() => null),
           runGasCall('getEkoenInfraData').catch(() => null)
         ])
+
+        if (stRes?.dictionaries && !stRes.__mockSkipped) {
+          setSystemDictionaries(stRes.dictionaries)
+        }
 
         if (openTixRes && Array.isArray(openTixRes.tickets) && !openTixRes.__mockSkipped) {
           tickets.value = openTixRes.tickets.filter(Boolean)

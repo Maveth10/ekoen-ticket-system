@@ -183,6 +183,62 @@
             </button>
           </div>
 
+          <!-- ALERT BANNER Z KARTY STACJI + WYJĄTEK ROZLICZENIOWY W SZKICU OFERTY -->
+          <div
+            v-if="draftForm.scope_type === 'STATION' && draftMatchedStationEntry"
+            class="p-3 rounded-xl border space-y-2 text-[11px]"
+            :class="draftMatchedStationEntry.serviceProfile.requiresCommercialOfferWarning
+              ? (isDark ? 'bg-amber-950/25 border-amber-500/40' : 'bg-amber-50/90 border-amber-300')
+              : (isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200')"
+          >
+            <div class="flex items-center flex-wrap gap-x-2 gap-y-0.5 leading-snug">
+              <span class="font-mono font-black" :style="{ color: activeAccentHex }">{{ draftMatchedStationEntry.qp }}</span>
+              <span class="text-slate-400">|</span>
+              <span><strong>Tryb:</strong> {{ draftMatchedStationEntry.serviceProfile.trybObslugi || 'Standardowy' }}</span>
+              <span class="text-slate-400">|</span>
+              <span>
+                <strong>Gwarancja EEP:</strong>
+                <strong class="ml-1 font-mono" :class="draftMatchedStationEntry.serviceProfile.warranty.isOnEepWarranty ? 'text-emerald-500' : ''">
+                  {{ draftMatchedStationEntry.serviceProfile.warranty.badgeLabel }}
+                </strong>
+              </span>
+              <span class="text-slate-400">|</span>
+              <span><strong>Rozliczenie:</strong> {{ draftMatchedStationEntry.serviceProfile.wariantRozliczenia || '-' }}</span>
+              <span class="text-slate-400">|</span>
+              <span><strong>SLA:</strong> {{ draftMatchedStationEntry.serviceProfile.slaAktywne ? (draftMatchedStationEntry.serviceProfile.slaWariant || 'TAK') : 'Brak SLA' }}</span>
+            </div>
+
+            <div class="pt-1.5 border-t" :class="isDark ? 'border-slate-800' : 'border-amber-200/70'">
+              <label class="block text-[9.5px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                Wyjątek rozliczeniowy dla tej sprawy (SLOWNIKI)
+              </label>
+              <select
+                v-model="draftForm.wyjatek_przy_zgloszeniu"
+                class="aux-input w-full h-9 px-3 rounded-xl border text-xs font-extrabold focus:outline-none cursor-pointer"
+                :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+              >
+                <option v-for="opt in draftExceptionOptions" :key="opt" :value="opt">{{ opt }}</option>
+              </select>
+            </div>
+
+            <div
+              v-if="showDraftWarrantyWarning"
+              class="p-2.5 rounded-xl border border-amber-500 bg-amber-500/15 flex items-center justify-between gap-2 flex-wrap"
+            >
+              <span class="text-[11px] font-bold">
+                Stacja na gwarancji EEP / umowie — czy na pewno wystawiasz szkic oferty komercyjnej?
+              </span>
+              <div class="flex items-center gap-1.5 ml-auto">
+                <button type="button" @click="showDraftWarrantyWarning = false" class="px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase cursor-pointer" :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-300'">
+                  Anuluj
+                </button>
+                <button type="button" @click="confirmDraftWarrantyOverride" class="px-3 py-1 rounded-lg bg-amber-500 text-white text-[10px] font-black uppercase cursor-pointer">
+                  Tak, kontynuuj
+                </button>
+              </div>
+            </div>
+          </div>
+
           <!-- Powiązane zgłoszenie + Zamówienie EEP -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="relative" @click.stop>
@@ -192,7 +248,7 @@
                 @focus="activeDraftDrop = 'ticket'"
                 @input="onDraftTicketInput"
                 type="text"
-                placeholder="np. 83340 lub QP-20536-001"
+                placeholder="np. QP-20536-001 lub GT-001"
                 class="aux-input w-full h-10 px-3.5 rounded-xl border text-xs font-bold font-mono focus:outline-none transition-colors"
                 :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
               />
@@ -642,7 +698,7 @@ import { useSettingsStore } from '../stores/useSettingsStore'
 import { useStationsStore } from '../stores/useStationsStore'
 import { useGroupTicketsStore } from '../stores/useGroupTicketsStore'
 import { useTheme } from '../composables/useTheme'
-import { useModalIntelligence } from '../composables/useModalIntelligence'
+import { useModalIntelligence, isNoBillingExceptionSelected } from '../composables/useModalIntelligence'
 
 const DRAFT_QUICK_SCOPES = [
   'Wymiana przewodu CCS2',
@@ -680,7 +736,8 @@ const {
   suggestStations,
   findStationByQp,
   suggestTickets,
-  findTicketByCode
+  findTicketByCode,
+  systemDictionaries
 } = useModalIntelligence()
 
 const activeAccentHex = computed(() => {
@@ -702,6 +759,7 @@ const detectedDraftModel = ref('')
 const draftForm = ref({
   client_name: '',
   scope_type: 'STATION',
+  wyjatek_przy_zgloszeniu: '',
   station_qp: '',
   station_location: '',
   ticket_ids: '',
@@ -808,9 +866,20 @@ const quickRegisterDraftStationInDb = async () => {
   }
 }
 
+const isDraftAxonCandidate = (tkOrCode) => {
+  if (tkOrCode && typeof tkOrCode === 'object') {
+    const mod = String(tkOrCode.module || tkOrCode.source || tkOrCode.sourceType || '').toLowerCase()
+    if (mod === 'axon') return true
+    if (tkOrCode.raw && !tkOrCode.raw.ekoen_code && !tkOrCode.raw.ticket_number && !tkOrCode.raw.gt_id) return true
+    return /^(?:\d+|AC-\d{4}-\d+)$/i.test(String(tkOrCode.code || '').replace(/^#/, '').trim())
+  }
+  return /^(?:\d+|AC-\d{4}-\d+)$/i.test(String(tkOrCode || '').replace(/^#/, '').trim())
+}
+
 const ticketSuggestions = computed(() => {
   const qLow = String(draftForm.value.ticket_ids || '').trim().replace(/^#/, '').toLowerCase()
-  const baseHits = suggestTickets(draftForm.value.ticket_ids, draftForm.value.scope_type === 'STATION' ? draftForm.value.station_qp : '', 8)
+  const baseHits = suggestTickets(draftForm.value.ticket_ids, draftForm.value.scope_type === 'STATION' ? draftForm.value.station_qp : '', 16)
+    .filter(tk => !isDraftAxonCandidate(tk))
   const gtHits = (gtStore.groups || [])
     .filter(g => {
       if (!g?.gt_number) return false
@@ -905,9 +974,13 @@ watch(
     const stHit = (initScope === 'STATION' && p.station_qp) ? findStationByQp(p.station_qp) : null
     detectedDraftModel.value = (stHit?.model && stHit.model !== '-') ? stHit.model : ''
 
+    showDraftWarrantyWarning.value = false
+    draftWarrantyConfirmed.value = false
+
     draftForm.value = {
       client_name: p.client_name || stHit?.clientName || '',
       scope_type: initScope,
+      wyjatek_przy_zgloszeniu: p.wyjatek_przy_zgloszeniu || systemDictionaries.value?.wyjatek_przy_zgloszeniu?.[0] || 'Brak (zgodnie z kartą stacji)',
       station_qp: p.station_qp || '',
       station_location: p.station_location || stHit?.location || '',
       ticket_ids: p.ticket_ids || '',
@@ -926,10 +999,57 @@ const normalizeDraftPayload = () => {
   if (copy.scope_type === 'STATION' && /^\d{3,6}$/.test(String(copy.station_qp || '').trim())) {
     copy.station_qp = `QP-${String(copy.station_qp).trim()}`
   }
+  if (copy.ticket_ids) {
+    const validEkoTokens = String(copy.ticket_ids)
+      .split(/[,;\s]+/)
+      .map(s => s.replace(/^#/, '').trim())
+      .filter(tok => tok && !isDraftAxonCandidate(tok))
+    copy.ticket_ids = validEkoTokens.join(', ')
+  }
+  copy.ticket_module = 'ekoen'
   return copy
 }
 
+const draftMatchedStationEntry = computed(() =>
+  draftForm.value.scope_type === 'STATION' && draftForm.value.station_qp
+    ? findStationByQp(draftForm.value.station_qp)
+    : null
+)
+
+const draftExceptionOptions = computed(() => {
+  const list = Array.isArray(systemDictionaries.value?.wyjatek_przy_zgloszeniu)
+    ? [...systemDictionaries.value.wyjatek_przy_zgloszeniu]
+    : ['Brak (zgodnie z kartą stacji)']
+  const cur = String(draftForm.value.wyjatek_przy_zgloszeniu || '').trim()
+  if (cur && !list.includes(cur)) list.push(cur)
+  return list
+})
+
+const showDraftWarrantyWarning = ref(false)
+const draftWarrantyConfirmed = ref(false)
+const pendingDraftAction = ref('SAVE')
+
+const needsDraftWarrantyCheck = () =>
+  Boolean(
+    draftForm.value.scope_type === 'STATION' &&
+    draftMatchedStationEntry.value?.serviceProfile?.requiresCommercialOfferWarning &&
+    isNoBillingExceptionSelected(draftForm.value.wyjatek_przy_zgloszeniu) &&
+    !draftWarrantyConfirmed.value
+  )
+
+const confirmDraftWarrantyOverride = () => {
+  draftWarrantyConfirmed.value = true
+  showDraftWarrantyWarning.value = false
+  if (pendingDraftAction.value === 'CREATOR') openDraftInFullCreator()
+  else submitDraftForm()
+}
+
 const openDraftInFullCreator = () => {
+  if (needsDraftWarrantyCheck()) {
+    pendingDraftAction.value = 'CREATOR'
+    showDraftWarrantyWarning.value = true
+    return
+  }
   const prefill = normalizeDraftPayload()
   emit('close-draft')
   store.openNewOfferFromTicket(prefill)
@@ -937,6 +1057,11 @@ const openDraftInFullCreator = () => {
 
 const submitDraftForm = async () => {
   if (!draftForm.value.client_name.trim()) return
+  if (needsDraftWarrantyCheck()) {
+    pendingDraftAction.value = 'SAVE'
+    showDraftWarrantyWarning.value = true
+    return
+  }
   const res = await store.requestOfferFromTicket(normalizeDraftPayload())
   if (res && res.success) {
     emit('draft-saved')

@@ -1735,9 +1735,21 @@ const openLinkTicketModal = (offer) => {
   showLinkTicketModal.value = true
 }
 
+const isExternalAxonTicketItem = (itemOrCode) => {
+  if (itemOrCode && typeof itemOrCode === 'object') {
+    const mod = String(itemOrCode.module || itemOrCode.source || itemOrCode.sourceType || '').toLowerCase()
+    if (mod === 'axon') return true
+    if (itemOrCode.raw && !itemOrCode.raw.ekoen_code && !itemOrCode.raw.ticket_number && !itemOrCode.raw.gt_id) return true
+    const c = String(itemOrCode.code || '').replace(/^#/, '').trim()
+    return /^(?:\d+|AC-\d{4}-\d+)$/i.test(c)
+  }
+  const clean = String(itemOrCode || '').replace(/^#/, '').trim()
+  return /^(?:\d+|AC-\d{4}-\d+)$/i.test(clean)
+}
+
 const canManualLinkTypedCode = computed(() => {
   const clean = linkTicketSearchQuery.value.trim().replace(/^#/, '')
-  if (clean.length < 2 || /\s/.test(clean)) return false
+  if (clean.length < 3 || /\s/.test(clean) || isExternalAxonTicketItem(clean)) return false
   const already = splitTokens(linkTargetOffer.value?.ticket_ids).map(s => s.toLowerCase())
   return !already.includes(clean.toLowerCase())
 })
@@ -1755,7 +1767,8 @@ const candidateTicketsForOffer = computed(() => {
   const poolMap = new Map()
   const pushCand = (item) => {
     const code = String(item?.code || '').replace(/^#/, '').trim()
-    if (!code || alreadySet.has(code.toLowerCase()) || poolMap.has(code.toLowerCase())) return
+    if (!code || (!item?.isGt && isExternalAxonTicketItem(item))) return
+    if (alreadySet.has(code.toLowerCase()) || poolMap.has(code.toLowerCase())) return
     const itemQpLow = String(item.qp || '').toLowerCase()
     const itemClientLow = String(item.clientName || '').trim().toLowerCase()
     const matchesQp = Boolean(itemQpLow && offQps.some(oq => itemQpLow.includes(oq) || oq.includes(itemQpLow)))

@@ -354,12 +354,13 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useTechniciansStore, TECH_UI_STORAGE_KEY, isTechActive } from '../../stores/useTechniciansStore'
 import { useStationsStore } from '../../stores/useStationsStore'
 import { useMapStore } from '../../stores/useMapStore'
-import { useTicketsStore, parseStationTicketCode } from '../../stores/useTicketsStore'
+import { useTicketsStore, parseStationTicketCode, isTicketInVerification } from '../../stores/useTicketsStore'
+import { useGroupTicketsStore, isGroupActionClosed, isMaluchDone } from '../../stores/useGroupTicketsStore'
 import { useScheduleStore } from '../../stores/useScheduleStore'
 import { useStorageStore } from '../../stores/useStorageStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useSmartKpiFilters } from '../../composables/useSmartKpiFilters'
-import { useModalIntelligence } from '../../composables/useModalIntelligence'
+import { useModalIntelligence, normalizeTechIdentityKey } from '../../composables/useModalIntelligence'
 import { evaluateExpiry, summarizeTechCredentials } from '../../composables/techCredentials'
 
 import UniversalKpi from '../../common/UniversalKpi.vue'
@@ -374,6 +375,7 @@ const store = useTechniciansStore()
 const stationsStore = useStationsStore()
 const mapStore = useMapStore()
 const ticketsStore = useTicketsStore()
+const gtStore = useGroupTicketsStore()
 const scheduleStore = useScheduleStore()
 const storageStore = useStorageStore()
 const settingsStore = useSettingsStore()
@@ -449,9 +451,13 @@ const handleJumpToTicketFromTech = (tkObj) => {
   const code = String(tkObj?.code || '').replace(/^#/, '').trim()
   const qp = String(tkObj?.qp || '').trim().toUpperCase()
   if (!code && !qp) return
-  const isEko = Boolean(parseStationTicketCode(code)) || /^(EE_|EKO-|EKOEN|BEZ-QP-|GT-)/i.test(code)
+  const isGt = /^GT-\d+/i.test(code)
+  if (isGt) {
+    gtStore.pendingFocusGtId = code.split('/')[0].toUpperCase()
+  }
+  const isEko = isGt || Boolean(parseStationTicketCode(code)) || /^(EE_|EKO-|EKOEN|BEZ-QP-)/i.test(code)
   ticketsStore.requestTicketJump({
-    ticketCode: code,
+    ticketCode: isGt ? code.split('/')[0] : code,
     qp: qp === '-' ? '' : qp,
     targetModule: isEko ? 'ekoen' : 'axon'
   })
@@ -564,46 +570,131 @@ const mergedStationsList = computed(() => {
   return []
 })
 
+const isClosedForSortMetric = (tk) => {
+  if (!tk || tk.t_is_closed === true || isTicketInVerification(tk)) return true
+  const workLow = String(tk.ticket_status || tk.work_status || '').toLowerCase().trim()
+  const sysLow = String(tk.status || tk.axon_status || tk.t_status || '').toLowerCase().trim()
+  const settLow = String(tk.settlement_status || '').toLowerCase().trim()
+
+  if (tk.is_reopened === 'TAK' || tk.is_reopened === true) {
+    return (
+      workLow.includes('wykonano') ||
+      workLow.includes('zrealizowano') ||
+      workLow.includes('zakończ') ||
+      workLow.includes('zakoncz') ||
+      (workLow.includes('rozliczone') && !workLow.includes('nierozliczone'))
+    )
+  }
+
+  if ([tk.closed_at, tk.date_closed, tk.date_canceled, tk.completed_at, tk.cancelled_at].some(d => d && String(d).trim() !== '' && String(d).trim() !== '-')) {
+    return true
+  }
+
+  const combined = `${sysLow} | ${workLow} | ${settLow}`
+  return (
+    combined.includes('zakończ') ||
+    combined.includes('zakoncz') ||
+    combined.includes('zamknięt') ||
+    combined.includes('zamkniet') ||
+    combined.includes('zrealizowan') ||
+    combined.includes('wykonano') ||
+    combined.includes('zrobione') ||
+    combined.includes('anulow') ||
+    combined.includes('odrzucon') ||
+    combined.includes('podpiet') ||
+    combined.includes('dubel') ||
+    combined.includes('closed') ||
+    combined.includes('cancel') ||
+    combined.includes('complete') ||
+    combined.includes('done') ||
+    combined.includes('finish') ||
+    combined.includes('archiv') ||
+    combined.includes('resolv') ||
+    combined.includes('reject') ||
+    combined.includes('fakturowan') ||
+    combined.includes('invoicing') ||
+    (workLow.includes('rozliczone') && !workLow.includes('nierozliczone')) ||
+    (settLow.includes('rozliczone') && !settLow.includes('nierozliczone'))
+  )
+}
+
+const matchesTechSortField = (rawField, tidLow, nameNorm) => {
+  const s = String(rawField || '').trim()
+  if (!s) return false
+  return s.split(/[,;/]+/).some(part => {
+    const clean = part.trim()
+    if (!clean) return false
+    if (tidLow && clean.toLowerCase() === tidLow) return true
+    if (!nameNorm) return false
+    const pNorm = normalizeTechIdentityKey(clean)
+    if (!pNorm) return false
+    if (pNorm === nameNorm) return true
+    const toks = pNorm.split(' ').filter(Boolean)
+    return toks.length === 2 && `${toks[1]} ${toks[0]}` === nameNorm
+  })
+}
+
 const quickSortMetrics = computed(() => {
   const stationCountByTech = new Map()
   const ticketCountByTech = new Map()
 
-  ;(store.technicians || []).forEach(t => {
+  const techEntries = (store.technicians || []).map(t => {
     const key = String(t.name || '').trim().toLowerCase()
     stationCountByTech.set(key, 0)
     ticketCountByTech.set(key, 0)
+    return {
+      key,
+      tidLow: String(t.id || '').trim().toLowerCase(),
+      nameNorm: normalizeTechIdentityKey(t.name)
+    }
   })
 
   mergedStationsList.value.forEach(s => {
-    const raw = String(s.technician_id || s.technician || '').toLowerCase()
+    const raw = String(s.technician_id || s.technician || '').trim()
     if (!raw) return
-    ;(store.technicians || []).forEach(t => {
-      const nm = String(t.name || '').trim().toLowerCase()
-      const tid = String(t.id || '').trim().toLowerCase()
-      if ((nm && raw.includes(nm)) || (tid && raw.includes(tid))) {
-        stationCountByTech.set(nm, (stationCountByTech.get(nm) || 0) + 1)
+    techEntries.forEach(te => {
+      if (matchesTechSortField(raw, te.tidLow, te.nameNorm)) {
+        stationCountByTech.set(te.key, (stationCountByTech.get(te.key) || 0) + 1)
       }
     })
   })
 
-  const allLiveTickets = [...(ticketsStore.tickets || []), ...(scheduleStore.tickets || [])]
+  const allLiveTickets = [
+    ...(ticketsStore.tickets || []),
+    ...(ticketsStore.moduleMemory?.ekoen || []),
+    ...(ticketsStore.moduleMemory?.axon || []),
+    ...(scheduleStore.tickets || [])
+  ]
   const seenTicketKeys = new Set()
   allLiveTickets.forEach(tk => {
-    const tkKey = String(tk.ticket_code || tk.ticket_number || tk.t_code || tk.id || '').trim().toLowerCase()
+    if (!tk) return
+    const tkKey = String(tk.ekoen_code || tk.ticket_code || tk.ticket_number || tk.t_code || tk.id || '').replace(/^#/, '').trim().toLowerCase()
     if (!tkKey || seenTicketKeys.has(tkKey)) return
     seenTicketKeys.add(tkKey)
 
-    const st = String(tk.ticket_status || tk.status || tk.t_status || '').toLowerCase()
-    if (st.includes('wykonano') || st.includes('zrealizowano') || st.includes('zamknięt') || st.includes('closed') || st.includes('anulow') || (st.includes('rozliczone') && !st.includes('nierozliczone') && !st.includes('wstępnie'))) return
+    if (isClosedForSortMetric(tk)) return
 
-    const rawTech = String(tk.technician_id || tk.techName || tk.tech || '').trim().toLowerCase()
+    const rawTech = String(tk.technician_id || tk.techName || tk.tech || '').trim()
     if (!rawTech) return
-    ;(store.technicians || []).forEach(t => {
-      const nm = String(t.name || '').trim().toLowerCase()
-      const tid = String(t.id || '').trim().toLowerCase()
-      if (rawTech === nm || rawTech === tid || (nm && rawTech.includes(nm))) {
-        ticketCountByTech.set(nm, (ticketCountByTech.get(nm) || 0) + 1)
+    techEntries.forEach(te => {
+      if (matchesTechSortField(rawTech, te.tidLow, te.nameNorm)) {
+        ticketCountByTech.set(te.key, (ticketCountByTech.get(te.key) || 0) + 1)
       }
+    })
+  })
+
+  ;(gtStore.groups || []).forEach(grp => {
+    if (!grp || isGroupActionClosed(grp)) return
+    ;(grp.items || []).forEach(it => {
+      if (!it || isMaluchDone(it) || !String(it.technician_id || '').trim()) return
+      const itemKey = String(it.item_code || `${grp.gt_number}/${it.station_qp}`).trim().toLowerCase()
+      if (!itemKey || seenTicketKeys.has(itemKey)) return
+      seenTicketKeys.add(itemKey)
+      techEntries.forEach(te => {
+        if (matchesTechSortField(it.technician_id, te.tidLow, te.nameNorm)) {
+          ticketCountByTech.set(te.key, (ticketCountByTech.get(te.key) || 0) + 1)
+        }
+      })
     })
   })
 
@@ -938,6 +1029,8 @@ onMounted(() => {
   if ((!ticketsStore.tickets || ticketsStore.tickets.length === 0) && ticketsStore.fetchTicketsData) {
     ticketsStore.fetchTicketsData(true)
   }
+  ticketsStore.ensureAllTicketPoolsLoaded?.()
+  gtStore.fetchGroupTickets?.(true)
   if ((!scheduleStore.events || scheduleStore.events.length === 0) && scheduleStore.fetchScheduleData) {
     scheduleStore.fetchScheduleData(true)
   }

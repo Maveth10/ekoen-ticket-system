@@ -7,7 +7,7 @@
       @click.self="close"
     >
       <div
-        class="rounded-t-3xl sm:rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden border flex flex-col max-h-[93dvh] sm:max-h-[92vh] transition-colors"
+        class="rounded-t-3xl sm:rounded-3xl shadow-2xl w-full max-w-3xl overflow-hidden border flex flex-col max-h-[93dvh] sm:max-h-[92vh] transition-colors"
         :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
         @click="activeDropdown = null"
       >
@@ -153,7 +153,248 @@
             </div>
           </div>
 
-          <!-- SEKCJA 2: GEOLOKALIZACJA I ADRES -->
+          <!-- SEKCJA 2: UMOWA, GWARANCJA, SLA I MODEL ROZLICZEŃ (ZASILANA Z ZAKŁADKI SLOWNIKI) -->
+          <div
+            class="p-4 rounded-2xl border space-y-4"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
+          >
+            <div class="flex items-center justify-between gap-2 flex-wrap border-b pb-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+              <h4 class="text-[10px] font-black uppercase tracking-widest" :style="{ color: activeAccentHex }">
+                Umowa, Gwarancja i Rozliczenia
+              </h4>
+
+              <!-- Automatyczne wskaźniki (computed badges) -->
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span
+                  class="px-2 py-0.5 rounded-md border text-[9.5px] font-mono font-black uppercase"
+                  :class="liveWarrantyStatus.isOnEepWarranty
+                    ? (isDark ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300' : 'bg-emerald-50 border-emerald-300 text-emerald-800')
+                    : (isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600')"
+                >
+                  {{ liveWarrantyStatus.badgeLabel }}
+                </span>
+
+                <span
+                  v-if="liveContractStatus.state !== 'NONE'"
+                  class="px-2 py-0.5 rounded-md border text-[9.5px] font-mono font-black uppercase"
+                  :class="liveContractStatus.state === 'EXPIRED'
+                    ? (isDark ? 'bg-rose-500/20 border-rose-500/45 text-rose-300' : 'bg-rose-50 border-rose-300 text-rose-700')
+                    : (liveContractStatus.state === 'EXPIRING'
+                      ? (isDark ? 'bg-amber-500/20 border-amber-500/45 text-amber-300' : 'bg-amber-50 border-amber-300 text-amber-800')
+                      : (isDark ? 'bg-sky-500/15 border-sky-500/40 text-sky-300' : 'bg-sky-50 border-sky-200 text-sky-800'))"
+                >
+                  UMOWA: {{ liveContractStatus.shortLabel }}
+                </span>
+
+                <span
+                  v-if="liveInspectionStatus.state !== 'NONE'"
+                  class="px-2 py-0.5 rounded-md border text-[9.5px] font-mono font-black uppercase"
+                  :class="liveInspectionStatus.state === 'OVERDUE'
+                    ? (isDark ? 'bg-rose-500/20 border-rose-500/45 text-rose-300' : 'bg-rose-50 border-rose-300 text-rose-700')
+                    : (liveInspectionStatus.state === 'PLAN_SOON'
+                      ? (isDark ? 'bg-amber-500/20 border-amber-500/45 text-amber-300' : 'bg-amber-50 border-amber-300 text-amber-800')
+                      : (isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'))"
+                >
+                  PRZEGLĄD: {{ liveInspectionStatus.shortLabel }}
+                </span>
+              </div>
+            </div>
+
+            <!-- Wiersz 1: Tryb obsługi (SLOWNIKI!A:A) + Nr umowy -->
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
+              <div class="sm:col-span-7">
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">
+                  Podstawa / Tryb obsługi (SLOWNIKI)
+                </label>
+                <select
+                  v-model="form.tryb_obslugi"
+                  class="sfm-input w-full h-[40px] px-3 border rounded-xl text-xs font-extrabold focus:outline-none cursor-pointer"
+                  :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                >
+                  <option value="">-- Wybierz tryb obsługi --</option>
+                  <option v-for="opt in getDictOptions('tryb_obslugi', form.tryb_obslugi)" :key="opt" :value="opt">
+                    {{ opt }}
+                  </option>
+                </select>
+              </div>
+
+              <div class="sm:col-span-5">
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">
+                  Numer umowy
+                </label>
+                <input
+                  v-model="form.nr_umowy"
+                  type="text"
+                  placeholder="np. UM/EEP/2026/04"
+                  class="sfm-input w-full h-[40px] px-3.5 border rounded-xl text-xs font-mono font-bold focus:outline-none transition-colors"
+                  :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
+                />
+              </div>
+            </div>
+
+            <!-- Wiersz 2: Wariant rozliczenia (SLOWNIKI!B:B) -->
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1 flex-wrap">
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400">
+                  Wariant rozliczenia — Płatnik pierwotny i Refaktura (SLOWNIKI)
+                </label>
+                <span v-if="autoSuggestedWarrantyBilling" class="text-[9.5px] font-extrabold" :style="{ color: activeAccentHex }">
+                  ✓ Podpowiedziano wariant gwarancyjny EEP (możesz zmienić na refakturę)
+                </span>
+              </div>
+              <select
+                v-model="form.wariant_rozliczenia"
+                @change="onManualBillingVariantChange"
+                class="sfm-input w-full h-[40px] px-3 border rounded-xl text-xs font-extrabold focus:outline-none cursor-pointer"
+                :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+              >
+                <option value="">-- Wybierz wariant rozliczenia --</option>
+                <option v-for="opt in getDictOptions('wariant_rozliczenia', form.wariant_rozliczenia)" :key="opt" :value="opt">
+                  {{ opt }}
+                </option>
+              </select>
+            </div>
+
+            <!-- Wiersz 3: Ramy czasowe umowy (Od / Do — puste = bezterminowo) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Umowa od</label>
+                <input
+                  v-model="form.umowa_od"
+                  type="date"
+                  class="sfm-input w-full h-[40px] px-3 border rounded-xl text-xs font-mono font-bold focus:outline-none"
+                  :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
+                />
+              </div>
+
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400">
+                    Umowa do <span class="font-semibold lowercase opacity-80">(puste = bezterminowo)</span>
+                  </label>
+                  <button
+                    v-if="form.umowa_do"
+                    type="button"
+                    @click="form.umowa_do = ''"
+                    class="text-[9.5px] font-black uppercase hover:underline cursor-pointer"
+                    :style="{ color: activeAccentHex }"
+                  >
+                    Ustaw bezterminowo
+                  </button>
+                </div>
+                <input
+                  v-model="form.umowa_do"
+                  type="date"
+                  class="sfm-input w-full h-[40px] px-3 border rounded-xl text-xs font-mono font-bold focus:outline-none"
+                  :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
+                />
+              </div>
+            </div>
+
+            <!-- Wiersz 4: Gwarancja producenta EEP oraz opcjonalna gwarancja EKOEN -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div>
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Gwarancja EEP od</label>
+                <input
+                  v-model="form.gwarancja_eep_od"
+                  type="date"
+                  class="sfm-input w-full h-[40px] px-3 border rounded-xl text-xs font-mono font-bold focus:outline-none"
+                  :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
+                />
+              </div>
+
+              <div>
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Gwarancja EEP do</label>
+                <input
+                  v-model="form.gwarancja_eep_do"
+                  type="date"
+                  class="sfm-input w-full h-[40px] px-3 border rounded-xl text-xs font-mono font-bold focus:outline-none"
+                  :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
+                />
+              </div>
+
+              <div>
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Gwarancja EKOEN do</label>
+                <input
+                  v-model="form.gwarancja_ekoen_do"
+                  type="date"
+                  class="sfm-input w-full h-[40px] px-3 border rounded-xl text-xs font-mono font-bold focus:outline-none"
+                  :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
+                />
+              </div>
+            </div>
+
+            <!-- Wiersz 5: SLA (TAK/NIE + Wariant z SLOWNIKI!C:C) + Kolejny przegląd (+12 mies.) -->
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
+              <div class="sm:col-span-3">
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">SLA aktywne</label>
+                <select
+                  v-model="form.sla_aktywne"
+                  class="sfm-input w-full h-[40px] px-3 border rounded-xl text-xs font-black uppercase focus:outline-none cursor-pointer"
+                  :class="form.sla_aktywne === 'TAK'
+                    ? (isDark ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300' : 'bg-emerald-50 border-emerald-300 text-emerald-800')
+                    : (isDark ? 'bg-slate-950 border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700')"
+                >
+                  <option value="NIE">NIE</option>
+                  <option value="TAK">TAK</option>
+                </select>
+              </div>
+
+              <div class="sm:col-span-5">
+                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Wariant SLA (SLOWNIKI)</label>
+                <select
+                  v-model="form.sla_wariant"
+                  @change="onSlaVariantPicked"
+                  class="sfm-input w-full h-[40px] px-3 border rounded-xl text-xs font-bold focus:outline-none cursor-pointer"
+                  :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                >
+                  <option value="">-- Wybierz wariant SLA --</option>
+                  <option v-for="opt in getDictOptions('sla_wariant', form.sla_wariant)" :key="opt" :value="opt">
+                    {{ opt }}
+                  </option>
+                </select>
+              </div>
+
+              <div class="sm:col-span-4">
+                <div class="flex items-center justify-between mb-1">
+                  <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400">Kolejny przegląd</label>
+                  <button
+                    v-if="form.inspection_date"
+                    type="button"
+                    @click="recalcNextInspectionFromUdt"
+                    class="text-[9.5px] font-black uppercase hover:underline cursor-pointer"
+                    :style="{ color: activeAccentHex }"
+                    title="Wylicz ponownie jako data przeglądu + 12 miesięcy"
+                  >
+                    Auto (+12m)
+                  </button>
+                </div>
+                <input
+                  v-model="form.kolejny_przeglad"
+                  @input="manualNextInspectionTouched = true"
+                  type="date"
+                  class="sfm-input w-full h-[40px] px-3 border rounded-xl text-xs font-mono font-bold focus:outline-none"
+                  :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
+                />
+              </div>
+            </div>
+
+            <!-- Wiersz 6: Uwagi SLA -->
+            <div>
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">
+                Szczegóły i uwagi SLA (kary umowne, okna serwisowe, wymogi raportowania)
+              </label>
+              <textarea
+                v-model="form.sla_uwagi"
+                rows="2"
+                placeholder="np. Czas reakcji liczony w dni robocze 8:00-18:00, wymagany protokół PDF w 24h po wizycie..."
+                class="sfm-input w-full p-2.5 border rounded-xl text-xs font-medium resize-none focus:outline-none transition-colors"
+                :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-200 placeholder:text-slate-500' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-700'"
+              ></textarea>
+            </div>
+          </div>
+
+          <!-- SEKCJA 3: GEOLOKALIZACJA I ADRES -->
           <div
             class="p-4 rounded-2xl border space-y-4"
             :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
@@ -453,7 +694,16 @@ import { useTechniciansStore } from '../stores/useTechniciansStore'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useSettingsStore } from '../stores/useSettingsStore'
 import { useTheme } from '../composables/useTheme'
-import { enqueueSyncTask, useModalIntelligence, normalizeShortQp } from '../composables/useModalIntelligence'
+import {
+  enqueueSyncTask,
+  useModalIntelligence,
+  normalizeShortQp,
+  normalizeStationDateIso,
+  computeDefaultNextInspectionIso,
+  evaluateStationWarranty,
+  evaluateStationContract,
+  evaluateStationInspection
+} from '../composables/useModalIntelligence'
 import ConfirmModal from '../common/ConfirmModal.vue'
 
 const DEFAULT_REGIONS = [
@@ -484,7 +734,8 @@ const {
   chargerModelSuggestions,
   suggestClients,
   unifiedClients,
-  stationsIndex
+  stationsIndex,
+  systemDictionaries
 } = useModalIntelligence()
 
 const activeAccentHex = computed(() => {
@@ -509,6 +760,12 @@ const isModalVisible = computed(() =>
   props.show !== undefined ? props.show : internalOpen.value
 )
 
+const isHydratingForm = ref(false)
+const manualBillingVariantTouched = ref(false)
+const manualNextInspectionTouched = ref(false)
+const autoSuggestedWarrantyBilling = ref(false)
+const originalStationSnapshot = ref(null)
+
 const form = reactive({
   id: '',
   public_id: '',
@@ -516,6 +773,18 @@ const form = reactive({
   client_name: '',
   model: '',
   inspection_date: '',
+  tryb_obslugi: '',
+  nr_umowy: '',
+  umowa_od: '',
+  umowa_do: '',
+  gwarancja_eep_od: '',
+  gwarancja_eep_do: '',
+  gwarancja_ekoen_do: '',
+  wariant_rozliczenia: '',
+  sla_aktywne: 'NIE',
+  sla_wariant: '',
+  sla_uwagi: '',
+  kolejny_przeglad: '',
   gps_lat: '',
   gps_lng: '',
   country: 'Polska',
@@ -527,6 +796,75 @@ const form = reactive({
   selectedTechs: [],
   selectedRegions: []
 })
+
+const getDictOptions = (dictKey, currentValue = '') => {
+  const base = Array.isArray(systemDictionaries.value?.[dictKey])
+    ? [...systemDictionaries.value[dictKey]]
+    : []
+  const cur = String(currentValue || '').trim()
+  if (cur && !base.some(x => x.toLowerCase() === cur.toLowerCase())) {
+    base.push(cur)
+  }
+  return base
+}
+
+const liveWarrantyStatus = computed(() => evaluateStationWarranty(form))
+const liveContractStatus = computed(() => evaluateStationContract(form))
+const liveInspectionStatus = computed(() => evaluateStationInspection(form))
+
+const onManualBillingVariantChange = () => {
+  manualBillingVariantTouched.value = true
+  autoSuggestedWarrantyBilling.value = false
+}
+
+const onSlaVariantPicked = () => {
+  const picked = String(form.sla_wariant || '').trim().toLowerCase()
+  if (picked && !picked.startsWith('brak')) {
+    form.sla_aktywne = 'TAK'
+  } else if (picked.startsWith('brak')) {
+    form.sla_aktywne = 'NIE'
+  }
+}
+
+const recalcNextInspectionFromUdt = () => {
+  const computedNext = computeDefaultNextInspectionIso(form.inspection_date)
+  if (computedNext) {
+    form.kolejny_przeglad = computedNext
+    manualNextInspectionTouched.value = false
+  }
+}
+
+// Watcher UX 1: Gwarancja EEP aktywna lub tryb "Umowa serwisowa EEP" -> podpowiedz wariant gwarancyjny EEP (bez blokowania edycji)
+watch(
+  () => [form.tryb_obslugi, form.gwarancja_eep_do],
+  () => {
+    if (isHydratingForm.value) return
+    const isEepServiceContract = /umowa\s+serwisowa\s+eep/i.test(String(form.tryb_obslugi || ''))
+    if ((liveWarrantyStatus.value.isOnEepWarranty || isEepServiceContract) && (!form.wariant_rozliczenia || !manualBillingVariantTouched.value)) {
+      const variants = getDictOptions('wariant_rozliczenia')
+      const eepVariant =
+        variants.find(v => /eep\s+pokrywa\s+100%/i.test(v)) ||
+        variants.find(v => /^eep\b/i.test(v)) ||
+        variants[0] ||
+        ''
+      if (eepVariant && form.wariant_rozliczenia !== eepVariant) {
+        form.wariant_rozliczenia = eepVariant
+        autoSuggestedWarrantyBilling.value = true
+      }
+    }
+  }
+)
+
+// Watcher UX 2: Zmiana daty ostatniego przeglądu UDT -> domyślnie wylicz kolejny_przeglad (+12 mies.)
+watch(
+  () => form.inspection_date,
+  (nextInspIso) => {
+    if (isHydratingForm.value) return
+    if (nextInspIso && (!form.kolejny_przeglad || !manualNextInspectionTouched.value)) {
+      form.kolejny_przeglad = computeDefaultNextInspectionIso(nextInspIso)
+    }
+  }
+)
 
 const availableTechObjects = computed(() => {
   const pool = store.techs?.length ? store.techs : (techniciansStore.technicians || [])
@@ -693,11 +1031,14 @@ async function forwardGeocodeFromAddress() {
 
 const populateForm = (editMode = false, lat = '', lng = '', stationData = null) => {
   ensureReferenceData()
+  isHydratingForm.value = true
   isEdit.value = editMode
   geoStatusNote.value = ''
   geoStatusError.value = false
   showDeleteConfirm.value = false
   activeDropdown.value = null
+  autoSuggestedWarrantyBilling.value = false
+  originalStationSnapshot.value = (editMode && stationData) ? { ...stationData } : null
 
   Object.assign(form, {
     id: '',
@@ -706,6 +1047,18 @@ const populateForm = (editMode = false, lat = '', lng = '', stationData = null) 
     client_name: '',
     model: '',
     inspection_date: '',
+    tryb_obslugi: '',
+    nr_umowy: '',
+    umowa_od: '',
+    umowa_do: '',
+    gwarancja_eep_od: '',
+    gwarancja_eep_do: '',
+    gwarancja_ekoen_do: '',
+    wariant_rozliczenia: '',
+    sla_aktywne: 'NIE',
+    sla_wariant: '',
+    sla_uwagi: '',
+    kolejny_przeglad: '',
     gps_lat: lat ? String(lat) : '',
     gps_lng: lng ? String(lng) : '',
     country: 'Polska',
@@ -721,13 +1074,27 @@ const populateForm = (editMode = false, lat = '', lng = '', stationData = null) 
   if (editMode && stationData) {
     const rawCid = stationData.client_name || stationData.client || stationData.client_id || ''
     const resolvedClient = unifiedClients.value.byId.get(String(rawCid).toLowerCase())?.name || rawCid
+    const inspIso = normalizeStationDateIso(stationData.inspection_date)
+    const explicitNextIso = normalizeStationDateIso(stationData.kolejny_przeglad)
 
     form.id = stationData.id || ''
     form.public_id = stationData.public_id || stationData.name || ''
     form.client_id = resolvedClient
     form.client_name = resolvedClient
     form.model = stationData.model || ''
-    form.inspection_date = stationData.inspection_date ? String(stationData.inspection_date).slice(0, 10) : ''
+    form.inspection_date = inspIso
+    form.tryb_obslugi = String(stationData.tryb_obslugi || '').trim()
+    form.nr_umowy = String(stationData.nr_umowy || '').trim()
+    form.umowa_od = normalizeStationDateIso(stationData.umowa_od)
+    form.umowa_do = normalizeStationDateIso(stationData.umowa_do)
+    form.gwarancja_eep_od = normalizeStationDateIso(stationData.gwarancja_eep_od)
+    form.gwarancja_eep_do = normalizeStationDateIso(stationData.gwarancja_eep_do)
+    form.gwarancja_ekoen_do = normalizeStationDateIso(stationData.gwarancja_ekoen_do)
+    form.wariant_rozliczenia = String(stationData.wariant_rozliczenia || '').trim()
+    form.sla_aktywne = (stationData.sla_aktywne === true || String(stationData.sla_aktywne || '').toUpperCase() === 'TAK') ? 'TAK' : 'NIE'
+    form.sla_wariant = String(stationData.sla_wariant || '').trim()
+    form.sla_uwagi = String(stationData.sla_uwagi || '').trim()
+    form.kolejny_przeglad = explicitNextIso || computeDefaultNextInspectionIso(inspIso)
     form.country = stationData.country || 'Polska'
     form.city = stationData.city || ''
     form.street = stationData.street || ''
@@ -737,17 +1104,26 @@ const populateForm = (editMode = false, lat = '', lng = '', stationData = null) 
     form.gps_lat = stationData.gps_lat || (lat ? String(lat) : '')
     form.gps_lng = stationData.gps_lng || (lng ? String(lng) : '')
 
+    manualBillingVariantTouched.value = Boolean(form.wariant_rozliczenia)
+    manualNextInspectionTouched.value = Boolean(explicitNextIso)
+
     const rawTechs = stationData.technician_id || stationData.technician || ''
     form.selectedTechs = String(rawTechs).split(',').map(s => s.trim()).filter(Boolean)
 
     const rawRegs = stationData.region || stationData.geo_region || ''
     form.selectedRegions = String(rawRegs).split(',').map(s => s.trim()).filter(Boolean)
-  } else if (lat && lng) {
-    // Kliknięto PPM na mapie -> automatycznie podpowiedz ulicę i miasto ze współrzędnych!
-    reverseGeocodeFromCoords()
+  } else {
+    manualBillingVariantTouched.value = false
+    manualNextInspectionTouched.value = false
+    if (lat && lng) {
+      reverseGeocodeFromCoords()
+    }
   }
 
-  nextTick(() => qpInputRef.value?.focus())
+  nextTick(() => {
+    isHydratingForm.value = false
+    qpInputRef.value?.focus()
+  })
 }
 
 function open(editMode = false, lat = '', lng = '', stationData = null) {
@@ -813,15 +1189,30 @@ async function handleSubmit() {
   const regionJoined = form.selectedRegions.join(', ')
   const techJoined = form.selectedTechs.join(', ')
   const clientClean = form.client_name.trim()
+  const cleanInsp = normalizeStationDateIso(form.inspection_date)
+  const cleanNextInsp = normalizeStationDateIso(form.kolejny_przeglad) || computeDefaultNextInspectionIso(cleanInsp)
 
   const payload = {
+    ...(originalStationSnapshot.value || {}),
     id: form.id || `STAT_${Date.now()}`,
     public_id: form.public_id.trim(),
     client_id: clientClean,
     client_name: clientClean,
     status: form.status || 'Działa',
     model: form.model.trim(),
-    inspection_date: form.inspection_date || '',
+    inspection_date: cleanInsp,
+    tryb_obslugi: String(form.tryb_obslugi || '').trim(),
+    nr_umowy: String(form.nr_umowy || '').trim(),
+    umowa_od: normalizeStationDateIso(form.umowa_od),
+    umowa_do: normalizeStationDateIso(form.umowa_do),
+    gwarancja_eep_od: normalizeStationDateIso(form.gwarancja_eep_od),
+    gwarancja_eep_do: normalizeStationDateIso(form.gwarancja_eep_do),
+    gwarancja_ekoen_do: normalizeStationDateIso(form.gwarancja_ekoen_do),
+    wariant_rozliczenia: String(form.wariant_rozliczenia || '').trim(),
+    sla_aktywne: form.sla_aktywne === 'TAK' ? 'TAK' : 'NIE',
+    sla_wariant: String(form.sla_wariant || '').trim(),
+    sla_uwagi: String(form.sla_uwagi || '').trim(),
+    kolejny_przeglad: cleanNextInsp,
     country: form.country.trim() || 'Polska',
     city: form.city.trim(),
     street: form.street.trim(),

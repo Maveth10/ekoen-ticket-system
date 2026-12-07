@@ -147,7 +147,93 @@
         <!-- ============================================================ -->
         <!-- ZAKŁADKA 1: PRZEGLĄD                                         -->
         <!-- ============================================================ -->
-        <div v-show="activeTab === 'overview'" class="flex-1 overflow-y-auto p-4 sm:p-8 ticket-custom-scrollbar">
+        <div v-show="activeTab === 'overview'" class="flex-1 overflow-y-auto p-4 sm:p-8 ticket-custom-scrollbar space-y-4 sm:space-y-5">
+
+          <!-- PASEK WARUNKÓW UMOWY, GWARANCJI EEP, ROZLICZEŃ I SLA STACJI -->
+          <div
+            class="rounded-2xl p-4 sm:p-5 shadow-2xs border space-y-3"
+            :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
+          >
+            <div class="flex items-center justify-between gap-2 flex-wrap border-b pb-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+              <span class="text-[10.5px] font-black uppercase tracking-widest" :style="{ color: activeAccentHex }">
+                Umowa, Gwarancja, SLA i Model Rozliczeń
+              </span>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span
+                  class="px-2.5 py-0.5 rounded-md border text-[10px] font-mono font-black uppercase"
+                  :class="stationServiceProfile.warranty.isOnEepWarranty
+                    ? (isDark ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300' : 'bg-emerald-50 border-emerald-300 text-emerald-800')
+                    : (isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600')"
+                >
+                  {{ stationServiceProfile.warranty.badgeLabel }}
+                </span>
+
+                <span
+                  v-if="stationServiceProfile.contract.state !== 'NONE'"
+                  class="px-2.5 py-0.5 rounded-md border text-[10px] font-mono font-black uppercase"
+                  :class="stationServiceProfile.contract.state === 'EXPIRED'
+                    ? (isDark ? 'bg-rose-500/20 border-rose-500/45 text-rose-300' : 'bg-rose-50 border-rose-300 text-rose-700')
+                    : (stationServiceProfile.contract.state === 'EXPIRING'
+                      ? (isDark ? 'bg-amber-500/20 border-amber-500/45 text-amber-300' : 'bg-amber-50 border-amber-300 text-amber-800')
+                      : (isDark ? 'bg-sky-500/15 border-sky-500/40 text-sky-300' : 'bg-sky-50 border-sky-200 text-sky-800'))"
+                >
+                  UMOWA: {{ stationServiceProfile.contract.label }}
+                </span>
+
+                <span
+                  v-if="stationServiceProfile.inspection.state !== 'NONE'"
+                  class="px-2.5 py-0.5 rounded-md border text-[10px] font-mono font-black uppercase"
+                  :class="stationServiceProfile.inspection.state === 'OVERDUE'
+                    ? (isDark ? 'bg-rose-500/20 border-rose-500/45 text-rose-300' : 'bg-rose-50 border-rose-300 text-rose-700')
+                    : (stationServiceProfile.inspection.state === 'PLAN_SOON'
+                      ? (isDark ? 'bg-amber-500/20 border-amber-500/45 text-amber-300' : 'bg-amber-50 border-amber-300 text-amber-800')
+                      : (isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'))"
+                >
+                  PRZEGLĄD: {{ stationServiceProfile.inspection.label }}
+                </span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div>
+                <span class="block text-[9.5px] font-black uppercase tracking-wider text-slate-400">Podstawa / Tryb obsługi</span>
+                <span class="font-extrabold block mt-0.5" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                  {{ stationServiceProfile.trybObslugi || 'Nie przypisano' }}
+                </span>
+                <span v-if="stationServiceProfile.nrUmowy" class="text-[10.5px] font-mono text-slate-400">
+                  Nr: {{ stationServiceProfile.nrUmowy }}
+                </span>
+              </div>
+
+              <div>
+                <span class="block text-[9.5px] font-black uppercase tracking-wider text-slate-400">Wariant rozliczenia</span>
+                <span class="font-extrabold block mt-0.5" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                  {{ stationServiceProfile.wariantRozliczenia || 'Brak przypisanego wariantu' }}
+                </span>
+              </div>
+
+              <div>
+                <span class="block text-[9.5px] font-black uppercase tracking-wider text-slate-400">Warunki SLA</span>
+                <span class="font-extrabold block mt-0.5" :class="stationServiceProfile.slaAktywne ? 'text-emerald-500' : 'text-slate-400'">
+                  {{ stationServiceProfile.slaAktywne ? (stationServiceProfile.slaWariant || 'SLA Aktywne') : 'Brak SLA' }}
+                </span>
+                <span v-if="stationServiceProfile.slaUwagi" class="text-[10.5px] text-slate-400 line-clamp-2" :title="stationServiceProfile.slaUwagi">
+                  {{ stationServiceProfile.slaUwagi }}
+                </span>
+              </div>
+
+              <div>
+                <span class="block text-[9.5px] font-black uppercase tracking-wider text-slate-400">Kolejny przegląd / Gwar. EKOEN</span>
+                <span class="font-mono font-extrabold block mt-0.5" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
+                  {{ stationServiceProfile.inspection.nextDateIso || 'Brak daty' }}
+                </span>
+                <span v-if="stationServiceProfile.warranty.ekoenUntil" class="text-[10.5px] font-mono text-slate-400">
+                  Gwar. EKOEN do: {{ stationServiceProfile.warranty.ekoenUntil }}
+                </span>
+              </div>
+            </div>
+          </div>
+
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
 
             <!-- Lewa Kolumna (Na mobile 2 karty KPI obok siebie) -->
@@ -629,7 +715,8 @@ const {
   ensureReferenceData,
   stationsIndex,
   unifiedTickets,
-  unifiedClients
+  unifiedClients,
+  evaluateStationServiceProfile
 } = useModalIntelligence()
 
 const activeAccentHex = computed(() => {
@@ -685,6 +772,7 @@ const matchedStationEntry = computed(() => {
 })
 
 const stationRawObj = computed(() => matchedStationEntry.value?.raw || null)
+const stationServiceProfile = computed(() => evaluateStationServiceProfile(stationRawObj.value))
 const resolvedQpCode = computed(() => matchedStationEntry.value?.qp || normalizeShortQp(props.stationQp))
 
 const resolveTechNames = (rawVal) => {

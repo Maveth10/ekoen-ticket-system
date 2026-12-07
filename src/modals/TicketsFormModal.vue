@@ -579,6 +579,95 @@
               class="xl:col-span-3 space-y-4 flex-col"
               :class="mobileSingleTab !== 'FORM' ? 'hidden xl:flex' : 'flex'"
             >
+              <!-- ALERT BANNER Z WARUNKAMI STACJI (TRYB | GWARANCJA EEP | ROZLICZENIE | SLA) + WYJĄTEK PER ZLECENIE -->
+              <div
+                v-if="selectedTicketStationEntry"
+                class="rounded-2xl border p-3.5 sm:p-4 space-y-3 animate-fadeIn"
+                :class="selectedTicketStationEntry.serviceProfile.warranty.isOnEepWarranty
+                  ? (isDark ? 'bg-emerald-950/30 border-emerald-500/40' : 'bg-emerald-50/80 border-emerald-300')
+                  : (isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200')"
+              >
+                <div class="flex items-center flex-wrap gap-x-2.5 gap-y-1 text-[11px] leading-snug">
+                  <span class="font-mono font-black uppercase text-xs" :style="{ color: activeAccentHex }">
+                    {{ selectedTicketStationEntry.qp }}
+                  </span>
+                  <span class="text-slate-400">|</span>
+                  <span>
+                    <strong class="text-slate-400 uppercase text-[9.5px]">Tryb:</strong>
+                    <strong class="ml-1" :class="isDark ? 'text-white' : 'text-slate-900'">{{ selectedTicketStationEntry.serviceProfile.trybObslugi || 'Standardowy' }}</strong>
+                  </span>
+                  <span class="text-slate-400">|</span>
+                  <span>
+                    <strong class="text-slate-400 uppercase text-[9.5px]">Gwarancja EEP:</strong>
+                    <strong
+                      class="ml-1 font-mono"
+                      :class="selectedTicketStationEntry.serviceProfile.warranty.isOnEepWarranty ? 'text-emerald-500' : (isDark ? 'text-slate-300' : 'text-slate-700')"
+                    >
+                      {{ selectedTicketStationEntry.serviceProfile.warranty.badgeLabel }}
+                    </strong>
+                  </span>
+                  <span class="text-slate-400">|</span>
+                  <span>
+                    <strong class="text-slate-400 uppercase text-[9.5px]">Rozliczenie:</strong>
+                    <strong class="ml-1" :class="isDark ? 'text-slate-100' : 'text-slate-800'">{{ selectedTicketStationEntry.serviceProfile.wariantRozliczenia || 'Brak wariantu' }}</strong>
+                  </span>
+                  <span class="text-slate-400">|</span>
+                  <span>
+                    <strong class="text-slate-400 uppercase text-[9.5px]">SLA:</strong>
+                    <strong class="ml-1" :class="selectedTicketStationEntry.serviceProfile.slaAktywne ? 'text-indigo-400' : 'text-slate-400'">
+                      {{ selectedTicketStationEntry.serviceProfile.slaAktywne ? (selectedTicketStationEntry.serviceProfile.slaWariant || 'Aktywne') : 'Brak SLA' }}
+                    </strong>
+                  </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center pt-2 border-t" :class="isDark ? 'border-slate-800/80' : 'border-slate-200/80'">
+                  <label class="sm:col-span-5 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                    Wyjątek rozliczeniowy (tylko to zlecenie):
+                  </label>
+                  <div class="sm:col-span-7">
+                    <select
+                      v-model="form.wyjatek_przy_zgloszeniu"
+                      class="tfm-input w-full h-9 px-3 rounded-xl border text-xs font-extrabold focus:outline-none cursor-pointer"
+                      :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+                    >
+                      <option v-for="opt in ticketExceptionOptions" :key="opt" :value="opt">
+                        {{ opt }}
+                      </option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <!-- OKNO POTWIERDZENIA ŚWIADOMEJ ZMIANY TRYBU ROZLICZENIA (STACJA NA GWARANCJI EEP / UMOWIE) -->
+              <div
+                v-if="showTicketWarrantyOverrideConfirm && selectedTicketStationEntry"
+                class="rounded-2xl border-2 border-amber-500 p-4 space-y-3 shadow-lg animate-fadeIn"
+                :class="isDark ? 'bg-amber-950/40 text-amber-100' : 'bg-amber-50 text-amber-950'"
+              >
+                <div class="text-xs font-black uppercase tracking-wider text-amber-500">
+                  ⚠ Stacja {{ selectedTicketStationEntry.qp }} na gwarancji EEP / aktywnej umowie
+                </div>
+                <p class="text-xs font-semibold leading-relaxed">
+                  Wybrano kategorię <strong>Realizacja Oferty (komercyjną)</strong> bez wskazanego wyjątku rozliczeniowego ({{ selectedTicketStationEntry.serviceProfile.warranty.badgeLabel }} • {{ selectedTicketStationEntry.serviceProfile.trybObslugi || 'Aktywna umowa' }}). Czy na pewno chcesz zapisać zlecenie komercyjne?
+                </p>
+                <div class="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    @click="showTicketWarrantyOverrideConfirm = false"
+                    class="px-3.5 py-1.5 rounded-xl border text-[10.5px] font-black uppercase cursor-pointer"
+                    :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-amber-300 text-slate-700'"
+                  >
+                    Wróć i wybierz wyjątek
+                  </button>
+                  <button
+                    type="button"
+                    @click="confirmTicketWarrantyOverrideAndSubmit"
+                    class="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[10.5px] font-black uppercase cursor-pointer"
+                  >
+                    Tak, utwórz komercyjne
+                  </button>
+                </div>
+              </div>
               <!-- Baner aktywnego trybu Edycji lub Ponownego Otwarcia (Ożywienia) -->
               <div
                 v-if="internalTarget"
@@ -1291,7 +1380,7 @@ import { useStorageStore } from '../stores/useStorageStore'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useSettingsStore } from '../stores/useSettingsStore'
 import { useTheme } from '../composables/useTheme'
-import { useModalIntelligence, normalizeShortQp } from '../composables/useModalIntelligence'
+import { useModalIntelligence, normalizeShortQp, isNoBillingExceptionSelected } from '../composables/useModalIntelligence'
 import { buildInactiveTechLookup } from '../composables/techStatus'
 
 const CATEGORIES = [
@@ -1362,7 +1451,8 @@ const {
   suggestStations,
   findStationByQp,
   suggestClients,
-  findClientByName
+  findClientByName,
+  systemDictionaries
 } = useModalIntelligence()
 
 const activeAccentHex = computed(() => {
@@ -1400,6 +1490,7 @@ const defaultForm = () => {
     contact_email: '',
     access_notes: '',
     target_department: 'SERWIS',
+    wyjatek_przy_zgloszeniu: (systemDictionaries.value?.wyjatek_przy_zgloszeniu?.[0]) || 'Brak (zgodnie z kartą stacji)',
     title: '',
     description: '',
     action_type: 'PRZEGLĄD',
@@ -1657,6 +1748,19 @@ const qpSuggestions = computed(() => suggestStations(form.value.qpId, '', 10))
 const clientSuggestionsList = computed(() => suggestClients(form.value.client, 8))
 const activeTitleTemplates = computed(() => TITLE_TEMPLATES_BY_CAT[form.value.category] || TITLE_TEMPLATES_BY_CAT.AWARIA)
 const normalizedCurrentQp = computed(() => normalizeShortQp(form.value.qpId))
+const selectedTicketStationEntry = computed(() =>
+  normalizedCurrentQp.value ? findStationByQp(normalizedCurrentQp.value) : null
+)
+const ticketExceptionOptions = computed(() => {
+  const list = Array.isArray(systemDictionaries.value?.wyjatek_przy_zgloszeniu)
+    ? [...systemDictionaries.value.wyjatek_przy_zgloszeniu]
+    : ['Brak (zgodnie z kartą stacji)']
+  const cur = String(form.value.wyjatek_przy_zgloszeniu || '').trim()
+  if (cur && !list.includes(cur)) list.push(cur)
+  return list
+})
+const showTicketWarrantyOverrideConfirm = ref(false)
+const ticketWarrantyOverrideConfirmed = ref(false)
 
 const isEkoTicketCodeLike = (val) => {
   const s = String(val || '').trim()
@@ -1918,6 +2022,7 @@ const loadHistoryTicketIntoForm = (ht, mode = 'EDIT') => {
   form.value.contact_name = (rawContactPerson && rawContactPerson.toLowerCase() !== rawClient.toLowerCase()) ? rawContactPerson : ''
   form.value.contact_phone = r.contact_phone || ''
   form.value.contact_email = r.contact_email || ''
+  form.value.wyjatek_przy_zgloszeniu = r.wyjatek_przy_zgloszeniu || ticketExceptionOptions.value[0] || 'Brak (zgodnie z kartą stacji)'
   form.value.title = rawTitle
   form.value.description = ht.sourceType === 'GT' ? (r.notes || '') : (r.description || '')
 
@@ -2182,6 +2287,8 @@ watch(() => props.show, (isOpen) => {
   mobileSingleTab.value = 'FORM'
   internalTarget.value = null
   showActiveConflictPrompt.value = false
+  showTicketWarrantyOverrideConfirm.value = false
+  ticketWarrantyOverrideConfirmed.value = false
   confirmedCreateNewForQp.value = ''
   reopenReasonNote.value = ''
 
@@ -2306,6 +2413,17 @@ const submit = async () => {
     mobileSingleTab.value = 'FORM'
     validationError.value = 'title'
     validationMessage.value = 'Wpisz tytuł zgłoszenia.'
+    return
+  }
+
+  if (
+    !internalTarget.value &&
+    form.value.category === 'OFERTA' &&
+    selectedTicketStationEntry.value?.serviceProfile?.requiresCommercialOfferWarning &&
+    isNoBillingExceptionSelected(form.value.wyjatek_przy_zgloszeniu) &&
+    !ticketWarrantyOverrideConfirmed.value
+  ) {
+    showTicketWarrantyOverrideConfirm.value = true
     return
   }
 
@@ -2529,6 +2647,12 @@ const submit = async () => {
   }
 
   emit('save', payload)
+}
+
+const confirmTicketWarrantyOverrideAndSubmit = () => {
+  ticketWarrantyOverrideConfirmed.value = true
+  showTicketWarrantyOverrideConfirm.value = false
+  submit()
 }
 
 const handleKeydown = (e) => {

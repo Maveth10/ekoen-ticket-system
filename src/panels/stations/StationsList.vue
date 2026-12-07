@@ -715,6 +715,50 @@
                 <span class="font-black uppercase text-[9.5px] mr-1">Wjazd / Info:</span>{{ getStationLogisticsNote(s) }}
               </div>
 
+              <!-- Pigułki Umowy, Gwarancji EEP, Rozliczenia, SLA i Kolejnego przeglądu na karcie mobilnej -->
+              <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+                <span
+                  class="px-2 py-0.5 rounded-md border text-[9px] font-mono font-black uppercase"
+                  :class="getStationProfile(s).warranty.isOnEepWarranty
+                    ? (isDark ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' : 'bg-emerald-50 border-emerald-300 text-emerald-800')
+                    : (isDark ? 'bg-slate-800 border-slate-700 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500')"
+                >
+                  {{ getStationProfile(s).warranty.isOnEepWarranty ? `Gwar. EEP do ${getStationProfile(s).warranty.eepUntil}` : 'Po gwar. EEP' }}
+                </span>
+
+                <span
+                  v-if="getStationProfile(s).trybObslugi"
+                  class="px-2 py-0.5 rounded-md border text-[9px] font-black uppercase truncate max-w-[165px]"
+                  :class="isDark ? 'bg-sky-500/15 border-sky-500/35 text-sky-300' : 'bg-sky-50 border-sky-200 text-sky-800'"
+                >
+                  {{ getStationProfile(s).trybObslugi }}
+                </span>
+
+                <span
+                  v-if="getStationProfile(s).wariantRozliczenia"
+                  class="px-2 py-0.5 rounded-md border text-[9px] font-bold truncate max-w-[200px]"
+                  :class="isDark ? 'bg-slate-950 border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'"
+                >
+                  {{ getStationProfile(s).wariantRozliczenia }}
+                </span>
+
+                <span
+                  v-if="getStationProfile(s).slaAktywne"
+                  class="px-2 py-0.5 rounded-md border text-[9px] font-mono font-black uppercase"
+                  :class="isDark ? 'bg-indigo-500/15 border-indigo-500/35 text-indigo-300' : 'bg-indigo-50 border-indigo-200 text-indigo-800'"
+                >
+                  {{ getStationProfile(s).slaWariant || 'SLA: TAK' }}
+                </span>
+
+                <span
+                  v-if="getStationProfile(s).inspection.nextDateIso"
+                  class="px-2 py-0.5 rounded-md border text-[9px] font-mono font-black uppercase"
+                  :class="getNextInspectionBadgeClass(getStationProfile(s).inspection.state)"
+                >
+                  Przegląd: {{ getStationProfile(s).inspection.nextDateIso }}
+                </span>
+              </div>
+
               <!-- 3. Opiekun + UDT + Aktywne awarie (1-klik otwiera zgłoszenie) -->
               <div class="flex items-center justify-between gap-2 flex-wrap pt-1">
                 <span
@@ -821,10 +865,10 @@
 
       <!-- B. WIDOK DESKTOPOWY TABELI (>= 1024px — WZMOCNIONA ZEBRA + PRZYKLEJONY NAGŁÓWEK) -->
       <div
-        class="station-card hidden lg:block border rounded-2xl shadow-sm relative z-10 w-full pb-8"
+        class="station-card hidden lg:block border rounded-2xl shadow-sm relative z-10 w-full pb-8 overflow-x-auto custom-scrollbar"
         :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
       >
-        <table class="w-full text-left border-collapse table-fixed select-none relative z-10">
+        <table class="w-full min-w-[1440px] text-left border-collapse table-fixed select-none relative z-10">
           <thead
             class="border-b text-[10px] font-black uppercase tracking-widest sticky top-0 z-[100] shadow-sm hover:z-[110]"
             :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'"
@@ -1005,6 +1049,94 @@
                     <span class="truncate block w-full">{{ s.model || '-' }}</span>
                     <div class="stations-m-tooltip">{{ s.model || '-' }}</div>
                   </div>
+                </div>
+
+                <!-- TRYB OBSŁUGI + STATUS UMOWY -->
+                <div v-else-if="col.id === 'tryb_obslugi'" class="h-[76px] flex flex-col justify-center gap-1 min-w-0">
+                  <span
+                    v-if="getStationProfile(s).trybObslugi"
+                    class="font-extrabold text-[11px] leading-tight truncate block"
+                    :class="isDark ? 'text-slate-100' : 'text-slate-800'"
+                    :title="getStationProfile(s).trybObslugi"
+                  >
+                    {{ getStationProfile(s).trybObslugi }}
+                  </span>
+                  <span v-else class="text-[10.5px] italic text-slate-400">Nie przypisano</span>
+
+                  <div v-if="getStationProfile(s).contract.state !== 'NONE'" class="flex items-center gap-1 min-w-0">
+                    <span
+                      class="px-1.5 py-0.2 rounded border text-[8.5px] font-mono font-black uppercase shrink-0"
+                      :class="getContractStateBadgeClass(getStationProfile(s).contract.state)"
+                      :title="getStationProfile(s).contract.label"
+                    >
+                      {{ getStationProfile(s).contract.shortLabel }}
+                    </span>
+                    <span v-if="getStationProfile(s).nrUmowy" class="text-[9.5px] font-mono text-slate-400 truncate" :title="getStationProfile(s).nrUmowy">
+                      {{ getStationProfile(s).nrUmowy }}
+                    </span>
+                  </div>
+                </div>
+
+                <!-- STATUS GWARANCJI EEP -->
+                <div v-else-if="col.id === 'gwarancja_eep'" class="h-[76px] flex flex-col justify-center gap-1 min-w-0">
+                  <span
+                    class="w-fit px-2 py-0.5 rounded-md border text-[9px] font-black uppercase tracking-wider truncate max-w-full"
+                    :class="getStationProfile(s).warranty.isOnEepWarranty
+                      ? (isDark ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300' : 'bg-emerald-50 border-emerald-300 text-emerald-800')
+                      : (isDark ? 'bg-slate-800 border-slate-700 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500')"
+                    :title="getStationProfile(s).warranty.badgeLabel"
+                  >
+                    {{ getStationProfile(s).warranty.shortLabel }}
+                  </span>
+                  <span v-if="getStationProfile(s).warranty.eepUntil" class="text-[10px] font-mono font-bold text-slate-400 truncate">
+                    do {{ getStationProfile(s).warranty.eepUntil }}
+                  </span>
+                </div>
+
+                <!-- WARIANT ROZLICZENIA -->
+                <div v-else-if="col.id === 'wariant_rozliczenia'" class="h-[76px] flex items-center min-w-0">
+                  <span
+                    v-if="getStationProfile(s).wariantRozliczenia"
+                    class="text-[11px] font-bold leading-snug line-clamp-2"
+                    :class="isDark ? 'text-slate-200' : 'text-slate-700'"
+                    :title="getStationProfile(s).wariantRozliczenia"
+                  >
+                    {{ getStationProfile(s).wariantRozliczenia }}
+                  </span>
+                  <span v-else class="text-[10.5px] italic text-slate-400">-</span>
+                </div>
+
+                <!-- SLA (TAK / NIE + WARIANT) -->
+                <div v-else-if="col.id === 'sla_info'" class="h-[76px] flex flex-col justify-center gap-0.5 min-w-0">
+                  <template v-if="getStationProfile(s).slaAktywne">
+                    <span
+                      class="w-fit px-2 py-0.5 rounded-md border text-[9px] font-black uppercase"
+                      :class="isDark ? 'bg-indigo-500/20 border-indigo-500/40 text-indigo-300' : 'bg-indigo-50 border-indigo-200 text-indigo-800'"
+                      :title="getStationProfile(s).slaUwagi || getStationProfile(s).slaWariant"
+                    >
+                      SLA: TAK
+                    </span>
+                    <span v-if="getStationProfile(s).slaWariant" class="text-[10px] font-bold truncate" :class="isDark ? 'text-slate-300' : 'text-slate-600'" :title="getStationProfile(s).slaWariant">
+                      {{ getStationProfile(s).slaWariant }}
+                    </span>
+                  </template>
+                  <span v-else class="text-[10px] font-bold text-slate-400 opacity-60 uppercase">NIE</span>
+                </div>
+
+                <!-- KOLEJNY PRZEGLĄD -->
+                <div v-else-if="col.id === 'kolejny_przeglad'" class="h-[76px] flex flex-col justify-center gap-1 min-w-0">
+                  <template v-if="getStationProfile(s).inspection.nextDateIso">
+                    <span
+                      class="w-fit px-2 py-0.5 rounded-md border text-[8.5px] font-black uppercase tracking-wider"
+                      :class="getNextInspectionBadgeClass(getStationProfile(s).inspection.state)"
+                    >
+                      {{ getStationProfile(s).inspection.shortLabel }}
+                    </span>
+                    <span class="text-[10.5px] font-mono font-bold" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
+                      {{ getStationProfile(s).inspection.nextDateIso }}
+                    </span>
+                  </template>
+                  <span v-else class="text-[10.5px] text-slate-400">-</span>
                 </div>
 
                 <!-- UDT -->
@@ -1212,7 +1344,37 @@ const mapStore = useMapStore()
 const clientsStore = useClientsStore()
 const settingsStore = useSettingsStore()
 
-const { isDark, canManage, activeAccentHex, accentCssVars, hexWithAlpha } = useModalIntelligence()
+const {
+  isDark,
+  canManage,
+  activeAccentHex,
+  accentCssVars,
+  hexWithAlpha,
+  evaluateStationServiceProfile
+} = useModalIntelligence()
+
+const stationProfilesByIdMap = computed(() => {
+  const map = new Map()
+  ;(props.stations || []).forEach(s => {
+    map.set(s.id, evaluateStationServiceProfile(s))
+  })
+  return map
+})
+
+const getStationProfile = (s) =>
+  stationProfilesByIdMap.value.get(s?.id) || evaluateStationServiceProfile(s)
+
+const getContractStateBadgeClass = (state) => {
+  if (state === 'EXPIRED') return isDark.value ? 'bg-rose-500/20 border-rose-500/45 text-rose-300' : 'bg-rose-50 border-rose-300 text-rose-700'
+  if (state === 'EXPIRING') return isDark.value ? 'bg-amber-500/20 border-amber-500/45 text-amber-300' : 'bg-amber-50 border-amber-300 text-amber-800'
+  return isDark.value ? 'bg-sky-500/15 border-sky-500/40 text-sky-300' : 'bg-sky-50 border-sky-200 text-sky-800'
+}
+
+const getNextInspectionBadgeClass = (state) => {
+  if (state === 'OVERDUE') return isDark.value ? 'bg-rose-500/20 border-rose-500/45 text-rose-300' : 'bg-rose-50 border-rose-300 text-rose-700'
+  if (state === 'PLAN_SOON') return isDark.value ? 'bg-amber-500/20 border-amber-500/45 text-amber-300' : 'bg-amber-50 border-amber-300 text-amber-800'
+  return isDark.value ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+}
 
 // Szybkie dodawanie satelity inline w 0 ms
 const inlineSatParentId = ref(null)
