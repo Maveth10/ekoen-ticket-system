@@ -56,18 +56,159 @@ const runGasCall = (fnName, ...args) =>
     return v.toString(16)
   })
 
-export const cleanNipString = (raw) => {
-  const s = String(raw ?? '').replace(/^NIP\s*:?\s*/i, '').trim().toUpperCase()
-  if (!s || s === '-' || s === 'BRAK' || s === 'NULL' || s === 'UNDEFINED') return ''
-  return s.replace(/\s+/g, '')
-}
-
-export const extractLegacyNipFromNotes = (notesStr) => {
-  const txt = String(notesStr || '')
-  if (!txt) return ''
-  const m = txt.match(/(?:^|[\s,;•|])NIP\s*:?\s*((?:[A-Z]{2}\s*)?(?:\d[\s-]*){10})(?=$|[\s,;•|])/i)
-  return m && m[1] ? cleanNipString(m[1]) : ''
-}
+  export const cleanNipString = (raw) => {
+    const s = String(raw ?? '').replace(/^NIP\s*:?\s*/i, '').trim().toUpperCase()
+    if (!s || s === '-' || s === 'BRAK' || s === 'NULL' || s === 'UNDEFINED') return ''
+    return s.replace(/\s+/g, '')
+  }
+  
+  export const extractLegacyNipFromNotes = (notesStr) => {
+    const txt = String(notesStr || '')
+    if (!txt) return ''
+    const m = txt.match(/(?:^|[\s,;•|])NIP\s*:?\s*((?:[A-Z]{2}\s*)?(?:\d[\s-]*){10})(?=$|[\s,;•|])/i)
+    return m && m[1] ? cleanNipString(m[1]) : ''
+  }
+  
+  export const CLIENT_CONTRACT_TERMS_OPTIONS = [
+    { id: 'OPERATOR', label: 'Operator' },
+    { id: 'DZIERZAWA', label: 'Dzierżawa' },
+    { id: 'OFERTA', label: 'Oferta' },
+    { id: 'UMOWA_SLA', label: 'Umowa SLA' }
+  ]
+  
+  const VALID_CONTRACT_TERM_IDS = new Set(CLIENT_CONTRACT_TERMS_OPTIONS.map(o => o.id))
+  
+  export const parseClientContractTerms = (raw) => {
+    const tokens = Array.isArray(raw)
+      ? raw
+      : String(raw || '').split(/[,;|/]+/)
+  
+    const out = []
+    tokens.forEach(tok => {
+      const clean = String(tok || '')
+        .trim()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase()
+        .replace(/\s+/g, '_')
+      if (!clean || clean === '-') return
+  
+      let canonical = clean
+      if (clean.includes('OPERATOR')) canonical = 'OPERATOR'
+      else if (clean.includes('DZIERZ')) canonical = 'DZIERZAWA'
+      else if (clean.includes('OFERT')) canonical = 'OFERTA'
+      else if (clean.includes('SLA')) canonical = 'UMOWA_SLA'
+  
+      if (VALID_CONTRACT_TERM_IDS.has(canonical) && !out.includes(canonical)) {
+        out.push(canonical)
+      }
+    })
+    return out
+  }
+  
+  export const serializeClientContractTerms = (raw) =>
+    parseClientContractTerms(raw).join(',')
+  
+  export const normalizeClientDateIso = (rawVal) => {
+    const s = String(rawVal ?? '').trim()
+    if (!s || s === '-' || s === 'NULL' || s === 'UNDEFINED') return ''
+    if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+      const d = new Date(s)
+      if (!isNaN(d.getTime())) {
+        const yr = d.getFullYear()
+        const mo = String(d.getMonth() + 1).padStart(2, '0')
+        const dy = String(d.getDate()).padStart(2, '0')
+        return `${yr}-${mo}-${dy}`
+      }
+    }
+    const mIso = s.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/)
+    if (mIso) return `${mIso[1]}-${String(mIso[2]).padStart(2, '0')}-${String(mIso[3]).padStart(2, '0')}`
+    const mPl = s.match(/^(\d{1,2})[-./](\d{1,2})[-./](\d{4})/)
+    if (mPl) return `${mPl[3]}-${String(mPl[2]).padStart(2, '0')}-${String(mPl[1]).padStart(2, '0')}`
+    return ''
+  }
+  
+  export const formatClientDatePl = (isoStr) => {
+    const iso = normalizeClientDateIso(isoStr)
+    if (!iso) return ''
+    const [y, m, d] = iso.split('-')
+    return `${d}.${m}.${y}`
+  }
+  
+  export const evaluateClientContractStatus = (client) => {
+    const isIndefinite = Boolean(
+      client?.contract_indefinite === true ||
+      String(client?.contract_indefinite || '').trim().toUpperCase() === 'TAK'
+    )
+    const fromIso = normalizeClientDateIso(client?.contract_from)
+    const untilIso = isIndefinite ? '' : normalizeClientDateIso(client?.contract_until)
+  
+    if (isIndefinite) {
+      return {
+        hasPeriod: true,
+        state: 'INDEFINITE',
+        isIndefinite: true,
+        fromIso,
+        untilIso: '',
+        daysLeft: null,
+        shortLabel: 'Bezterminowa',
+        fullLabel: fromIso ? `Bezterminowa (od ${formatClientDatePl(fromIso)})` : 'Umowa bezterminowa'
+      }
+    }
+  
+    if (!fromIso && !untilIso) {
+      return {
+        hasPeriod: false,
+        state: 'NONE',
+        isIndefinite: false,
+        fromIso: '',
+        untilIso: '',
+        daysLeft: null,
+        shortLabel: '',
+        fullLabel: ''
+      }
+    }
+  
+    let daysLeft = null
+    let state = 'ACTIVE'
+    if (untilIso) {
+      const now = new Date()
+      const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+      const [uy, um, ud] = untilIso.split('-').map(Number)
+      const untilMidnight = new Date(uy, (um || 1) - 1, ud || 1).getTime()
+      daysLeft = Math.round((untilMidnight - todayMidnight) / 86400000)
+      if (daysLeft < 0) state = 'EXPIRED'
+      else if (daysLeft <= 60) state = 'EXPIRING_SOON'
+    }
+  
+    let shortLabel = ''
+    if (state === 'EXPIRED') {
+      shortLabel = `Wygasła ${formatClientDatePl(untilIso)}`
+    } else if (state === 'EXPIRING_SOON') {
+      shortLabel = `Do ${formatClientDatePl(untilIso)} (${daysLeft}d)`
+    } else if (fromIso && untilIso) {
+      shortLabel = `${formatClientDatePl(fromIso)} – ${formatClientDatePl(untilIso)}`
+    } else if (untilIso) {
+      shortLabel = `Do ${formatClientDatePl(untilIso)}`
+    } else {
+      shortLabel = `Od ${formatClientDatePl(fromIso)}`
+    }
+  
+    const fullLabel = fromIso && untilIso
+      ? `${formatClientDatePl(fromIso)} – ${formatClientDatePl(untilIso)}`
+      : shortLabel
+  
+    return {
+      hasPeriod: true,
+      state,
+      isIndefinite: false,
+      fromIso,
+      untilIso,
+      daysLeft,
+      shortLabel,
+      fullLabel
+    }
+  }
 
 export const useClientsStore = defineStore('clients', () => {
   const authStore = useAuthStore()
@@ -212,12 +353,18 @@ export const useClientsStore = defineStore('clients', () => {
         extractLegacyNipFromNotes(c.notes) ||
         (nameLow ? (offerNipByName.get(nameLow) || '') : '')
 
-      return {
-        ...c,
-        nip: resolvedNip
-      }
-    })
-  }
+        const isIndef = c.contract_indefinite === true || String(c.contract_indefinite || '').trim().toUpperCase() === 'TAK'
+        return {
+          ...c,
+          custom_name: String(c.custom_name || '').trim(),
+          nip: resolvedNip,
+          contract_terms: serializeClientContractTerms(c.contract_terms),
+          contract_from: normalizeClientDateIso(c.contract_from),
+          contract_until: isIndef ? '' : normalizeClientDateIso(c.contract_until),
+          contract_indefinite: isIndef ? 'TAK' : 'NIE'
+        }
+      })
+    }
 
   // Rozgłaszanie aktualnej listy klientów do sąsiednich modułów w 0 ms
   const syncClientsToOtherStores = (nextClients) => {
@@ -313,14 +460,20 @@ export const useClientsStore = defineStore('clients', () => {
     const cleanNameLow = String(payload.name || '').trim().toLowerCase()
     const resolvedColor = payload.color_hex || payload.color || getStoreAccentHex()
 
+    const isIndef = payload.contract_indefinite === true || String(payload.contract_indefinite || '').trim().toUpperCase() === 'TAK'
     const clientRecord = {
       ...payload,
       id: stableId,
       name: String(payload.name).trim(),
+      custom_name: String(payload.custom_name || '').trim(),
       nip: cleanNipString(payload.nip),
       city: String(payload.city || '').trim(),
       address: String(payload.address || '').trim(),
       client_type: payload.client_type || 'COMPANY',
+      contract_terms: serializeClientContractTerms(payload.contract_terms),
+      contract_from: normalizeClientDateIso(payload.contract_from),
+      contract_until: isIndef ? '' : normalizeClientDateIso(payload.contract_until),
+      contract_indefinite: isIndef ? 'TAK' : 'NIE',
       color: resolvedColor,
       color_hex: resolvedColor,
       created_at: payload.created_at || new Date().toISOString()
@@ -430,9 +583,14 @@ export const useClientsStore = defineStore('clients', () => {
         if (!isTarget) return c
         return {
           ...c,
+          custom_name: c.custom_name || sourceClient.custom_name || '',
           nip: c.nip || cleanNipString(sourceClient.nip) || '',
           city: c.city || sourceClient.city || '',
-          address: c.address || sourceClient.address || ''
+          address: c.address || sourceClient.address || '',
+          contract_terms: c.contract_terms || sourceClient.contract_terms || '',
+          contract_from: c.contract_from || sourceClient.contract_from || '',
+          contract_until: c.contract_until || sourceClient.contract_until || '',
+          contract_indefinite: (c.contract_indefinite === 'TAK' || c.contract_until) ? c.contract_indefinite : (sourceClient.contract_indefinite || 'NIE')
         }
       })
     expandedIds.value = expandedIds.value.filter(eid => String(eid) !== oldId)

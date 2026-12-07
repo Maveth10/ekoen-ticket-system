@@ -46,6 +46,13 @@
                   {{ c.name }}
                 </h3>
                 <span
+                  v-if="hasDistinctCustomName(c)"
+                  class="px-2 py-0.5 rounded-md text-[9.5px] font-extrabold border shrink-0 bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]"
+                  title="Nazwa własna / handlowa klienta"
+                >
+                  {{ c.custom_name }}
+                </span>
+                <span
                   v-if="isPrivateClient(c)"
                   class="px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase border shrink-0"
                   :class="isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'"
@@ -137,6 +144,30 @@
               >
                 Oferty: {{ getClientOffersSummary(c).count }} ({{ formatMoney(getClientOffersSummary(c).totalNetto) }} zł)
               </div>
+            </div>
+
+            <!-- Pasek warunków umowy i okresu jej obowiązywania (Desktop) -->
+            <div
+              v-if="getContractTermBadges(c).length > 0 || getContractPeriodInfo(c).hasPeriod"
+              class="flex items-center gap-1.5 flex-wrap"
+            >
+              <span
+                v-for="tb in getContractTermBadges(c)"
+                :key="'dtb_' + c.id + '_' + tb.id"
+                class="px-2 py-0.5 rounded-md border text-[9.5px] font-black uppercase tracking-wider"
+                :class="tb.badgeClass"
+              >
+                {{ tb.label }}
+              </span>
+
+              <span
+                v-if="getContractPeriodInfo(c).hasPeriod"
+                class="px-2 py-0.5 rounded-md border text-[9.5px] font-mono font-black"
+                :class="getContractPeriodBadgeClass(getContractPeriodInfo(c))"
+                :title="getContractPeriodInfo(c).fullLabel"
+              >
+                {{ getContractPeriodInfo(c).shortLabel }}
+              </span>
             </div>
 
             <div class="flex items-center gap-4">
@@ -256,6 +287,23 @@
               >
                 Oferty: {{ getClientOffersSummary(c).count }}
               </span>
+
+              <span
+                v-for="tb in getContractTermBadges(c)"
+                :key="'mtb_' + c.id + '_' + tb.id"
+                class="inline-flex items-center px-2 py-1 rounded-lg border text-[9.5px] font-black uppercase"
+                :class="tb.badgeClass"
+              >
+                {{ tb.label }}
+              </span>
+
+              <span
+                v-if="getContractPeriodInfo(c).hasPeriod"
+                class="inline-flex items-center px-2 py-1 rounded-lg border text-[9.5px] font-mono font-black"
+                :class="getContractPeriodBadgeClass(getContractPeriodInfo(c))"
+              >
+                {{ getContractPeriodInfo(c).shortLabel }}
+              </span>
             </div>
 
             <span class="sm:hidden text-[10px] font-mono font-black text-slate-400 ml-auto shrink-0">
@@ -335,23 +383,28 @@
             </div>
           </div>
 
-          <!-- KARTA DANYCH REJESTROWYCH I KONTAKTU CRM (NIP, ADRES, KONTAKT, NOTATKI) -->
+          <!-- KARTA DANYCH REJESTROWYCH, UMOWY I KONTAKTU CRM -->
           <div
-            class="p-3 sm:p-4 border-b grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs"
+            class="p-3 sm:p-4 border-b grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 text-xs"
             :class="isDark ? 'border-slate-800 bg-[#0b1120]/50' : 'border-slate-200/70 bg-slate-50/90'"
           >
-            <!-- 1. NIP / Typ podmiotu -->
+            <!-- 1. NIP i Nazwa własna -->
             <div
-              class="p-3 rounded-xl border flex flex-col justify-between gap-1"
+              class="lg:col-span-3 p-3 rounded-xl border flex flex-col justify-between gap-1.5"
               :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
             >
               <div class="flex items-center justify-between gap-2">
-                <span class="text-[9.5px] font-black uppercase tracking-wider text-slate-400">NIP / Podmiot</span>
+                <span class="text-[9.5px] font-black uppercase tracking-wider text-slate-400">NIP i Nazwa własna</span>
                 <span class="text-[9.5px] font-extrabold uppercase text-[var(--acc)]">
                   {{ isPrivateClient(c) ? 'Osoba prywatna' : 'Firma B2B' }}
                 </span>
               </div>
-              <div v-if="c.nip" class="flex items-center justify-between gap-2 pt-0.5">
+
+              <div v-if="c.custom_name" class="text-xs font-extrabold truncate" :class="isDark ? 'text-emerald-300' : 'text-[#1c4516]'">
+                Nazwa własna: {{ c.custom_name }}
+              </div>
+
+              <div v-if="c.nip" class="flex items-center justify-between gap-2">
                 <span class="font-mono font-black text-sm" :class="isDark ? 'text-white' : 'text-slate-900'">
                   {{ formatNipDisplay(c.nip) }}
                 </span>
@@ -368,16 +421,71 @@
                 v-else-if="canManage && !isPrivateClient(c)"
                 type="button"
                 @click.stop="$emit('edit-client', c)"
-                class="text-left text-[11px] font-black text-[var(--acc)] hover:underline cursor-pointer pt-0.5"
+                class="text-left text-[11px] font-black text-[var(--acc)] hover:underline cursor-pointer"
               >
-                + Kliknij, aby wpisać numer NIP
+                + Uzupełnij NIP / nazwę własną
               </button>
-              <span v-else class="text-[11px] italic text-slate-400 pt-0.5">Nie podano numeru NIP</span>
+              <span v-else class="text-[11px] italic text-slate-400">Nie podano numeru NIP</span>
             </div>
 
-            <!-- 2. Adres rozliczeniowy -->
+            <!-- 2. Warunki umowy i okres obowiązywania -->
             <div
-              class="p-3 rounded-xl border flex flex-col justify-between gap-1"
+              class="lg:col-span-3 p-3 rounded-xl border flex flex-col justify-between gap-1.5"
+              :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[9.5px] font-black uppercase tracking-wider text-slate-400">Warunki i okres umowy</span>
+                <span v-if="c.sla_hours || c.sla" class="text-[9.5px] font-mono font-black text-[var(--acc)]">
+                  SLA {{ String(c.sla_hours || c.sla).replace(/h$/i, '') }}h
+                </span>
+              </div>
+
+              <div v-if="getContractTermBadges(c).length > 0" class="flex items-center gap-1 flex-wrap">
+                <span
+                  v-for="tb in getContractTermBadges(c)"
+                  :key="'etb_' + c.id + '_' + tb.id"
+                  class="px-2 py-0.5 rounded-md border text-[9.5px] font-black uppercase tracking-wider"
+                  :class="tb.badgeClass"
+                >
+                  {{ tb.label }}
+                </span>
+              </div>
+              <button
+                v-else-if="canManage"
+                type="button"
+                @click.stop="$emit('edit-client', c)"
+                class="text-left text-[11px] font-black text-[var(--acc)] hover:underline cursor-pointer"
+              >
+                + Określ warunki umowy
+              </button>
+              <span v-else class="text-[11px] italic text-slate-400">Brak przypisanych warunków</span>
+
+              <div v-if="getContractPeriodInfo(c).hasPeriod" class="flex items-center justify-between gap-1.5 flex-wrap pt-0.5">
+                <span
+                  class="px-2 py-0.5 rounded-md border text-[10px] font-mono font-black"
+                  :class="getContractPeriodBadgeClass(getContractPeriodInfo(c))"
+                >
+                  {{ getContractPeriodInfo(c).fullLabel }}
+                </span>
+                <span
+                  v-if="getContractPeriodInfo(c).daysLeft !== null"
+                  class="text-[10px] font-extrabold"
+                  :class="getContractPeriodInfo(c).daysLeft < 0
+                    ? 'text-rose-500'
+                    : (getContractPeriodInfo(c).daysLeft <= 60 ? 'text-amber-500' : 'text-slate-400')"
+                >
+                  {{ getContractPeriodInfo(c).daysLeft < 0
+                    ? `Po terminie (${Math.abs(getContractPeriodInfo(c).daysLeft)} dni)`
+                    : `Pozostało: ${getContractPeriodInfo(c).daysLeft} dni`
+                  }}
+                </span>
+              </div>
+              <span v-else class="text-[10.5px] italic text-slate-400">Brak zdefiniowanego okresu</span>
+            </div>
+
+            <!-- 3. Adres rozliczeniowy -->
+            <div
+              class="lg:col-span-2 p-3 rounded-xl border flex flex-col justify-between gap-1"
               :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
             >
               <span class="text-[9.5px] font-black uppercase tracking-wider text-slate-400">Adres rozliczeniowy</span>
@@ -389,12 +497,12 @@
               >
                 {{ [c.city, c.address].filter(Boolean).join(', ') }}
               </span>
-              <span v-else class="text-[11px] italic text-slate-400">Brak wpisanego adresu siedziby</span>
+              <span v-else class="text-[11px] italic text-slate-400">Brak wpisanego adresu</span>
             </div>
 
-            <!-- 3. Bezpośredni kontakt -->
+            <!-- 4. Kontakt decyzyjny -->
             <div
-              class="p-3 rounded-xl border flex flex-col justify-between gap-1"
+              class="lg:col-span-2 p-3 rounded-xl border flex flex-col justify-between gap-1"
               :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
             >
               <span class="text-[9.5px] font-black uppercase tracking-wider text-slate-400">Kontakt decyzyjny</span>
@@ -402,20 +510,20 @@
                 <div class="font-extrabold truncate" :class="isDark ? 'text-slate-100' : 'text-slate-800'">
                   {{ c.contact_person || 'Brak przypisanej osoby' }}
                 </div>
-                <div class="flex items-center gap-2.5 flex-wrap text-[11px] font-mono font-bold text-slate-400">
+                <div class="flex items-center gap-2 flex-wrap text-[11px] font-mono font-bold text-slate-400">
                   <span v-if="c.phone" @click.stop="copyToClipboard(c.phone, 'Telefon')" class="cursor-pointer hover:text-[var(--acc)]">{{ c.phone }}</span>
-                  <span v-if="c.email" @click.stop="copyToClipboard(c.email, 'E-mail')" class="cursor-pointer hover:text-[var(--acc)] truncate max-w-[180px]">{{ c.email }}</span>
+                  <span v-if="c.email" @click.stop="copyToClipboard(c.email, 'E-mail')" class="cursor-pointer hover:text-[var(--acc)] truncate max-w-[165px]">{{ c.email }}</span>
                 </div>
               </div>
             </div>
 
-            <!-- 4. Notatki i warunki umowy -->
+            <!-- 5. Notatki i MRR -->
             <div
-              class="p-3 rounded-xl border flex flex-col justify-between gap-1"
+              class="lg:col-span-2 p-3 rounded-xl border flex flex-col justify-between gap-1"
               :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'"
             >
               <div class="flex items-center justify-between gap-2">
-                <span class="text-[9.5px] font-black uppercase tracking-wider text-slate-400">Warunki i notatki</span>
+                <span class="text-[9.5px] font-black uppercase tracking-wider text-slate-400">Notatki</span>
                 <span v-if="Number(c.mrr) > 0" class="text-[9.5px] font-mono font-black text-sky-500">
                   MRR: {{ formatMoney(c.mrr) }} zł
                 </span>
@@ -427,7 +535,7 @@
               >
                 {{ c.notes }}
               </div>
-              <span v-else class="text-[11px] italic text-slate-400">Brak dodatkowych notatek umownych</span>
+              <span v-else class="text-[11px] italic text-slate-400">Brak dodatkowych notatek</span>
             </div>
           </div>
 
@@ -629,6 +737,11 @@
 
 <script setup>
 import { computed } from 'vue'
+import {
+  CLIENT_CONTRACT_TERMS_OPTIONS,
+  parseClientContractTerms,
+  evaluateClientContractStatus
+} from '../../stores/useClientsStore'
 import { useSearchFilters } from '../../composables/useSearchFilters'
 import { useTechniciansStore } from '../../stores/useTechniciansStore'
 import { useMapStore } from '../../stores/useMapStore'
@@ -763,7 +876,7 @@ const getFilteredStations = (c) => {
   if (validSearch.length === 0) return allClientStations
 
   const clientMatchedDirectly = validSearch.every(q =>
-    `${c.name || ''} ${c.nip || ''}`.toLowerCase().includes(q.text.trim().toLowerCase())
+    `${c.name || ''} ${c.custom_name || ''} ${c.nip || ''} ${c.contract_terms || ''}`.toLowerCase().includes(q.text.trim().toLowerCase())
   )
   if (clientMatchedDirectly) return allClientStations
 
@@ -880,6 +993,60 @@ const getStationGpsUrl = (st) => {
 
 const jumpToMap = (st) => {
   settingsStore.requestMapJump(st)
+}
+
+const hasDistinctCustomName = (c) => {
+  const cn = String(c?.custom_name || '').trim()
+  if (!cn) return false
+  return cn.toLowerCase() !== String(c?.name || '').trim().toLowerCase()
+}
+
+const getContractTermBadges = (c) => {
+  const ids = parseClientContractTerms(c?.contract_terms)
+  const dark = isDark.value
+  const styleMap = {
+    OPERATOR: dark
+      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+      : 'bg-emerald-50 border-emerald-200 text-emerald-800',
+    DZIERZAWA: dark
+      ? 'bg-violet-500/15 border-violet-500/40 text-violet-300'
+      : 'bg-violet-50 border-violet-200 text-violet-800',
+    OFERTA: dark
+      ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+      : 'bg-amber-50 border-amber-200 text-amber-800',
+    UMOWA_SLA: dark
+      ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+      : 'bg-sky-50 border-sky-200 text-sky-800'
+  }
+  return ids.map(id => ({
+    id,
+    label: CLIENT_CONTRACT_TERMS_OPTIONS.find(o => o.id === id)?.label || id,
+    badgeClass: styleMap[id] || (dark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700')
+  }))
+}
+
+const getContractPeriodInfo = (c) => evaluateClientContractStatus(c)
+
+const getContractPeriodBadgeClass = (info) => {
+  const dark = isDark.value
+  if (info.state === 'EXPIRED') {
+    return dark
+      ? 'bg-rose-500/20 border-rose-500/45 text-rose-300'
+      : 'bg-rose-50 border-rose-300 text-rose-700'
+  }
+  if (info.state === 'EXPIRING_SOON') {
+    return dark
+      ? 'bg-amber-500/20 border-amber-500/45 text-amber-300'
+      : 'bg-amber-50 border-amber-300 text-amber-800'
+  }
+  if (info.state === 'INDEFINITE') {
+    return dark
+      ? 'bg-teal-500/15 border-teal-500/35 text-teal-300'
+      : 'bg-teal-50 border-teal-200 text-teal-800'
+  }
+  return dark
+    ? 'bg-slate-800 border-slate-700 text-slate-300'
+    : 'bg-slate-100 border-slate-200 text-slate-700'
 }
 
 const copyToClipboard = (val, label) => {

@@ -165,6 +165,24 @@
             </div>
           </div>
 
+          <div
+            v-if="draftForm.scope_type === 'STATION' && isUnregisteredDraftStation"
+            class="px-3 py-2 rounded-xl border border-dashed flex items-center justify-between gap-2 flex-wrap text-[10.5px]"
+            :class="isDark ? 'border-amber-500/40 bg-amber-500/10 text-amber-200' : 'border-amber-300 bg-amber-50 text-amber-950'"
+          >
+            <span class="font-semibold">
+              Stacji <strong class="font-mono font-black">{{ normalizedDraftManualQp }}</strong> nie ma w bazie — szkic zapisze się normalnie z podaną lokalizacją.
+            </span>
+            <button
+              type="button"
+              :disabled="isSavingDraftStation"
+              @click="quickRegisterDraftStationInDb"
+              class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[9.5px] font-black uppercase tracking-wider shrink-0 cursor-pointer disabled:opacity-50"
+            >
+              {{ isSavingDraftStation ? 'Zapis...' : '+ Dopisz stację do bazy' }}
+            </button>
+          </div>
+
           <!-- Powiązane zgłoszenie + Zamówienie EEP -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="relative" @click.stop>
@@ -621,6 +639,8 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useOffersStore } from '../stores/useOffersStore'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useSettingsStore } from '../stores/useSettingsStore'
+import { useStationsStore } from '../stores/useStationsStore'
+import { useGroupTicketsStore } from '../stores/useGroupTicketsStore'
 import { useTheme } from '../composables/useTheme'
 import { useModalIntelligence } from '../composables/useModalIntelligence'
 
@@ -650,6 +670,8 @@ const emit = defineEmits([
 const store = useOffersStore()
 const authStore = useAuthStore()
 const settingsStore = useSettingsStore()
+const stationsStore = useStationsStore()
+const gtStore = useGroupTicketsStore()
 const { isDark, primaryColor } = useTheme()
 const {
   ensureReferenceData,
@@ -738,9 +760,73 @@ const stationSuggestions = computed(() =>
     ? suggestStations(draftForm.value.station_qp, draftForm.value.client_name, 8)
     : []
 )
-const ticketSuggestions = computed(() =>
-  suggestTickets(draftForm.value.ticket_ids, draftForm.value.scope_type === 'STATION' ? draftForm.value.station_qp : '', 8)
-)
+const isSavingDraftStation = ref(false)
+const normalizedDraftManualQp = computed(() => {
+  const raw = String(draftForm.value.station_qp || '').trim()
+  if (!raw || raw === '-') return ''
+  return /^\d{3,6}$/.test(raw) ? `QP-${raw}` : raw.toUpperCase()
+})
+
+const isUnregisteredDraftStation = computed(() => {
+  if (draftForm.value.scope_type !== 'STATION') return false
+  const code = normalizedDraftManualQp.value
+  if (!code || code.length < 3) return false
+  return !findStationByQp(code)
+})
+
+const quickRegisterDraftStationInDb = async () => {
+  const qpCode = normalizedDraftManualQp.value
+  if (!qpCode || isSavingDraftStation.value) return
+  isSavingDraftStation.value = true
+  try {
+    const rawLoc = String(draftForm.value.station_location || '').trim()
+    const cIdx = rawLoc.indexOf(',')
+    const city = cIdx > -1 ? rawLoc.slice(0, cIdx).trim() : rawLoc
+    const street = cIdx > -1 ? rawLoc.slice(cIdx + 1).trim() : ''
+    const rec = {
+      id: `st_${Date.now()}`,
+      public_id: qpCode,
+      client_id: draftForm.value.client_name.trim() || 'EKOEN',
+      status: 'Działa',
+      model: '',
+      country: 'Polska',
+      city,
+      street
+    }
+    if (Array.isArray(stationsStore.stations)) stationsStore.stations = [rec, ...stationsStore.stations]
+    if (typeof google !== 'undefined' && google.script?.run) {
+      await new Promise((resolve, reject) => {
+        google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).saveStationToBase(rec)
+      })
+    }
+    draftForm.value.station_qp = qpCode
+    emit('notify', `Dopisano stację ${qpCode} do bazy sys_stations!`)
+  } catch (err) {
+    emit('notify', `Błąd zapisu stacji: ${err?.message || err}`)
+  } finally {
+    isSavingDraftStation.value = false
+  }
+}
+
+const ticketSuggestions = computed(() => {
+  const qLow = String(draftForm.value.ticket_ids || '').trim().replace(/^#/, '').toLowerCase()
+  const baseHits = suggestTickets(draftForm.value.ticket_ids, draftForm.value.scope_type === 'STATION' ? draftForm.value.station_qp : '', 8)
+  const gtHits = (gtStore.groups || [])
+    .filter(g => {
+      if (!g?.gt_number) return false
+      if (!qLow) return !draftForm.value.client_name || String(g.client_name || '').toLowerCase().includes(draftForm.value.client_name.trim().toLowerCase())
+      return `${g.gt_number} ${g.title || ''} ${g.client_name || ''}`.toLowerCase().includes(qLow)
+    })
+    .slice(0, 4)
+    .map(g => ({
+      code: g.gt_number,
+      qp: `${(g.items || []).length} stacji`,
+      title: g.title || '',
+      clientName: g.client_name || '',
+      description: g.description || ''
+    }))
+  return [...gtHits, ...baseHits].slice(0, 10)
+})
 
 const pickDraftClient = (c) => {
   draftForm.value.client_name = c.name
@@ -835,15 +921,23 @@ watch(
   }
 )
 
+const normalizeDraftPayload = () => {
+  const copy = { ...draftForm.value }
+  if (copy.scope_type === 'STATION' && /^\d{3,6}$/.test(String(copy.station_qp || '').trim())) {
+    copy.station_qp = `QP-${String(copy.station_qp).trim()}`
+  }
+  return copy
+}
+
 const openDraftInFullCreator = () => {
-  const prefill = { ...draftForm.value }
+  const prefill = normalizeDraftPayload()
   emit('close-draft')
   store.openNewOfferFromTicket(prefill)
 }
 
 const submitDraftForm = async () => {
   if (!draftForm.value.client_name.trim()) return
-  const res = await store.requestOfferFromTicket(draftForm.value)
+  const res = await store.requestOfferFromTicket(normalizeDraftPayload())
   if (res && res.success) {
     emit('draft-saved')
     emit('close-draft')

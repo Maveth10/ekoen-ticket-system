@@ -170,6 +170,23 @@
             </div>
           </div>
 
+          <!-- Nazwa własna (skrócona / handlowa / wewnętrzna nazwa obiektu) -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400">
+                NAZWA WŁASNA (SKRÓCONA / HANDLOWA / WEWNĘTRZNA)
+              </label>
+              <span class="text-[9.5px] font-semibold text-slate-400">Widoczna na liście i w wyszukiwarce</span>
+            </div>
+            <input
+              v-model="form.custom_name"
+              type="text"
+              class="cfm-input w-full border rounded-xl px-4 py-2.5 text-xs font-extrabold focus:outline-none transition-colors"
+              :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-800'"
+              placeholder="Np. Orlen Charge, MPK Zajezdnia Franowo, Hub Ekoen..."
+            />
+          </div>
+
           <!-- Dedykowana rubryka NIP + Miasto + Ulica / Adres rozliczeniowy -->
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-3.5 sm:gap-4">
             <div class="sm:col-span-4">
@@ -245,6 +262,127 @@
                 :class="isDark ? 'bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-white border-slate-200 text-slate-700'"
                 placeholder="+48 600 000 000"
               />
+            </div>
+          </div>
+
+          <!-- WARUNKI UMOWY (OPERATOR / DZIERŻAWA / OFERTA / UMOWA SLA) ORAZ OKRES TRWANIA -->
+          <div
+            class="p-4 rounded-2xl border space-y-3.5"
+            :class="isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'"
+          >
+            <div class="flex items-center justify-between gap-2 flex-wrap border-b pb-2.5" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+              <span class="text-[10.5px] font-black uppercase tracking-widest" :style="{ color: activeAccentHex }">
+                Warunki współpracy i okres trwania umowy
+              </span>
+              <span
+                v-if="liveContractStatus.hasPeriod"
+                class="px-2.5 py-0.5 rounded-full border text-[9.5px] font-mono font-black"
+                :class="liveContractStatus.state === 'EXPIRED'
+                  ? 'bg-rose-500/15 border-rose-500/40 text-rose-500'
+                  : (liveContractStatus.state === 'EXPIRING_SOON'
+                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-500'
+                    : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-500')"
+              >
+                {{ liveContractStatus.shortLabel }}
+              </span>
+            </div>
+
+            <!-- Wybór warunków umowy (można zaznaczyć jeden lub połączyć np. Dzierżawa + Umowa SLA) -->
+            <div>
+              <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5">
+                Model / Warunki umowy (kliknij, aby zaznaczyć)
+              </label>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <button
+                  v-for="opt in CLIENT_CONTRACT_TERMS_OPTIONS"
+                  :key="opt.id"
+                  type="button"
+                  @click="toggleContractTerm(opt.id)"
+                  class="h-9 px-3 rounded-xl border text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                  :class="form.contract_terms.includes(opt.id)
+                    ? 'text-white border-transparent shadow-xs'
+                    : (isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300 hover:border-slate-500' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100')"
+                  :style="form.contract_terms.includes(opt.id) ? { backgroundColor: activeAccentHex } : {}"
+                >
+                  <span v-if="form.contract_terms.includes(opt.id)">✓</span>
+                  <span>{{ opt.label }}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Okres obowiązywania: Od - Do / Bezterminowa + szybkie presety miesięcy -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                  Okres trwania umowy
+                </label>
+
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    v-for="mAdd in [12, 24, 36, 60]"
+                    :key="mAdd"
+                    type="button"
+                    @click="applyContractMonthsPreset(mAdd)"
+                    class="px-2 py-0.5 rounded-md border text-[9.5px] font-mono font-black transition-colors cursor-pointer"
+                    :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300 hover:border-[var(--cfm-accent)]' : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-[var(--cfm-accent)]'"
+                    :title="`Ustaw czas trwania na ${mAdd} miesięcy od daty rozpoczęcia`"
+                  >
+                    +{{ mAdd }}m
+                  </button>
+
+                  <button
+                    type="button"
+                    @click="toggleIndefiniteContract"
+                    class="px-2.5 py-0.5 rounded-md border text-[9.5px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                    :class="form.contract_indefinite
+                      ? 'text-white border-transparent'
+                      : (isDark ? 'bg-[#0b1120] border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600')"
+                    :style="form.contract_indefinite ? { backgroundColor: activeAccentHex } : {}"
+                  >
+                    {{ form.contract_indefinite ? '✓ Bezterminowa' : 'Bezterminowa' }}
+                  </button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <span class="block text-[9.5px] font-bold uppercase text-slate-400 mb-1">Obowiązuje od</span>
+                  <input
+                    v-model="form.contract_from"
+                    type="date"
+                    class="cfm-input w-full h-10 px-3.5 rounded-xl border text-xs font-mono font-bold focus:outline-none transition-colors"
+                    :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
+                  />
+                </div>
+
+                <div>
+                  <div class="flex items-center justify-between mb-1">
+                    <span class="block text-[9.5px] font-bold uppercase text-slate-400">Obowiązuje do</span>
+                    <button
+                      v-if="form.contract_from || form.contract_until || form.contract_indefinite"
+                      type="button"
+                      @click="clearContractDates"
+                      class="text-[9.5px] font-bold text-rose-500 hover:underline cursor-pointer"
+                    >
+                      Wyczyść okres
+                    </button>
+                  </div>
+                  <div
+                    v-if="form.contract_indefinite"
+                    class="w-full h-10 px-3.5 rounded-xl border flex items-center text-xs font-black uppercase tracking-wider"
+                    :class="isDark ? 'bg-teal-500/10 border-teal-500/35 text-teal-300' : 'bg-teal-50 border-teal-200 text-teal-800'"
+                  >
+                    Umowa na czas nieokreślony
+                  </div>
+                  <input
+                    v-else
+                    v-model="form.contract_until"
+                    type="date"
+                    class="cfm-input w-full h-10 px-3.5 rounded-xl border text-xs font-mono font-bold focus:outline-none transition-colors"
+                    :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100' : 'bg-slate-50 focus:bg-white border-slate-200 text-slate-800'"
+                  />
+                </div>
+              </div>
             </div>
           </div>
 
@@ -380,7 +518,16 @@
 
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
-import { useClientsStore, cleanNipString, extractLegacyNipFromNotes } from '../stores/useClientsStore'
+import {
+  useClientsStore,
+  cleanNipString,
+  extractLegacyNipFromNotes,
+  CLIENT_CONTRACT_TERMS_OPTIONS,
+  parseClientContractTerms,
+  serializeClientContractTerms,
+  normalizeClientDateIso,
+  evaluateClientContractStatus
+} from '../stores/useClientsStore'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useSettingsStore } from '../stores/useSettingsStore'
 import { useTheme } from '../composables/useTheme'
@@ -426,12 +573,17 @@ const defaultForm = () => ({
   id: '',
   client_type: 'COMPANY',
   name: '',
+  custom_name: '',
   nip: '',
   city: '',
   address: '',
   contact_person: '',
   phone: '',
   email: '',
+  contract_terms: [],
+  contract_from: '',
+  contract_until: '',
+  contract_indefinite: false,
   sla_hours: '48H',
   mrr: 0,
   color_hex: activeAccentHex.value,
@@ -439,6 +591,48 @@ const defaultForm = () => ({
 })
 
 const form = ref(defaultForm())
+
+const toggleContractTerm = (termId) => {
+  const cur = [...(form.value.contract_terms || [])]
+  const idx = cur.indexOf(termId)
+  if (idx > -1) cur.splice(idx, 1)
+  else cur.push(termId)
+  form.value.contract_terms = cur
+}
+
+const toggleIndefiniteContract = () => {
+  form.value.contract_indefinite = !form.value.contract_indefinite
+  if (form.value.contract_indefinite) {
+    form.value.contract_until = ''
+  }
+}
+
+const applyContractMonthsPreset = (monthsToAdd) => {
+  form.value.contract_indefinite = false
+  const baseIso = normalizeClientDateIso(form.value.contract_from) || new Date().toISOString().slice(0, 10)
+  form.value.contract_from = baseIso
+  const [y, m, d] = baseIso.split('-').map(Number)
+  const dt = new Date(y, (m || 1) - 1 + Number(monthsToAdd), d || 1)
+  dt.setDate(dt.getDate() - 1)
+  const ey = dt.getFullYear()
+  const em = String(dt.getMonth() + 1).padStart(2, '0')
+  const ed = String(dt.getDate()).padStart(2, '0')
+  form.value.contract_until = `${ey}-${em}-${ed}`
+}
+
+const clearContractDates = () => {
+  form.value.contract_from = ''
+  form.value.contract_until = ''
+  form.value.contract_indefinite = false
+}
+
+const liveContractStatus = computed(() =>
+  evaluateClientContractStatus({
+    contract_from: form.value.contract_from,
+    contract_until: form.value.contract_until,
+    contract_indefinite: form.value.contract_indefinite ? 'TAK' : 'NIE'
+  })
+)
 
 const nipDigitsOnly = (val) => String(val || '').replace(/\D+/g, '')
 const nipDigitsCount = computed(() => nipDigitsOnly(form.value.nip).length)
@@ -498,16 +692,22 @@ const onNameInput = () => {
 const applyClientSuggestion = (cand) => {
   showNameSuggestions.value = false
   const resolvedNip = cleanNipString(cand.nip) || extractLegacyNipFromNotes(cand.notes)
+  const isIndef = cand.contract_indefinite === true || String(cand.contract_indefinite || '').toUpperCase() === 'TAK'
   form.value = {
     id: cand.inCrm ? (cand.id || '') : '',
     client_type: detectPrivateFlag(cand) ? 'PRIVATE' : 'COMPANY',
     name: cand.name || '',
+    custom_name: cand.custom_name || '',
     nip: resolvedNip,
     city: cand.city || '',
     address: cand.address || '',
     contact_person: cand.contact_person || '',
     phone: cand.phone || '',
     email: cand.email || '',
+    contract_terms: parseClientContractTerms(cand.contract_terms),
+    contract_from: normalizeClientDateIso(cand.contract_from),
+    contract_until: isIndef ? '' : normalizeClientDateIso(cand.contract_until),
+    contract_indefinite: isIndef,
     sla_hours: cand.sla_hours || '48H',
     mrr: Number(cand.mrr) || 0,
     color_hex: cand.color_hex || cand.color || activeAccentHex.value,
@@ -526,17 +726,23 @@ watch(() => props.show, (isOpen) => {
     const d = props.clientData
     const legacyNip = extractLegacyNipFromNotes(d.notes)
     const resolvedNip = cleanNipString(d.nip ?? d.tax_id ?? d.vat_id) || legacyNip
+    const isIndef = d.contract_indefinite === true || String(d.contract_indefinite || '').toUpperCase() === 'TAK'
 
     form.value = {
       id: d.id || '',
       client_type: detectPrivateFlag(d) ? 'PRIVATE' : 'COMPANY',
       name: d.name || '',
+      custom_name: d.custom_name || '',
       nip: resolvedNip,
       city: d.city || '',
       address: d.address || '',
       contact_person: d.contact_person || d.contactPerson || '',
       phone: d.phone || '',
       email: d.email || '',
+      contract_terms: parseClientContractTerms(d.contract_terms),
+      contract_from: normalizeClientDateIso(d.contract_from),
+      contract_until: isIndef ? '' : normalizeClientDateIso(d.contract_until),
+      contract_indefinite: isIndef,
       sla_hours: d.sla_hours || d.sla || '48H',
       mrr: Number(d.mrr) || 0,
       color_hex: d.color_hex || d.color || activeAccentHex.value,
@@ -554,13 +760,19 @@ const submit = () => {
   if (!cleanName) return
 
   const cleanNip = cleanNipString(form.value.nip)
+  const isIndef = Boolean(form.value.contract_indefinite)
   const payload = {
     ...(props.clientData ? JSON.parse(JSON.stringify(props.clientData)) : {}),
     ...form.value,
     name: cleanName,
+    custom_name: String(form.value.custom_name || '').trim(),
     nip: cleanNip,
     city: form.value.city.trim(),
     address: form.value.address.trim(),
+    contract_terms: serializeClientContractTerms(form.value.contract_terms),
+    contract_from: normalizeClientDateIso(form.value.contract_from),
+    contract_until: isIndef ? '' : normalizeClientDateIso(form.value.contract_until),
+    contract_indefinite: isIndef ? 'TAK' : 'NIE',
     is_private: form.value.client_type === 'PRIVATE' ? 'TAK' : 'NIE',
     color: form.value.color_hex,
     color_hex: form.value.color_hex

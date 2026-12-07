@@ -752,6 +752,25 @@
                       <span class="ocm-ver-pill">v{{ prevVersionNo }}</span>
                     </div>
                   </div>
+
+                  <!-- Informacja dla stacji spoza bazy sys_stations + opcja dopisania do bazy 1 kliknięciem -->
+                  <div
+                    v-if="!isViewingHistorical && form.scopeType === 'STATION' && isUnregisteredStationCode(st.qp)"
+                    class="col-span-12 sm:order-5 flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg border border-dashed text-[10.5px]"
+                    :class="isDark ? 'border-amber-500/35 bg-amber-500/10 text-amber-200' : 'border-amber-300 bg-amber-50/80 text-amber-900'"
+                  >
+                    <span class="font-semibold truncate">
+                      Stacji <strong class="font-mono">{{ normalizeManualQpCode(st.qp) }}</strong> nie ma jeszcze w bazie — oferta utworzy się normalnie z wpisaną wyżej lokalizacją i modelem.
+                    </span>
+                    <button
+                      type="button"
+                      :disabled="registeringStationUid === st.uid"
+                      @click="quickRegisterStationInDb(st)"
+                      class="px-2.5 py-0.5 rounded-md bg-amber-500 hover:bg-amber-600 text-white text-[9.5px] font-black uppercase tracking-wider shrink-0 cursor-pointer disabled:opacity-50"
+                    >
+                      {{ registeringStationUid === st.uid ? 'Zapisywanie...' : '+ Dopisz stację do bazy' }}
+                    </button>
+                  </div>
                 </div>
 
                 <!-- Informacja o usuniętych pozycjach zakresu względem poprzedniej wersji -->
@@ -824,7 +843,9 @@
                 </div>
 
                 <div class="sm:col-span-3 relative" @click.stop>
-                  <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">ID Zgłoszeń</label>
+                  <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                    Powiązane Zgłoszenia / GT
+                  </label>
                   <div
                     class="relative"
                     @mouseenter="setHover('ticketIds')"
@@ -833,12 +854,13 @@
                     @focusout="focusedKey = ''"
                   >
                     <input
-                      v-model="form.ticketIds"
+                      v-model="ticketPickerQuery"
                       :readonly="isViewingHistorical"
                       @focus="!isViewingHistorical && (showTicketDropdown = true)"
-                      @input="onTicketIdsInput"
+                      @input="showTicketDropdown = true"
+                      @keydown.enter.prevent="commitManualTicketToken"
                       type="text"
-                      placeholder="np. 83340, QP-20536-001"
+                      :placeholder="linkedTicketTokens.length > 0 ? '+ Dopisz kolejne (#ID / GT)...' : 'Szukaj #ID, QP-XXX-001, GT...'"
                       class="ocm-input w-full h-9 px-3 rounded-xl border text-xs font-bold font-mono focus:outline-none transition-colors"
                       :class="[
                         isDark ? 'bg-slate-950 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700',
@@ -851,9 +873,30 @@
                     </div>
                   </div>
 
+                  <!-- Pigułki podpiętych zgłoszeń / akcji GT z przyciskiem odpięcia -->
+                  <div v-if="linkedTicketTokens.length > 0" class="flex items-center gap-1 flex-wrap mt-1.5">
+                    <span
+                      v-for="tok in linkedTicketTokens"
+                      :key="tok"
+                      class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-mono font-black border"
+                      :class="/^GT-/i.test(tok)
+                        ? (isDark ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' : 'bg-emerald-50 border-emerald-300 text-emerald-800')
+                        : (isDark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 text-slate-700')"
+                    >
+                      <span>#{{ tok }}</span>
+                      <button
+                        v-if="!isViewingHistorical"
+                        type="button"
+                        @click="removeLinkedTicketToken(tok)"
+                        class="hover:text-rose-500 font-black ml-0.5 cursor-pointer"
+                        title="Odepnij to zgłoszenie od oferty"
+                      >✕</button>
+                    </span>
+                  </div>
+
                   <div
                     v-if="showTicketDropdown && !isViewingHistorical && ticketSuggestionsList.length > 0"
-                    class="absolute right-0 top-full mt-1 w-80 max-w-[calc(100vw-2.5rem)] rounded-2xl border shadow-2xl z-40 max-h-52 overflow-y-auto creator-scrollbar divide-y"
+                    class="absolute right-0 top-full mt-1 w-80 max-w-[calc(100vw-2.5rem)] rounded-2xl border shadow-2xl z-40 max-h-56 overflow-y-auto creator-scrollbar divide-y"
                     :class="isDark ? 'bg-slate-900 border-slate-700 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'"
                   >
                     <button
@@ -865,11 +908,19 @@
                       :class="isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-50'"
                     >
                       <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs font-mono font-black" :class="isDark ? 'text-white' : 'text-slate-800'">#{{ tk.code }}</span>
-                        <span v-if="tk.qp" class="text-[10px] font-mono font-black" :style="{ color: activeAccentHex }">{{ tk.qp }}</span>
+                        <div class="flex items-center gap-1.5">
+                          <span class="text-xs font-mono font-black" :class="isDark ? 'text-white' : 'text-slate-800'">#{{ tk.code }}</span>
+                          <span
+                            v-if="tk.isGt"
+                            class="px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase bg-emerald-500/15 text-emerald-500 border border-emerald-500/30"
+                          >
+                            AKCJA GT
+                          </span>
+                        </div>
+                        <span v-if="tk.qp" class="text-[10px] font-mono font-black truncate max-w-[120px]" :style="{ color: activeAccentHex }">{{ tk.qp }}</span>
                       </div>
                       <div class="text-[10.5px] font-semibold text-slate-400 truncate mt-0.5">
-                        {{ tk.title || tk.clientName || tk.location }}
+                        {{ [tk.clientName, tk.title || tk.location].filter(Boolean).join(' • ') }}
                       </div>
                     </button>
                   </div>
@@ -1599,6 +1650,8 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useOffersStore } from '../stores/useOffersStore'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useSettingsStore } from '../stores/useSettingsStore'
+import { useGroupTicketsStore } from '../stores/useGroupTicketsStore'
+import { useStationsStore } from '../stores/useStationsStore'
 import { useTheme } from '../composables/useTheme'
 import { useModalIntelligence } from '../composables/useModalIntelligence'
 import { formatAccountName } from '../composables/userFormat'
@@ -1629,6 +1682,8 @@ const emit = defineEmits(['close', 'saved', 'delete-version', 'open-merge'])
 const store = useOffersStore()
 const auth = useAuthStore()
 const settingsStore = useSettingsStore()
+const gtStore = useGroupTicketsStore()
+const stationsStore = useStationsStore()
 const { isDark, primaryColor } = useTheme()
 const {
   ensureReferenceData,
@@ -2390,14 +2445,144 @@ const parsePastedStations = () => {
   showPasteStations.value = false
 }
 
-// --- ZGŁOSZENIA + IMPORT CZĘŚCI Z DIAGNOZY ---
+// --- OBSŁUGA STACJI SPOZA sys_stations + SZYBKIE DOPISYWANIE DO BAZY ---
+const registeringStationUid = ref('')
+
+const normalizeManualQpCode = (rawVal) => {
+  const clean = String(rawVal || '').trim()
+  if (!clean || clean === '-') return ''
+  if (/^\d{3,6}$/.test(clean)) return `QP-${clean}`
+  return clean.toUpperCase()
+}
+
+const isUnregisteredStationCode = (rawVal) => {
+  const norm = normalizeManualQpCode(rawVal)
+  if (!norm || norm.length < 3) return false
+  return !findStationByQp(norm)
+}
+
+const quickRegisterStationInDb = async (rowObj) => {
+  const normQp = normalizeManualQpCode(rowObj?.qp)
+  if (!normQp || registeringStationUid.value) return
+  rowObj.qp = normQp
+
+  const rawLoc = String(rowObj.location || '').trim()
+  let cityPart = ''
+  let streetPart = ''
+  if (rawLoc.includes(',')) {
+    const idx = rawLoc.indexOf(',')
+    cityPart = rawLoc.slice(0, idx).trim()
+    streetPart = rawLoc.slice(idx + 1).trim()
+  } else {
+    cityPart = rawLoc
+  }
+
+  const newStationPayload = {
+    id: `st_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+    public_id: normQp,
+    client_id: form.value.clientName.trim() || 'EKOEN',
+    status: 'Działa',
+    model: String(rowObj.model || '').trim(),
+    city: cityPart,
+    street: streetPart,
+    country: 'Polska'
+  }
+
+  registeringStationUid.value = rowObj.uid
+  try {
+    if (Array.isArray(stationsStore.stations)) {
+      stationsStore.stations = [newStationPayload, ...stationsStore.stations]
+    }
+    if (typeof google !== 'undefined' && google.script?.run) {
+      await new Promise((resolve, reject) => {
+        google.script.run
+          .withSuccessHandler(resolve)
+          .withFailureHandler(reject)
+          .saveStationToBase(newStationPayload)
+      })
+    }
+    notifyLocal(`Dopisano stację ${normQp} do bazy sys_stations!`)
+  } catch (err) {
+    notifyLocal(`Nie udało się zapisać stacji: ${err?.message || err}`, 3200)
+  } finally {
+    registeringStationUid.value = ''
+  }
+}
+
+// --- WIELOKROTNE POWIĄZANIA ZE ZGŁOSZENIAMI / ZLECENIAMI / AKCJAMI GT ---
+const ticketPickerQuery = ref('')
+
+const linkedTicketTokens = computed(() =>
+  String(form.value.ticketIds || '')
+    .split(/[,;\s]+/)
+    .map(s => s.replace(/^#/, '').trim())
+    .filter(Boolean)
+)
+
+const addLinkedTicketToken = (rawCode) => {
+  const clean = String(rawCode || '').replace(/^#/, '').trim()
+  if (!clean) return
+  const list = [...linkedTicketTokens.value]
+  if (!list.some(t => t.toLowerCase() === clean.toLowerCase())) {
+    list.push(clean)
+    form.value.ticketIds = list.join(', ')
+  }
+}
+
+const removeLinkedTicketToken = (codeToRemove) => {
+  const low = String(codeToRemove || '').toLowerCase()
+  form.value.ticketIds = linkedTicketTokens.value
+    .filter(t => t.toLowerCase() !== low)
+    .join(', ')
+}
+
+const commitManualTicketToken = () => {
+  const raw = ticketPickerQuery.value.trim()
+  if (!raw) return
+  raw.split(/[,;\s]+/).forEach(tok => addLinkedTicketToken(tok))
+  ticketPickerQuery.value = ''
+  showTicketDropdown.value = false
+}
+
 const primaryFirstQp = computed(() =>
   form.value.scopeType === 'STATION' ? (form.value.stations[0]?.qp || '') : ''
 )
-const ticketSuggestionsList = computed(() => suggestTickets(form.value.ticketIds, primaryFirstQp.value, 8))
+
+const ticketSuggestionsList = computed(() => {
+  const q = ticketPickerQuery.value.trim()
+  const qLow = q.toLowerCase().replace(/^#/, '')
+  const alreadyLinked = new Set(linkedTicketTokens.value.map(t => t.toLowerCase()))
+
+  const singleHits = suggestTickets(q, primaryFirstQp.value, 10)
+    .filter(tk => tk?.code && !alreadyLinked.has(String(tk.code).toLowerCase()))
+
+  const gtHits = (gtStore.groups || [])
+    .filter(g => {
+      const gCode = String(g.gt_number || '').trim()
+      if (!gCode || alreadyLinked.has(gCode.toLowerCase())) return false
+      if (!qLow) {
+        return !form.value.clientName || String(g.client_name || '').toLowerCase().includes(form.value.clientName.trim().toLowerCase())
+      }
+      const qpsStr = (g.items || []).map(it => it.station_qp).join(' ')
+      return `${gCode} ${g.title || ''} ${g.client_name || ''} ${qpsStr}`.toLowerCase().includes(qLow)
+    })
+    .slice(0, 5)
+    .map(g => ({
+      code: g.gt_number,
+      isGt: true,
+      qp: `${(g.items || []).length} stacji`,
+      title: g.title || '',
+      clientName: g.client_name || '',
+      description: g.description || '',
+      gtItems: g.items || []
+    }))
+
+  return [...gtHits, ...singleHits].slice(0, 12)
+})
 
 const applyTicketToOffer = (tk) => {
-  form.value.ticketIds = tk.code
+  addLinkedTicketToken(tk.code)
+  ticketPickerQuery.value = ''
   showTicketDropdown.value = false
 
   if (tk.eepOrder && !form.value.eepOrder) form.value.eepOrder = tk.eepOrder
@@ -2405,7 +2590,21 @@ const applyTicketToOffer = (tk) => {
   if (!form.value.offerDescription && tk.description) form.value.offerDescription = tk.description
   if (!form.value.clientName && tk.clientName) applyClientSuggestion({ name: tk.clientName })
 
-  if (tk.qp && /(?:QP|ST)-\d+/i.test(tk.qp)) {
+  if (tk.isGt && Array.isArray(tk.gtItems) && tk.gtItems.length > 0) {
+    form.value.scopeType = 'STATION'
+    if (form.value.stations.length === 1 && !form.value.stations[0].qp && !form.value.stations[0].location) {
+      form.value.stations = []
+    }
+    tk.gtItems.forEach(gi => {
+      const q = String(gi.station_qp || '').trim()
+      if (q && !form.value.stations.some(s => s.qp.toUpperCase() === q.toUpperCase())) {
+        addStationRow(q, [gi.city, gi.street].filter(Boolean).join(', '), gi.model || '')
+      }
+    })
+    return
+  }
+
+  if (tk.qp) {
     form.value.scopeType = 'STATION'
     const stHit = findStationByQp(tk.qp)
     const firstRow = form.value.stations[0]
@@ -2416,14 +2615,6 @@ const applyTicketToOffer = (tk) => {
     } else if (!form.value.stations.some(s => s.qp.toUpperCase() === tk.qp.toUpperCase())) {
       addStationRow(tk.qp, tk.location || stHit?.location || '', tk.model || stHit?.model || '')
     }
-  }
-}
-
-const onTicketIdsInput = () => {
-  showTicketDropdown.value = true
-  const hit = findTicketByCode(form.value.ticketIds)
-  if (hit && !form.value.projectName && hit.title) {
-    form.value.projectName = hit.title
   }
 }
 
@@ -2529,6 +2720,8 @@ const applyCatalogSuggestion = (item, cand) => {
 // --- INICJALIZACJA PRZY OTWARCIU ---
 const initForm = () => {
   ensureReferenceData()
+  ticketPickerQuery.value = ''
+  if (!gtStore.hasLoaded) gtStore.fetchGroupTickets(true)
   mobileCreatorTab.value = 'FORM'
   hoveredKey.value = ''
   focusedKey.value = ''
@@ -2622,12 +2815,20 @@ const sanitizeSingleStationLine = (val) =>
 const buildPayload = (saveAsDraft = false, applyRevisionBump = false) => {
   const scopeType = String(form.value.scopeType || 'STATION').toUpperCase()
 
+  if (ticketPickerQuery.value.trim()) {
+    commitManualTicketToken()
+  }
+
   const cleanStations = form.value.stations
-    .map(s => ({
-      qp: sanitizeSingleStationLine(s.qp),
-      location: sanitizeSingleStationLine(s.location),
-      model: sanitizeSingleStationLine(s.model)
-    }))
+    .map(s => {
+      const rawQ = sanitizeSingleStationLine(s.qp)
+      const normQ = (scopeType === 'STATION' && /^\d{3,6}$/.test(rawQ)) ? `QP-${rawQ}` : rawQ
+      return {
+        qp: normQ,
+        location: sanitizeSingleStationLine(s.location),
+        model: sanitizeSingleStationLine(s.model)
+      }
+    })
     .filter(s => (s.qp && s.qp !== '-') || (s.location && s.location !== '-') || (s.model && s.model !== '-'))
     .map(s => ({
       qp: s.qp || '-',

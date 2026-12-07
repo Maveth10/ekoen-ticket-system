@@ -699,19 +699,35 @@
                 class="border rounded-2xl p-5 shadow-2xs space-y-4"
                 :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'"
               >
-                <div class="flex items-center justify-between border-b pb-2" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
+                <div class="flex items-center justify-between gap-2 flex-wrap border-b pb-2" :class="isDark ? 'border-slate-800' : 'border-slate-100'">
                   <h4 class="text-[10px] font-black uppercase tracking-widest" :style="{ color: activeAccentHex }">
                     1. Informacje o stacji ładowania
                   </h4>
-                  <span v-if="stationAutoFilled" class="text-[10px] font-black" :style="{ color: activeAccentHex }">
-                    ✓ Zsynchronizowano z bazą QP
-                  </span>
+                  <div class="flex items-center gap-2">
+                    <span v-if="stationAutoFilled" class="text-[10px] font-black" :style="{ color: activeAccentHex }">
+                      ✓ Zsynchronizowano z bazą QP
+                    </span>
+                    <button
+                      v-if="!internalTarget"
+                      type="button"
+                      @click="toggleNoQpStationMode"
+                      class="px-2.5 py-0.5 rounded-lg border text-[9.5px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+                      :class="noQpStationMode
+                        ? 'bg-amber-500 text-white border-amber-500'
+                        : (isDark ? 'bg-slate-950 border-slate-700 text-slate-300 hover:border-amber-400' : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-amber-400')"
+                      title="Utwórz zgłoszenie lub zlecenie dla obiektu bez nadanego jeszcze numeru QP"
+                    >
+                      {{ noQpStationMode ? '✓ Obiekt bez QP (BEZ-QP)' : 'Obiekt bez QP / spoza bazy' }}
+                    </button>
+                  </div>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <!-- Wyszukiwarka QP -->
                   <div class="sm:col-span-2 relative" @click.stop>
-                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Stacja (Numer QP) *</label>
+                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
+                      Stacja (Numer QP lub własne oznaczenie)
+                    </label>
                     <div class="relative">
                       <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
@@ -781,6 +797,33 @@
                       <option value="PANTO">Pantograf</option>
                     </select>
                   </div>
+                </div>
+
+                <!-- Informacja dla stacji spoza sys_stations + szybki zapis nowej stacji w bazie -->
+                <div
+                  v-if="isUnregisteredSingleStation"
+                  class="px-3.5 py-2 rounded-xl border border-dashed flex items-center justify-between gap-3 flex-wrap text-[11px]"
+                  :class="isDark ? 'border-amber-500/40 bg-amber-500/10 text-amber-200' : 'border-amber-300 bg-amber-50/90 text-amber-950'"
+                >
+                  <span class="font-semibold">
+                    Stacji <strong class="font-mono font-black">{{ normalizedManualSingleQp }}</strong> nie ma jeszcze w bazie — utworzysz zlecenie od razu z danymi poniżej lub dopiszesz stację do <code class="font-mono">sys_stations</code>.
+                  </span>
+                  <button
+                    type="button"
+                    :disabled="isSavingQuickStation"
+                    @click="quickSaveNewStationToDb"
+                    class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer disabled:opacity-50"
+                  >
+                    {{ isSavingQuickStation ? 'Zapisywanie...' : '+ Dopisz stację do bazy' }}
+                  </button>
+                </div>
+
+                <div
+                  v-else-if="!internalTarget && (noQpStationMode || !form.qpId.trim())"
+                  class="px-3.5 py-2 rounded-xl border border-dashed text-[11px] font-semibold"
+                  :class="isDark ? 'border-slate-700 bg-slate-950/60 text-slate-300' : 'border-slate-300 bg-slate-50 text-slate-600'"
+                >
+                  Brak numeru QP — uzupełnij poniżej <strong>Miasto / Ulicę</strong> lub <strong>Klienta</strong>. System utworzy sprawę bez blokady (kod <span class="font-mono font-black">BEZ-QP-XXX</span> lub <span class="font-mono font-black">ZGL</span>).
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1193,7 +1236,7 @@
             <span v-else-if="creationMode === 'MASS' && !editTicket" class="text-slate-400">
               Utworzy główną akcję GT-XXX oraz {{ massSelectedStationsMap.size }} zleceń podrzędnych wewnątrz zakładki Ekoen
             </span>
-            <span v-else class="text-slate-400">* Pola wymagane (Numer QP oraz Tytuł zgłoszenia)</span>
+            <span v-else class="text-slate-400">* Wymagany Tytuł zgłoszenia oraz Stacja QP (lub Miasto / Klient dla obiektu spoza bazy)</span>
           </div>
           <div v-if="validationMessage" class="sm:hidden w-full text-[11px] font-bold text-rose-500">
             {{ validationMessage }}
@@ -1940,7 +1983,83 @@ const applyStation = (st, skipConflictCheck = false) => {
   }
 }
 
+const noQpStationMode = ref(false)
+const isSavingQuickStation = ref(false)
+
+const formatManualSingleQp = (rawVal) => {
+  const clean = String(rawVal || '').trim()
+  if (!clean || clean === '-' || clean.toUpperCase() === 'BEZ-QP') return ''
+  if (/^\d{3,6}$/.test(clean)) return `QP-${clean}`
+  return normalizeShortQp(clean) || clean.toUpperCase()
+}
+
+const normalizedManualSingleQp = computed(() => formatManualSingleQp(form.value.qpId))
+
+const isUnregisteredSingleStation = computed(() => {
+  const code = normalizedManualSingleQp.value
+  if (!code || code.length < 3) return false
+  return !findStationByQp(code)
+})
+
+const toggleNoQpStationMode = () => {
+  noQpStationMode.value = !noQpStationMode.value
+  if (noQpStationMode.value) {
+    form.value.qpId = ''
+    stationAutoFilled.value = false
+    detectedModelLabel.value = ''
+    showQpDropdown.value = false
+    validationError.value = ''
+    validationMessage.value = ''
+  } else {
+    nextTick(() => qpInputRef.value?.focus())
+  }
+}
+
+const quickSaveNewStationToDb = async () => {
+  const qpCode = normalizedManualSingleQp.value
+  if (!qpCode || isSavingQuickStation.value) return
+  isSavingQuickStation.value = true
+  try {
+    const cleanModel = String(form.value.manufacturer || '')
+      .replace(/^EKOENERGETYKA\s*[•\-]?\s*/i, '')
+      .trim()
+    const newStationRec = {
+      id: (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `st_${Date.now()}`,
+      public_id: qpCode,
+      client_id: form.value.isInternal ? 'EKOEN' : (form.value.client.trim() || 'EKOEN'),
+      status: 'Działa',
+      model: cleanModel && cleanModel.toUpperCase() !== 'EKOENERGETYKA' ? cleanModel : '',
+      country: 'Polska',
+      city: form.value.city.trim(),
+      street: form.value.street.trim(),
+      street_number: '',
+      technician_id: form.value.technician || ''
+    }
+
+    if (Array.isArray(stationsStore.stations)) stationsStore.stations = [newStationRec, ...stationsStore.stations]
+    if (Array.isArray(mapStore.stations)) mapStore.stations = [newStationRec, ...mapStore.stations]
+    if (Array.isArray(ticketsStore.stations)) ticketsStore.stations = [newStationRec, ...ticketsStore.stations]
+
+    if (typeof google !== 'undefined' && google.script?.run) {
+      await new Promise((resolve, reject) => {
+        google.script.run
+          .withSuccessHandler(resolve)
+          .withFailureHandler(reject)
+          .saveStationToBase(newStationRec)
+      })
+    }
+    form.value.qpId = qpCode
+    stationAutoFilled.value = true
+    noQpStationMode.value = false
+  } catch (err) {
+    validationMessage.value = `Nie udało się dopisać stacji: ${err?.message || err}`
+  } finally {
+    isSavingQuickStation.value = false
+  }
+}
+
 const onQpInput = () => {
+  if (form.value.qpId.trim()) noQpStationMode.value = false
   showQpDropdown.value = true
   stationAutoFilled.value = false
   confirmedCreateNewForQp.value = ''
@@ -1958,6 +2077,9 @@ const onQpInput = () => {
 const onQpBlur = () => {
   setTimeout(() => {
     showQpDropdown.value = false
+    if (/^\d{3,6}$/.test(form.value.qpId.trim())) {
+      form.value.qpId = `QP-${form.value.qpId.trim()}`
+    }
     if (form.value.qpId.trim()) {
       maybeTriggerActiveConflictPrompt()
     }
@@ -2070,6 +2192,7 @@ watch(() => props.show, (isOpen) => {
   massStFilter.model = 'ALL'
   massStFilter.q = ''
 
+  noQpStationMode.value = false
   attachments.value = []
   detectedModelLabel.value = ''
   stationAutoFilled.value = false
@@ -2155,16 +2278,20 @@ const submit = async () => {
     return
   }
 
-  // 2. WALIDACJA PÓL POJEDYNCZEGO ZGŁOSZENIA
-  const cleanQp = normalizeShortQp(form.value.qpId) || form.value.qpId.trim().toUpperCase()
+  // 2. WALIDACJA PÓL POJEDYNCZEGO ZGŁOSZENIA (obsługuje również stacje spoza sys_stations oraz tryb BEZ-QP)
+  const cleanQp = noQpStationMode.value ? '' : formatManualSingleQp(form.value.qpId)
   const cleanTitle = form.value.title.trim()
+  const hasManualLocationOrClient = Boolean(
+    form.value.city.trim() ||
+    form.value.street.trim() ||
+    form.value.client.trim() ||
+    form.value.isInternal
+  )
 
-  if (!cleanQp && !(isSubmissionCreateMode.value && (form.value.city.trim() || form.value.client.trim()))) {
+  if (!cleanQp && !hasManualLocationOrClient) {
     mobileSingleTab.value = 'FORM'
     validationError.value = 'qp'
-    validationMessage.value = isSubmissionCreateMode.value
-      ? 'Podaj numer stacji QP lub wpisz przynajmniej Miasto / Klienta do weryfikacji.'
-      : 'Wybierz lub wpisz numer stacji (QP).'
+    validationMessage.value = 'Podaj numer stacji QP albo uzupełnij przynajmniej Miasto / Ulicę lub Klienta (dla obiektu spoza bazy).'
     nextTick(() => qpInputRef.value?.focus())
     return
   }

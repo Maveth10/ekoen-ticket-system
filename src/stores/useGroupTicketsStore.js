@@ -3,7 +3,7 @@ import { ref, computed } from 'vue'
 import { useAuthStore } from './useAuthStore'
 import { useSettingsStore } from './useSettingsStore'
 import { useTicketsStore } from './useTicketsStore'
-import { enqueueSyncTask } from '../composables/useModalIntelligence'
+import { enqueueSyncTask, isChannelBusy } from '../composables/useModalIntelligence'
 import { formatAccountName } from '../composables/userFormat'
 
 const GT_CACHE_KEY = 'CACHE_GROUP_TICKETS_V1'
@@ -74,6 +74,49 @@ export const useGroupTicketsStore = defineStore('groupTickets', () => {
 
   let inflightPromise = null
   let activeWrites = 0
+  let reconcileTimer = null
+  let autoRefreshTimer = null
+  let visibilityListenerBound = false
+  let lastSuccessfulFetchAt = 0
+
+  const scheduleSilentReconcile = (delayMs = 1500) => {
+    if (!isGasEnv()) return
+    clearTimeout(reconcileTimer)
+    reconcileTimer = setTimeout(() => {
+      if (activeWrites === 0 && !isChannelBusy('group_tickets')) {
+        fetchGroupTickets(true)
+      }
+    }, delayMs)
+  }
+
+  const ensureAutoRefreshStarted = () => {
+    if (typeof window === 'undefined' || !isGasEnv()) return
+    if (!autoRefreshTimer) {
+      autoRefreshTimer = setInterval(() => {
+        if (
+          typeof document !== 'undefined' &&
+          document.visibilityState === 'visible' &&
+          activeWrites === 0 &&
+          !isChannelBusy('group_tickets')
+        ) {
+          fetchGroupTickets(true)
+        }
+      }, 45000)
+    }
+    if (!visibilityListenerBound && typeof document !== 'undefined') {
+      visibilityListenerBound = true
+      document.addEventListener('visibilitychange', () => {
+        if (
+          document.visibilityState === 'visible' &&
+          Date.now() - lastSuccessfulFetchAt > 15000 &&
+          activeWrites === 0 &&
+          !isChannelBusy('group_tickets')
+        ) {
+          fetchGroupTickets(true)
+        }
+      })
+    }
+  }
 
   const getDefaultTabs = () => [
     { id: 'ALL', name: 'WSZYSTKIE AKCJE', filter: 'ALL', color: '#58b347', icon: ICON_TICKETS, customQueries: [] },
@@ -196,9 +239,10 @@ export const useGroupTicketsStore = defineStore('groupTickets', () => {
   }
 
   const fetchGroupTickets = async (silent = false) => {
+    ensureAutoRefreshStarted()
     if (kpiTabs.value.length === 0) loadTabsConfiguration()
     const hadCache = hydrateCache()
-    if (silent && activeWrites > 0) return
+    if (silent && (activeWrites > 0 || isChannelBusy('group_tickets'))) return
     if (inflightPromise) return inflightPromise
 
     if (!silent && !hadCache) isLoading.value = true
@@ -217,6 +261,7 @@ export const useGroupTicketsStore = defineStore('groupTickets', () => {
             setupTechTabs([], false)
           }
           hasLoaded.value = true
+          lastSuccessfulFetchAt = Date.now()
           persistCache()
         }
       } catch (err) {
@@ -386,6 +431,7 @@ export const useGroupTicketsStore = defineStore('groupTickets', () => {
       }
     }).finally(() => {
       activeWrites = Math.max(0, activeWrites - 1)
+      scheduleSilentReconcile()
     })
 
     return { success: true, group: optimisticGroup }

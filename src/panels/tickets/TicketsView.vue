@@ -1156,31 +1156,39 @@
                       </div>
                     </td>
 
-                    <!-- 6. TECZKA, RAPORTY I NOTATKI -->
-                    <td class="py-3.5 px-3.5 space-y-2">
+                    <!-- 6. TECZKA, RAPORTY I NOTATKI (Z OBSŁUGĄ DRAG & DROP PLIKÓW) -->
+                    <td
+                      class="py-3.5 px-3.5 space-y-2 transition-colors"
+                      :class="v2DragTargetKey === key ? 'ring-2 ring-inset ring-[#58b347] bg-[#f0f7f1]/80' : ''"
+                      @dragover.prevent="v2DragTargetKey = key"
+                      @dragleave="v2DragTargetKey === key ? (v2DragTargetKey = '') : null"
+                      @drop.prevent="handleV2RowFileDrop($event, t)"
+                    >
                       <div class="flex items-center gap-1.5">
                         <button
                           type="button"
                           @click="openAttachmentsList(t)"
-                          class="flex-1 h-9 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                          class="flex-1 h-9 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer transition-colors truncate"
+                          title="Otwórz zawartość Teczki Sprawy na Dysku Google"
                         >
                           <span class="text-amber-400">📁</span>
-                          <span>Teczka sprawy</span>
+                          <span class="truncate">Teczka</span>
+                        </button>
+                        <button
+                          type="button"
+                          @click="triggerQuickRowFiles(t)"
+                          class="h-9 px-2.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] font-black uppercase cursor-pointer transition-colors shrink-0"
+                          title="Wgraj dowolne pliki (zdjęcia, PDF, logi, dokumenty) prosto do Teczki Sprawy lub przeciągnij je tutaj"
+                        >
+                          + Pliki
                         </button>
                         <button
                           type="button"
                           @click="openReportGeneratorForTicket(t, idx)"
-                          class="h-9 px-2.5 rounded-lg border border-[#58b347] bg-[#f0f7f1] hover:bg-[#eaf5e9] text-[#2c6623] text-[10px] font-black uppercase cursor-pointer transition-colors leading-tight"
+                          class="h-9 px-2 rounded-lg border border-[#58b347] bg-[#f0f7f1] hover:bg-[#eaf5e9] text-[#2c6623] text-[10px] font-black uppercase cursor-pointer transition-colors shrink-0"
+                          title="Otwórz Generator Raportu / Protokołu PDF"
                         >
-                          + Raport
-                        </button>
-                        <button
-                          type="button"
-                          @click="triggerQuickRowPhoto(t)"
-                          class="h-9 w-9 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
-                          title="Szybko dodaj zdjęcie do Teczki Sprawy"
-                        >
-                          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                          + PDF
                         </button>
                       </div>
 
@@ -1627,8 +1635,14 @@
                       </div>
                     </td>
 
-                    <!-- 8. NOTATKA I ZAŁĄCZNIKI -->
-                    <td class="py-3.5 px-3 space-y-2">
+                    <!-- 8. NOTATKA I ZAŁĄCZNIKI (Z WGRYWANIEM DOWOLNYCH PLIKÓW I DRAG & DROP) -->
+                    <td
+                      class="py-3.5 px-3 space-y-2 transition-colors"
+                      :class="v2DragTargetKey === key ? 'ring-2 ring-inset ring-[#58b347] bg-[#f0f7f1]/80' : ''"
+                      @dragover.prevent="v2DragTargetKey = key"
+                      @dragleave="v2DragTargetKey === key ? (v2DragTargetKey = '') : null"
+                      @drop.prevent="handleV2RowFileDrop($event, t)"
+                    >
                       <textarea
                         :value="t.notes || ''"
                         @change="saveQuickTicketNote(t, $event.target.value)"
@@ -1640,18 +1654,20 @@
                       <div class="flex items-center gap-1.5">
                         <button
                           type="button"
-                          @click="triggerQuickRowPhoto(t)"
-                          class="flex-1 h-8 px-2.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] font-black cursor-pointer transition-colors truncate"
+                          @click="openAttachmentsList(t)"
+                          class="flex-1 h-8 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer transition-colors truncate"
+                          title="Otwórz Teczkę Sprawy i przeglądaj lub wgrywaj dokumenty"
                         >
-                          + Dodaj zdjęcie
+                          <span class="text-amber-400">📁</span>
+                          <span class="truncate">Teczka</span>
                         </button>
                         <button
                           type="button"
-                          @click="openAttachmentsList(t)"
-                          class="h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-black cursor-pointer transition-colors"
-                          title="Otwórz Teczkę Sprawy"
+                          @click="triggerQuickRowFiles(t)"
+                          class="flex-1 h-8 px-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] font-black uppercase cursor-pointer transition-colors truncate"
+                          title="Wgraj pliki (zdjęcia, PDF, logi, dokumenty) do Teczki Sprawy lub upuść je na tę komórkę"
                         >
-                          📁
+                          + Wgraj pliki
                         </button>
                       </div>
 
@@ -2873,19 +2889,29 @@
       </div>
     </template>
 
-    <!-- Ukryte inputy dla szybkiego dodawania zdjęć (Galeria/Plik oraz bezpośredni Aparat tylny na mobile) -->
+    <!-- Ukryte inputy dla szybkiego wgrywania plików, zdjęć oraz aparatu -->
     <input ref="quickRowPhotoInput" type="file" accept="image/*,.pdf" multiple class="hidden" @change="handleQuickRowPhotoFiles" />
+    <input ref="quickRowAnyFileInput" type="file" multiple class="hidden" @change="handleQuickRowPhotoFiles" />
     <input ref="quickCameraInput" type="file" accept="image/*" capture="environment" class="hidden" @change="handleQuickRowPhotoFiles" />
 
-    <!-- MODAL 1: TECZKA SPRAWY (GOOGLE DRIVE — BOTTOM SHEET NA MOBILE) -->
+    <!-- MODAL 1: TECZKA SPRAWY (TELEPORT DO BODY + DRAG & DROP + CTRL+V) -->
+    <Teleport to="body">
     <div
       v-if="attachmentsModal.show"
-      class="fixed inset-0 z-[30000] flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-sm p-0 sm:p-4 md:p-6 animate-fadeIn"
+      :style="accentCssVars"
+      class="fixed inset-0 z-[36500] flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-sm p-0 sm:p-4 md:p-6 animate-fadeIn font-sans"
       @click.self="attachmentsModal.show = false"
+      @paste="handleCaseModalPaste"
     >
       <div
         class="relative w-full max-w-5xl rounded-t-3xl sm:rounded-[28px] overflow-hidden shadow-2xl flex flex-col h-[93dvh] sm:h-[86vh] border transition-colors"
-        :class="isDark ? 'bg-[#0b1120] border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'"
+        :class="[
+          isDark ? 'bg-[#0b1120] border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800',
+          isCaseModalDragOver ? 'ring-4 ring-[#58b347]' : ''
+        ]"
+        @dragover.prevent="isCaseModalDragOver = true"
+        @dragleave.prevent="isCaseModalDragOver = false"
+        @drop.prevent="handleCaseModalDrop"
       >
         <div
           class="px-4 sm:px-6 py-3.5 sm:py-4 border-b flex flex-col gap-3 shrink-0"
@@ -3044,7 +3070,7 @@
           <div v-else-if="attachmentsModal.files.length === 0" class="p-10 sm:p-16 text-center flex flex-col items-center justify-center h-full">
             <svg class="w-14 h-14 text-slate-400 opacity-50 mb-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
             <p class="text-slate-400 font-black uppercase tracking-widest text-xs">Teczka sprawy jest pusta</p>
-            <p class="text-slate-400 text-xs mt-1">Kliknij „Aparat” lub „+ Plik” powyżej, aby dodać dokumentację.</p>
+            <p class="text-slate-400 text-xs mt-1">Kliknij „+ Plik”, przeciągnij i upuść pliki w to okno lub wklej zrzut ekranu (Ctrl+V).</p>
           </div>
 
           <div v-else class="flex flex-col gap-6">
@@ -3159,6 +3185,7 @@
         </a>
       </div>
     </div>
+    </Teleport>
 
     <!-- Powiadomienie Toast (na telefonie uniesione nad Dolny Dok) -->
     <div v-show="toast.show" class="fixed bottom-20 lg:bottom-8 left-1/2 -translate-x-1/2 z-[38000] max-w-[92vw] flex justify-center pointer-events-none">
@@ -4378,10 +4405,22 @@ const quickToggleAttentionStar = (t) => {
   else setDetailAttention(t, 'ACTIVE', t.attention_note || 'Wymaga pilnej weryfikacji')
 }
 
-// Szybkie wgrywanie zdjęcia z kart mobilnych, wiersza V2 lub karty V3
+// Szybkie wgrywanie plików i zdjęć z kart mobilnych, wiersza V2 (przycisk + Drag & Drop) oraz karty V3
 const quickRowPhotoInput = ref(null)
+const quickRowAnyFileInput = ref(null)
 const quickCameraInput = ref(null)
 const quickPhotoTargetTicket = ref(null)
+const v2DragTargetKey = ref('')
+const isCaseModalDragOver = ref(false)
+
+const inferSmartCaseCategoryTag = (fileName, mimeType) => {
+  const up = String(fileName || '').toUpperCase()
+  const mime = String(mimeType || '').toLowerCase()
+  if (up.includes('OFERTA') || up.includes('OES')) return '[OFERTA]'
+  if (up.includes('RAPORT') || up.includes('REPORT') || up.includes('PROTOKOL') || up.includes('PROTOKÓŁ')) return '[RAPORT]'
+  if (mime.startsWith('image/') || up.includes('LOG') || up.includes('DIAGNOZ')) return '[DIAGNOZA]'
+  return '[INNE]'
+}
 
 const triggerQuickRowPhoto = (t, preferCamera = false) => {
   quickPhotoTargetTicket.value = t
@@ -4392,21 +4431,35 @@ const triggerQuickRowPhoto = (t, preferCamera = false) => {
   }
 }
 
-const handleQuickRowPhotoFiles = async (e) => {
-  const files = Array.from(e.target.files || [])
-  const t = quickPhotoTargetTicket.value
-  if (!t || files.length === 0 || typeof google === 'undefined' || !google.script) return
+const triggerQuickRowFiles = (t) => {
+  quickPhotoTargetTicket.value = t
+  if (quickRowAnyFileInput.value) {
+    quickRowAnyFileInput.value.value = ''
+    quickRowAnyFileInput.value.click()
+  }
+}
+
+const uploadDirectFilesListToTicket = async (t, files) => {
+  if (!t || !files || files.length === 0) return
+  if (typeof google === 'undefined' || !google.script) {
+    toast.value = { show: true, msg: 'Wgrywanie plików na Dysk Google działa po wdrożeniu w GAS.' }
+    setTimeout(() => { toast.value.show = false }, 2800)
+    return
+  }
 
   const rawQp = String(t.qp_id || t.station_id || '').trim()
   const shortQp = formatShortQp(rawQp)
   const tId = String(t.id || t.ticket_code || t.ticket_number || '').trim()
   const tCode = getTicketCodeLabel(t, 0)
-  const resolvedMod = (t.__isGtItem || t.gt_id || t.ekoen_code) ? 'ekoen' : store.activeModule
+  const resolvedMod = (t.__isGtItem || t.gt_id || t.ekoen_code)
+    ? 'ekoen'
+    : (store.activeModule === 'historia' ? 'axon' : store.activeModule)
 
-  toast.value = { show: true, msg: 'Wgrywanie zdjęć do Teczki Sprawy...' }
+  toast.value = { show: true, msg: `Wgrywanie (${files.length}) do Teczki #${tCode || tId}...` }
   try {
     for (const file of files) {
       const dataUrl = await readFileAsDataUrl(file)
+      const tag = inferSmartCaseCategoryTag(file.name, file.type)
       const resRaw = await new Promise((resolve, reject) => {
         google.script.run
           .withSuccessHandler(resolve)
@@ -4417,9 +4470,9 @@ const handleQuickRowPhotoFiles = async (e) => {
             qpId: shortQp === '-' ? '' : shortQp,
             attachmentsUrl: t.attachments_url || '',
             module: resolvedMod,
-            categoryTag: '[DIAGNOZA]',
+            categoryTag: tag,
             fileName: file.name,
-            mimeType: file.type || 'image/jpeg',
+            mimeType: file.type || 'application/octet-stream',
             base64Data: dataUrl
           })
       })
@@ -4427,16 +4480,46 @@ const handleQuickRowPhotoFiles = async (e) => {
       if (res?.folderUrl) {
         t.attachments_url = res.folderUrl
         if (t.__isGtItem || t.gt_id) {
-          gtStore.updateSingleMaluch(t.__gtId || t.gt_id, t.id, { attachments_url: res.folderUrl })
+          gtStore.updateSingleMaluch(t.__gtId || t.gt_id, t.id, {
+            attachments_url: res.folderUrl,
+            ...(res.reportUrl ? { report_url: res.reportUrl } : {})
+          })
         }
       }
+      if (res?.reportUrl) {
+        t.report_url = res.reportUrl
+        handleReportCreated({
+          ticketCode: tCode,
+          ticketId: tId,
+          reportEntry: {
+            id: 'up_' + Date.now(),
+            docType: 'RAPORT PDF',
+            date: new Date().toISOString().slice(0, 10),
+            fileName: file.name,
+            pdfUrl: res.reportUrl,
+            folderUrl: res.folderUrl || ''
+          }
+        })
+      }
     }
-    toast.value = { show: true, msg: 'Wgrano zdjęcia do Teczki Sprawy!' }
-    setTimeout(() => { toast.value.show = false }, 2500)
+    toast.value = { show: true, msg: `Wgrano pliki (${files.length}) do Teczki Sprawy!` }
+    setTimeout(() => { toast.value.show = false }, 2600)
   } catch (err) {
     toast.value = { show: true, msg: `Błąd wgrywania: ${err?.message || err}` }
     setTimeout(() => { toast.value.show = false }, 3500)
   }
+}
+
+const handleQuickRowPhotoFiles = async (e) => {
+  const files = Array.from(e.target.files || [])
+  await uploadDirectFilesListToTicket(quickPhotoTargetTicket.value, files)
+  if (e.target) e.target.value = ''
+}
+
+const handleV2RowFileDrop = async (e, t) => {
+  v2DragTargetKey.value = ''
+  const files = Array.from(e.dataTransfer?.files || [])
+  await uploadDirectFilesListToTicket(t, files)
 }
 
 // Samodzielny ReportGeneratorModal dla V2, V3 oraz Teczki Sprawy
@@ -4582,25 +4665,28 @@ function groupTitleFallback(grp) {
 const currentDetailId = ref(null)
 const currentDetailTicket = computed(() => {
   if (!currentDetailId.value) return null
-  const needle = String(currentDetailId.value)
-  const direct = store.tickets.find(
-    t => String(t.id) === needle || String(t.ticket_code) === needle || String(t.ekoen_code) === needle
-  )
+  const needle = String(currentDetailId.value).trim()
+  if (!needle) return null
+  const directIdx = store.findTicketIndexByKey(store.tickets, needle)
+  const direct = directIdx > -1 ? store.tickets[directIdx] : null
   if (direct && !needle.startsWith('GTI_')) return direct
 
   for (const grp of (gtStore.groups || [])) {
-    const hit = (grp.items || []).find(it => String(it.id) === needle || String(it.item_code) === needle)
+    const hit = (grp.items || []).find(
+      it => (it.id && String(it.id) === needle) || (it.item_code && String(it.item_code) === needle)
+    )
     if (hit) return mapV23GtItemToRow(grp, hit)
   }
   return direct || null
 })
 
 const adjacentDetailTickets = computed(() => {
+  const needle = String(currentDetailId.value || '').trim()
+  if (!needle) return { prev: null, next: null }
   const list = v23UnifiedRows.value
     .filter(r => r.__rowKind === 'TICKET' && r.ticket)
     .map(r => r.ticket)
-  const needle = String(currentDetailId.value || '')
-  const idx = list.findIndex(t => String(t.id) === needle || String(t.ticket_code) === needle)
+  const idx = store.findTicketIndexByKey(list, needle)
   return {
     prev: idx > 0 ? list[idx - 1] : null,
     next: idx > -1 && idx < list.length - 1 ? list[idx + 1] : null
@@ -4823,12 +4909,17 @@ const triggerCaseCameraUpload = () => {
   }
 }
 
-const handleCaseGenericFiles = async (e) => {
-  const files = Array.from(e.target.files || [])
-  if (files.length === 0 || typeof google === 'undefined' || !google.script) return
+const uploadFilesIntoOpenCaseModal = async (files) => {
+  if (!files || files.length === 0) return
+  if (typeof google === 'undefined' || !google.script) {
+    toast.value = { show: true, msg: 'Wgrywanie na Dysk Google działa po wdrożeniu w GAS.' }
+    setTimeout(() => { toast.value.show = false }, 2800)
+    return
+  }
 
   attachmentsModal.value.uploading = true
   try {
+    const effMod = store.activeModule === 'historia' ? 'axon' : store.activeModule
     for (const file of files) {
       const dataUrl = await readFileAsDataUrl(file)
       const resRaw = await new Promise((resolve, reject) => {
@@ -4840,7 +4931,7 @@ const handleCaseGenericFiles = async (e) => {
             internalId: attachmentsModal.value.ticketId,
             qpId: attachmentsModal.value.qp,
             attachmentsUrl: attachmentsModal.value.folderUrl || attachmentsModal.value.attachmentsUrl,
-            module: store.activeModule,
+            module: effMod,
             categoryTag: genericUploadCategory.value,
             fileName: file.name,
             mimeType: file.type || 'application/octet-stream',
@@ -4850,13 +4941,38 @@ const handleCaseGenericFiles = async (e) => {
       const res = typeof resRaw === 'string' ? JSON.parse(resRaw) : resRaw
       if (res && res.success) syncCaseResultToTicket(res)
     }
-    toast.value = { show: true, msg: 'Wgrano pliki do teczki!' }
+    toast.value = { show: true, msg: `Wgrano pliki (${files.length}) do Teczki Sprawy!` }
     setTimeout(() => { toast.value.show = false }, 2500)
   } catch (err) {
     alert('Błąd wgrywania pliku: ' + err)
   } finally {
     attachmentsModal.value.uploading = false
   }
+}
+
+const handleCaseGenericFiles = async (e) => {
+  const files = Array.from(e.target.files || [])
+  await uploadFilesIntoOpenCaseModal(files)
+  if (e.target) e.target.value = ''
+}
+
+const handleCaseModalDrop = async (e) => {
+  isCaseModalDragOver.value = false
+  const files = Array.from(e.dataTransfer?.files || [])
+  await uploadFilesIntoOpenCaseModal(files)
+}
+
+const handleCaseModalPaste = async (e) => {
+  const items = e.clipboardData?.items
+  if (!items) return
+  const pasted = []
+  for (let i = 0; i < items.length; i++) {
+    if (items[i].kind === 'file') {
+      const f = items[i].getAsFile()
+      if (f) pasted.push(f)
+    }
+  }
+  if (pasted.length > 0) await uploadFilesIntoOpenCaseModal(pasted)
 }
 
 const submitCaseVisitReport = async () => {
@@ -5930,11 +6046,12 @@ const changeStatus = (ticket, newStatus) => {
   }
   const cleanNext = newStatus || 'Nowe'
 
-  const idx = store.tickets.findIndex(x => String(x.id) === String(ticket.id) || String(x.ticket_code) === String(ticket.ticket_code))
+  const lookupKey = ticket?.id || ticket?.ticket_code || ticket?.ticket_number || ticket?.ekoen_code || ''
+  const idx = store.findTicketIndexByKey(store.tickets, lookupKey)
   if (idx > -1) {
     store.tickets[idx].ticket_status = cleanNext
     store.tickets[idx].work_status = cleanNext
-  } else {
+  } else if (ticket) {
     ticket.ticket_status = cleanNext
   }
 
@@ -6666,6 +6783,8 @@ if (!scheduleStore.events?.length) scheduleStore.fetchScheduleData()
       showQuickScheduleModal.value ||
       showTicketStorageOpModal.value ||
       showStandaloneReportModal.value ||
+      showGtEditModal.value ||
+      showGtBulkModal.value ||
       showAnalyticsModal.value ||
       showTabModal.value ||
       attachmentsModal.value.show ||
@@ -6676,6 +6795,7 @@ if (!scheduleStore.events?.length) scheduleStore.fetchScheduleData()
 
     if (!anyModalOpen) {
       store.fetchTicketsData(true)
+      gtStore.fetchGroupTickets(true)
       fetchReportsIndex()
     }
   }, 60000)

@@ -91,6 +91,25 @@
           </div>
 
           <select
+            v-model="contractFilter"
+            @change="currentPage = 1; persistClientsUiConfig()"
+            class="h-10 px-2 rounded-xl border text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer focus:outline-none focus:border-[var(--acc)]"
+            :class="contractFilter !== 'ALL'
+              ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
+              : (isDark ? 'bg-slate-900 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-700 shadow-2xs')"
+            title="Filtruj po warunkach lub okresie umowy"
+          >
+            <option value="ALL">Umowy</option>
+            <option value="OPERATOR">Operator</option>
+            <option value="DZIERZAWA">Dzierżawa</option>
+            <option value="OFERTA">Oferta</option>
+            <option value="UMOWA_SLA">Umowa SLA</option>
+            <option value="EXPIRING">Wygasające</option>
+            <option value="EXPIRED">Wygasłe</option>
+            <option value="INDEFINITE">Bezterm.</option>
+          </select>
+
+          <select
             v-model="sortMode"
             @change="persistClientsUiConfig"
             class="h-10 px-2.5 rounded-xl border text-[10.5px] font-black uppercase tracking-wider shrink-0 cursor-pointer focus:outline-none focus:border-[var(--acc)]"
@@ -101,6 +120,7 @@
             <option value="STATIONS_DESC">Stacje</option>
             <option value="EFFICIENCY_ASC">Awarie</option>
             <option value="OFFERS_DESC">Oferty</option>
+            <option value="CONTRACT_END_ASC">Koniec umowy</option>
           </select>
 
           <button
@@ -166,11 +186,29 @@
         <!-- 2. UNIWERSALNA WYSZUKIWARKA -->
         <UniversalSearch
           :queries="store.searchQueriesMain"
-          placeholder="Szukaj firmy, NIP, kontaktu lub stacji (np. Orlen, MIASTO: Wrocław)..."
+          placeholder="Szukaj firmy, nazwy własnej, NIP, warunków umowy (np. Dzierżawa, SLA) lub stacji..."
           @add-row="store.searchQueriesMain.push({ id: 'm_' + Date.now(), logic: 'AND', text: '' })"
           @remove-row="(id) => store.searchQueriesMain = store.searchQueriesMain.filter(q => q.id !== id)"
         >
           <template #actions>
+            <select
+              v-model="contractFilter"
+              @change="currentPage = 1; persistClientsUiConfig()"
+              class="border rounded-xl px-3 sm:px-3.5 text-xs font-extrabold h-[42px] mr-2 shadow-sm focus:outline-none focus:border-[var(--acc)] cursor-pointer transition-colors"
+              :class="contractFilter !== 'ALL'
+                ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
+                : (isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-700')"
+            >
+              <option value="ALL">Umowy: Wszystkie</option>
+              <option value="OPERATOR">Warunki: Operator</option>
+              <option value="DZIERZAWA">Warunki: Dzierżawa</option>
+              <option value="OFERTA">Warunki: Oferta</option>
+              <option value="UMOWA_SLA">Warunki: Umowa SLA</option>
+              <option value="EXPIRING">Okres: Wygasające (≤60 dni)</option>
+              <option value="EXPIRED">Okres: Wygasłe</option>
+              <option value="INDEFINITE">Okres: Bezterminowe</option>
+            </select>
+
             <select
               v-model="sortMode"
               @change="persistClientsUiConfig"
@@ -181,6 +219,7 @@
               <option value="STATIONS_DESC">Sortuj: Liczba stacji</option>
               <option value="EFFICIENCY_ASC">Sortuj: Awarie / Sprawność</option>
               <option value="OFFERS_DESC">Sortuj: Wartość ofert (PLN)</option>
+              <option value="CONTRACT_END_ASC">Sortuj: Koniec umowy</option>
             </select>
 
             <button
@@ -388,7 +427,13 @@ import SkeletonCard from '../../common/SkeletonCard.vue'
 import ClientFormModal from '../../modals/ClientFormModal.vue'
 import StationAnalyticsModal from '../../modals/StationAnalyticsModal.vue'
 
-import { useClientsStore, CLIENTS_UI_KEY } from '../../stores/useClientsStore'
+import {
+  useClientsStore,
+  CLIENTS_UI_KEY,
+  CLIENT_CONTRACT_TERMS_OPTIONS,
+  parseClientContractTerms,
+  evaluateClientContractStatus
+} from '../../stores/useClientsStore'
 import { useStationsStore } from '../../stores/useStationsStore'
 import { useMapStore } from '../../stores/useMapStore'
 import { useTicketsStore } from '../../stores/useTicketsStore'
@@ -422,6 +467,21 @@ const {
 
 const activeModule = ref('companies') // 'companies' | 'private' | 'all'
 const sortMode = ref('NAME_ASC')
+const contractFilter = ref('ALL')
+
+const matchesContractFilter = (c) => {
+  const f = contractFilter.value
+  if (!f || f === 'ALL') return true
+  const terms = parseClientContractTerms(c.contract_terms)
+  if (['OPERATOR', 'DZIERZAWA', 'OFERTA', 'UMOWA_SLA'].includes(f)) {
+    return terms.includes(f)
+  }
+  const st = evaluateClientContractStatus(c)
+  if (f === 'EXPIRING') return st.state === 'EXPIRING_SOON'
+  if (f === 'EXPIRED') return st.state === 'EXPIRED'
+  if (f === 'INDEFINITE') return st.state === 'INDEFINITE'
+  return true
+}
 
 const mobileSearchText = computed({
   get: () => store.searchQueriesMain?.[0]?.text || '',
@@ -672,19 +732,31 @@ const evaluateClientTab = (c, tab) => {
   return true
 }
 
+const getContractTermsHumanText = (c) => {
+  const ids = parseClientContractTerms(c.contract_terms)
+  const labels = ids.map(id => CLIENT_CONTRACT_TERMS_OPTIONS.find(o => o.id === id)?.label || id)
+  const st = evaluateClientContractStatus(c)
+  return `${labels.join(' ')} ${st.fullLabel || ''}`
+}
+
 const matchesMainSearchQueries = (c) => {
   const validSearch = store.searchQueriesMain.filter(q => q.text.trim() !== '')
   if (validSearch.length === 0) return true
   const cStations = getClientStationsFast(c)
   const rawNip = String(c.nip || '')
   const normNip = rawNip.replace(/[\s-]+/g, '').toLowerCase()
-  const extraHay = `${rawNip} ${normNip} ${c.address || ''} ${c.city || ''} ${c.notes || ''}`.toLowerCase()
+  const contractHay = getContractTermsHumanText(c).toLowerCase()
+  const extraHay = `${c.custom_name || ''} ${rawNip} ${normNip} ${c.address || ''} ${c.city || ''} ${c.notes || ''} ${contractHay}`.toLowerCase()
 
   const evalSingle = (qText) => {
     const qLow = qText.trim().toLowerCase()
     if (qLow.startsWith('nip:')) {
       const needle = qLow.slice(4).replace(/[\s-]+/g, '').trim()
       return !needle || normNip.includes(needle)
+    }
+    if (qLow.startsWith('umowa:') || qLow.startsWith('warunki:')) {
+      const needle = qLow.split(':').slice(1).join(':').trim()
+      return !needle || contractHay.includes(needle)
     }
     const qNoDashes = qLow.replace(/[\s-]+/g, '')
     return (
@@ -707,7 +779,7 @@ const matchesMainSearchQueries = (c) => {
 const tabCounts = computed(() => {
   const counts = {}
   if (!store.kpiTabs || !Array.isArray(store.kpiTabs)) return counts
-  const searchFilteredBase = moduleFilteredBaseClients.value.filter(matchesMainSearchQueries)
+  const searchFilteredBase = moduleFilteredBaseClients.value.filter(c => matchesContractFilter(c) && matchesMainSearchQueries(c))
 
   store.kpiTabs.forEach(tab => {
     if (!tab || !tab.id) return
@@ -716,8 +788,15 @@ const tabCounts = computed(() => {
   return counts
 })
 
+const getContractEndSortWeight = (c) => {
+  const st = evaluateClientContractStatus(c)
+  if (st.untilIso) return st.untilIso
+  if (st.isIndefinite) return '9998-12-31'
+  return '9999-12-31'
+}
+
 const filteredClients = computed(() => {
-  let base = [...moduleFilteredBaseClients.value]
+  let base = moduleFilteredBaseClients.value.filter(matchesContractFilter)
   const activeTabsIds = store.activeTabs || ['ALL']
 
   if (!activeTabsIds.includes('ALL')) {
@@ -740,6 +819,10 @@ const filteredClients = computed(() => {
     } else if (sortMode.value === 'OFFERS_DESC') {
       const diffOff = getClientOfferTotal(b) - getClientOfferTotal(a)
       if (diffOff !== 0) return diffOff
+    } else if (sortMode.value === 'CONTRACT_END_ASC') {
+      const wA = getContractEndSortWeight(a)
+      const wB = getContractEndSortWeight(b)
+      if (wA !== wB) return wA.localeCompare(wB)
     }
     return String(a.name || '').localeCompare(String(b.name || ''), 'pl')
   })
@@ -768,6 +851,7 @@ const loadClientsUiConfig = () => {
     const saved = JSON.parse(localStorage.getItem(CLIENTS_UI_KEY) || '{}') || {}
     if (saved.active_module) activeModule.value = saved.active_module
     if (saved.sort_mode) sortMode.value = saved.sort_mode
+    if (saved.contract_filter) contractFilter.value = saved.contract_filter
     if (Array.isArray(saved.active_tabs) && saved.active_tabs.length > 0) store.activeTabs = saved.active_tabs
     if (Array.isArray(saved.expanded_ids)) store.expandedIds = saved.expanded_ids
     store.loadTabsConfiguration()
@@ -777,7 +861,8 @@ const loadClientsUiConfig = () => {
 const persistClientsUiConfig = () => {
   store.saveTabsConfiguration({
     active_module: activeModule.value,
-    sort_mode: sortMode.value
+    sort_mode: sortMode.value,
+    contract_filter: contractFilter.value
   })
 }
 

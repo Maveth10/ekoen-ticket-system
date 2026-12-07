@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import { useAuthStore } from './useAuthStore'
 import { useSettingsStore } from './useSettingsStore'
 import { useTicketsStore } from './useTicketsStore'
+import { useGroupTicketsStore } from './useGroupTicketsStore'
 import { useScheduleStore } from './useScheduleStore'
 import { useStationsStore } from './useStationsStore'
 import { enqueueSyncTask, isChannelBusy } from '../composables/useModalIntelligence'
@@ -420,6 +421,16 @@ export const useOffersStore = defineStore('offers', () => {
         ;[t.id, t.ticket_code, t.ekoen_code, t.ticket_number]
           .filter(Boolean)
           .forEach(k => reportsByTicket.set(String(k).replace(/^#/, '').trim().toLowerCase(), repUrl))
+      })
+
+      const gtStore = useGroupTicketsStore()
+      ;(gtStore.groups || []).forEach(g => {
+        const gCodeLow = String(g.gt_number || '').trim().toLowerCase()
+        ;(g.items || []).forEach(it => {
+          if (!it?.report_url) return
+          if (it.item_code) reportsByTicket.set(String(it.item_code).toLowerCase(), it.report_url)
+          if (gCodeLow && !reportsByTicket.has(gCodeLow)) reportsByTicket.set(gCodeLow, it.report_url)
+        })
       })
     } catch (_) {}
 
@@ -1319,21 +1330,57 @@ export const useOffersStore = defineStore('offers', () => {
     isSaving.value = true
     try {
       const target = offers.value.find(o => o.id === offerId || o.id === resolveOfferId(offerId))
+      const gtStore = useGroupTicketsStore()
+
       if (!isGasEnv()) {
         if (!target) return { success: false, error: 'Nie znaleziono oferty.' }
+        const pairs = extractOfferStationsPairs(target)
+        if (pairs.length > 1) {
+          const gtRes = await gtStore.createGroupAction({
+            title: target.project_name || `Realizacja oferty ${target.offer_number !== '-' ? target.offer_number : target.client_name}`,
+            action_type: 'OFERTA',
+            client_name: target.client_name || 'EKOEN',
+            description: target.description || '',
+            notes: target.internal_notes || '',
+            stations: pairs.map((p, idx) => ({
+              station_qp: p.qp || `OBIEKT-${idx + 1}`,
+              city: p.location || '',
+              model: p.model || ''
+            }))
+          })
+          const gtCode = gtRes?.group?.gt_number || 'GT-001'
+          target.ticket_ids = [target.ticket_ids, gtCode].filter(Boolean).join(', ')
+          target.ticket_module = 'gt'
+          if (target.status_exec === 'OCZEKUJE') target.status_exec = 'W TOKU'
+          persistDevCache()
+          return { success: true, isGroupTicket: true, ticketNumber: gtCode, gtNumber: gtCode, message: `Utworzono Akcję Grupową ${gtCode} (${pairs.length} stacji)!` }
+        }
         const rawFirstQp = cleanInlineStationLine(String(target.station_qp || '').split(/[\n,;]+/)[0]).toUpperCase()
         const validPrefix = /^(?:QP|ST)-\d+/.test(rawFirstQp) ? rawFirstQp.split('-').slice(0, 2).join('-') : 'BEZ-QP'
         const fakeCode = `${validPrefix}-001`
         target.ticket_ids = [target.ticket_ids, fakeCode].filter(Boolean).join(', ')
+        if (target.status_exec === 'OCZEKUJE') target.status_exec = 'W TOKU'
         persistDevCache()
-        return { success: true, ticketNumber: fakeCode, message: `Przypisano zgłoszenie ${fakeCode}` }
+        return { success: true, isGroupTicket: false, ticketNumber: fakeCode, message: `Przypisano zlecenie ${fakeCode}` }
       }
 
       activeWriteJobs++
       try {
         const res = await enqueueSyncTask('offers', () => runGas('sendOfferToTickets', resolveOfferId(offerId)))
         if (res?.success && res.ticketNumber && target) {
-          target.ticket_ids = [target.ticket_ids, res.ticketNumber].filter(Boolean).join(', ')
+          const existingTokens = String(target.ticket_ids || '').split(/[,;\s]+/).map(s => s.trim()).filter(Boolean)
+          if (!existingTokens.some(t => t.toLowerCase() === String(res.ticketNumber).toLowerCase())) {
+            existingTokens.push(res.ticketNumber)
+          }
+          target.ticket_ids = existingTokens.join(', ')
+          if (target.status_exec === 'OCZEKUJE') target.status_exec = 'W TOKU'
+          if (res.isGroupTicket) {
+            target.ticket_module = 'gt'
+            if (res.group && !gtStore.groups.some(g => g.id === res.group.id || g.gt_number === res.group.gt_number)) {
+              gtStore.groups.unshift(res.group)
+            }
+            gtStore.fetchGroupTickets(true)
+          }
           persistProdSnapshot()
         }
         return res
@@ -1346,6 +1393,86 @@ export const useOffersStore = defineStore('offers', () => {
     } finally {
       isSaving.value = false
     }
+  }
+
+  // Dwukierunkowe podpinanie / odpinanie istniejącej oferty do zgłoszenia / zlecenia / akcji GT (0 ms UI)
+  const linkTicketToOffer = async ({
+    offerId,
+    ticketCode,
+    ticketModule = 'ekoen',
+    mode = 'LINK',
+    stationQp = '',
+    stationLocation = ''
+  } = {}) => {
+    const cleanCode = String(ticketCode || '').replace(/^#/, '').trim()
+    if (!offerId || !cleanCode) {
+      return { success: false, error: 'Brak oferty lub numeru zgłoszenia.' }
+    }
+
+    const resolvedId = resolveOfferId(offerId)
+    const target = offers.value.find(o => o.id === offerId || o.id === resolvedId)
+    if (!target) return { success: false, error: 'Nie znaleziono oferty.' }
+
+    const prevCopy = JSON.parse(JSON.stringify(target))
+    const curTokens = String(target.ticket_ids || '')
+      .split(/[,;\s]+/)
+      .map(s => s.replace(/^#/, '').trim())
+      .filter(Boolean)
+
+    const isUnlink = String(mode || 'LINK').toUpperCase() === 'UNLINK'
+    const needleLow = cleanCode.toLowerCase()
+    let nextTokens = []
+
+    if (isUnlink) {
+      nextTokens = curTokens.filter(t => t.toLowerCase() !== needleLow)
+    } else {
+      nextTokens = [...curTokens]
+      if (!nextTokens.some(t => t.toLowerCase() === needleLow)) {
+        nextTokens.push(cleanCode)
+      }
+    }
+
+    writeVersion++
+    target.ticket_ids = nextTokens.join(', ')
+    if (!isUnlink) {
+      if (!target.ticket_module && ticketModule) target.ticket_module = ticketModule
+      const cleanQpIn = cleanInlineStationLine(stationQp)
+      const cleanLocIn = cleanInlineStationLine(stationLocation)
+      if (cleanQpIn && !cleanInlineStationLine(target.station_qp)) {
+        target.station_qp = cleanQpIn
+        if (cleanLocIn && !cleanInlineStationLine(target.station_location)) {
+          target.station_location = cleanLocIn
+        }
+      }
+    }
+    target.updated_at = new Date().toISOString()
+    persistProdSnapshot()
+
+    if (!isGasEnv()) {
+      persistDevCache()
+      return { success: true, ticket_ids: target.ticket_ids }
+    }
+
+    activeWriteJobs++
+    enqueueSyncTask('offers', () => runGas('linkOfferWithTicketRecord', {
+      offerId: resolvedId,
+      ticketCode: cleanCode,
+      ticketModule,
+      mode: isUnlink ? 'UNLINK' : 'LINK',
+      stationQp,
+      stationLocation
+    }), {
+      onRollback: () => {
+        writeVersion++
+        Object.assign(target, prevCopy)
+        persistProdSnapshot()
+      }
+    }).finally(() => {
+      activeWriteJobs = Math.max(0, activeWriteJobs - 1)
+      scheduleSilentReconcile()
+    })
+
+    return { success: true, ticket_ids: target.ticket_ids }
   }
 
   const getOffersForTicket = (ticketIdOrList) => {
@@ -1616,6 +1743,7 @@ export const useOffersStore = defineStore('offers', () => {
     deleteCatalogItem,
     mergeOfferIntoExisting,
     sendOfferToTickets,
+    linkTicketToOffer,
     fetchOfferCaseFolder,
     uploadFileToOfferFolder,
     previewPdf,

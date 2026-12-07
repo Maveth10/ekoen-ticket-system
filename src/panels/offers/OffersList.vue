@@ -163,8 +163,8 @@
                 </template>
               </div>
 
-              <!-- Powiązane zgłoszenia -->
-              <div v-if="o.ticket_ids" class="flex flex-wrap gap-1">
+              <!-- Powiązane zgłoszenia + przycisk podpinania istniejących -->
+              <div v-if="o.ticket_ids || (auth.offerPermissions.canEdit && o.status_offer !== 'ANULOWANE')" class="flex flex-wrap items-center gap-1">
                 <button
                   v-for="tid in splitTokens(o.ticket_ids)"
                   :key="'mtid_' + tid"
@@ -176,6 +176,15 @@
                 >
                   <span>#{{ tid }}</span>
                   <span class="text-[9px] opacity-75">↗</span>
+                </button>
+                <button
+                  v-if="auth.offerPermissions.canEdit && o.status_offer !== 'ANULOWANE'"
+                  type="button"
+                  @click.stop="openLinkTicketModal(o)"
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-dashed text-[9.5px] font-black uppercase cursor-pointer"
+                  :class="isDark ? 'border-slate-700 text-slate-300 hover:border-[var(--acc)]' : 'border-slate-300 text-slate-600 hover:border-[var(--acc)]'"
+                >
+                  <span>🔗 {{ o.ticket_ids ? 'Zarządzaj' : 'Podepnij zgłosz.' }}</span>
                 </button>
               </div>
 
@@ -775,7 +784,7 @@
 
                     <!-- 5. Zgłoszenia / Grafik / Raporty -->
                     <template v-else-if="col.id === 'relations'">
-                      <div v-if="o.ticket_ids" class="flex flex-wrap gap-1 mb-1.5">
+                      <div v-if="o.ticket_ids" class="flex flex-wrap items-center gap-1 mb-1.5">
                         <button
                           v-for="tid in splitTokens(o.ticket_ids)"
                           :key="tid"
@@ -789,18 +798,41 @@
                           <span>#{{ tid }}</span>
                           <span class="text-[9px] opacity-75">↗</span>
                         </button>
+                        <button
+                          v-if="auth.offerPermissions.canEdit && o.status_offer !== 'ANULOWANE'"
+                          type="button"
+                          @click.stop="openLinkTicketModal(o)"
+                          class="w-6 h-[22px] rounded-md border flex items-center justify-center text-slate-400 hover:text-[var(--acc)] hover:border-[var(--acc)] transition-colors cursor-pointer"
+                          :class="isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'"
+                          title="Podepnij kolejne lub odepnij zgłoszenie / akcję GT"
+                        >
+                          <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                        </button>
                       </div>
-                      <button
+                      <div
                         v-else-if="auth.offerPermissions.canEdit && o.status_offer !== 'ANULOWANE'"
-                        type="button"
-                        :disabled="sendingTicketOfferId === o.id"
-                        @click.stop="$emit('send-to-tickets', o)"
-                        class="w-full mb-1.5 px-2 py-1 rounded-lg border border-sky-400/50 bg-sky-500/15 hover:bg-sky-600 hover:text-white text-[9.5px] font-black uppercase tracking-wider transition-all cursor-pointer disabled:opacity-50 truncate"
-                        :class="isDark ? 'text-sky-300' : 'text-sky-800'"
-                        title="Przekaż ofertę do realizacji — utworzy zlecenie (QP-XXX-001 lub BEZ-QP-001) w Zgłoszeniach i Harmonogramie"
+                        class="flex items-center gap-1 mb-1.5"
                       >
-                        {{ sendingTicketOfferId === o.id ? 'Tworzenie...' : '+ Utwórz zlecenie' }}
-                      </button>
+                        <button
+                          type="button"
+                          :disabled="sendingTicketOfferId === o.id"
+                          @click.stop="$emit('send-to-tickets', o)"
+                          class="flex-1 min-w-0 px-2 py-1 rounded-lg border border-sky-400/50 bg-sky-500/15 hover:bg-sky-600 hover:text-white text-[9.5px] font-black uppercase tracking-wider transition-all cursor-pointer disabled:opacity-50 truncate"
+                          :class="isDark ? 'text-sky-300' : 'text-sky-800'"
+                          title="Przekaż ofertę do realizacji — utworzy zlecenie (lub Akcję Grupową GT-XXX dla wielu stacji)"
+                        >
+                          {{ sendingTicketOfferId === o.id ? 'Tworzenie...' : '+ Zlecenie' }}
+                        </button>
+                        <button
+                          type="button"
+                          @click.stop="openLinkTicketModal(o)"
+                          class="px-2 py-1 rounded-lg border text-[9.5px] font-black uppercase tracking-wider transition-colors cursor-pointer shrink-0 hover:border-[var(--acc)] hover:text-[var(--acc)]"
+                          :class="isDark ? 'border-slate-700 bg-slate-900 text-slate-300' : 'border-slate-200 bg-white text-slate-600'"
+                          title="Podepnij już istniejące zgłoszenie / zlecenie / akcję GT do tej oferty"
+                        >
+                          🔗
+                        </button>
+                      </div>
 
                       <div v-if="o.scheduledVisits && o.scheduledVisits.length > 0" class="flex flex-col gap-1">
                         <div
@@ -1497,6 +1529,147 @@
       </div>
     </Teleport>
 
+    <!-- MODAL PODPINANIA / ODPINANIA ISTNIEJĄCYCH ZGŁOSZEŃ / ZLECEŃ / AKCJI GT DO OFERTY -->
+    <Teleport to="body">
+      <div
+        v-if="showLinkTicketModal"
+        :style="accentCssVars"
+        @click.self="showLinkTicketModal = false"
+        class="fixed inset-0 z-[36320] bg-slate-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 font-sans animate-fadeIn"
+      >
+        <div
+          class="rounded-t-3xl sm:rounded-3xl shadow-2xl border w-full max-w-xl max-h-[88dvh] flex flex-col overflow-hidden"
+          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+        >
+          <div
+            class="px-5 py-3.5 border-b flex items-center justify-between gap-3 shrink-0"
+            :class="isDark ? 'bg-slate-950 border-slate-800' : 'bg-slate-50 border-slate-200'"
+          >
+            <div class="min-w-0">
+              <h3 class="text-xs sm:text-sm font-black uppercase tracking-wider truncate">
+                Powiązanie Zgłoszeń z Ofertą
+                <span class="font-mono text-[var(--acc)]">
+                  {{ linkTargetOffer?.offer_number && linkTargetOffer.offer_number !== '-' ? linkTargetOffer.offer_number : 'Szkic' }}
+                </span>
+              </h3>
+              <p class="text-[10.5px] font-semibold text-slate-400 truncate mt-0.5">
+                {{ [linkTargetOffer?.client_name, linkTargetOffer?.station_qp ? String(linkTargetOffer.station_qp).replace(/\n+/g, ', ') : ''].filter(Boolean).join(' • ') }}
+              </p>
+            </div>
+            <button
+              type="button"
+              @click="showLinkTicketModal = false"
+              class="w-8 h-8 rounded-xl border flex items-center justify-center text-slate-400 hover:text-rose-500 cursor-pointer shrink-0"
+              :class="isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-white'"
+            >✕</button>
+          </div>
+
+          <div class="p-4 sm:p-5 overflow-y-auto offers-list-scrollbar space-y-4 flex-1 min-h-0">
+            <!-- Aktualnie przypisane zgłoszenia -->
+            <div v-if="splitTokens(linkTargetOffer?.ticket_ids).length > 0" class="space-y-1.5">
+              <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                Aktualnie przypisane ({{ splitTokens(linkTargetOffer?.ticket_ids).length }})
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <div
+                  v-for="tok in splitTokens(linkTargetOffer?.ticket_ids)"
+                  :key="'ol_lnk_' + tok"
+                  class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-mono font-black"
+                  :class="isDark ? 'bg-sky-500/15 border-sky-500/35 text-sky-200' : 'bg-sky-50 border-sky-200 text-sky-900'"
+                >
+                  <span>#{{ tok }}</span>
+                  <button
+                    type="button"
+                    @click="handleUnlinkTicketFromOffer(tok)"
+                    class="px-1.5 py-0.2 rounded bg-rose-500/15 hover:bg-rose-600 text-rose-500 hover:text-white text-[9.5px] font-sans font-black uppercase cursor-pointer transition-colors"
+                  >
+                    Odepnij
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Wyszukiwanie i podpinanie istniejących zgłoszeń / zleceń / akcji GT -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <label class="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                  Wybierz istniejące zgłoszenie / zlecenie / akcję GT
+                </label>
+                <button
+                  type="button"
+                  @click="showLinkTicketModal = false; $emit('send-to-tickets', linkTargetOffer)"
+                  class="text-[10px] font-black uppercase tracking-wider text-[var(--acc)] hover:underline cursor-pointer"
+                >
+                  + Lub utwórz nowe z oferty
+                </button>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <input
+                  v-model="linkTicketSearchQuery"
+                  type="search"
+                  placeholder="Szukaj po #ID, QP-XXX-001, GT-001, kliencie lub tytule..."
+                  class="flex-1 h-9 px-3.5 rounded-xl border text-xs font-bold focus:outline-none focus:border-[var(--acc)]"
+                  :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-slate-50 border-slate-200 text-slate-800'"
+                />
+                <button
+                  v-if="canManualLinkTypedCode"
+                  type="button"
+                  @click="handleLinkTicketCandidate({ code: linkTicketSearchQuery.trim().replace(/^#/, ''), module: 'ekoen' })"
+                  class="h-9 px-3 rounded-xl bg-[var(--acc)] text-white text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer"
+                >
+                  Podepnij #{{ linkTicketSearchQuery.trim().replace(/^#/, '') }}
+                </button>
+              </div>
+
+              <div
+                class="max-h-64 overflow-y-auto offers-list-scrollbar divide-y rounded-xl border"
+                :class="isDark ? 'border-slate-800 divide-slate-800 bg-[#0b1120]/60' : 'border-slate-200 divide-slate-100 bg-slate-50/50'"
+              >
+                <div v-if="candidateTicketsForOffer.length === 0" class="p-6 text-center text-xs font-bold text-slate-400">
+                  Brak pasujących zgłoszeń do podpięcia. Możesz wpisać numer ręcznie powyżej.
+                </div>
+
+                <div
+                  v-for="cand in candidateTicketsForOffer"
+                  :key="'t_cand_' + cand.code"
+                  class="px-3 py-2.5 flex items-center justify-between gap-2.5 transition-colors"
+                  :class="isDark ? 'hover:bg-slate-800/70' : 'hover:bg-white'"
+                >
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-xs font-mono font-black" :class="isDark ? 'text-white' : 'text-slate-900'">#{{ cand.code }}</span>
+                      <span v-if="cand.isGt" class="px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
+                        AKCJA GT
+                      </span>
+                      <span v-if="cand.matchesQp" class="px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
+                        Zgodna stacja
+                      </span>
+                      <span v-else-if="cand.matchesClient" class="px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase bg-sky-500/15 text-sky-500 border border-sky-500/30">
+                        Ten sam klient
+                      </span>
+                      <span v-if="cand.qp" class="text-[10.5px] font-mono font-bold text-[var(--acc)]">{{ cand.qp }}</span>
+                    </div>
+                    <div class="text-[10.5px] text-slate-400 truncate mt-0.5">
+                      {{ [cand.clientName, cand.title || cand.location].filter(Boolean).join(' • ') }}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    @click="handleLinkTicketCandidate(cand)"
+                    class="px-3 py-1.5 rounded-xl bg-[var(--acc)] hover:brightness-95 text-white text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer transition-all"
+                  >
+                    Podepnij
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
   </div>
 </template>
 
@@ -1504,6 +1677,8 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useOffersStore } from '../../stores/useOffersStore'
 import { useAuthStore } from '../../stores/useAuthStore'
+import { useTicketsStore } from '../../stores/useTicketsStore'
+import { useGroupTicketsStore } from '../../stores/useGroupTicketsStore'
 import { useModalIntelligence } from '../../composables/useModalIntelligence'
 import { formatOfferDatePl } from '../../composables/offerVersioning'
 
@@ -1534,7 +1709,113 @@ const emit = defineEmits([
 
 const store = useOffersStore()
 const auth = useAuthStore()
-const { isDark, accentCssVars, ensureReferenceData, chargerModelSuggestions, findStationByQp, suggestStations } = useModalIntelligence()
+const ticketsStore = useTicketsStore()
+const gtStore = useGroupTicketsStore()
+const {
+  isDark,
+  accentCssVars,
+  ensureReferenceData,
+  chargerModelSuggestions,
+  findStationByQp,
+  suggestStations,
+  suggestTickets,
+  unifiedTickets
+} = useModalIntelligence()
+
+const showLinkTicketModal = ref(false)
+const linkTargetOffer = ref(null)
+const linkTicketSearchQuery = ref('')
+
+const openLinkTicketModal = (offer) => {
+  ensureReferenceData()
+  ticketsStore.ensureAllTicketPoolsLoaded?.()
+  if (!gtStore.hasLoaded) gtStore.fetchGroupTickets(true)
+  linkTargetOffer.value = offer
+  linkTicketSearchQuery.value = ''
+  showLinkTicketModal.value = true
+}
+
+const canManualLinkTypedCode = computed(() => {
+  const clean = linkTicketSearchQuery.value.trim().replace(/^#/, '')
+  if (clean.length < 2 || /\s/.test(clean)) return false
+  const already = splitTokens(linkTargetOffer.value?.ticket_ids).map(s => s.toLowerCase())
+  return !already.includes(clean.toLowerCase())
+})
+
+const candidateTicketsForOffer = computed(() => {
+  if (!showLinkTicketModal.value || !linkTargetOffer.value) return []
+  const off = linkTargetOffer.value
+  const alreadySet = new Set(splitTokens(off.ticket_ids).map(t => t.toLowerCase()))
+  const qRaw = linkTicketSearchQuery.value.trim()
+  const qLow = qRaw.replace(/^#/, '').toLowerCase()
+
+  const offQps = getStationPairs(off).map(p => String(p.qp || '').toLowerCase()).filter(Boolean)
+  const offClientLow = String(off.client_name || '').trim().toLowerCase()
+
+  const poolMap = new Map()
+  const pushCand = (item) => {
+    const code = String(item?.code || '').replace(/^#/, '').trim()
+    if (!code || alreadySet.has(code.toLowerCase()) || poolMap.has(code.toLowerCase())) return
+    const itemQpLow = String(item.qp || '').toLowerCase()
+    const itemClientLow = String(item.clientName || '').trim().toLowerCase()
+    const matchesQp = Boolean(itemQpLow && offQps.some(oq => itemQpLow.includes(oq) || oq.includes(itemQpLow)))
+    const matchesClient = Boolean(offClientLow && offClientLow !== 'ekoen' && itemClientLow && itemClientLow === offClientLow)
+    if (qLow) {
+      const hay = `${code} ${item.qp || ''} ${item.clientName || ''} ${item.title || ''} ${item.location || ''}`.toLowerCase()
+      if (!hay.includes(qLow)) return
+    }
+    poolMap.set(code.toLowerCase(), { ...item, code, matchesQp, matchesClient })
+  }
+
+  ;(gtStore.groups || []).forEach(g => {
+    if (!g?.gt_number) return
+    const gtQps = (g.items || []).map(i => i.station_qp).filter(Boolean).slice(0, 4).join(', ')
+    pushCand({
+      code: g.gt_number,
+      isGt: true,
+      module: 'gt',
+      qp: gtQps || `${(g.items || []).length} stacji`,
+      clientName: g.client_name || '',
+      title: g.title || '',
+      location: ''
+    })
+  })
+
+  ;(suggestTickets(qRaw, offQps[0] || '', 25) || []).forEach(tk => pushCand(tk))
+  ;(unifiedTickets.value?.list || []).slice(0, 80).forEach(tk => pushCand(tk))
+
+  return Array.from(poolMap.values())
+    .sort((a, b) => {
+      if (a.matchesQp !== b.matchesQp) return a.matchesQp ? -1 : 1
+      if (a.matchesClient !== b.matchesClient) return a.matchesClient ? -1 : 1
+      return String(b.code).localeCompare(String(a.code), 'pl', { numeric: true })
+    })
+    .slice(0, 35)
+})
+
+const handleLinkTicketCandidate = async (cand) => {
+  if (!linkTargetOffer.value || !cand?.code) return
+  await store.linkTicketToOffer({
+    offerId: linkTargetOffer.value.id,
+    ticketCode: cand.code,
+    ticketModule: cand.isGt ? 'gt' : (cand.module || 'ekoen'),
+    mode: 'LINK',
+    stationQp: !cand.isGt ? (cand.qp || '') : '',
+    stationLocation: cand.location || ''
+  })
+  linkTicketSearchQuery.value = ''
+  emit('notify', `Podpięto #${cand.code} do oferty!`)
+}
+
+const handleUnlinkTicketFromOffer = async (tok) => {
+  if (!linkTargetOffer.value || !tok) return
+  await store.linkTicketToOffer({
+    offerId: linkTargetOffer.value.id,
+    ticketCode: tok,
+    mode: 'UNLINK'
+  })
+  emit('notify', `Odpięto #${tok} od oferty.`)
+}
 
 const isDocsColVisible = computed(() =>
   (props.visibleColumns || []).some(c => c.id === 'docs')
@@ -1708,9 +1989,10 @@ const submitAssignQp = async () => {
   if (!assignTargetOffer.value || !assignQpForm.value.qp.trim()) return
   const target = assignTargetOffer.value
   const scType = assignQpForm.value.scopeType
+  const rawQpTrim = assignQpForm.value.qp.trim()
   const primaryTxt = scType === 'STATION'
-    ? assignQpForm.value.qp.trim().toUpperCase()
-    : assignQpForm.value.qp.trim()
+    ? (/^\d{3,6}$/.test(rawQpTrim) ? `QP-${rawQpTrim}` : rawQpTrim.toUpperCase())
+    : rawQpTrim
   const locTxt = assignQpForm.value.location.trim()
   showAssignQpModal.value = false
 

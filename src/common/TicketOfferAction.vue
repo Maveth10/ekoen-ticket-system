@@ -55,6 +55,19 @@
       </a>
 
       <button
+        v-if="auth.offerPermissions.canEdit"
+        type="button"
+        @click.stop="openLinkOfferModal"
+        class="w-6 h-[26px] rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+        :class="isDark
+          ? 'border-slate-700 bg-slate-800/80 text-slate-300 hover:border-[var(--toa-accent)] hover:text-[var(--toa-accent)]'
+          : 'border-slate-200 bg-white text-slate-600 hover:border-[var(--toa-accent)] hover:text-[var(--toa-accent)]'"
+        title="Zarządzaj powiązaniem ofert (podepnij inną lub odepnij)"
+      >
+        <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+      </button>
+
+      <button
         v-if="auth.offerPermissions.canViewPanel"
         type="button"
         @click.stop="handleJumpToOfferClick(primaryOffer)"
@@ -66,31 +79,59 @@
       </button>
     </div>
 
-    <button
-      v-else-if="auth.offerPermissions.canGeneratePdf"
-      type="button"
-      @click.stop="handleCreateOfferInPanel"
-      class="toa-create-btn w-full rounded-xl px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-widest border border-dashed transition-colors cursor-pointer text-center truncate"
-      :class="isDark
-        ? 'border-slate-700 text-slate-400 bg-slate-800/50'
-        : 'border-slate-300 text-slate-400 bg-white/70'"
-      title="Otwórz Kreator Oferty PDF z danymi tego zgłoszenia"
-    >
-      + Przygotuj ofertę
-    </button>
+    <div v-else-if="auth.offerPermissions.canGeneratePdf" class="flex items-center gap-1 w-full">
+      <button
+        type="button"
+        @click.stop="handleCreateOfferInPanel"
+        class="toa-create-btn flex-1 min-w-0 rounded-xl px-2 py-1 text-[9px] font-extrabold uppercase tracking-widest border border-dashed transition-colors cursor-pointer text-center truncate"
+        :class="isDark
+          ? 'border-slate-700 text-slate-400 bg-slate-800/50'
+          : 'border-slate-300 text-slate-400 bg-white/70'"
+        title="Otwórz Kreator Oferty PDF z danymi tego zgłoszenia"
+      >
+        + Przygotuj ofertę
+      </button>
 
-    <button
-      v-else-if="auth.offerPermissions.canRequestFromTicket"
-      type="button"
-      @click.stop="openRequestModal"
-      class="w-full rounded-xl px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-widest border border-dashed transition-colors cursor-pointer text-center truncate"
-      :class="isDark
-        ? 'border-slate-700 text-slate-400 bg-slate-800/50 hover:border-violet-400/70 hover:text-violet-300 hover:bg-violet-500/15'
-        : 'border-slate-300 text-slate-500 bg-white/70 hover:border-violet-400 hover:text-violet-700 hover:bg-violet-50/50'"
-      title="Wyślij prośbę o wycenę do biura (zapisuje w sys_offers)"
-    >
-      + Poproś o ofertę
-    </button>
+      <button
+        v-if="auth.offerPermissions.canEdit"
+        type="button"
+        @click.stop="openLinkOfferModal"
+        class="toa-create-btn w-7 h-[25px] rounded-xl border border-dashed flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+        :class="isDark
+          ? 'border-slate-700 text-slate-400 bg-slate-800/50'
+          : 'border-slate-300 text-slate-500 bg-white/70'"
+        title="Podepnij już istniejącą ofertę OES / szkic do tego zgłoszenia"
+      >
+        <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+      </button>
+    </div>
+
+    <div v-else-if="auth.offerPermissions.canRequestFromTicket" class="flex items-center gap-1 w-full">
+      <button
+        type="button"
+        @click.stop="openRequestModal"
+        class="flex-1 min-w-0 rounded-xl px-2 py-1 text-[9px] font-extrabold uppercase tracking-widest border border-dashed transition-colors cursor-pointer text-center truncate"
+        :class="isDark
+          ? 'border-slate-700 text-slate-400 bg-slate-800/50 hover:border-violet-400/70 hover:text-violet-300 hover:bg-violet-500/15'
+          : 'border-slate-300 text-slate-500 bg-white/70 hover:border-violet-400 hover:text-violet-700 hover:bg-violet-50/50'"
+        title="Wyślij prośbę o wycenę do biura (zapisuje w sys_offers)"
+      >
+        + Poproś o ofertę
+      </button>
+
+      <button
+        v-if="auth.offerPermissions.canEdit"
+        type="button"
+        @click.stop="openLinkOfferModal"
+        class="w-7 h-[25px] rounded-xl border border-dashed flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+        :class="isDark
+          ? 'border-slate-700 text-slate-400 bg-slate-800/50 hover:text-white'
+          : 'border-slate-300 text-slate-500 bg-white/70 hover:text-slate-800'"
+        title="Podepnij istniejącą ofertę"
+      >
+        <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+      </button>
+    </div>
 
     <OfferRequestModal
       :show="showRequestModal"
@@ -101,6 +142,139 @@
       @close="showRequestModal = false"
       @submit="submitOfferRequest"
     />
+
+    <!-- MODAL PODPINANIA / ODPINANIA ISTNIEJĄCYCH OFERT DO ZGŁOSZENIA -->
+    <Teleport to="body">
+      <div
+        v-if="showLinkModal"
+        class="fixed inset-0 z-[37000] bg-slate-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 font-sans animate-fadeIn"
+        :style="accentVars"
+        @click.self="showLinkModal = false"
+      >
+        <div
+          class="rounded-t-3xl sm:rounded-3xl shadow-2xl border w-full max-w-xl max-h-[88dvh] flex flex-col overflow-hidden"
+          :class="isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'"
+          @click.stop
+        >
+          <div class="px-5 py-3.5 border-b flex items-center justify-between gap-3" :class="isDark ? 'bg-slate-950 border-slate-800' : 'bg-slate-50 border-slate-200'">
+            <div class="min-w-0">
+              <h3 class="text-xs font-black uppercase tracking-widest truncate">
+                Powiązanie Ofert ze Zgłoszeniem <span class="font-mono" :style="{ color: activeAccentHex }">#{{ normalizedMeta.primaryId }}</span>
+              </h3>
+              <p class="text-[10.5px] text-slate-400 font-semibold truncate mt-0.5">
+                {{ [normalizedMeta.qp, normalizedMeta.clientName, normalizedMeta.title].filter(Boolean).join(' • ') }}
+              </p>
+            </div>
+            <button type="button" @click="showLinkModal = false" class="w-8 h-8 rounded-xl border flex items-center justify-center text-slate-400 hover:text-rose-500 cursor-pointer" :class="isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-white'">✕</button>
+          </div>
+
+          <div class="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1 min-h-0">
+            <!-- Aktualnie podpięte oferty -->
+            <div v-if="linkedOffers.length > 0" class="space-y-1.5">
+              <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">Aktualnie przypisane do tego zgłoszenia ({{ linkedOffers.length }})</div>
+              <div
+                v-for="lo in linkedOffers"
+                :key="'linked_' + lo.id"
+                class="p-2.5 rounded-xl border flex items-center justify-between gap-2"
+                :class="isDark ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-emerald-50/70 border-emerald-200'"
+              >
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-xs font-mono font-black" :class="isDark ? 'text-emerald-300' : 'text-emerald-800'">
+                      {{ isPricedOffer(lo) ? lo.offer_number : 'SZKIC / WYCENA' }}
+                    </span>
+                    <span class="text-[10px] font-bold text-slate-400">{{ lo.status_offer }}</span>
+                    <span v-if="Number(lo.total_netto) > 0" class="text-[10.5px] font-mono font-black" :style="{ color: activeAccentHex }">{{ lo.amountStr }}</span>
+                  </div>
+                  <div class="text-[10.5px] text-slate-500 truncate">
+                    {{ [lo.client_name, lo.project_name || lo.description].filter(Boolean).join(' — ') }}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  @click="handleUnlinkOffer(lo)"
+                  class="px-2.5 py-1 rounded-lg border border-rose-500/40 bg-rose-500/10 hover:bg-rose-600 text-rose-500 hover:text-white text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer transition-colors"
+                >
+                  Odepnij
+                </button>
+              </div>
+            </div>
+
+            <!-- Szukajka istniejących ofert -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <label class="text-[10px] font-black uppercase tracking-widest text-slate-400">Podepnij istniejącą ofertę z rejestru</label>
+                <button
+                  v-if="auth.offerPermissions.canGeneratePdf"
+                  type="button"
+                  @click="showLinkModal = false; handleCreateOfferInPanel()"
+                  class="text-[10px] font-black uppercase tracking-wider hover:underline cursor-pointer"
+                  :style="{ color: activeAccentHex }"
+                >
+                  + Lub utwórz nową ofertę
+                </button>
+              </div>
+
+              <input
+                v-model="linkSearchQuery"
+                type="search"
+                placeholder="Szukaj po numerze OES, kliencie, QP, tytule lub kwocie..."
+                class="w-full h-9 px-3.5 rounded-xl border text-xs font-bold focus:outline-none"
+                :class="isDark ? 'bg-[#0b1120] border-slate-700 text-slate-100 placeholder:text-slate-500' : 'bg-slate-50 border-slate-200 text-slate-800'"
+              />
+
+              <div class="max-h-64 overflow-y-auto divide-y rounded-xl border" :class="isDark ? 'border-slate-800 divide-slate-800 bg-[#0b1120]/60' : 'border-slate-200 divide-slate-100 bg-slate-50/50'">
+                <div v-if="candidateOffersForLinking.length === 0" class="p-6 text-center text-xs font-bold text-slate-400">
+                  Brak pasujących ofert do podpięcia.
+                </div>
+
+                <div
+                  v-for="cand in candidateOffersForLinking"
+                  :key="'cand_' + cand.offer.id"
+                  class="px-3 py-2.5 flex items-center justify-between gap-2.5 transition-colors"
+                  :class="isDark ? 'hover:bg-slate-800/70' : 'hover:bg-white'"
+                >
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-xs font-mono font-black" :class="isDark ? 'text-white' : 'text-slate-900'">
+                        {{ isPricedOffer(cand.offer) ? cand.offer.offer_number : `Szkic (${cand.offer.offer_date || 'roboczy'})` }}
+                      </span>
+                      <span
+                        v-if="cand.matchesQp"
+                        class="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-emerald-500/15 text-emerald-500 border border-emerald-500/30"
+                      >
+                        Ta sama stacja {{ normalizedMeta.qp }}
+                      </span>
+                      <span
+                        v-else-if="cand.matchesClient"
+                        class="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-sky-500/15 text-sky-500 border border-sky-500/30"
+                      >
+                        Ten sam klient
+                      </span>
+                      <span v-if="Number(cand.offer.total_netto) > 0" class="text-[10.5px] font-mono font-bold" :style="{ color: activeAccentHex }">
+                        {{ cand.offer.amountStr }}
+                      </span>
+                    </div>
+                    <div class="text-[10.5px] text-slate-400 truncate mt-0.5">
+                      {{ [cand.offer.client_name, cand.offer.station_qp ? String(cand.offer.station_qp).replace(/\n+/g, ', ') : '', cand.offer.project_name || cand.offer.description].filter(Boolean).join(' • ') }}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    @click="handleLinkExistingOffer(cand.offer)"
+                    class="px-3 py-1.5 rounded-xl text-white text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer hover:brightness-95 transition-all"
+                    :style="{ backgroundColor: activeAccentHex }"
+                  >
+                    Podepnij
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -214,11 +388,13 @@ const normalizedMeta = vueComputed(() => {
   ].filter(Boolean)
 
   const qp = getShortQp(t.qp_id || t.station_id)
-  const clientName = String(t.client || t.contact_name || (isEkoen ? 'EKOEN' : '')).trim()
+  const clientName = String(t.client_name || t.client || t.contact_name || (isEkoen ? 'EKOEN' : '')).trim()
   const location = [t.city, t.address || t.street].filter(Boolean).join(', ').trim()
   const title = String(t.title || t.subject || '').trim()
   const eepOrder = isEkoen ? String(t.axon_ticket_id || '').trim() : String(t.ticket_code || '').trim()
-  const clientContact = [t.contact_person || t.contact_name, t.contact_email, t.contact_phone].filter(Boolean).join(', ')
+  const rawPerson = String(t.contact_person || t.contact_name || '').trim()
+  const cleanPerson = rawPerson && rawPerson.toLowerCase() !== clientName.toLowerCase() ? rawPerson : ''
+  const clientContact = [cleanPerson, t.contact_email, t.contact_phone].filter(Boolean).join(', ')
 
   const descParts = []
   if (t.description) descParts.push(String(t.description).trim())
@@ -477,6 +653,80 @@ const submitOfferRequest = async (formVals) => {
     }
   } finally {
     isSubmitting.value = false
+  }
+}
+
+const showLinkModal = ref(false)
+const linkSearchQuery = ref('')
+
+const openLinkOfferModal = async () => {
+  linkSearchQuery.value = ''
+  showLinkModal.value = true
+  if (offersStore.offers.length === 0) {
+    await offersStore.fetchOffersData(true)
+  }
+}
+
+const candidateOffersForLinking = vueComputed(() => {
+  const linkedIds = new Set(linkedOffers.value.map(o => String(o.id)))
+  const qLow = linkSearchQuery.value.trim().toLowerCase()
+  const myQpLow = String(normalizedMeta.value.qp || '').trim().toLowerCase()
+  const myClientLow = String(normalizedMeta.value.clientName || '').trim().toLowerCase()
+
+  return (offersStore.offers || [])
+    .filter(o => {
+      if (!o || linkedIds.has(String(o.id))) return false
+      if (String(o.status_offer || '').toUpperCase() === 'ANULOWANE') return false
+      if (!qLow) return true
+      const hay = `${o.offer_number || ''} ${o.client_name || ''} ${o.station_qp || ''} ${o.project_name || ''} ${o.description || ''} ${o.amountStr || ''}`.toLowerCase()
+      return hay.includes(qLow)
+    })
+    .map(o => {
+      const oQpLow = String(o.station_qp || '').toLowerCase()
+      const oClientLow = String(o.client_name || '').trim().toLowerCase()
+      const matchesQp = Boolean(myQpLow && myQpLow !== '-' && oQpLow.includes(myQpLow))
+      const matchesClient = Boolean(myClientLow && myClientLow !== 'ekoen' && oClientLow && oClientLow === myClientLow)
+      return { offer: o, matchesQp, matchesClient }
+    })
+    .sort((a, b) => {
+      if (a.matchesQp !== b.matchesQp) return a.matchesQp ? -1 : 1
+      if (a.matchesClient !== b.matchesClient) return a.matchesClient ? -1 : 1
+      return (Number(b.offer.seq_num) || 0) - (Number(a.offer.seq_num) || 0)
+    })
+    .slice(0, 35)
+})
+
+const handleLinkExistingOffer = async (offerObj) => {
+  if (!offerObj || !normalizedMeta.value.primaryId) return
+  await offersStore.linkTicketToOffer({
+    offerId: offerObj.id,
+    ticketCode: normalizedMeta.value.primaryId,
+    ticketModule: props.module,
+    mode: 'LINK',
+    stationQp: normalizedMeta.value.qp,
+    stationLocation: normalizedMeta.value.location
+  })
+  showLinkModal.value = false
+}
+
+const handleUnlinkOffer = async (offerObj) => {
+  if (!offerObj) return
+  for (const candId of normalizedMeta.value.matchIds) {
+    const clean = String(candId || '').replace(/^#/, '').trim()
+    if (!clean) continue
+    const hasTok = String(offerObj.ticket_ids || '')
+      .toLowerCase()
+      .split(/[,;\s]+/)
+      .map(s => s.replace(/^#/, '').trim())
+      .includes(clean.toLowerCase())
+    if (hasTok) {
+      await offersStore.linkTicketToOffer({
+        offerId: offerObj.id,
+        ticketCode: clean,
+        ticketModule: props.module,
+        mode: 'UNLINK'
+      })
+    }
   }
 }
 

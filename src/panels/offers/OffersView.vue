@@ -714,6 +714,7 @@ import { useOffersStore, OFFERS_UI_STORAGE_KEY } from '../../stores/useOffersSto
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useTicketsStore } from '../../stores/useTicketsStore'
+import { useGroupTicketsStore } from '../../stores/useGroupTicketsStore'
 import { useScheduleStore } from '../../stores/useScheduleStore'
 import { isChannelBusy, useModalIntelligence } from '../../composables/useModalIntelligence'
 
@@ -730,6 +731,7 @@ const store = useOffersStore()
 const auth = useAuthStore()
 const settingsStore = useSettingsStore()
 const ticketsStore = useTicketsStore()
+const gtStore = useGroupTicketsStore()
 const scheduleStore = useScheduleStore()
 
 const {
@@ -1675,23 +1677,30 @@ const onCreatorSaved = (res) => {
 
 const promptSendToTickets = (offer) => {
   const label = offer.offer_number && offer.offer_number !== '-' ? offer.offer_number : (offer.client_name || offer.id)
+  const pairs = store.extractOfferStationsPairs(offer)
+  const isMultiStation = pairs.length > 1
   const scopeType = store.resolveOfferScopeType(offer)
   const qpMatch = scopeType === 'STATION' ? String(offer.station_qp || '').match(/(?:QP|ST)-\d+/i) : null
   const codePattern = qpMatch ? `${qpMatch[0].toUpperCase()}-XXX` : 'BEZ-QP-XXX'
 
   confirmModal.value = {
     show: true,
-    message: `Utworzyć zlecenie realizacyjne (${codePattern}) w Centrum Zgłoszeń i Backlogu Harmonogramu dla "${label}"?`,
+    message: isMultiStation
+      ? `Oferta "${label}" obejmuje ${pairs.length} stacji/obiektów. Utworzyć wspólną Akcję Grupową (GT-XXX) ze wszystkimi pozycjami w Centrum Zgłoszeń?`
+      : `Utworzyć zlecenie realizacyjne (${codePattern}) w Centrum Zgłoszeń i Backlogu Harmonogramu dla "${label}"?`,
     onConfirm: async () => {
       sendingTicketOfferId.value = offer.id
       try {
         const res = await store.sendOfferToTickets(offer.id)
         if (res && res.success) {
+          if (res.isGroupTicket || /^GT-\d+/i.test(String(res.ticketNumber || ''))) {
+            gtStore.fetchGroupTickets(true)
+          }
           if (ticketsStore.fetchTicketsData) ticketsStore.fetchTicketsData(true)
           if (scheduleStore.fetchScheduleData) scheduleStore.fetchScheduleData(true)
-          showToast(res.message || `Utworzono zgłoszenie ${res.ticketNumber}!`, 3200)
+          showToast(res.message || `Utworzono zlecenie ${res.ticketNumber}!`, 3400)
         } else {
-          showToast(res?.error || 'Nie udało się utworzyć zgłoszenia.', 3400)
+          showToast(res?.error || 'Nie udało się utworzyć zlecenia.', 3400)
         }
       } finally {
         sendingTicketOfferId.value = ''
@@ -1812,7 +1821,11 @@ const handleJumpToTicketFromOffer = ({ ticketCode, offer }) => {
     stLow.includes('closed') ||
     stLow.includes('anulow')
 
-  const targetModule = isAlreadyClosed ? 'historia' : (isEko ? 'ekoen' : 'axon')
+  const isGtCode = /^GT-\d+/i.test(cleanCode)
+  if (isGtCode) {
+    gtStore.pendingFocusGtId = cleanCode.split('/')[0].toUpperCase()
+  }
+  const targetModule = isGtCode ? 'gt' : (isAlreadyClosed ? 'historia' : (isEko ? 'ekoen' : 'axon'))
   const firstQp = String(offer?.station_qp || '').split(/[\n,;]+/)[0]?.trim() || ''
   const offerLabel = (offer?.offer_number && offer.offer_number !== '-')
     ? offer.offer_number
